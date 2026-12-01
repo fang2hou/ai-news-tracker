@@ -201,3 +201,11 @@ The tests cannot settle these. Check them on the first deployment:
 - **Number binding.** `node:sqlite` binds every JS number as a double. STRICT `INTEGER` columns store integral values as integers either way. D1 documents both conversions.
 - **Query count.** Whether a two-statement batch counts as one query or two toward the per-invocation limit is not documented.
 - **Plan quality.** That D1's planner picks the partial indexes listed above is assumed, not observed. Check with `EXPLAIN QUERY PLAN` on D1.
+
+## Worker runtime behavior not verified offline
+
+The tests run on Node, so these points depend on workerd and are checked on the first deployment:
+
+- **Secrets lookup.** `bindingSecrets` finds a secret with `Object.hasOwn(env, name)`. That assumes workerd's `env` holds each binding as an own property.
+- **Encoded responses.** The guarded fetch rebuilds the `Response` with the upstream headers. When the body was decoded (for example from `content-encoding: gzip`), the `content-length` pre-check compares the compressed size, which errs toward allowing. The stream counter, which counts decoded bytes, stays the real cap.
+- **Timeout during a body read.** `AbortSignal.timeout` should cut a `reader.read()` that is in progress. Node shows that the guard's own race does this. Whether workerd also aborts the underlying subrequest's body is not shown.
