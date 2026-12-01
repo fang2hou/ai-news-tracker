@@ -13,7 +13,7 @@ import type { ChangelogConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
 import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
-import { categoryLabel } from "./labels.ts";
+import { POINTS_TITLES, categoryLabel } from "./labels.ts";
 import { CATEGORIES, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
 import type { Response } from "./prompt.ts";
 
@@ -42,7 +42,7 @@ function pointsBlock(response: Response, locale: LocalePack): Block | null {
       label: categoryLabel(locale.id, category),
       ...(category === "breaking" ? { strong: true } : {}),
     }));
-  return items.length === 0 ? null : { kind: "points", items };
+  return items.length === 0 ? null : { kind: "points", title: POINTS_TITLES[locale.id], items };
 }
 
 // A quote is shown as the notes' own words, so it is kept only when it is in the notes and

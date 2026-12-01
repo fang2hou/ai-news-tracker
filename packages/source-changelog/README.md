@@ -123,7 +123,7 @@ github("owner/name", { label?, strategy?, prereleases?, changelogPath?, icon? })
 - **The document:**
   - The headline is the entry's own title ("Claude Code 2.1.333").
   - The summary is next.
-  - Then comes one `points` block, ordered breaking, new, change, fix, keeping at most six points. Each point's label is its category's name and its note is the practical meaning. A breaking point is marked `strong`, so its label reads before the others; no other point is.
+  - Then comes one `points` block titled 何が変わるか, 有哪些变化 or What changes (from `src/labels.ts`), ordered breaking, new, change, fix, keeping at most six points. Each point's label is its category's name and its note is the practical meaning. A breaking point is marked `strong`, so its label reads before the others; no other point is.
   - Last are `quote` blocks. A quote is kept only if it appears in the notes under the shared normalized matcher, and only if the cleaner would leave it unchanged. Quotes are never edited.
   - `links.source` is the watched page, or for a GitHub release its release page (`/releases/tag/<tag>`, or the changelog file for the `changelog` strategy).
 - **Cleaning:** all model prose goes through `cleanModelText` from `@tracker/kernel`, which removes URLs, links, mentions, markup and citation markers.
@@ -143,6 +143,7 @@ What the reader site shows for an entry, without knowing it is a release:
 - **Origin:** a page's `label` ("Claude Code") or a repository's `owner/name` ("openai/codex"). Its icon is the `icon` option on `page(...)` or `github(...)`, a path on the reader site; unset is the generic tile. A revision carries the current origin, so a changed label or icon reaches the entry with its next revision.
 - **Figure:** the release's version without a leading `v` ("2.1.333", "0.172.0"), when the collector knows one and it fits in 16 characters. A nightly such as `0.73.0-nightly.20261201.g60f8082b1` has none.
 - **Filter label** (`title`): リリース, 发布, Releases.
+- **Points heading:** 何が変わるか, 有哪些变化, What changes.
 - **Why it was selected** (`explain`): a reason row and an impact row, from this package's own labels (`src/labels.ts`). A stale release's verdict names no impact, so its impact comes from the judgment the rule read. A reason or input this rule does not know is left out.
 
 | Row | ja | zh-CN | en |
