@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { LocaleId } from "@tracker/engine";
+import { AppError } from "@tracker/kernel";
+
+import { formatCount, formatDateTime, formatRelativeTime } from "./format.ts";
+
+const now = Date.UTC(2026, 2, 5, 6, 4, 0);
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const ago = (ms: number): number => now - ms;
+
+const relative: readonly (readonly [string, number, Record<LocaleId, string>])[] = [
+  ["under a minute", ago(20 * SECOND), { "zh-CN": "现在", ja: "今", en: "now" }],
+  ["minutes", ago(5 * MINUTE), { "zh-CN": "5分钟前", ja: "5 分前", en: "5 minutes ago" }],
+  [
+    "rounds down",
+    ago(3 * HOUR + 59 * MINUTE),
+    { "zh-CN": "3小时前", ja: "3 時間前", en: "3 hours ago" },
+  ],
+  ["one hour", ago(HOUR), { "zh-CN": "1小时前", ja: "1 時間前", en: "1 hour ago" }],
+  ["days", ago(2 * DAY), { "zh-CN": "2天前", ja: "2 日前", en: "2 days ago" }],
+  ["months", ago(65 * DAY), { "zh-CN": "2个月前", ja: "2 か月前", en: "2 months ago" }],
+  ["years", ago(800 * DAY), { "zh-CN": "2年前", ja: "2 年前", en: "2 years ago" }],
+  [
+    "the future",
+    now + 2 * HOUR + 5 * SECOND,
+    { "zh-CN": "2小时后", ja: "2 時間後", en: "in 2 hours" },
+  ],
+];
+
+for (const [name, time, expected] of relative) {
+  test(`relative time: ${name}`, () => {
+    for (const id of ["zh-CN", "ja", "en"] as const) {
+      assert.equal(formatRelativeTime(id, time, now), expected[id], id);
+    }
+  });
+}
+
+test("relative time accepts a Date and rejects an invalid one", () => {
+  assert.equal(formatRelativeTime("en", new Date(ago(3 * HOUR)), new Date(now)), "3 hours ago");
+  assert.throws(() => formatRelativeTime("en", Number.NaN, now), AppError);
+});
+
+const plain = (text: string): string => text.replaceAll("\u202f", " ");
+
+test("date and time follow the locale and the explicit time zone", () => {
+  assert.equal(formatDateTime("zh-CN", now, "Asia/Tokyo"), "2026年3月5日 15:04");
+  assert.equal(formatDateTime("ja", now, "Asia/Tokyo"), "2026/03/05 15:04");
+  assert.equal(plain(formatDateTime("en", now, "Asia/Tokyo")), "Mar 5, 2026, 3:04 PM");
+  assert.equal(plain(formatDateTime("en", now, "America/Los_Angeles")), "Mar 4, 2026, 10:04 PM");
+  assert.equal(formatDateTime("zh-CN", new Date(now), "UTC"), "2026年3月5日 06:04");
+});
+
+test("an unknown time zone or an invalid date throws an AppError", () => {
+  assert.throws(() => formatDateTime("en", now, "Not/AZone"), AppError);
+  assert.throws(() => formatDateTime("en", Number.NaN, "UTC"), AppError);
+});
+
+test("counts are written in full below 10,000 and compact from there", () => {
+  const counts: readonly (readonly [number, Record<LocaleId, string>])[] = [
+    [0, { "zh-CN": "0", ja: "0", en: "0" }],
+    [1234, { "zh-CN": "1,234", ja: "1,234", en: "1,234" }],
+    [9999, { "zh-CN": "9,999", ja: "9,999", en: "9,999" }],
+    [12_345, { "zh-CN": "1.2万", ja: "1.2万", en: "12.3K" }],
+    [100_000, { "zh-CN": "10万", ja: "10万", en: "100K" }],
+    [2_500_000, { "zh-CN": "250万", ja: "250万", en: "2.5M" }],
+  ];
+  for (const [value, expected] of counts) {
+    for (const id of ["zh-CN", "ja", "en"] as const) {
+      assert.equal(formatCount(id, value), expected[id], `${id} ${value}`);
+    }
+  }
+});
