@@ -1,14 +1,15 @@
 # @tracker/deployment-personal
 
-The owner's personal deployment: Simplified Chinese, on Cloudflare, with the changelog source only for now. It runs beside the predecessor ([fang2hou/ai-news-tracker](https://github.com/fang2hou/ai-news-tracker)) and shares no Worker, database, bucket, queue or cron with it.
+The owner's personal deployment: Simplified Chinese, on Cloudflare, with the changelog and Hacker News sources. It runs beside the predecessor ([fang2hou/ai-news-tracker](https://github.com/fang2hou/ai-news-tracker)) and shares no Worker, database, bucket, queue or cron with it.
 
 | File | Holds |
 | --- | --- |
-| `src/composition.ts` | The deployment: locale, site origin, model targets, watch list, thresholds, outputs and the route. The Worker, the offline test and the local run all use it; only the model, the platform and the secrets differ. |
+| `src/composition.ts` | The deployment: locale, site origin, model targets, watch list, thresholds, outputs and the routes. The Worker, the offline test and the local run all use it; only the model, the platform and the secrets differ. |
 | `src/worker.ts` | The Worker module: `cloudflare(composition(), { site: createSite })`. Typechecked against the official Workers types (`tsconfig.worker.json`). |
 | `wrangler.jsonc` | The `dev` environment: the Worker, its cron, the D1 database, the R2 bucket and three queues. |
-| `src/offline.ts`, `fixtures/` | The composition with saved pages, saved GitHub answers, an offline model and made-up secrets. |
-| `src/e2e.test.ts` | The whole path on the memory platform: a new release through a dry-run send, an unchanged page, an edited release, and a failing page with its maintainer notices. |
+| `src/offline.ts`, `fixtures/` | The composition with saved pages, saved GitHub answers, a scripted Hacker News (official and search APIs, story pages and comments), an offline model and made-up secrets. |
+| `src/e2e.test.ts` | The whole path on the memory platform: a new release through a dry-run send, an unchanged page, an edited release, and a failing page with its maintainer notices; a Hacker News story that qualifies, is read with its discussion, is listed, shows its heat line on the trend page and is sent once as a dry run; and a burst of Hacker News stories that does not delay a release on the changelog route. |
+| `src/site-pin.test.ts` | Pins the changelog-only site byte for byte, from the composition with the changelog source and its route alone. |
 | `src/wrangler.test.ts` | Holds `wrangler.jsonc` to the entry points' queue-name rule and to names that differ from the predecessor's. |
 | `src/serve.ts` | `mise run serve`: the reader site, locally and offline. |
 
@@ -24,6 +25,8 @@ These values come from the predecessor's `tools/local/seed.ts` and the configura
 | Freshness | 168 hours | `delivery.expiry_hours.changelog` |
 | Revision threshold | 200 characters | `changelog.min_revision_diff_chars` |
 | Route | Tier 1 and up, 10 minutes apart, quiet 23:00–07:00 Asia/Tokyo, expires after 168 hours, **dry run** | `min_tier: 1`, `delivery.min_interval_minutes`, `delivery.quiet_hours`, `expiry_hours.changelog` |
+| Hacker News | Every 5 minutes, the top 30, every scoring, gate, relevance, refresh and push threshold at its default (the predecessor's). The search API, `followLimit` and the product-release scan floors are this source's own: see `packages/source-hn/README.md`. | The `hn-top` source (`poll_interval_sec: 300`, `top_n`), `hn.*` and `push.*` defaults. `track_limit` has no equivalent: the rotation it sized is gone. |
+| Hacker News route | Tier 1 and up, 10 minutes apart, quiet 23:00–07:00 Asia/Tokyo, expires after 6 hours, **dry run** | `min_tier: 1`, `delivery.min_interval_minutes`, `delivery.quiet_hours`, `expiry_hours.hn` |
 | Models, both roles | `commandcode` `deepseek/deepseek-v4.1-flash`, then `commandcode-anthropic` `claude-haiku-5-5` | The `commandcode` seed profile |
 
 The owner still has to decide three things:
@@ -350,6 +353,122 @@ Taking the route out of dry run is **the owner's decision**, and nothing in this
 
    A row in `failed`, or a `last_error_code`, goes in a report with the status page: a failing send opens a `news` incident at the deliver stage, which the maintainer channel announces as in [Rehearsing a maintainer notice](#rehearsing-a-maintainer-notice).
 5. **Returning to dry run.** Put `dryRun: true` back, and the tests with it, through a pull request, and deploy again (**☁ OWNER CONFIRMS**). Deliveries planned after that deploy are dry runs. A delivery already planned for real keeps its flag: to stop those as well, pause notifications as in [Rolling back and deleting](#rolling-back-and-deleting).
+
+## Adding Hacker News (the second deployment)
+
+The first deployment (changelog only) is verified above. This section deploys the composition with the Hacker News source. Follow it from a `main` that contains the change. The route stays in dry run, as before.
+
+### What changes
+
+- **One more source.** `hn({ pollEveryMinutes: 5, top: 30 })` polls every five minutes on the existing poll queue. One poll makes four requests: the official top list from `hacker-news.firebaseio.com`, then three requests to the search API on `hn.algolia.com` (the front page, the stories it follows after they leave the front page, and the product-release scan). It also makes at most one `fast` model call, the title screen. When the search API fails or lags, up to 30 official requests replace it. A story that qualifies is read like a release: one story request, one page, at most 60 comment requests and one `deep` call.
+- **One more route.** `hn>news` takes tier 1 and up, sends 10 minutes apart, holds during quiet hours (23:00–07:00 Tokyo) and expires after 6 hours. It is in **dry run**. It paces apart from `changelog>news`, so a burst of stories never delays a release.
+- **The site.**
+  - `/s/hn/trend` is added: the front page with each story's heat and heat line, and below it the stories that left the front page.
+  - The navigation gains `HN 热榜`.
+  - The stylesheet gains the page styles, so its hashed name changes.
+  - The timeline, entry and status pages otherwise render as before.
+- **Unchanged.**
+  - No binding, secret, queue, cron or migration is added. The source keeps its state in the existing `source_state` table.
+  - Both APIs are public and take no key.
+  - The changelog source and its route are untouched.
+
+### Deploy
+
+1. Run step 1 on that `main`.
+2. Run step 6. The binding table is the same as before.
+3. Start a log capture as at the end of step 8, writing to a new file: `pnpm exec wrangler tail --env dev --format json > ../../../tail-personal-dev-hn.jsonl`.
+4. **☁ OWNER CONFIRMS: deploy**, exactly as in step 7.
+5. Record the version: the latest in `pnpm exec wrangler deployments list --env dev`.
+
+### Checks
+
+Wait 30 minutes, which is six Hacker News polls, then check each item below. All of them are read-only. Use these variables:
+
+- `TAIL=../../../tail-personal-dev-hn.jsonl`
+- `SITE=https://ai-news-tracker-next-dev.fang2hou.workers.dev`
+- `d1 execute … --command` stands for `pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command`.
+
+Each poll writes one `hn.polled` log line. This command prints one row per poll with the poll's time, then `board`, `bulkHits`, `followed`, `followedRead`, `fallbackRequests`, `oldestBoardAgeSeconds`, `oldestBulkAgeSeconds`, `requests`, `stateOperations` and `entryOperations`:
+
+```sh
+jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == "hn.polled")][] | [.time, .board, .bulkHits, .followed, .followedRead, .fallbackRequests, .oldestBoardAgeSeconds, .oldestBulkAgeSeconds, .requests, .stateOperations, .entryOperations] | @tsv' $TAIL
+```
+
+1. **The polls run.** The command above prints about one row every five minutes, each with `board` 30. This prints `0`, meaning no poll failed and nothing logged an error:
+
+   ```sh
+   grep -cE '\\"level\\":\\"error\\"|"outcome": *"exception"' $TAIL
+   ```
+
+2. **The trend page fills.**
+   - `curl -s -o /dev/null -w '%{http_code}\n' $SITE/s/hn/trend` prints `200`.
+   - `curl -s $SITE/s/hn/trend | grep -o '<td data-label="排名"' | wc -l` prints `30`: one rank cell per story on the board. The rank column is only in the board's table.
+   - `curl -s $SITE/s/hn/trend | grep -o 'role="img"' | wc -l` counts the heat lines: at least `30`, one per board story, plus one per story in the section below the board. A story's first poll already gives it one point, so a story new to the board shows a dot with the sentence `热度 …，目前只有一次记录` (in the image's label); `暂无热度变化记录` appears only for a story with no point at all, which a healthy poll does not leave. After the first hour, the lines show how each story's heat moved.
+   - The page's "首页快照时间" is within the last ten minutes, and it shows no stale-board notice.
+   - Once a published story leaves the front page, the page gains the section `已离开首页的帖子` below the board.
+3. **The title-screen calls succeed.**
+   - `grep -c 'hn.relevance.judged' $TAIL` is at least `1`.
+   - `grep -c 'hn.relevance.failed' $TAIL` prints `0`.
+   - Most rows on the trend page show a relevance label (`核心`, `相关` or `无关`) rather than `未判定`. At most 10 stories are screened per poll, so the first board is fully judged within three polls.
+   - The verdicts are stored:
+
+     ```sh
+     d1 execute … --command "SELECT count(*) AS tracked, sum(json_extract(value, '$.verdict') IS NOT NULL) AS judged FROM source_state WHERE source = 'hn' AND partition = 'track'"
+     ```
+
+4. **The search data age and the fallback count**, from the columns of the `hn.polled` rows:
+   - `oldestBoardAgeSeconds` is how far the search index trails the front page. It stays below `1200` (the 20-minute `maxStaleMinutes`), because a staler board story is read from the official API instead. Values near 1200 mean the index runs close to the fallback threshold.
+   - `fallbackRequests` is `0` in most polls. A few means the search index lagged more than 20 minutes for those board stories. `30` means the front-page request failed, and `grep -o 'hn.bulk_failed[^}]*' $TAIL` names the request and its code.
+   - A poll whose `followedRead` is below `followed` lost some followed stories from the search index, or its by-id request failed. That is harmless and needs no action.
+   - `oldestBulkAgeSeconds` covers the followed stories too. Their data is as old as their last change, so hours are normal there, and it says nothing about lag.
+
+   Report the median and the largest value of `oldestBoardAgeSeconds` and `fallbackRequests`.
+5. **Requests and store operations per poll, against the per-invocation limits.** Each poll runs as its own queue invocation. On the Workers Paid plan, an invocation may make 10,000 subrequests and 1,000 D1 queries (see [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and the platform README).
+   - **Subrequests.** `requests` is every request the poll made. Each one through the guarded fetch costs about three subrequests: two DNS-over-HTTPS lookups and the request itself, plus three for every redirect. Expect `requests` 4, or at most 34 with a full fallback, which is at most about 100 subrequests.
+   - **D1 queries.** `stateOperations` is one D1 query each, and `entryOperations` a few each. The engine adds a handful per job to claim the poll and record its schedule. Expect about 50 to 250 state operations, and `entryOperations` near 0, except when a story qualifies or is revised.
+   - **Readings.** A reading of a story makes at most 62 requests (about 190 subrequests) and a few D1 queries.
+   - These print the largest values seen:
+
+     ```sh
+     jq -n '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == "hn.polled")] | {polls: length, maxRequests: (map(.requests) | max), maxStateOperations: (map(.stateOperations) | max), maxEntryOperations: (map(.entryOperations) | max)}' $TAIL
+     grep -ci 'too many\|D1_ERROR\|exceededCpu' $TAIL
+     ```
+
+     The second command prints `0`.
+6. **The dry-run deliveries.** When a story qualifies and is read, it gets one row on `hn>news`, with `dry_run` 1 and state `pending` or `sent`, and nothing reaches the news channel. A quiet day may produce none in the first hours.
+
+   ```sh
+   d1 execute … --command "SELECT e.title, d.state, d.dry_run, d.tier, datetime(d.updated_at / 1000, 'unixepoch') AS at_utc FROM deliveries d JOIN entries e ON e.id = d.entry_id WHERE d.route = 'hn>news' ORDER BY d.updated_at DESC LIMIT 20"
+   ```
+
+7. **The state stays small.**
+
+   ```sh
+   d1 execute … --command "SELECT partition, count(*) AS rows, sum(length(value)) AS bytes FROM source_state WHERE source = 'hn' GROUP BY partition"
+   ```
+
+   After a day, expect:
+   - `track`: at most about 230 rows (30 on the board, at most 100 followed, and the scan's candidates), about 250 KB.
+   - `meta`: one row of about 25 KB.
+   - `url`: one row per story seen in the last 72 hours.
+   - `published` and `reading`: a few rows per story proposed.
+
+Stop the tail when the checks are done, report the results, and delete the capture.
+
+### Turning Hacker News off
+
+**☁ OWNER CONFIRMS** at the deploy.
+
+1. Remove `hn(…)` and the `hn` → `news` route from `src/composition.ts`. Return `src/wrangler.test.ts` to its single route, and return the e2e test and the offline harness to the changelog source alone, so the tests match. Merge the change through a pull request, as in step 3.
+2. Deploy as in step 7. What to expect afterwards:
+   - The `hn` polls stop. A poll message already queued logs `engine.poll.unknown_source` and does nothing.
+   - `/s/hn/trend` answers 404, and its navigation item and page styles disappear.
+   - Hacker News entries already listed stay on the timeline. A reading that was queued logs `engine.read.unknown_source` and leaves its entry as it was.
+   - Rows still `pending` on `hn>news` are never sent, and a deliver message for that route logs `engine.deliver.unknown_route`. It is a dry-run route, so nothing reaches the channel either way.
+   - The source's rows in `source_state` stop being written. Each expires within 72 hours of its last write.
+3. Optionally, once the owner agrees, delete the source's state at once (**☁ OWNER CONFIRMS**): `d1 execute … --command "DELETE FROM source_state WHERE source = 'hn'"`.
+
+For a quick stop without a code change, pause AI and notifications as in [Rolling back and deleting](#rolling-back-and-deleting). That stops reads and sends for both sources, while polling continues. To return to the first deployment's code, roll back to the version recorded in [What was verified before handing over](#what-was-verified-before-handing-over), which runs the same migrations.
 
 ## Rolling back and deleting
 

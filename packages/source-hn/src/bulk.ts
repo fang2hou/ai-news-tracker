@@ -40,7 +40,8 @@ export interface ScanFloors {
 
 /** The newest stories with at least `minPoints` points and `minComments` comments. */
 export function scanUrl(floors: ScanFloors): string {
-  // `>=` is inclusive on this API: checked against a live story at the floor.
+  // `>=` is inclusive on this API: checked on each of the three fields against a story whose
+  // numbers no longer change.
   const filters = [
     `points>=${floors.minPoints}`,
     `num_comments>=${floors.minComments}`,

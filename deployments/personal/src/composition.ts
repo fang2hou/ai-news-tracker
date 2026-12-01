@@ -4,10 +4,16 @@ import type { RoleTargets } from "@tracker/llm";
 import { pack } from "@tracker/locale";
 import { discord } from "@tracker/output-discord";
 import { changelog, github, page } from "@tracker/source-changelog";
+import { hn } from "@tracker/source-hn";
 
 // The owner's personal deployment: Simplified Chinese, on Cloudflare. The watch list, the
 // thresholds and the model targets are the predecessor's personal seed
 // (fang2hou/ai-news-tracker, tools/local/seed.ts and the defaults it relies on).
+
+// The routes' shared delivery policy: the predecessor's `delivery.min_interval_minutes` and
+// `delivery.quiet_hours`.
+const PACE_MINUTES = 10;
+const QUIET = { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" } as const;
 
 export const SITE_ORIGIN = "https://ai-news-tracker-next-dev.fang2hou.workers.dev";
 
@@ -70,6 +76,9 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         dateWindowDays: 14,
         githubTokenSecret: SECRETS.github,
       }),
+      // The seed's `hn-top` source: polled every 300 seconds over the top 30, with every other
+      // threshold at the predecessor's default, which `hn` shares.
+      hn({ pollEveryMinutes: 5, top: 30 }),
     ],
     outputs: { news: discord({ webhookSecret: SECRETS.news }) },
     routes: [
@@ -77,9 +86,19 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         from: "changelog",
         to: "news",
         minTier: 1,
-        paceMinutes: 10,
-        quiet: { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" },
+        paceMinutes: PACE_MINUTES,
+        quiet: QUIET,
         expiresAfterHours: 168,
+        dryRun: true,
+      },
+      // `delivery.expiry_hours.hn`, and the destination's `min_tier`.
+      {
+        from: "hn",
+        to: "news",
+        minTier: 1,
+        paceMinutes: PACE_MINUTES,
+        quiet: QUIET,
+        expiresAfterHours: 6,
         dryRun: true,
       },
     ],

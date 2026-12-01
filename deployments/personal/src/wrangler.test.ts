@@ -115,6 +115,9 @@ test("the real composition, with its real model targets, is a valid deployment",
   assert.equal(deployment.locale.id, "zh-CN");
   assert.deepEqual(
     deployment.routes.map((route) => [route.from, route.to, route.dryRun]),
-    [["changelog", "news", true]],
+    [
+      ["changelog", "news", true],
+      ["hn", "news", true],
+    ],
   );
 });

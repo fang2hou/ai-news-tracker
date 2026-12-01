@@ -7,7 +7,15 @@ import { pack } from "@tracker/locale";
 import { renderNotice } from "@tracker/output-discord";
 import type { FetchCall } from "@tracker/engine/testing";
 
-import { PAGE_URLS, WEBHOOKS, fixture, offlineRun, postUrl } from "./offline.ts";
+import {
+  OFFLINE_EPOCH,
+  PAGE_URLS,
+  WEBHOOKS,
+  fixture,
+  offlineRun,
+  postUrl,
+  storyPageUrl,
+} from "./offline.ts";
 import type { OfflineRun } from "./offline.ts";
 
 // The personal composition end to end on the memory platform: the same sources, routes,
@@ -177,4 +185,162 @@ test("the personal composition, from a new release to a dry run, an edit, and a 
     log.records.filter((record) => record.level === "error").map((record) => record.event),
     [],
   );
+});
+
+const MINUTE = 60_000;
+
+function routeFrom(run: OfflineRun, source: string): string {
+  return routeId(run.deployment.routes.find((one) => one.from === source) ?? assert.fail(source));
+}
+
+// Puts stories at the top of the offline front page and has them gain 70 points and 30
+// comments every five minutes, for `polls` Hacker News polls from step `from`.
+async function heatUp(
+  run: OfflineRun,
+  ids: readonly number[],
+  polls: number,
+  from = 0,
+): Promise<void> {
+  const news = run.hackerNews;
+  const posted = run.platform.clock.now() - (30 + from * 5) * MINUTE;
+  news.board = [...ids, ...news.board.filter((id) => !ids.includes(id))];
+  for (let step = from; step < from + polls; step += 1) {
+    for (const id of ids) {
+      news.stories.set(id, {
+        title: `An open-source coding agent ${id} now reviews its own pull requests`,
+        points: 30 + step * 70,
+        comments: 10 + step * 30,
+        publishedAt: posted,
+      });
+    }
+    await run.minutes(5);
+  }
+}
+
+const sparklines = (html: string): string[] =>
+  [...html.matchAll(/<svg[^>]*aria-label="([^"]*)"/gu)].map((match) => match[1] ?? "");
+
+test("Hacker News in the personal composition: a hot story qualifies, is read with its discussion, is listed, shows its line on the trend page, and is sent once as a dry run", async () => {
+  const log = recordingLogger();
+  const run = offlineRun({ log });
+  const route = routeFrom(run, "hn");
+  const hot = 9001;
+  await run.minutes(10);
+  const quiet = await run.page("/s/hn/trend");
+  assert.equal(quiet.status, 200);
+  assert.ok(quiet.html.includes("A visual guide to how terminals render text"));
+  assert.equal(
+    (await run.platform.store.listTimeline({ limit: 50, source: "hn" })).entries.length,
+    0,
+  );
+
+  await heatUp(run, [hot], 6);
+  const id = await entryId("hn", String(hot));
+  const entry = await run.platform.store.getEntry(id);
+  assert.ok(entry !== null);
+  assert.equal(entry.status, "listed");
+  assert.equal(entry.outcome, "notify");
+  assert.deepEqual(entry.tags, ["core"]);
+  assert.equal(entry.url, storyPageUrl(hot));
+  assert.equal(run.model.stories.length, 1);
+
+  // Read with its page and its discussion.
+  assert.ok(run.hackerNews.calls.includes(storyPageUrl(hot)));
+  assert.ok(run.hackerNews.calls.some((url) => url.endsWith(`/item/${hot * 100 + 1}.json`)));
+  const reading = await run.platform.store.getReading(entry.readingId ?? assert.fail("no reading"));
+  assert.deepEqual(
+    reading?.document?.blocks.map((block) => block.kind),
+    ["points", "discussion"],
+  );
+  assert.equal(reading?.document?.links.discussion, `https://news.ycombinator.com/item?id=${hot}`);
+
+  const timeline = await run.page("/");
+  assert.ok(timeline.html.includes(`/e/${id}`));
+  const detail = await run.page(`/e/${id}`);
+  assert.equal(detail.status, 200);
+  assert.ok(detail.html.includes("离线示例"));
+
+  // On the trend page with its rising line, qualified and on the timeline.
+  const trend = await run.page("/s/hn/trend");
+  const row = trend.html.slice(trend.html.indexOf(`coding agent ${hot}`));
+  assert.ok(row.length > 0);
+  assert.match(sparklines(row)[0] ?? "", /^热度从 \d+ 升至 \d+$/u);
+  assert.ok(row.slice(0, row.indexOf("</tr>")).includes(`/e/${id}`));
+
+  // Sent once, as a dry run.
+  const sent = await run.platform.store.listDeliveries(id);
+  assert.deepEqual(
+    sent.map((one) => [one.route, one.state, one.dryRun]),
+    [[route, "sent", true]],
+  );
+
+  // It leaves the front page: it is still followed, and listed below the board with its line.
+  run.hackerNews.board = run.hackerNews.board.filter((one) => one !== hot);
+  await run.minutes(10);
+  const after = await run.page("/s/hn/trend");
+  const left = after.html.indexOf("<h2>已离开首页的帖子</h2>");
+  assert.ok(left > 0);
+  assert.ok(after.html.slice(left).includes(`coding agent ${hot}`));
+  assert.equal(sparklines(after.html.slice(left)).length, 1);
+  assert.ok(run.hackerNews.calls.some((url) => url.includes(`story_${hot}`)));
+
+  await run.minutes(60);
+  assert.equal((await run.platform.store.listDeliveries(id)).length, 1);
+  assert.equal(calls(run, WEBHOOKS.news).length, 0);
+  assert.ok((await run.page("/status")).html.includes(zh.label("site.status.allHealthy")));
+  assert.deepEqual(
+    log.records.filter((record) => record.level === "error").map((record) => record.event),
+    [],
+  );
+  // Each poll logged its requests and store operations.
+  const polls = log.records.filter((record) => record.event === "hn.polled");
+  assert.ok(polls.length >= 17);
+  for (const poll of polls) {
+    assert.ok(Number(poll.fields["requests"]) <= 4, JSON.stringify(poll.fields));
+    assert.equal(poll.fields["fallbackRequests"], 0);
+  }
+});
+
+test("a burst of Hacker News stories does not delay a changelog release on its own route", async () => {
+  const run = offlineRun();
+  const changelogRoute = routeFrom(run, "changelog");
+  const hnRoute = routeFrom(run, "hn");
+  // The cold start's releases go out first.
+  await run.minutes(90);
+  assert.ok(run.platform.clock.now() < OFFLINE_EPOCH + 2 * 60 * MINUTE);
+
+  // Five stories run hot at once. While they wait on their route, a new release appears and is
+  // found by the next changelog poll.
+  const burst = [9101, 9102, 9103, 9104, 9105];
+  await heatUp(run, burst, 3);
+  run.fetch.on(PAGE_URLS.claudeCode, { body: claudeCodePage() });
+  await heatUp(run, burst, 3, 3);
+  await run.minutes(60);
+
+  const release = await run.platform.store.listDeliveries(await entryId("changelog", NEW_KEY));
+  assert.deepEqual(
+    release.map((one) => [one.route, one.state, one.dryRun]),
+    [[changelogRoute, "sent", true]],
+  );
+  const [sentRelease] = release;
+  assert.ok(sentRelease !== undefined);
+  // Sent within two minutes of being planned, while the burst still waited on its route.
+  assert.ok(sentRelease.updatedAt - sentRelease.createdAt <= 2 * MINUTE);
+
+  const stories = await Promise.all(
+    burst.map(async (story) =>
+      run.platform.store.listDeliveries(await entryId("hn", String(story))),
+    ),
+  );
+  const sent = stories
+    .flat()
+    .filter((one) => one.route === hnRoute && one.state === "sent")
+    .map((one) => one.updatedAt)
+    .toSorted((a, b) => a - b);
+  assert.equal(sent.length, burst.length);
+  for (let index = 1; index < sent.length; index += 1) {
+    assert.ok((sent[index] ?? 0) - (sent[index - 1] ?? 0) >= 10 * MINUTE);
+  }
+  assert.ok((sent[0] ?? 0) < sentRelease.updatedAt && sentRelease.updatedAt < (sent.at(-1) ?? 0));
+  assert.equal(calls(run, WEBHOOKS.news).length, 0);
 });

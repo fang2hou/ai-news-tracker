@@ -19,6 +19,7 @@
     "@tracker/platform-memory": "workspace:*",
     "@tracker/site": "workspace:*",
     "@tracker/source-changelog": "workspace:*",
+    "@tracker/source-hn": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

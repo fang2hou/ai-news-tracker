@@ -50,7 +50,7 @@ The source reads two APIs, both public and without a key, through `ctx.fetch`:
 | 3. Followed | `search?tags=story,(story_<id>,…)` with the followed stories off the board, at most 100 | When any story is followed. |
 | 4. Scan | `search_by_date?tags=story&numericFilters=points>=<minPoints>,num_comments>=<minComments>,created_at_i>=<now − maxAgeHours>` | When `productReleases` is on. |
 
-Requests 2 to 4 run together and ask only for the fields the poll reads (`attributesToRetrieve`, no highlighting): about 8 KiB for the front page and 30 bytes a story more for the others. The `>=` filters are inclusive, checked against a live story at the floor. The scan returns at most 100 stories, newest first; a full page is logged as `hn.scan_truncated`.
+Requests 2 to 4 run together and ask only for the fields the poll reads (`attributesToRetrieve`, no highlighting): about 8 KiB for the front page and 30 bytes a story more for the others. The `>=` filters are inclusive and `>` is exclusive, checked on `points`, `num_comments` and `created_at_i` against a story whose numbers no longer change. The scan returns at most 100 stories, newest first; a full page is logged as `hn.scan_truncated`.
 
 **Fallback.** A board story missing from every search response, or whose `updated_at` is more than `bulk.maxStaleMinutes` old, is read from the official API. When the front-page request fails, times out or does not parse, the whole board is. The followed stories are not read when request 3 fails, and the scan does not run when request 4 fails; neither is read story by story. The poll still succeeds. At most `top` official story requests are made in a poll, `fetchConcurrency` at a time.
 
@@ -338,7 +338,8 @@ Each request through the platform's guarded fetch may cost more subrequests than
 | `bulkHits` | Stories whose numbers came from the search API |
 | `followed`, `followedRead` | Stories followed off the board, and how many of them request 3 returned |
 | `fallbackRequests` | Official story requests made: at most `top` |
-| `oldestBulkAgeSeconds` | Seconds since the oldest search data used was updated, or null when none was used |
+| `oldestBulkAgeSeconds` | Seconds since the oldest search data used was updated, or null when none was used. It covers the followed stories, whose data is as old as their last change, so hours are normal. |
+| `oldestBoardAgeSeconds` | The same over the board's stories read from the search API: how far the index trails the front page. Below `bulk.maxStaleMinutes` by construction, since staler stories fall back. |
 | `requests` | Every request the poll made through `ctx.fetch`: the four above plus the fallback |
 | `stateOperations` | Every `get`, `put`, `delete` and `list` on the source's state |
 | `entryOperations` | Every `propose`, `revise` and `get` on the engine's entries |
