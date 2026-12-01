@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { GuardedFetch, GuardedFetchInit, ModelTarget, Secrets } from "@tracker/engine";
+import { AppError, consoleLogger, createRedactor, isAppError } from "@tracker/kernel";
+import { z } from "zod";
+
+import { createLlm } from "./client.ts";
+import type { LlmTarget } from "./targets.ts";
+
+const KEYS: Readonly<Record<string, string>> = {
+  OPENROUTER_API_KEY: "sk-or-test-key-0001",
+  HYPER_API_KEY: "sk-hyper-test-key-0002",
+  COMMAND_CODE_API_KEY: "sk-cc-test-key-0003",
+  GATEWAY_KEY: "sk-gateway-test-key-0004",
+};
+const PROMPT = "Summarize this confidential changelog entry";
+const SYSTEM = "You are a careful editor";
+
+const secrets: Secrets = {
+  get: async (name) => {
+    const value = KEYS[name];
+    if (value === undefined) throw new AppError("secret_missing", `No secret ${name}`);
+    return value;
+  },
+};
+
+const schema = z.object({ title: z.string(), tier: z.number().int() });
+
+interface Call {
+  readonly url: string;
+  readonly init: GuardedFetchInit | undefined;
+}
+
+type Reply = Response | ((call: Call) => Response);
+
+function chat(content: string, usage = { prompt_tokens: 120, completion_tokens: 30 }): Response {
+  return Response.json({
+    id: "chatcmpl-1",
+    object: "chat.completion",
+    created: 1,
+    model: "m",
+    choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+    usage: { ...usage, total_tokens: usage.prompt_tokens + usage.completion_tokens },
+  });
+}
+
+// Error bodies echo the key and the prompt, so the redaction test sees what a careless provider
+// could send back.
+function failure(status: number, key = KEYS["OPENROUTER_API_KEY"] ?? ""): Response {
+  return Response.json(
+    { error: { message: `rejected ${key} for "${PROMPT}"`, code: status } },
+    { status },
+  );
+}
+
+function harness(
+  replies: readonly Reply[],
+  models: { deep: readonly ModelTarget[]; fast: readonly ModelTarget[] },
+) {
+  const calls: Call[] = [];
+  const lines: string[] = [];
+  let now = 1_000_000;
+  const clock = { now: () => now };
+  const fetch: GuardedFetch = async (url, init) => {
+    const call = { url, init };
+    calls.push(call);
+    const reply = replies[calls.length - 1];
+    if (reply === undefined) throw new Error(`unexpected request ${calls.length}`);
+    return typeof reply === "function" ? reply(call) : reply;
+  };
+  const log = consoleLogger({
+    level: "debug",
+    clock,
+    redactor: createRedactor(),
+    write: (_level, line) => lines.push(line),
+  });
+  const llm = createLlm({ models, secrets, fetch, clock, log });
+  return {
+    llm,
+    calls,
+    lines,
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+const fast: readonly LlmTarget[] = [{ provider: "hyper", model: "fast-1" }];
+const deep: readonly LlmTarget[] = [
+  { provider: "openrouter", model: "vendor/deep-1" },
+  { provider: "hyper", model: "deep-2" },
+  {
+    provider: "gateway",
+    model: "deep-3",
+    api: "openai-compatible",
+    baseUrl: "https://llm.example.com/v1",
+    secret: "GATEWAY_KEY",
+  },
+];
+
+const ask = { role: "deep", system: SYSTEM, prompt: PROMPT, schema, timeoutMs: 60_000 } as const;
+
+async function rejection(promise: Promise<unknown>): Promise<AppError> {
+  const error = await promise.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
+  assert.ok(isAppError(error), `expected AppError, got ${String(error)}`);
+  return error;
+}
+
+function events(lines: readonly string[]): unknown[] {
+  return lines.map((line) => {
+    const { level, event, target, code } = JSON.parse(line) as Record<string, unknown>;
+    return { level, event, target, code };
+  });
+}
+
+test("a structured answer comes back parsed, with its model and usage", async () => {
+  const { llm, calls } = harness([chat('{"title":"Release","tier":2}')], { deep, fast });
+  const result = await llm.object(ask);
+  assert.deepEqual(result, {
+    value: { title: "Release", tier: 2 },
+    model: "openrouter/vendor/deep-1",
+    usage: { inputTokens: 120, outputTokens: 30 },
+  });
+  assert.equal(calls.length, 1);
+  const call = calls[0];
+  assert.equal(call?.url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(call?.init?.method, "POST");
+  assert.equal(call?.init?.headers?.["authorization"], `Bearer ${KEYS["OPENROUTER_API_KEY"]}`);
+  assert.ok((call?.init?.timeoutMs ?? 0) <= 60_000);
+  const body = JSON.parse(call?.init?.body ?? "{}") as Record<string, unknown>;
+  assert.equal(body["model"], "vendor/deep-1");
+  assert.deepEqual(body["provider"], { require_parameters: true, allow_fallbacks: false });
+  assert.equal((body["response_format"] as { type: string }).type, "json_schema");
+});
+
+test("a role uses its own targets", async () => {
+  const { llm, calls } = harness([chat('{"title":"t","tier":1}')], { deep, fast });
+  const result = await llm.object({ ...ask, role: "fast" });
+  assert.equal(result.model, "hyper/fast-1");
+  assert.equal(calls[0]?.url, "https://hyper.charm.land/v1/chat/completions");
+});
+
+test("an answer that fails the schema falls through to the next target", async () => {
+  const { llm, calls, lines } = harness(
+    [chat('{"title":"t","tier":"high"}'), chat('{"title":"t","tier":3}')],
+    { deep, fast },
+  );
+  const result = await llm.object(ask);
+  assert.equal(result.model, "hyper/deep-2");
+  assert.deepEqual(result.value, { title: "t", tier: 3 });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(events(lines), [
+    {
+      level: "warn",
+      event: "llm.target_failed",
+      target: "openrouter/vendor/deep-1",
+      code: "invalid_response",
+    },
+  ]);
+});
+
+test("a 429 and a 500 fall through to the next target", async () => {
+  const { llm, calls, lines } = harness(
+    [failure(429), failure(500), chat('{"title":"t","tier":1}')],
+    { deep, fast },
+  );
+  const result = await llm.object(ask);
+  assert.equal(result.model, "gateway/deep-3");
+  assert.equal(calls[2]?.url, "https://llm.example.com/v1/chat/completions");
+  assert.equal(calls[2]?.init?.headers?.["authorization"], `Bearer ${KEYS["GATEWAY_KEY"]}`);
+  assert.deepEqual(
+    events(lines).map((line) => (line as { code: string }).code),
+    ["rate_limited", "upstream_unavailable"],
+  );
+});
+
+test("an authentication failure is logged as an error and falls through", async () => {
+  const { llm, lines } = harness([failure(401), chat('{"title":"t","tier":1}')], { deep, fast });
+  const result = await llm.object(ask);
+  assert.equal(result.model, "hyper/deep-2");
+  assert.deepEqual(events(lines), [
+    {
+      level: "error",
+      event: "llm.target_failed",
+      target: "openrouter/vendor/deep-1",
+      code: "unauthorized",
+    },
+  ]);
+});
+
+test("a missing secret is a permanent failure of that target only", async () => {
+  const models = {
+    deep: [
+      {
+        provider: "other",
+        model: "x",
+        api: "anthropic",
+        baseUrl: "https://a.example.com/v1",
+        secret: "NOPE",
+      },
+      { provider: "hyper", model: "deep-2" },
+    ],
+    fast,
+  };
+  const { llm, calls, lines } = harness([chat('{"title":"t","tier":1}')], models);
+  assert.equal((await llm.object(ask)).model, "hyper/deep-2");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(events(lines), [
+    { level: "error", event: "llm.target_failed", target: "other/x", code: "secret_missing" },
+  ]);
+});
+
+test("when every target fails, the last error is thrown with its kind", async () => {
+  const { llm } = harness([failure(401), failure(500), failure(429)], { deep, fast });
+  const error = await rejection(llm.object(ask));
+  assert.equal(error.code, "rate_limited");
+  assert.equal(error.kind, "retryable");
+  assert.deepEqual(error.details, { target: "gateway/deep-3", status: 429 });
+
+  const permanent = harness([failure(500), failure(429), failure(403)], { deep, fast });
+  const last = await rejection(permanent.llm.object(ask));
+  assert.equal(last.code, "unauthorized");
+  assert.equal(last.kind, "permanent");
+});
+
+test("the deadline covers the whole call and stops further targets", async () => {
+  const replies: Reply[] = [];
+  const h = harness(replies, { deep, fast });
+  replies.push(
+    ({ init }) => {
+      assert.equal(init?.timeoutMs, 10_000);
+      h.advance(7_000);
+      return failure(500);
+    },
+    ({ init }) => {
+      assert.equal(init?.timeoutMs, 3_000);
+      h.advance(3_000);
+      return failure(500);
+    },
+  );
+  const error = await rejection(h.llm.object({ ...ask, timeoutMs: 10_000 }));
+  assert.equal(h.calls.length, 2);
+  assert.equal(error.code, "timeout");
+  assert.equal(error.kind, "retryable");
+});
+
+test("an Anthropic Messages target sends a bearer token and reads a text answer", async () => {
+  const models = {
+    deep: [{ provider: "commandcode-anthropic", model: "claude-sonnet-5-5" }],
+    fast,
+  };
+  const { llm, calls } = harness(
+    [
+      Response.json({
+        id: "msg_1",
+        type: "message",
+        role: "assistant",
+        model: "claude-sonnet-5-5",
+        content: [{ type: "text", text: '{"title":"t","tier":1}' }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 50, output_tokens: 9 },
+      }),
+    ],
+    models,
+  );
+  const result = await llm.object(ask);
+  assert.deepEqual(result, {
+    value: { title: "t", tier: 1 },
+    model: "commandcode-anthropic/claude-sonnet-5-5",
+    usage: { inputTokens: 50, outputTokens: 9 },
+  });
+  assert.equal(calls[0]?.url, "https://api.commandcode.ai/provider/v1/messages");
+  assert.equal(
+    calls[0]?.init?.headers?.["authorization"],
+    `Bearer ${KEYS["COMMAND_CODE_API_KEY"]}`,
+  );
+});
+
+test("neither a key nor the prompt reaches the log or the thrown error", async () => {
+  // Each run ends on a different kind of failure, so each one is the error that gets thrown.
+  const runs: readonly (readonly Reply[])[] = [
+    [failure(401), failure(500, KEYS["HYPER_API_KEY"]), chat('{"title":"t"}')],
+    [chat("not json"), failure(429, KEYS["HYPER_API_KEY"]), failure(401, KEYS["GATEWAY_KEY"])],
+    [failure(403), chat('{"title":1}'), failure(502, KEYS["GATEWAY_KEY"])],
+  ];
+  const texts: string[] = [];
+  for (const replies of runs) {
+    const { llm, lines } = harness(replies, { deep, fast });
+    const error = await rejection(llm.object(ask));
+    assert.equal(lines.length, 3);
+    texts.push(
+      ...lines,
+      JSON.stringify({
+        message: error.message,
+        details: error.details,
+        cause: String(error.cause),
+        stack: error.stack,
+      }),
+    );
+  }
+  for (const text of texts) {
+    for (const secret of [...Object.values(KEYS), PROMPT, SYSTEM, "confidential"]) {
+      assert.ok(!text.includes(secret), `leaked ${secret} in ${text}`);
+    }
+  }
+});
+
+test("a malformed model list fails at construction", () => {
+  const cases: unknown[] = [
+    { deep: [], fast },
+    { deep: [{ provider: "unknown", model: "m" }], fast },
+    { deep: [{ provider: "openrouter", model: "m", baseUrl: "https://evil.example.com" }], fast },
+    {
+      deep: [
+        {
+          provider: "own",
+          model: "m",
+          api: "openai-compatible",
+          baseUrl: "http://plain.example.com",
+          secret: "K",
+        },
+      ],
+      fast,
+    },
+  ];
+  for (const models of cases) {
+    assert.throws(
+      () => harness([], models as { deep: ModelTarget[]; fast: ModelTarget[] }),
+      (error: unknown) => isAppError(error) && error.code === "invalid_config",
+    );
+  }
+});

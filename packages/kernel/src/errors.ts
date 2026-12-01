@@ -12,6 +12,7 @@ export const ERROR_KINDS = {
   address_blocked: "permanent",
   response_too_large: "permanent",
   upstream_rejected: "permanent",
+  unauthorized: "permanent",
   internal: "permanent",
   conflict: "retryable",
   timeout: "retryable",
