@@ -251,3 +251,97 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     },
   },
 };
+
+// The filter label for this source's entries.
+export const SOURCE_TITLES: Readonly<Record<LocaleId, string>> = {
+  en: "Community",
+  ja: "コミュニティ",
+  "zh-CN": "社区",
+};
+
+export const HEAT_REASONS = ["heat.h3", "heat.h2", "heat.h1", "heat.none"] as const;
+export type HeatReason = (typeof HEAT_REASONS)[number];
+
+// The reasons that say what the rule did with the story, at most one per verdict.
+export const DECISION_REASONS = [
+  "push.importance",
+  "push.borderline",
+  "push.below_floor",
+  "product_release.below_floor",
+  "rubric.not_publishable",
+] as const;
+export type DecisionReason = (typeof DECISION_REASONS)[number];
+
+export interface ExplainLabels {
+  // The rubric's importance, from 1 to 5. Not the site's tier, which has a row of its own.
+  readonly importance: string;
+  // `{importance}` is the rubric's importance.
+  readonly importanceValue: string;
+  readonly heat: string;
+  readonly heatLevels: Readonly<Record<HeatReason, string>>;
+  readonly decision: string;
+  readonly decisions: Readonly<Record<DecisionReason, string>>;
+}
+
+// The rows under "why this was selected" on an entry page.
+export const EXPLAIN_LABELS: Readonly<Record<LocaleId, ExplainLabels>> = {
+  en: {
+    importance: "Editorial score",
+    importanceValue: "{importance} / 5",
+    heat: "Heat",
+    heatLevels: {
+      "heat.h3": "Very high",
+      "heat.h2": "High",
+      "heat.h1": "Rising",
+      "heat.none": "Below the heat levels",
+    },
+    decision: "Decision",
+    decisions: {
+      "push.importance": "Its editorial score reached the bar for a notification",
+      "push.borderline": "A borderline score, carried over the bar by its heat",
+      "push.below_floor": "Below the bar for a notification, so on the timeline only",
+      "product_release.below_floor":
+        "Found as a product release but below the bar for one, so on the timeline only",
+      "rubric.not_publishable": "Nothing in it worth publishing",
+    },
+  },
+  ja: {
+    importance: "内容の評価",
+    importanceValue: "{importance} / 5",
+    heat: "勢い",
+    heatLevels: {
+      "heat.h3": "非常に強い",
+      "heat.h2": "強い",
+      "heat.h1": "あり",
+      "heat.none": "目立った勢いはない",
+    },
+    decision: "判断",
+    decisions: {
+      "push.importance": "内容の評価が通知の基準に達した",
+      "push.borderline": "評価は基準すれすれだが、勢いがあるため通知",
+      "push.below_floor": "通知の基準には届かず、タイムラインにのみ掲載",
+      "product_release.below_floor":
+        "製品リリースとして拾ったが、その基準には届かず、タイムラインにのみ掲載",
+      "rubric.not_publishable": "掲載するほどの内容はないと判断",
+    },
+  },
+  "zh-CN": {
+    importance: "内容评分",
+    importanceValue: "{importance} / 5",
+    heat: "热度",
+    heatLevels: {
+      "heat.h3": "极高",
+      "heat.h2": "很高",
+      "heat.h1": "正在升温",
+      "heat.none": "未达到热度门槛",
+    },
+    decision: "判定",
+    decisions: {
+      "push.importance": "内容评分达到推送标准",
+      "push.borderline": "评分处在临界线上，凭热度获得推送",
+      "push.below_floor": "未达到推送标准，只收录到时间线",
+      "product_release.below_floor": "作为产品发布收录，但未达到相应标准，只收录到时间线",
+      "rubric.not_publishable": "判定为没有值得收录的内容",
+    },
+  },
+};

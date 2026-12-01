@@ -1,3 +1,4 @@
+import { iconPathSchema } from "@tracker/engine";
 import { AppError, isAppError, parse } from "@tracker/kernel";
 import { z } from "zod";
 
@@ -36,6 +37,9 @@ const productReleasesSchema = z.strictObject({
 });
 
 const configSchema = z.strictObject({
+  // The icon shown beside the source's entries: a path on the reader site, such as
+  // `/assets/icons/ycombinator.svg`. Unset shows the generic tile.
+  icon: iconPathSchema.nullable().default(null),
   pollEveryMinutes: z.int().min(1).max(60).default(5),
   // The board: how many of the front page's stories are ranked and sampled every poll.
   top: z.int().min(1).max(100).default(30),

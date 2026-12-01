@@ -15,6 +15,7 @@ The options are validated when the source is built. An invalid configuration thr
 
 | Option | Default | Meaning |
 | --- | --- | --- |
+| `icon` | None | The icon beside the source's entries: a path on the reader site, such as `/assets/icons/ycombinator.svg`. Unset shows the generic tile. |
 | `pollEveryMinutes` | 5 | Poll cadence. |
 | `top` | 30 | Board size: how many front-page stories are ranked and sampled each poll. |
 | `followLimit` | 100 | Stories that left the board and are still followed, at most 100 (one page of the search API). See [Following](#following). |
@@ -95,6 +96,8 @@ Each row is written alone, so whatever a cut-short poll wrote is consistent. A c
 | `title`, `publishedAt` | As Hacker News gives them |
 | `tags` | The relevance label (`core`, `adjacent` or `unrelated`); empty when unjudged |
 | `facts` | `storyId`; `heat`, `level` and `gates` at the qualifying sample; `relevance`; `productRelease` (qualified through the product-release gate alone); `points`, `comments`, `qualifiedAt` |
+| `origin` | "Hacker News", with the `icon` option |
+| `figure` | None |
 
 The facts never change afterwards: a refreshed reading is judged against the score the story qualified with. Proposing a key that already has an entry changes nothing.
 
@@ -250,6 +253,31 @@ The rule, `hn.story`, picks the first outcome that applies:
 - **Rule version.** The rule's `ruleVersion` covers the three `push` thresholds.
 
 The anchors in the prompt carry the editorial tuning: what the derivation cannot tell apart is scored apart by the model. A physical-access hardware exploit scores `fit` 1 and `impact` 0, because by the numbers alone a substantive `fit` 1 piece would be sent.
+
+## Presentation
+
+What the reader site shows for a story, without knowing it came from Hacker News:
+
+- **Origin and figure:** "Hacker News" with the `icon` option, and no figure.
+- **Pulse:** the entry's attention line, from the story's display history (see [State](#state)). A poll sets it for every published story whose history it extended, the stories it proposed included, after the board is written. Up to 48 heats are picked evenly from oldest to newest, always keeping the newest, and `at` is the newest point's time. A poll that added no point leaves the pulse as it was, and the deadline stops these writes like any other. The poll log line counts them as `pulsed`.
+- **Filter label** (`title`): コミュニティ, 社区, Community.
+- **Why it was selected** (`explain`): one row for each kind of reason the rule recorded, from `src/labels.ts`. A reason this rule does not know is left out. The rubric's importance is not labelled as importance (重要度), because the site's tier row already uses that word.
+
+| Row | ja | zh-CN | en |
+| --- | --- | --- | --- |
+| Importance label | 内容の評価 | 内容评分 | Editorial score |
+| `importance.<n>` | `{importance} / 5` | `{importance} / 5` | `{importance} / 5` |
+| Heat label | 勢い | 热度 | Heat |
+| `heat.h3` | 非常に強い | 极高 | Very high |
+| `heat.h2` | 強い | 很高 | High |
+| `heat.h1` | あり | 正在升温 | Rising |
+| `heat.none` | 目立った勢いはない | 未达到热度门槛 | Below the heat levels |
+| Decision label | 判断 | 判定 | Decision |
+| `push.importance` | 内容の評価が通知の基準に達した | 内容评分达到推送标准 | Its editorial score reached the bar for a notification |
+| `push.borderline` | 評価は基準すれすれだが、勢いがあるため通知 | 评分处在临界线上，凭热度获得推送 | A borderline score, carried over the bar by its heat |
+| `push.below_floor` | 通知の基準には届かず、タイムラインにのみ掲載 | 未达到推送标准，只收录到时间线 | Below the bar for a notification, so on the timeline only |
+| `product_release.below_floor` | 製品リリースとして拾ったが、その基準には届かず、タイムラインにのみ掲載 | 作为产品发布收录，但未达到相应标准，只收录到时间线 | Found as a product release but below the bar for one, so on the timeline only |
+| `rubric.not_publishable` | 掲載するほどの内容はないと判断 | 判定为没有值得收录的内容 | Nothing in it worth publishing |
 
 ## Tuning
 

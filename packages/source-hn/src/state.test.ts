@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LINE_POINTS, LINE_SLOT_MS, LINE_SPAN_MS, extendLine, lastHeat } from "./state.ts";
+import { pulseSchema } from "@tracker/engine";
+
+import { LINE_POINTS, LINE_SLOT_MS, LINE_SPAN_MS, extendLine, lastHeat, pulseOf } from "./state.ts";
 import type { LinePoint } from "./state.ts";
 
 const MINUTE = 60_000;
@@ -55,4 +57,27 @@ test("a point older than the newest in the history drops the newer ones, so the 
     [SLOT, 10, 1],
     [SLOT + 16 * MINUTE, 15, 3],
   ]);
+});
+
+test("a pulse picks at most 48 heats evenly from a display history, keeping both ends", () => {
+  assert.equal(pulseOf([]), null);
+  assert.deepEqual(pulseOf([[SLOT, 40, 1]]), { values: [40], at: SLOT });
+  const short: LinePoint[] = [
+    [SLOT, 10, 1],
+    [SLOT + 15 * MINUTE, 20.5, 2],
+  ];
+  assert.deepEqual(pulseOf(short), { values: [10, 20.5], at: SLOT + 15 * MINUTE });
+
+  const full: LinePoint[] = Array.from({ length: LINE_POINTS }, (_, i) => [
+    SLOT + i * LINE_SLOT_MS,
+    i % 101,
+    i,
+  ]);
+  const pulse = pulseOf(full);
+  assert.ok(pulse !== null);
+  assert.equal(pulse.values.length, 48);
+  assert.equal(pulse.values[0], 0);
+  assert.equal(pulse.values.at(-1), (LINE_POINTS - 1) % 101);
+  assert.equal(pulse.at, SLOT + (LINE_POINTS - 1) * LINE_SLOT_MS);
+  assert.ok(pulseSchema.safeParse(pulse).success);
 });

@@ -1,4 +1,5 @@
-import type { SourceState, Stored } from "@tracker/engine";
+import { MAX_PULSE_POINTS } from "@tracker/engine";
+import type { Pulse, SourceState, Stored } from "@tracker/engine";
 import type { Json } from "@tracker/kernel";
 import { parse } from "@tracker/kernel";
 import { z } from "zod";
@@ -166,6 +167,23 @@ export function extendLine(line: readonly LinePoint[], point: LinePoint): LinePo
     ([when]) => when > at - LINE_SPAN_MS && Math.floor(when / LINE_SLOT_MS) < slot,
   );
   return [...kept, point].slice(-LINE_POINTS);
+}
+
+/**
+ * An entry's pulse from a display history: at most `MAX_PULSE_POINTS` heats picked evenly from
+ * oldest to newest, always keeping the newest, observed when the newest was. Null for an empty
+ * history.
+ */
+export function pulseOf(line: readonly LinePoint[]): Pulse | null {
+  const newest = line.at(-1);
+  if (newest === undefined) return null;
+  const last = line.length - 1;
+  const kept = Math.min(line.length, MAX_PULSE_POINTS);
+  const values = Array.from({ length: kept }, (_, i) => {
+    const index = kept === 1 ? last : Math.round((i * last) / (kept - 1));
+    return line[index]?.[1] ?? newest[1];
+  });
+  return { values, at: newest[0] };
 }
 
 /** The heat of the newest point of a display history, 0 when it has none. */
