@@ -1,0 +1,299 @@
+import type { Json } from "@tracker/kernel";
+import { z } from "zod";
+
+import { documentSchema } from "./document.ts";
+import type { Document } from "./document.ts";
+
+// 3 is the most important tier: a route sends an entry whose tier is at least its `minTier`.
+export type Tier = 1 | 2 | 3;
+export type Outcome = "discard" | "timeline" | "notify";
+export type EntryStatus = "queued" | "reading" | "listed" | "discarded" | "failed";
+
+export interface EntrySeed<Facts> {
+  readonly key: string;
+  readonly url: string;
+  readonly title: string;
+  readonly publishedAt: number | null;
+  readonly tags: readonly string[];
+  readonly facts: Facts;
+}
+
+export interface Entry<Facts = Json> extends EntrySeed<Facts> {
+  readonly id: string;
+  readonly source: string;
+  readonly revision: number;
+  readonly readRevision: number;
+  readonly status: EntryStatus;
+  readonly outcome: Outcome | null;
+  readonly tier: Tier | null;
+  readonly readingId: string | null;
+  readonly listedAt: number | null;
+  readonly attempts: number;
+  readonly wakeAt: number | null;
+  readonly firstSeenAt: number;
+  readonly updatedAt: number;
+  readonly version: number;
+}
+
+export interface Usage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
+export interface Reading<Judgment = Json> {
+  readonly id: string;
+  readonly entryId: string;
+  readonly revision: number;
+  readonly inputHash: string;
+  readonly promptHash: string;
+  readonly model: string;
+  readonly document: Document | null;
+  readonly judgment: Judgment | null;
+  readonly nothingReason: string | null;
+  readonly evidenceRef: string | null;
+  readonly usage: Usage | null;
+  readonly createdAt: number;
+}
+
+export interface RuleRef {
+  readonly id: string;
+  readonly version: string;
+}
+
+export interface Verdict {
+  readonly entryId: string;
+  readonly seq: number;
+  readonly revision: number;
+  readonly readingId: string;
+  readonly rule: RuleRef;
+  readonly inputs: Json;
+  readonly outcome: Outcome;
+  readonly tier: Tier | null;
+  readonly reasons: readonly string[];
+  readonly createdAt: number;
+}
+
+export type VerdictDraft =
+  | { readonly outcome: "discard" | "timeline"; readonly reasons: readonly string[] }
+  | { readonly outcome: "notify"; readonly tier: Tier; readonly reasons: readonly string[] };
+
+export type DeliveryState =
+  | "pending"
+  | "sending"
+  | "sent"
+  | "failed"
+  | "unknown"
+  | "expired"
+  | "skipped";
+
+export interface Delivery {
+  readonly id: string;
+  readonly entryId: string;
+  // The output's key in the deployment (`Route.to`), not `Output.id`: two outputs of one kind
+  // are two destinations.
+  readonly output: string;
+  // A route id.
+  readonly route: string;
+  readonly tier: Tier;
+  readonly state: DeliveryState;
+  readonly skippedReason: string | null;
+  readonly attempts: number;
+  readonly notBefore: number | null;
+  readonly expiresAt: number;
+  readonly dryRun: boolean;
+  readonly providerMessageId: string | null;
+  readonly lastErrorCode: string | null;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+}
+
+export type Job =
+  | { readonly kind: "poll"; readonly source: string }
+  | { readonly kind: "read"; readonly entry: string }
+  | { readonly kind: "deliver"; readonly route: string };
+
+export interface Stored {
+  readonly key: string;
+  readonly value: Json;
+  readonly version: number;
+}
+
+export interface PollSchedule {
+  readonly source: string;
+  readonly nextPollAt: number;
+  readonly claimedUntil: number | null;
+  readonly lastPolledAt: number | null;
+  readonly consecutiveFailures: number;
+}
+
+export type Stage = Job["kind"];
+
+export interface Incident {
+  readonly source: string;
+  readonly stage: Stage;
+  readonly openedAt: number;
+  readonly lastFailedAt: number;
+  readonly failures: number;
+  readonly lastErrorCode: string;
+  readonly lastMessage: string;
+}
+
+const text = z.string().min(1);
+const epochMs = z.number().int().nonnegative();
+const count = z.number().int().nonnegative();
+const ordinal = z.number().int().positive();
+
+// Source ids and output keys. The same shape keeps them safe in URLs, keys and route ids.
+export const slugSchema = z
+  .string()
+  .max(64)
+  .regex(/^[a-z][a-z0-9-]*$/u);
+export const hashSchema = z.string().regex(/^[0-9a-f]{64}$/u);
+export const reasonSchema = z.string().regex(/^[a-z0-9][a-z0-9_.:-]*$/u);
+
+export const tierSchema = z.literal([1, 2, 3]);
+export const outcomeSchema = z.enum(["discard", "timeline", "notify"]);
+export const entryStatusSchema = z.enum(["queued", "reading", "listed", "discarded", "failed"]);
+export const deliveryStateSchema = z.enum([
+  "pending",
+  "sending",
+  "sent",
+  "failed",
+  "unknown",
+  "expired",
+  "skipped",
+]);
+export const stageSchema = z.enum(["poll", "read", "deliver"]);
+
+const tierMatchesOutcome = (row: { outcome: Outcome | null; tier: Tier | null }): boolean =>
+  (row.outcome === "notify") === (row.tier !== null);
+const tierRule = { error: "tier is set exactly when the outcome is notify", path: ["tier"] };
+
+export const entrySchema = z
+  .object({
+    id: hashSchema,
+    source: slugSchema,
+    key: text,
+    url: z.httpUrl(),
+    title: text,
+    publishedAt: epochMs.nullable(),
+    tags: z.array(text),
+    facts: z.json(),
+    revision: ordinal,
+    readRevision: count,
+    status: entryStatusSchema,
+    outcome: outcomeSchema.nullable(),
+    tier: tierSchema.nullable(),
+    readingId: hashSchema.nullable(),
+    listedAt: epochMs.nullable(),
+    attempts: count,
+    wakeAt: epochMs.nullable(),
+    firstSeenAt: epochMs,
+    updatedAt: epochMs,
+    version: ordinal,
+  })
+  .refine(tierMatchesOutcome, tierRule)
+  .refine((entry) => entry.readRevision <= entry.revision, {
+    error: "readRevision cannot be ahead of revision",
+    path: ["readRevision"],
+  }) satisfies z.ZodType<Entry>;
+
+export const usageSchema = z.object({
+  inputTokens: count,
+  outputTokens: count,
+}) satisfies z.ZodType<Usage>;
+
+export const readingSchema = z
+  .object({
+    id: hashSchema,
+    entryId: hashSchema,
+    revision: ordinal,
+    inputHash: hashSchema,
+    promptHash: hashSchema,
+    model: text,
+    document: documentSchema.nullable(),
+    judgment: z.json(),
+    nothingReason: text.nullable(),
+    evidenceRef: text.nullable(),
+    usage: usageSchema.nullable(),
+    createdAt: epochMs,
+  })
+  .refine((reading) => (reading.document === null) === (reading.nothingReason !== null), {
+    error: "a reading has either a document or a nothingReason",
+    path: ["nothingReason"],
+  }) satisfies z.ZodType<Reading>;
+
+export const ruleRefSchema = z.object({ id: text, version: text }) satisfies z.ZodType<RuleRef>;
+
+export const verdictSchema = z
+  .object({
+    entryId: hashSchema,
+    seq: ordinal,
+    revision: ordinal,
+    readingId: hashSchema,
+    rule: ruleRefSchema,
+    inputs: z.json(),
+    outcome: outcomeSchema,
+    tier: tierSchema.nullable(),
+    reasons: z.array(reasonSchema),
+    createdAt: epochMs,
+  })
+  .refine(tierMatchesOutcome, tierRule) satisfies z.ZodType<Verdict>;
+
+export const verdictDraftSchema = z.discriminatedUnion("outcome", [
+  z.object({ outcome: z.enum(["discard", "timeline"]), reasons: z.array(reasonSchema) }),
+  z.object({ outcome: z.literal("notify"), tier: tierSchema, reasons: z.array(reasonSchema) }),
+]) satisfies z.ZodType<VerdictDraft>;
+
+export const deliverySchema = z
+  .object({
+    id: hashSchema,
+    entryId: hashSchema,
+    output: slugSchema,
+    route: text,
+    tier: tierSchema,
+    state: deliveryStateSchema,
+    skippedReason: reasonSchema.nullable(),
+    attempts: count,
+    notBefore: epochMs.nullable(),
+    expiresAt: epochMs,
+    dryRun: z.boolean(),
+    providerMessageId: text.nullable(),
+    lastErrorCode: text.nullable(),
+    createdAt: epochMs,
+    updatedAt: epochMs,
+  })
+  .refine((delivery) => (delivery.state === "skipped") === (delivery.skippedReason !== null), {
+    error: "skippedReason is set exactly when the state is skipped",
+    path: ["skippedReason"],
+  }) satisfies z.ZodType<Delivery>;
+
+export const jobSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("poll"), source: slugSchema }),
+  z.object({ kind: z.literal("read"), entry: hashSchema }),
+  z.object({ kind: z.literal("deliver"), route: text }),
+]) satisfies z.ZodType<Job>;
+
+export const storedSchema = z.object({
+  key: z.string(),
+  value: z.json(),
+  version: ordinal,
+}) satisfies z.ZodType<Stored>;
+
+export const pollScheduleSchema = z.object({
+  source: slugSchema,
+  nextPollAt: epochMs,
+  claimedUntil: epochMs.nullable(),
+  lastPolledAt: epochMs.nullable(),
+  consecutiveFailures: count,
+}) satisfies z.ZodType<PollSchedule>;
+
+export const incidentSchema = z.object({
+  source: slugSchema,
+  stage: stageSchema,
+  openedAt: epochMs,
+  lastFailedAt: epochMs,
+  failures: ordinal,
+  lastErrorCode: text,
+  lastMessage: z.string(),
+}) satisfies z.ZodType<Incident>;
