@@ -11,6 +11,13 @@ export const CATEGORY_LABELS: Readonly<Record<LocaleId, Readonly<Record<Category
   "zh-CN": { breaking: "破坏性变更", new: "新增", change: "变更", fix: "修复" },
 };
 
+// The heading above a release's points.
+export const POINTS_TITLES: Readonly<Record<LocaleId, string>> = {
+  en: "What changes",
+  ja: "何が変わるか",
+  "zh-CN": "有哪些变化",
+};
+
 export function categoryLabel(locale: LocaleId, category: Category): string {
   return CATEGORY_LABELS[locale][category];
 }

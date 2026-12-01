@@ -12,7 +12,7 @@ import { offlineRun } from "./offline.ts";
 const PINNED: Readonly<Record<string, string>> = {
   timeline: "0c2f777784bf57f537c1a87ec393ad587c323b0966ba974846db532056cd5957",
   status: "1c25a03b7d6822833371f6669334e459f1af3287449bbc91a8786fe671109a4c",
-  entry: "1cf8cc5c8e0d97e8ddb5e65a20488b33d44ac8ac913b3176c9132537e7fa7300",
+  entry: "5025ae1c4fd15e7c9d515e8f1a315d45f3c015261d4b466bccdda458440b4763",
   stylesheet: "e8eb8782e45e7906c1fe58adf4f0304d3331b2640f6f69eaf0a492dbb844628f",
   notFound: "edcf5ea75e50121fe347ddec26f873ab15dae2adbeda5d911cea24d3f554b4c8",
   sourcePage: "edcf5ea75e50121fe347ddec26f873ab15dae2adbeda5d911cea24d3f554b4c8",

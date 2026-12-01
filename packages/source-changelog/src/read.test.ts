@@ -96,6 +96,7 @@ test("a reading becomes a document from the closed block vocabulary", async () =
     blocks: [
       {
         kind: "points",
+        title: "What changes",
         items: [
           { text: "Removed the legacy `--old` flag.", label: "Breaking", strong: true },
           {
@@ -175,16 +176,18 @@ test("the six-point cap keeps the model's order, then groups by category", async
   );
 });
 
-test("category labels follow the deployment locale", async () => {
+test("the points title and category labels follow the deployment locale", async () => {
   const { entry, blobs } = await release();
-  for (const [locale, labels] of [
-    ["ja", ["破壊的変更", "追加", "修正"]],
-    ["zh-CN", ["破坏性变更", "新增", "修复"]],
+  for (const [locale, title, labels] of [
+    ["ja", "何が変わるか", ["破壊的変更", "追加", "修正"]],
+    ["zh-CN", "有哪些变化", ["破坏性变更", "新增", "修复"]],
+    ["en", "What changes", ["Breaking", "New", "Fixed"]],
   ] as const) {
     const result = await read(entry, blobs, reading, locale).outcome;
     assert.ok(result.kind === "document");
     const points = result.document.blocks[0];
     assert.ok(points?.kind === "points");
+    assert.equal(points.title, title);
     assert.deepEqual(
       points.items.map((item) => item.label),
       labels,
@@ -212,6 +215,7 @@ test("hostile model prose is cleaned before it enters the document", async () =>
   assert.deepEqual(result.document.blocks, [
     {
       kind: "points",
+      title: "What changes",
       items: [{ text: "Hooks run in parallel now.", note: "Faster turns.", label: "Changed" }],
     },
   ]);
