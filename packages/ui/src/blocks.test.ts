@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Block } from "@tracker/engine";
+
+import { renderBlock } from "./blocks.ts";
+import type { BlockCopy } from "./blocks.ts";
+import { renderToString } from "./html.ts";
+
+const copy: BlockCopy = { points: "Key points", discussion: "Discussion", quote: "Quote" };
+const HOSTILE = `<script>alert("x")</script><img src=x onerror='y'>&`;
+
+const render = (block: Block): Promise<string> => renderToString(renderBlock(block, copy));
+
+test("points render their title, labels, texts and notes in order", async () => {
+  const out = await render({
+    kind: "points",
+    title: "What changed",
+    items: [{ label: "New", text: "First point", note: "A note" }, { text: "Second point" }],
+  });
+  assert.match(out, /<h2>What changed<\/h2>/u);
+  assert.match(out, /point-label">New<\/span>/u);
+  assert.match(out, /point-note">A note<\/span>/u);
+  assert.ok(out.indexOf("First point") < out.indexOf("Second point"));
+  assert.equal(out.match(/<li>/gu)?.length, 2);
+});
+
+test("points without a title fall back to the locale heading", async () => {
+  const out = await render({ kind: "points", items: [{ text: "Only" }] });
+  assert.match(out, /<h2>Key points<\/h2>/u);
+  assert.doesNotMatch(out, /point-label|point-note/u);
+});
+
+test("a discussion renders its summary and each stance with its quote", async () => {
+  const out = await render({
+    kind: "discussion",
+    summary: "People disagree.",
+    stances: [
+      { label: "For", text: "It helps.", quote: "Ship it" },
+      { label: "Against", text: "It hurts." },
+    ],
+  });
+  assert.match(out, /<h2>Discussion<\/h2>/u);
+  assert.match(out, /<p>People disagree\.<\/p>/u);
+  assert.match(out, /stance-label">For<\/span>/u);
+  assert.match(out, /<blockquote class="stance-quote"><p>Ship it<\/p><\/blockquote>/u);
+  assert.equal(out.match(/<blockquote/gu)?.length, 1);
+});
+
+test("a discussion with no stances renders no empty list", async () => {
+  const out = await render({ kind: "discussion", summary: "Quiet.", stances: [] });
+  assert.doesNotMatch(out, /<ul/u);
+});
+
+test("a quote renders its text and source as plain text", async () => {
+  const out = await render({ kind: "quote", text: "Words.", source: "Someone" });
+  assert.match(out, /<blockquote><p>Words\.<\/p><\/blockquote>/u);
+  assert.match(out, /<figcaption>Someone<\/figcaption>/u);
+  assert.doesNotMatch(await render({ kind: "quote", text: "Words." }), /figcaption/u);
+});
+
+test("every text field of every block kind is escaped", async () => {
+  const blocks: Block[] = [
+    {
+      kind: "points",
+      title: HOSTILE,
+      items: [{ text: HOSTILE, note: HOSTILE, label: HOSTILE }],
+    },
+    {
+      kind: "discussion",
+      summary: HOSTILE,
+      stances: [{ label: HOSTILE, text: HOSTILE, quote: HOSTILE }],
+    },
+    { kind: "quote", text: HOSTILE, source: HOSTILE },
+  ];
+  for (const block of blocks) {
+    const out = await render(block);
+    assert.doesNotMatch(out, /<script|<img|onerror='/u);
+    assert.match(out, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/u);
+    assert.match(out, /&#39;y&#39;&gt;&amp;/u);
+  }
+});

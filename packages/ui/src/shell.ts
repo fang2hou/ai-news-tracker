@@ -1,0 +1,112 @@
+import { html, nothing } from "./html.ts";
+import type { Html } from "./html.ts";
+
+export interface OpenGraph {
+  readonly type: "website" | "article";
+  readonly title: string;
+  readonly description: string;
+  readonly url: string;
+  readonly siteName: string;
+  // `zh_CN`, `ja_JP`, `en_US`.
+  readonly locale: string;
+  readonly publishedTime?: string;
+  readonly modifiedTime?: string;
+}
+
+export interface NavItem {
+  readonly href: string;
+  readonly label: string;
+  readonly current: boolean;
+}
+
+export interface ShellProps {
+  readonly lang: string;
+  readonly title: string;
+  readonly description: string;
+  readonly canonical: string | null;
+  readonly openGraph: OpenGraph | null;
+  // Error pages are not worth indexing.
+  readonly noindex: boolean;
+  readonly stylesheet: string;
+  readonly siteName: string;
+  readonly skipLink: string;
+  readonly nav: { readonly label: string; readonly items: readonly NavItem[] };
+  readonly main: Html;
+}
+
+function openGraphTags(og: OpenGraph): Html {
+  return html`<meta property="og:type" content="${og.type}" />
+    <meta property="og:title" content="${og.title}" />
+    <meta property="og:description" content="${og.description}" />
+    <meta property="og:url" content="${og.url}" />
+    <meta property="og:site_name" content="${og.siteName}" />
+    <meta property="og:locale" content="${og.locale}" />
+    ${
+      og.publishedTime === undefined
+        ? nothing
+        : html`<meta property="article:published_time" content="${og.publishedTime}" />`
+    }
+    ${
+      og.modifiedTime === undefined
+        ? nothing
+        : html`<meta property="article:modified_time" content="${og.modifiedTime}" />`
+    }
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="${og.title}" />
+    <meta name="twitter:description" content="${og.description}" />`;
+}
+
+const MARK = html`<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+  <rect width="32" height="32" rx="8" fill="#444139" />
+  <path
+    d="M6 17h5l2.5-5 4 9 2.5-4H26"
+    fill="none"
+    stroke="#D9B867"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>`;
+
+/** The whole document: head, skip link, header with navigation, the page's main, footer. */
+export function documentShell(props: ShellProps): Html {
+  const items = props.nav.items.map(
+    (item) =>
+      html`<li>
+        <a href="${item.href}" ${item.current ? html`aria-current="page"` : nothing}
+          >${item.label}</a
+        >
+      </li>`,
+  );
+  return html`<!doctype html>
+    <html lang="${props.lang}">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>${props.title}</title>
+        <meta name="description" content="${props.description}" />
+        ${props.noindex ? html`<meta name="robots" content="noindex" />` : nothing}
+        ${props.canonical === null ? nothing : html`<link rel="canonical" href="${props.canonical}" />`}
+        ${props.openGraph === null ? nothing : openGraphTags(props.openGraph)}
+        <meta name="theme-color" content="#F7F5F0" />
+        <link rel="stylesheet" href="${props.stylesheet}" />
+      </head>
+      <body>
+        <a class="skip-link" href="#main">${props.skipLink}</a>
+        <header class="site-header">
+          <div class="wrap header-inner">
+            <a class="brand" href="/">${MARK}<span>${props.siteName}</span></a>
+            <nav class="site-nav" aria-label="${props.nav.label}">
+              <ul>
+                ${items}
+              </ul>
+            </nav>
+          </div>
+        </header>
+        <main id="main" class="wrap" tabindex="-1">${props.main}</main>
+        <footer class="site-footer">
+          <div class="wrap"><p>${props.siteName}</p></div>
+        </footer>
+      </body>
+    </html>`;
+}
