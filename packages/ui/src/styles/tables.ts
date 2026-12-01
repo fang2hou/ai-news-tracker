@@ -14,12 +14,13 @@ export const tables = `.edge-title { position: relative; justify-self: start; ma
 a:has(> .badge) { text-decoration: none; }
 
 .data-table-wrap { margin-top: 2.75rem; }
-.data-table { width: 100%; border-collapse: collapse; }
+.data-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .data-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .data-table th { padding: 0 0 0.5rem; border-bottom: 2px solid var(--ink); color: var(--muted); font-size: 0.8125rem; font-weight: 700; line-height: 1.375rem; text-align: left; white-space: nowrap; }
 .data-table td { padding: 1.25rem 0; border-bottom: 1px solid var(--wash); vertical-align: middle; }
 .data-table .num { width: 4.75rem; text-align: left; }
 .data-table .center { width: 6.75rem; text-align: center; }
+.data-table :is(th, td):not(.num, .lead, .center) { width: 15rem; }
 .data-table td.lead { padding-right: 2rem; }
 .data-table td.lead a { color: var(--ink); text-decoration: none; }
 .data-table td.lead a:hover { text-decoration: underline; }
@@ -39,7 +40,7 @@ a:has(> .badge) { text-decoration: none; }
 .board-left { margin-top: 3.75rem; }
 .board-left h2 { font-size: 1.375rem; font-weight: 800; line-height: 2.125rem; }
 .board-left .data-table-wrap { margin-top: 1rem; }
-.board-left thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.board-left thead th { height: 0; padding: 0; border: 0; overflow: hidden; color: transparent; font-size: 0; line-height: 0; }
 .board-left tbody tr:first-child td { border-top: 2px solid var(--ink); }
 .board-left tbody tr:last-child td { border-bottom: 0; }
 
