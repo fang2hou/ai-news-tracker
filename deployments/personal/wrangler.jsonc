@@ -1,0 +1,55 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-news-tracker-next",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-17",
+  "workers_dev": false,
+  "env": {
+    "dev": {
+      "name": "ai-news-tracker-next-dev",
+      "workers_dev": true,
+      "preview_urls": false,
+      "observability": { "enabled": true },
+      "triggers": { "crons": ["* * * * *"] },
+      "vars": {
+        "PAUSE_AI": "false",
+        "PAUSE_NOTIFICATIONS": "false",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ai-news-tracker-next-dev",
+          "database_id": "PLACEHOLDER-run-wrangler-d1-create-and-paste-the-database_id",
+        },
+      ],
+      "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "ai-news-tracker-next-blobs-dev" }],
+      "queues": {
+        "producers": [
+          { "binding": "POLL_QUEUE", "queue": "ai-news-tracker-next-poll-dev" },
+          { "binding": "READ_QUEUE", "queue": "ai-news-tracker-next-read-dev" },
+          { "binding": "DELIVER_QUEUE", "queue": "ai-news-tracker-next-deliver-dev" },
+        ],
+        "consumers": [
+          {
+            "queue": "ai-news-tracker-next-poll-dev",
+            "max_batch_size": 1,
+            "max_concurrency": 2,
+            "max_retries": 3,
+          },
+          {
+            "queue": "ai-news-tracker-next-read-dev",
+            "max_batch_size": 1,
+            "max_concurrency": 2,
+            "max_retries": 3,
+          },
+          {
+            "queue": "ai-news-tracker-next-deliver-dev",
+            "max_batch_size": 10,
+            "max_concurrency": 1,
+            "max_retries": 3,
+          },
+        ],
+      },
+    },
+  },
+}

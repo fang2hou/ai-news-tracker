@@ -15,13 +15,21 @@ run = "oxlint --ignore-pattern 'tooling/boundary-fixtures/**'"
 run = "node tooling/boundaries.ts"
 
 [tasks.typecheck]
-run = ["tsc --project tsconfig.json", "pnpm --recursive exec tsc --project tsconfig.json"]
+run = [
+  "tsc --project tsconfig.json",
+  "pnpm --recursive exec tsc --project tsconfig.json",
+  "pnpm --recursive --if-present run typecheck:worker",
+]
 
 [tasks.check]
 depends = ["format-check", "lint", "boundaries", "typecheck"]
 
 [tasks.test]
 run = "node tooling/test.ts"
+
+[tasks.serve]
+description = "Serve the personal deployment's reader site locally, offline, from the saved fixtures"
+run = "node deployments/personal/src/serve.ts"
 
 [tasks.fix]
 run = ["oxlint --fix --ignore-pattern 'tooling/boundary-fixtures/**'", "oxfmt"]
