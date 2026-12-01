@@ -91,3 +91,10 @@ test("every motion plays only without a reduced-motion preference, and rests in 
   }
   assert.match(guarded, /@view-transition \{ navigation: auto; \}/u);
 });
+
+test("an icon that fails to load is covered by the generic tile, which browsers draw only then", () => {
+  assert.match(
+    stylesheet,
+    /\.tile img::after \{ content: ""; position: absolute; inset: 0; background: var\(--wash\);/u,
+  );
+});
