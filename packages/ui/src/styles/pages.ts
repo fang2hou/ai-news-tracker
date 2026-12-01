@@ -4,59 +4,6 @@ export const pages = `
 .page-head h1 { font-size: clamp(2.25rem, 6vw, 3.5rem); font-weight: 600; letter-spacing: -0.02em; }
 .lede { margin-top: 0.75rem; color: var(--muted); font-size: 1.125rem; }
 
-
-
-  display: inline-block;
-  padding: 0.625rem 1.25rem;
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.back { display: inline-block; margin-bottom: 1.5rem; font-weight: 500; text-decoration: none; }
-.back:hover { text-decoration: underline; }
-.back::before { content: "‹"; margin-right: 0.5rem; }
-.entry-head { padding-bottom: 2rem; margin-bottom: 2rem; border-bottom: 1px solid var(--line); }
-.entry-head h1 { margin-top: 0.75rem; font-size: clamp(2rem, 5.5vw, 3.25rem); letter-spacing: -0.02em; max-width: 48rem; }
-.entry-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 1.25rem 0 0; color: var(--muted); }
-.entry-meta div { display: flex; gap: 0.5rem; }
-.entry-meta dt { font-weight: 500; }
-.entry-meta dd { margin: 0; }
-.entry-body { display: grid; gap: 2.5rem; }
-@media (min-width: 60rem) { .entry-body { grid-template-columns: minmax(0, 1fr) 22rem; gap: 3rem; align-items: start; } }
-.entry-main { display: grid; gap: 2.5rem; min-width: 0; }
-.insight { padding: 1.5rem; background: var(--highlight); border: 1px solid var(--highlight-line); border-radius: var(--radius); }
-.insight h2 { display: flex; align-items: center; gap: 0.75rem; font-size: 1.375rem; }
-.insight h2::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--gold); flex: none; }
-.insight p { margin-top: 0.75rem; font-size: 1.125rem; line-height: 1.75; }
-.block h2 { font-size: 1.5rem; margin-bottom: 1rem; }
-.block > p { margin-bottom: 1rem; }
-.points, .stances { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
-.points li { position: relative; padding-left: 1.25rem; display: grid; gap: 0.125rem; }
-.points li::before { content: ""; position: absolute; left: 0; top: 0.7em; width: 0.375rem; height: 0.375rem; border-radius: 50%; background: var(--gold); }
-.point-label { font-weight: 600; }
-.point-note { color: var(--muted); font-size: 0.9375rem; }
-.stance { padding: 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
-.stance-label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
-blockquote { margin: 0.75rem 0 0; padding-left: 1rem; border-left: 3px solid var(--gold); color: var(--muted); }
-.block-quote figure { margin: 0; }
-.block-quote blockquote { margin: 0; font-size: 1.125rem; color: var(--ink); }
-.block-quote figcaption { margin-top: 0.5rem; padding-left: 1rem; color: var(--muted); font-size: 0.875rem; }
-.sources { padding: 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.sources h2 { font-size: 1.375rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--line); }
-.sources ul { list-style: none; margin: 0; padding: 0; }
-.sources li { border-bottom: 1px solid var(--line); }
-.sources li:last-child { border-bottom: 0; }
-.source-link { display: block; padding: 0.875rem 0; color: var(--ink); text-decoration: none; }
-.source-link:hover .source-name { color: var(--gold-ink); text-decoration: underline; }
-.source-name { display: block; font-weight: 500; }
-.source-name::after { content: " ↗"; color: var(--gold-ink); }
-.source-host { display: block; color: var(--muted); font-size: 0.875rem; }
-.attribution { color: var(--muted); }
-
 .status-ok { display: flex; align-items: center; gap: 0.875rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-size: 1.125rem; }
 .status-ok::before { content: ""; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px var(--highlight-line); flex: none; }
 .incidents { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
@@ -71,7 +18,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .error-page { max-width: 40rem; padding: 2rem 0; }
 .error-page h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); }
 .error-page p { margin-top: 1.5rem; }
-
 
 .page-meta { margin-top: 0.5rem; color: var(--muted); font-size: 0.9375rem; }
 .notice { margin-bottom: 1.5rem; padding: 1rem 1.25rem; background: var(--highlight); border: 1px solid var(--highlight-line); border-left: 4px solid var(--gold); border-radius: 12px; }

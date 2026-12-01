@@ -29,7 +29,7 @@ The platform does not migrate the database. The entry points run `migrate` first
 export default cloudflare(deployment, { site: createSite }); // { fetch, scheduled, queue }
 ```
 
-A platform may not import `@tracker/site`, so the deployment passes the site's factory. `SiteParts` has the shape of the site's `SiteOptions` (`store`, `locale`, `siteOrigin`, `clock`, `timeZone`, `logger`, plus the deployment's `sources` and a `state` reader that gives each source's pages its own state), so `createSite` itself is the factory and the composition file needs no wrapper. The other options are the engine's timing overrides, the platform options, the log level, and a `write` for tests.
+A platform may not import `@tracker/site`, so the deployment passes the site's factory. `SiteParts` has the shape of the site's `SiteOptions` (`store`, `locale`, `siteOrigin`, `clock`, `timeZone`, `logger`, plus the deployment's `sources` and `routes`, and a `state` reader that gives each source's pages and panels its own state), so `createSite` itself is the factory and the composition file needs no wrapper. The other options are the engine's timing overrides, the platform options, the log level, and a `write` for tests.
 
 | Handler | Does |
 | --- | --- |

@@ -1,4 +1,4 @@
-import type { EngineStore, LocaleId, LocalePack, Source } from "@tracker/engine";
+import type { EngineStore, LocaleId, LocalePack, Route, Source } from "@tracker/engine";
 import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import type { Clock, Logger } from "@tracker/kernel";
 import { formatDateTime } from "@tracker/locale";
@@ -29,7 +29,10 @@ export interface SiteOptions {
   // The deployment's sources. Each page a source mounts is served at /s/<source>/<page>.
   // oxlint-disable-next-line typescript/no-explicit-any -- sources with different Facts and Judgment share no other type; a page uses neither
   readonly sources?: readonly Source<any, any>[];
-  // Reads one source's private state. Required when a source mounts a page.
+  // The deployment's routes. An entry page reads a route's quiet hours to tell a notification
+  // held for the night from one waiting its turn.
+  readonly routes?: readonly Route[];
+  // Reads one source's private state. Required when a source mounts a page or a panel.
   readonly state?: (source: string) => StateReader;
 }
 
@@ -181,7 +184,11 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     if (id !== undefined) {
       const listed = await findListed(store, id);
       if (listed === null) throw new NotFound();
-      return htmlResponse(entryPage(ctx, listed), 200, CACHE.page);
+      return htmlResponse(
+        entryPage(ctx, { store, sources, routes: options.routes ?? [] }, listed),
+        200,
+        CACHE.page,
+      );
     }
     throw new NotFound();
   }

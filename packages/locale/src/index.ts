@@ -4,6 +4,7 @@ export {
   formatCount,
   formatDateTime,
   formatDay,
+  formatMoment,
   formatRelativeTime,
 } from "./format.ts";
 export type { Instant } from "./format.ts";

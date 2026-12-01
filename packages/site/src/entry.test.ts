@@ -1,0 +1,274 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { routeId } from "@tracker/engine";
+import type { Delivery, EngineStore, Route, Source, Tier, Verdict } from "@tracker/engine";
+import { manualClock, memoryStore } from "@tracker/engine/memory";
+import {
+  deliveryRow,
+  documentRow,
+  entryRow,
+  fakeHash,
+  readingRow,
+  verdictRow,
+} from "@tracker/engine/testing";
+import { AppError } from "@tracker/kernel";
+import { pack } from "@tracker/locale";
+
+import { notificationState } from "./pages/entry.ts";
+import { createSite } from "./site.ts";
+import type { SiteOptions } from "./site.ts";
+
+const ORIGIN = "https://news.example.org";
+const MINUTE = 60_000;
+const HOSTILE = `"><script>alert(1)</script><img src=x onerror=alert(2)>`;
+
+// 2026-01-02 12:00 in Tokyo; 23:30 there is inside the quiet hours below.
+const NOON = Date.UTC(2026, 0, 2, 3, 0);
+const NIGHT = Date.UTC(2026, 0, 2, 14, 30);
+const QUIET = { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" } as const;
+
+const ROUTES: readonly Route[] = [
+  { from: "alpha", to: "news", minTier: 1, quiet: QUIET, expiresAfterHours: 6 },
+  { from: "alpha", to: "ops", minTier: 3, expiresAfterHours: 6 },
+];
+const NEWS = routeId({ from: "alpha", to: "news" });
+const OPS = routeId({ from: "alpha", to: "ops" });
+
+function source(explain?: Source<unknown, unknown>["explain"]): Source<unknown, unknown> {
+  return {
+    id: "alpha",
+    pollEveryMinutes: 5,
+    facts: { parse: (value: unknown) => value } as never,
+    judgment: { parse: (value: unknown) => value } as never,
+    rule: { id: "alpha.rule", version: "1" },
+    title: { en: "Alpha", ja: "Alpha", "zh-CN": "Alpha" },
+    read: () => Promise.reject(new AppError("internal", "not read here")),
+    decide: () => ({ outcome: "timeline", reasons: [] }),
+    ...(explain === undefined ? {} : { explain }),
+  };
+}
+
+// The rows a source would write: each reason as its own row, under the verdict's tier.
+const echo: NonNullable<Source<unknown, unknown>["explain"]> = ({ verdict }) =>
+  verdict.reasons.map((reason) => ({ label: `Reason ${String(verdict.tier)}`, value: reason }));
+
+interface Seed {
+  readonly tier: Tier | null;
+  readonly verdicts?: readonly Partial<Omit<Verdict, "seq">>[];
+  readonly deliveries?: readonly Partial<Delivery>[];
+}
+
+async function seed(store: EngineStore, item: Seed): Promise<string> {
+  const readingId = fakeHash("reading:e");
+  const entry = entryRow({
+    key: "e",
+    status: "listed",
+    outcome: item.tier === null ? "timeline" : "notify",
+    tier: item.tier,
+    readRevision: 1,
+    readingId,
+    listedAt: NOON - 60 * MINUTE,
+    publishedAt: NOON - 80 * MINUTE,
+    origin: { name: "Tool", icon: null },
+    figure: "2.4.0",
+  });
+  await store.insertEntry(entry);
+  await store.putReading(readingRow({ id: readingId, entryId: entry.id, document: documentRow() }));
+  for (const verdict of item.verdicts ?? []) {
+    await store.appendVerdict(verdictRow({ entryId: entry.id, readingId, ...verdict }));
+  }
+  for (const [index, delivery] of (item.deliveries ?? []).entries()) {
+    await store.insertDelivery(
+      deliveryRow({
+        entryId: entry.id,
+        output: index === 0 ? "news" : "ops",
+        route: index === 0 ? NEWS : OPS,
+        ...delivery,
+      }),
+    );
+  }
+  return entry.id;
+}
+
+function site(store: EngineStore, now: number, overrides: Partial<SiteOptions> = {}) {
+  return createSite({
+    store,
+    locale: pack("en"),
+    siteOrigin: ORIGIN,
+    clock: manualClock(now),
+    timeZone: "Asia/Tokyo",
+    sources: [source(echo)],
+    routes: ROUTES,
+    ...overrides,
+  });
+}
+
+async function why(
+  store: EngineStore,
+  id: string,
+  now = NOON,
+  overrides: Partial<SiteOptions> = {},
+) {
+  const response = await site(store, now, overrides)(new Request(`${ORIGIN}/e/${id}`));
+  const body = (await response.text()).replaceAll(/\s+/gu, " ");
+  const panel = /<section class="why"[^]*?<\/section>/u.exec(body)?.[0] ?? "";
+  const rows = [
+    ...panel.matchAll(/<dt>([^<]*)<\/dt> <dd>(?:<svg[^]*?<\/svg>)?<span>([^]*?)<\/span><\/dd>/gu),
+  ].map((match) => `${match[1] ?? ""}: ${(match[2] ?? "").replaceAll(/<[^>]+>/gu, "")}`);
+  return { status: response.status, body, rows };
+}
+
+test("the reasons panel shows the tier, the source's rows, and a sent notification with its time", async () => {
+  const store = memoryStore();
+  const id = await seed(store, {
+    tier: 3,
+    verdicts: [{ outcome: "notify", tier: 3, reasons: ["release.fresh", "impact.3"] }],
+    deliveries: [{ state: "sent", tier: 3, updatedAt: NOON - 58 * MINUTE }],
+  });
+  const { status, rows, body } = await why(store, id);
+  assert.equal(status, 200);
+  assert.deepEqual(rows, [
+    "Importance: Must read",
+    "Reason 3: release.fresh",
+    "Reason 3: impact.3",
+    "Notification: Sent",
+    "Sent at: 11:02",
+  ]);
+  assert.match(body, /<h2 id="why-title">Why this was selected<\/h2>/u);
+  assert.match(body, /<dd><svg class="icon icon-bell"/u);
+  assert.match(body, /<span class="edge-figure latin">2\.4\.0<\/span>/u);
+});
+
+test("the rows come from the latest verdict that placed the entry, not from the last one", async () => {
+  const store = memoryStore();
+  const id = await seed(store, {
+    tier: 2,
+    verdicts: [
+      { outcome: "notify", tier: 1, reasons: ["first"] },
+      { outcome: "notify", tier: 2, reasons: ["placing"] },
+      { outcome: "timeline", tier: null, reasons: ["later.reading"] },
+    ],
+  });
+  const { rows } = await why(store, id);
+  assert.deepEqual(rows.slice(0, 2), ["Importance: Important", "Reason 2: placing"]);
+  assert.ok(!rows.some((row) => row.includes("later.reading") || row.includes("first")));
+});
+
+test("each notification state reads in the locale's words, with its time where it has one", async () => {
+  const cases: readonly [string, Seed, number, readonly string[]][] = [
+    ["waiting", { tier: 2, deliveries: [{ state: "pending" }] }, NOON, ["Notification: Waiting"]],
+    [
+      "held for the night",
+      { tier: 2, deliveries: [{ state: "pending" }] },
+      NIGHT,
+      ["Notification: Held for the night", "Sends at: Jan 3, 07:00"],
+    ],
+    ["sending", { tier: 2, deliveries: [{ state: "sending" }] }, NOON, ["Notification: Waiting"]],
+    [
+      "below the floor",
+      { tier: 1, deliveries: [{ state: "skipped", skippedReason: "below_tier" }] },
+      NOON,
+      ["Notification: Below the bar"],
+    ],
+    [
+      "a dry run",
+      { tier: 2, deliveries: [{ state: "sent", dryRun: true }] },
+      NOON,
+      ["Notification: Dry run, not sent"],
+    ],
+    ["none", { tier: null }, NOON, ["Notification: None"]],
+    ["expired", { tier: 2, deliveries: [{ state: "expired" }] }, NOON, ["Notification: None"]],
+    ["failed", { tier: 2, deliveries: [{ state: "failed" }] }, NOON, ["Notification: None"]],
+    ["unknown", { tier: 2, deliveries: [{ state: "unknown" }] }, NOON, ["Notification: None"]],
+    [
+      "the most advanced of two routes",
+      {
+        tier: 2,
+        deliveries: [
+          { state: "skipped", skippedReason: "below_tier" },
+          { state: "sent", updatedAt: NOON - 30 * MINUTE },
+        ],
+      },
+      NOON,
+      ["Notification: Sent", "Sent at: 11:30"],
+    ],
+  ];
+  for (const [name, item, now, expected] of cases) {
+    const store = memoryStore();
+    const id = await seed(store, item);
+    const { rows } = await why(store, id, now);
+    assert.deepEqual(
+      rows.slice(rows.findIndex((row) => row.startsWith("Notification"))),
+      expected,
+      name,
+    );
+  }
+});
+
+test("a pending delivery on a route the site does not know is waiting, never held", () => {
+  const pending = deliveryRow({ state: "pending", route: "gone>news" });
+  assert.deepEqual(notificationState([pending], ROUTES, NIGHT), { state: "waiting", at: null });
+  assert.deepEqual(notificationState([], ROUTES, NIGHT), { state: "none", at: null });
+});
+
+test("the notification words come from each locale", async () => {
+  const store = memoryStore();
+  const id = await seed(store, { tier: 1, deliveries: [{ state: "pending" }] });
+  for (const [locale, words] of [
+    [
+      "ja",
+      [
+        "この記事が選ばれた理由",
+        "重要度",
+        "注目",
+        "通知",
+        "夜間保留",
+        "送信予定",
+        "公開",
+        "原文を読む",
+      ],
+    ],
+    [
+      "zh-CN",
+      [
+        "为什么选了这篇",
+        "重要程度",
+        "值得一看",
+        "推送",
+        "夜间暂缓",
+        "预计推送",
+        "发布",
+        "阅读原文",
+      ],
+    ],
+  ] as const) {
+    const { body } = await why(store, id, NIGHT, { locale: pack(locale) });
+    for (const word of words) assert.ok(body.includes(word), `${locale}: ${word}`);
+  }
+});
+
+test("hostile explain rows, origins and figures are escaped", async () => {
+  const store = memoryStore();
+  const id = await seed(store, {
+    tier: 2,
+    verdicts: [{ outcome: "notify", tier: 2, reasons: ["x"] }],
+  });
+  const { body } = await why(store, id, NOON, {
+    sources: [source(() => [{ label: HOSTILE, value: HOSTILE }])],
+  });
+  assert.doesNotMatch(body, /<script|<img src=x/u);
+  assert.match(body, /<dt>&quot;&gt;&lt;script&gt;/u);
+});
+
+test("an entry page without routes or an explain still renders its reasons", async () => {
+  const store = memoryStore();
+  const id = await seed(store, {
+    tier: 2,
+    verdicts: [{ outcome: "notify", tier: 2, reasons: ["x"] }],
+    deliveries: [{ state: "pending" }],
+  });
+  const { status, rows } = await why(store, id, NIGHT, { sources: [source()], routes: [] });
+  assert.equal(status, 200);
+  assert.deepEqual(rows, ["Importance: Important", "Notification: Waiting"]);
+});

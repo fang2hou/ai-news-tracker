@@ -28,6 +28,8 @@ export interface SiteParts {
   readonly timeZone: string;
   readonly logger: Logger;
   readonly sources: Deployment["sources"];
+  // The routes, so an entry page can tell a notification held for quiet hours.
+  readonly routes: Deployment["routes"];
   // Reads one source's private state; the site gives a source's pages only these two reads.
   readonly state: (source: string) => Pick<SourceState, "get" | "list">;
 }
@@ -180,6 +182,7 @@ export function cloudflare<Env extends CloudflareEnv>(
         timeZone: deployment.timeZone,
         logger: isolate.log.child({ part: "site" }),
         sources: deployment.sources,
+        routes: deployment.routes,
         state: (source) => isolate.platform.state(source),
       });
       return site(request);

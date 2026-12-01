@@ -129,6 +129,7 @@ test("fetch hands the site the deployment's sources and each source's own state 
   const [parts] = sites;
   assert.ok(parts !== undefined);
   assert.equal(parts.sources, deployment.sources);
+  assert.equal(parts.routes, deployment.routes);
   assert.equal((await parts.state("alpha").get("meta", "polled"))?.value, TEST_EPOCH);
   assert.equal(await parts.state("beta").get("meta", "polled"), null);
 });
