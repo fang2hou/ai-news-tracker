@@ -35,26 +35,40 @@ export const MODELS: RoleTargets = {
   ],
 };
 
+// Each source's own public mark, served from `assets/icons/`.
+export const ICONS = {
+  claude: "/assets/icons/claude.svg",
+  openai: "/assets/icons/openai.png",
+  antigravity: "/assets/icons/ag-apple-touch-icon.png",
+  ohMyPi: "/assets/icons/ohmypi.png",
+  orca: "/assets/icons/orca-crop.png",
+  pi: "/assets/icons/pi.png",
+  hackerNews: "/assets/icons/ycombinator.svg",
+} as const;
+
 export const WATCH = [
   page("claude-code", {
     label: "Claude Code",
     pageUrl: "https://code.claude.com/docs/en/changelog",
     fetchUrl: "https://code.claude.com/docs/en/changelog.md",
+    icon: ICONS.claude,
   }),
   page("chatgpt", {
     label: "ChatGPT & Codex",
     pageUrl: "https://learn.chatgpt.com/docs/changelog",
     parser: "openai",
+    icon: ICONS.openai,
   }),
   page("antigravity", {
     label: "Antigravity",
     pageUrl: "https://antigravity.google/docs/changelog",
     fetchUrl: "https://antigravity.google/docs/changelog.md",
     surfaces: ["Antigravity App", "Antigravity CLI"],
+    icon: ICONS.antigravity,
   }),
-  github("can1357/oh-my-pi"),
-  github("stablyai/orca"),
-  github("earendil-works/pi"),
+  github("can1357/oh-my-pi", { icon: ICONS.ohMyPi }),
+  github("stablyai/orca", { icon: ICONS.orca }),
+  github("earendil-works/pi", { icon: ICONS.pi }),
 ];
 
 /**
@@ -78,7 +92,7 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
       }),
       // The seed's `hn-top` source: polled every 300 seconds over the top 30, with every other
       // threshold at the predecessor's default, which `hn` shares.
-      hn({ pollEveryMinutes: 5, top: 30 }),
+      hn({ pollEveryMinutes: 5, top: 30, icon: ICONS.hackerNews }),
     ],
     outputs: { news: discord({ webhookSecret: SECRETS.news }) },
     routes: [

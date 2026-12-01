@@ -12,6 +12,7 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 | `src/site-pin.test.ts` | Pins the changelog-only site byte for byte, from the composition with the changelog source and its route alone. |
 | `src/wrangler.test.ts` | Holds `wrangler.jsonc` to the entry points' queue-name rule and to names that differ from the predecessor's. |
 | `src/serve.ts` | `mise run serve`: the reader site, locally and offline. |
+| `assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.svg`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.svg`. The end-to-end test checks that every entry carries its icon path and that each file exists. The Worker does not serve these files yet. |
 
 ## What it carries from the predecessor
 
