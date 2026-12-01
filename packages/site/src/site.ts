@@ -3,7 +3,7 @@ import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import type { Clock, Logger } from "@tracker/kernel";
 import { formatDateTime } from "@tracker/locale";
 import type { Pack } from "@tracker/locale";
-import { pageStylesheet, renderToString, stylesheet } from "@tracker/ui";
+import { fontFaces, renderToString, stylesheet } from "@tracker/ui";
 import type { Html } from "@tracker/ui";
 
 import type { PageContext } from "./context.ts";
@@ -109,8 +109,7 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
           now: () => clock.now(),
           logger,
         };
-  // A site without source pages serves exactly the stylesheet it always did.
-  const css = hasPages ? `${stylesheet}${pageStylesheet}` : stylesheet;
+  const css = `${fontFaces(options.locale.id)}${stylesheet}`;
   const stylesheetPath = sha256Hex(css).then((hash) => `/assets/site.${hash.slice(0, 16)}.css`);
 
   async function context(): Promise<PageContext> {

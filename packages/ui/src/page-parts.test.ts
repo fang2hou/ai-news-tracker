@@ -6,7 +6,6 @@ import { html, renderToString } from "./html.ts";
 import { link } from "./link.ts";
 import { notice, pageHead } from "./notice.ts";
 import { embedSafeHtml, toSafeHtml } from "./safe.ts";
-import { pageStylesheet, stylesheet } from "./styles.ts";
 import { dataTable } from "./table.ts";
 
 const HOSTILE = `"><script>alert(1)</script>`;
@@ -83,12 +82,4 @@ test("dataTable labels every cell with its column for the stacked layout", async
   assert.ok(table.includes(`<td data-label="${ESCAPED}" class="lead">${ESCAPED}</td>`));
   assert.ok(table.includes(`<td data-label="${ESCAPED}" class="lead"><em>Second</em></td>`));
   assert.equal(table.match(/<tr>/gu)?.length, 3);
-});
-
-test("the page components' styles are separate from the site's stylesheet", () => {
-  for (const name of [".data-table", ".badge", ".notice", ".page-meta", ".cell-list"]) {
-    assert.ok(pageStylesheet.includes(name), name);
-    assert.ok(!stylesheet.includes(name), name);
-  }
-  assert.match(pageStylesheet, /@media \(max-width: 47\.99rem\)/u);
 });

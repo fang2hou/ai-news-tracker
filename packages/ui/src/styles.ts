@@ -175,11 +175,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .site-footer p { padding: 1.5rem 0 2.5rem; color: var(--muted); font-size: 0.875rem; }
 
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
-`;
-
-// The components only source pages use. The site appends this to the stylesheet only when a
-// source mounts a page, so a site without one serves exactly the stylesheet above.
-export const pageStylesheet = `
 .page-meta { margin-top: 0.5rem; color: var(--muted); font-size: 0.9375rem; }
 .notice { margin-bottom: 1.5rem; padding: 1rem 1.25rem; background: var(--highlight); border: 1px solid var(--highlight-line); border-left: 4px solid var(--gold); border-radius: 12px; }
 

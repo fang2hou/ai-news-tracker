@@ -13,7 +13,7 @@ import {
 } from "@tracker/engine/testing";
 import { AppError, sha256Hex } from "@tracker/kernel";
 import { pack } from "@tracker/locale";
-import { stylesheet } from "@tracker/ui";
+import { fontFaces, stylesheet } from "@tracker/ui";
 
 import { CONTENT_SECURITY_POLICY } from "./headers.ts";
 import { PAGE_SIZE } from "./pages/timeline.ts";
@@ -458,20 +458,40 @@ test("the stylesheet is served under its content hash with long caching, and bri
   const handler = site();
   const { body } = await get(handler, "/");
   const href = /<link rel="stylesheet" href="([^"]+)" \/>/u.exec(body)?.[1];
-  const hash = (await sha256Hex(stylesheet)).slice(0, 16);
+  const served = `${fontFaces("en")}${stylesheet}`;
+  const hash = (await sha256Hex(served)).slice(0, 16);
   assert.equal(href, `/assets/site.${hash}.css`);
   const css = await get(handler, href);
   assert.equal(css.response.status, 200);
   assert.equal(css.response.headers.get("content-type"), "text/css; charset=utf-8");
   assert.equal(css.response.headers.get("cache-control"), "public, max-age=31536000, immutable");
   assertSecure(css.response);
-  assert.equal(css.body, stylesheet);
+  assert.equal(css.body, served);
 
   const stale = await get(handler, "/assets/site.0000000000000000.css");
   assert.equal(stale.response.status, 200);
   assert.equal(stale.response.headers.get("cache-control"), "public, max-age=60");
   assertSecure(stale.response);
-  assert.equal(stale.body, stylesheet);
+  assert.equal(stale.body, served);
+});
+
+test("the stylesheet names M PLUS 1p for Japanese pages only, and every page links the app icons", async () => {
+  for (const locale of ["ja", "zh-CN", "en"] as const) {
+    const handler = site({ locale: pack(locale) });
+    const { body } = await get(handler, "/");
+    assert.match(
+      body,
+      /<link rel="icon" type="image\/png" sizes="64x64" href="\/assets\/app\/icon-64.png" \/>/u,
+    );
+    assert.match(body, /<link rel="apple-touch-icon" href="\/assets\/app\/icon-180.png" \/>/u);
+    const href = /<link rel="stylesheet" href="([^"]+)" \/>/u.exec(body)?.[1] ?? assert.fail();
+    const css = (await get(handler, href)).body;
+    assert.equal(css.includes('font-family:"M PLUS 1p"'), locale === "ja", locale);
+    assert.ok(css.includes('font-family:"Outfit"'));
+    assert.ok(
+      !/fonts\.googleapis|https?:\/\//u.test(css.replaceAll("http://www.w3.org/2000/svg", "")),
+    );
+  }
 });
 
 test("every response carries the security headers and no page has inline script or style", async () => {

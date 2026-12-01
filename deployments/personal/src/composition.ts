@@ -35,7 +35,7 @@ export const MODELS: RoleTargets = {
   ],
 };
 
-// Each source's own public mark, served from `assets/icons/`.
+// Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
   claude: "/assets/icons/claude.svg",
   openai: "/assets/icons/openai.png",
