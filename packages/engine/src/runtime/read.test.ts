@@ -7,8 +7,9 @@ import { deliveryId } from "../ids.ts";
 import type { Route } from "../output.ts";
 import type { Entry } from "../records.ts";
 import { TEST_EPOCH } from "../testing/rows.ts";
+import { createEngine } from "./engine.ts";
 import { MINUTE, discard, harness, notify, testOutput, testSource, timeline } from "./harness.ts";
-import type { Harness, TestSource } from "./harness.ts";
+import type { Harness, TestOutput, TestSource } from "./harness.ts";
 import { NOTHING_RULE } from "./read.ts";
 
 function single(source: TestSource, routes?: readonly Route[], news = testOutput()): Harness {
@@ -332,4 +333,44 @@ test("the tick releases at most the per-tick cap of due reads per source", async
   const quietEntry = await h.entry("quiet", "q1");
   assert.equal(released.length, 11);
   assert.ok(released.some((job) => job.kind === "read" && job.entry === quietEntry.id));
+});
+
+// A listed notify entry read at TEST_EPOCH, then a route to `alerts` added and the read job
+// handled again `after` later, as a replay or a stray message would.
+async function replayWithNewRoute(after: number): Promise<TestOutput> {
+  const source = testSource("alpha", { pollEveryMinutes: 60 })
+    .publish("a1")
+    .answer("a1", notify(2));
+  const alerts = testOutput("alerts");
+  const h = harness({
+    sources: [source],
+    outputs: { news: testOutput("news"), alerts },
+    routes: [{ from: "alpha", to: "news", minTier: 1, expiresAfterHours: 6 }],
+  });
+  await h.tick();
+  await h.drain();
+  const entry = await h.entry("alpha", "a1");
+  assert.equal(entry.updatedAt, TEST_EPOCH);
+  const widened = createEngine(
+    {
+      ...h.deployment,
+      routes: [
+        ...h.deployment.routes,
+        { from: "alpha", to: "alerts", minTier: 1, expiresAfterHours: 6 },
+      ],
+    },
+    h.platform,
+    { log: h.log },
+  );
+  h.clock.advance(after);
+  await widened.handle({ kind: "read", entry: entry.id });
+  for (const job of h.queue.takeDue(h.clock.now())) await widened.handle(job);
+  assert.equal(source.reads.length, 1);
+  return alerts;
+}
+
+test("a read job finding its entry listed re-plans it only within the read lease", async () => {
+  assert.equal((await replayWithNewRoute(10 * MINUTE - 1)).received.length, 1);
+  assert.equal((await replayWithNewRoute(10 * MINUTE)).received.length, 0);
+  assert.equal((await replayWithNewRoute(3 * 24 * 60 * MINUTE)).received.length, 0);
 });
