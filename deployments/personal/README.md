@@ -504,6 +504,7 @@ This section deploys the composition with reader submissions (`@tracker/source-s
 - **The site.**
   - **The page.** `/s/submissions/` (navigation 投稿) shows the form, the criteria, the recent submissions with their review cards, and the MCP panel.
   - **Writes.** The Worker now takes POST at `/s/submissions/submit`, `/s/submissions/force` and `/s/submissions/mcp`, behind the write boundary: same-origin form posts only, JSON for MCP, 64 KiB. Every other path still answers 405 to a POST.
+  - **The site's own host.** The write boundary takes form posts only from `SITE_ORIGIN` (`src/composition.ts`). On any other host, such as a custom domain added later, the form answers 403 until `SITE_ORIGIN` names that host. MCP clients, which send JSON without an `Origin`, are not affected.
   - **Publishing anyway.** `force` needs a platform that identifies readers. The Cloudflare platform identifies nobody yet, so the card never offers 还是要推送 and `force` answers 403.
 - **Two secrets.**
   - `SUBMISSIONS_PASSPHRASE` is what the form asks for, compared in constant time.
