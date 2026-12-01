@@ -68,3 +68,162 @@ export function fill(template: string, vars: Readonly<Record<string, string | nu
     Object.hasOwn(vars, name) ? String(vars[name]) : match,
   );
 }
+
+export type FormErrorCode = "url" | "passphrase" | "unavailable";
+export type StatusCode = "pending" | "published" | "declined";
+export type CardReason = RubricDimension | "nothing" | "failed" | "passed" | "promoted";
+
+export interface PageLabels {
+  readonly nav: string;
+  readonly title: string;
+  readonly url: string;
+  readonly urlPlaceholder: string;
+  readonly note: string;
+  readonly notePlaceholder: string;
+  readonly passphrase: string;
+  readonly submit: string;
+  readonly criteriaTitle: string;
+  readonly criteria: readonly string[];
+  readonly recentTitle: string;
+  readonly status: Readonly<Record<StatusCode, string>>;
+  readonly cardTitle: Readonly<Record<"published" | "declined", string>>;
+  // The one line a card shows for a submission not judged yet.
+  readonly pending: string;
+  // The one line under a card's title.
+  readonly reasons: Readonly<Record<CardReason, string>>;
+  readonly importance: string;
+  // `{importance}` is the importance derived from the scores, from 1 to 5.
+  readonly importanceValue: string;
+  // `{min}` is the importance a submission needs to be published.
+  readonly bar: string;
+  readonly force: string;
+  readonly errors: Readonly<Record<FormErrorCode, string>>;
+}
+
+// The submission page. The Japanese is the design's own (07 投稿); the other locales are written
+// for their readers, not translated word for word.
+export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
+  ja: {
+    nav: "投稿",
+    title: "気になる記事を投稿する",
+    url: "URL",
+    urlPlaceholder: "https://",
+    note: "補足（任意）",
+    notePlaceholder: "読んでほしい理由や、本文の抜粋があれば書いてください",
+    passphrase: "合言葉",
+    submit: "AI に確認を依頼",
+    criteriaTitle: "掲載の基準",
+    criteria: [
+      "AI を使った開発に役立つ、一次情報であること",
+      "根拠のある技術的な内容であること",
+      "個人的な愚痴や、裏づけのない意見は見送ります",
+    ],
+    recentTitle: "最近の投稿",
+    status: { pending: "審査中", published: "掲載", declined: "見送り" },
+    cardTitle: { published: "掲載の理由", declined: "見送りの理由" },
+    pending: "まだ審査していません。",
+    reasons: {
+      fit: "AI 開発との関連が薄いと判断しました。",
+      impact: "開発への影響が小さいと判断しました。",
+      substance: "内容が薄いと判断しました。",
+      evidence: "根拠が乏しいと判断しました。",
+      nothing: "ページを読み取れませんでした。",
+      failed: "審査を完了できませんでした。",
+      passed: "掲載の目安を満たしました。",
+      promoted: "目安には届きませんでしたが、配信しました。",
+    },
+    importance: "重要度",
+    importanceValue: "{importance} / 5",
+    bar: "掲載の目安は {min} 以上",
+    force: "やはり配信したい",
+    errors: {
+      url: "公開されているページの URL を入力してください",
+      passphrase: "合言葉が違います",
+      unavailable: "いまは投稿を受け付けていません",
+    },
+  },
+  "zh-CN": {
+    nav: "投稿",
+    title: "投稿你感兴趣的文章",
+    url: "链接",
+    urlPlaceholder: "https://",
+    note: "补充说明（选填）",
+    notePlaceholder: "写下推荐理由，或摘录一段正文",
+    passphrase: "投稿口令",
+    submit: "交给 AI 审核",
+    criteriaTitle: "收录标准",
+    criteria: [
+      "对用 AI 做开发有帮助的一手信息",
+      "有依据的技术内容",
+      "个人吐槽和缺乏依据的观点不予收录",
+    ],
+    recentTitle: "最近投稿",
+    status: { pending: "审核中", published: "已收录", declined: "未收录" },
+    cardTitle: { published: "收录的原因", declined: "未收录的原因" },
+    pending: "尚未审核。",
+    reasons: {
+      fit: "判断与 AI 开发关系不大。",
+      impact: "判断对开发的影响较小。",
+      substance: "判断内容不够充实。",
+      evidence: "判断依据不足。",
+      nothing: "无法读取页面内容。",
+      failed: "未能完成审核。",
+      passed: "达到了收录标准。",
+      promoted: "未达到收录标准，但已决定推送。",
+    },
+    importance: "重要度",
+    importanceValue: "{importance} / 5",
+    bar: "收录门槛：{min} 及以上",
+    force: "还是要推送",
+    errors: {
+      url: "请输入可公开访问的网页链接",
+      passphrase: "投稿口令不正确",
+      unavailable: "暂时无法投稿",
+    },
+  },
+  en: {
+    nav: "Submit",
+    title: "Submit an article worth reading",
+    url: "URL",
+    urlPlaceholder: "https://",
+    note: "Note (optional)",
+    notePlaceholder: "Why it's worth reading, or an excerpt from it",
+    passphrase: "Passphrase",
+    submit: "Ask AI to review",
+    criteriaTitle: "What gets published",
+    criteria: [
+      "First-hand information that helps with AI-assisted development",
+      "Technical content backed by evidence",
+      "Personal rants and unsupported opinions are declined",
+    ],
+    recentTitle: "Recent submissions",
+    status: { pending: "In review", published: "Published", declined: "Declined" },
+    cardTitle: { published: "Why it was published", declined: "Why it was declined" },
+    pending: "Not reviewed yet.",
+    reasons: {
+      fit: "Judged to have little to do with AI development.",
+      impact: "Judged to change little for development work.",
+      substance: "Judged to have little substance.",
+      evidence: "Judged to be thinly supported.",
+      nothing: "The page could not be read.",
+      failed: "The review could not be completed.",
+      passed: "It met the bar for publishing.",
+      promoted: "Below the bar, but sent anyway.",
+    },
+    importance: "Importance",
+    importanceValue: "{importance} / 5",
+    bar: "Published from {min}",
+    force: "Send it anyway",
+    errors: {
+      url: "Enter the URL of a public page",
+      passphrase: "Wrong passphrase",
+      unavailable: "Submissions are closed for now",
+    },
+  },
+};
+
+export const PAGE_NAV: Readonly<Record<LocaleId, string>> = {
+  ja: PAGE_LABELS.ja.nav,
+  "zh-CN": PAGE_LABELS["zh-CN"].nav,
+  en: PAGE_LABELS.en.nav,
+};

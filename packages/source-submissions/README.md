@@ -109,6 +109,65 @@ Model errors, including `ai_paused`, pass through, and the engine puts the readi
 | `evidence` | 根拠の確かさ | 依据可靠性 | Evidence |
 | Dimension value | `{score} / 3・{why}` | `{score} / 3 · {why}` | `{score} / 3 · {why}` |
 
+## The page
+
+The source mounts its index page at `/s/submissions/`, listed in the site navigation as 投稿, 投稿 or Submit (`src/pages/submit.ts`). It is built from `@tracker/ui` (`edgeTitle`, `textField`, `textArea`, `postForm`, `dotList`, `statusCard`, `scoreRow`, `scoreBand`) and matches the design's 07 投稿.
+
+- **The form.** URL, an optional note (at most 4,000 characters), and the passphrase only on a passphrase deployment, with the button 「AI に確認を依頼」. It posts to `submit`. On an identity deployment a reader the platform did not identify sees no form. An error the action sent back shows on its field, with the URL that was typed; `unavailable` shows above the form.
+- **The criteria** (「掲載の基準」): three lines.
+- **The recent submissions** (「最近の投稿」), the ten newest. Each row shows:
+  - the title: the reading's headline, linked to the entry page once it is listed, else the link's host and path;
+  - the submitter's name, only when the entry has one;
+  - the time it was submitted, relative;
+  - the status label: 審査中 before the first reading, 掲載 once listed, 見送り otherwise.
+
+  A submission the reader was sent back to by an action comes first even when it is older, highlighted and with its card open.
+- **The review card.** The status label opens it, with no script.
+  - **Opening.** Hover or keyboard focus on the label opens it. A tap or click keeps it open until the label is tapped again. It stays open while the pointer is over it.
+  - **Why no script is needed.** The label is the summary of an empty `<details>`, and the card sits beside it. A browser keeps a closed disclosure's own content hidden whatever the page's styles say, so the card cannot live inside it.
+  - **Contents.**
+    - Declined: 見送りの理由, a one-line reason (the weakest dimension, or a page that could not be read, or a review that could not complete), the four rubric rows (label, three-segment bar, score, reason), and the importance band with 掲載の目安は {min} 以上.
+    - With an identity: also the full-width button 「やはり配信したい」, which posts to `force`.
+    - Published: 掲載の理由, with the same rows and no button. It says whether the submission met the bar or was sent anyway.
+    - Not judged yet: one line.
+- **Motion** (from 06 モーション設計):
+  - The card appears 150 ms after the pointer reaches the label and rises 6 px over 160 ms. It appears at once on keyboard focus or a tap.
+  - Fields colour their border on focus over 120 ms. The buttons shrink to 98% while pressed (80 ms). The highlighted row fades in over 120 ms.
+  - Under `prefers-reduced-motion` nothing moves: the card simply shows.
+- **Caching and layout.** The site caches the page like its other pages, and serves it `private, no-store` when the request is identified. It is one column from 720 px down, where the card spans the list.
+
+| Text | ja | zh-CN | en |
+| --- | --- | --- | --- |
+| Navigation, page title | 投稿 | 投稿 | Submit |
+| Heading | 気になる記事を投稿する | 投稿你感兴趣的文章 | Submit an article worth reading |
+| URL | URL | 链接 | URL |
+| Note | 補足（任意） | 补充说明（选填） | Note (optional) |
+| Note placeholder | 読んでほしい理由や、本文の抜粋があれば書いてください | 写下推荐理由，或摘录一段正文 | Why it's worth reading, or an excerpt from it |
+| Passphrase | 合言葉 | 投稿口令 | Passphrase |
+| Button | AI に確認を依頼 | 交给 AI 审核 | Ask AI to review |
+| Criteria | 掲載の基準 | 收录标准 | What gets published |
+| Criterion 1 | AI を使った開発に役立つ、一次情報であること | 对用 AI 做开发有帮助的一手信息 | First-hand information that helps with AI-assisted development |
+| Criterion 2 | 根拠のある技術的な内容であること | 有依据的技术内容 | Technical content backed by evidence |
+| Criterion 3 | 個人的な愚痴や、裏づけのない意見は見送ります | 个人吐槽和缺乏依据的观点不予收录 | Personal rants and unsupported opinions are declined |
+| Recent | 最近の投稿 | 最近投稿 | Recent submissions |
+| Status | 審査中 / 掲載 / 見送り | 审核中 / 已收录 / 未收录 | In review / Published / Declined |
+| Card titles | 見送りの理由 / 掲載の理由 | 未收录的原因 / 收录的原因 | Why it was declined / Why it was published |
+| Not judged yet | まだ審査していません。 | 尚未审核。 | Not reviewed yet. |
+| `weakest.fit` | AI 開発との関連が薄いと判断しました。 | 判断与 AI 开发关系不大。 | Judged to have little to do with AI development. |
+| `weakest.impact` | 開発への影響が小さいと判断しました。 | 判断对开发的影响较小。 | Judged to change little for development work. |
+| `weakest.substance` | 内容が薄いと判断しました。 | 判断内容不够充实。 | Judged to have little substance. |
+| `weakest.evidence` | 根拠が乏しいと判断しました。 | 判断依据不足。 | Judged to be thinly supported. |
+| Nothing to read | ページを読み取れませんでした。 | 无法读取页面内容。 | The page could not be read. |
+| Read failed | 審査を完了できませんでした。 | 未能完成审核。 | The review could not be completed. |
+| Met the bar | 掲載の目安を満たしました。 | 达到了收录标准。 | It met the bar for publishing. |
+| Sent anyway | 目安には届きませんでしたが、配信しました。 | 未达到收录标准，但已决定推送。 | Below the bar, but sent anyway. |
+| Importance | 重要度 `{importance} / 5` | 重要度 `{importance} / 5` | Importance `{importance} / 5` |
+| Bar | 掲載の目安は {min} 以上 | 收录门槛：{min} 及以上 | Published from {min} |
+| Override | やはり配信したい | 还是要推送 | Send it anyway |
+| `?error=url` | 公開されているページの URL を入力してください | 请输入可公开访问的网页链接 | Enter the URL of a public page |
+| `?error=passphrase` | 合言葉が違います | 投稿口令不正确 | Wrong passphrase |
+| `?error=unavailable` | いまは投稿を受け付けていません | 暂时无法投稿 | Submissions are closed for now |
+
 ## State
 
 | Partition | Key | Value | Bound |
