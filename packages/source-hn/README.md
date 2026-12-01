@@ -77,7 +77,7 @@ A story the scan found and that was never on the board is not followed: the scan
 6. **Screen.** Make one `fast` model call for the tracked stories with no verdict under the current title-screen prompt. See [The title screen](#the-title-screen).
 7. **Score.** Score each tracked story read this poll (see [Scoring](#scoring)), whether or not it gained a sample, then apply the first rule that matches:
    - The story qualifies: it is proposed and its row moves to `published`.
-   - Otherwise its row is written back when it gained a sample, a verdict, or a place on the board.
+   - Otherwise its row is written back when it gained a sample, a verdict, or a place on the board, or when it left the board or came back to it.
 8. **Refresh.** Test every published story read this poll against the refresh rule (see [Refresh](#refresh)).
 9. **Finish.** Write the ranked board, and log one `hn.polled` line (see [Requests](#requests)).
 
@@ -299,13 +299,15 @@ All rows live in `ctx.state`. The engine namespaces them by source. Every value 
 
 | Partition | Key | Value | Written by | Bound |
 | --- | --- | --- | --- | --- |
-| `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), the display history, `belowBoard` | Poll, with `ifVersion`, when the story gains a sample, a verdict or a place on the board | The board (`top`), at most `followLimit` followed stories, and the scan's candidates (at most 100). A story off the board past `gates.burst.maxAgeHours` (24 h), past the follow limit, or no longer returned by the scan is dropped, and a dead or deleted story at once. |
-| `published` | Story id, padded | As `track`, plus `proposedAt` | Poll, with `ifVersion`, when the story gains a sample | Stories proposed or sampled in the last `sampleRetentionHours` |
+| `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), the display history, `leftAt`, `belowBoard` | Poll, with `ifVersion`, when the story gains a sample, a verdict or a place on the board, or `leftAt` changes | The board (`top`), at most `followLimit` followed stories, and the scan's candidates (at most 100). A story off the board past `gates.burst.maxAgeHours` (24 h), past the follow limit, or no longer returned by the scan is dropped, and a dead or deleted story at once. |
+| `published` | Story id, padded | As `track`, plus `proposedAt` | Poll, with `ifVersion`, when the story gains a sample or `leftAt` changes | Stories proposed or sampled in the last `sampleRetentionHours` |
 | `reading` | `<padded id>:<6-digit revision>` | Revision, time, comment count seen, comment ids sent, summary, point texts, discussion summary | Read | One per reading. Expires an hour after the refresh age (25 h after the story was posted). |
 | `url` | SHA-256 of the canonical page address | The story that first claimed it | Poll, create-only (`ifVersion: 0`) | One per story with a link. Expires `sampleRetentionHours` after the story was posted. |
-| `meta` | `board` | The latest completed poll's ranked list: id, rank, title, links, points, comments, heat, level, the heats of the display history, relevance, published. Then `left`: the most recently proposed published stories off the board, with the same fields and `proposedAt` | Poll, only when the poll completes | One row, at most `top` entries in each list |
+| `meta` | `board` | The latest completed poll's ranked list: id, rank, title, links, points, comments, heat, level, the heats of the display history, relevance, published. Then `left`: the most recently proposed published stories off the board, with the same fields, `proposedAt` and `leftAt` | Poll, only when the poll completes | One row, at most `top` entries in each list |
 
 **Samples.** A sample is stored as the tuple `[at, rank, points, comments]`. A story keeps at most `3 × max(ceil(windowMinutes / pollEveryMinutes), velocity floor) + max(gate sample counts) + 1` samples: 25 with the defaults. That is everything the score of its newest sample and the one before it reads, with one to spare, so dropping older samples changes no score. Samples older than `sampleRetentionHours` are dropped too.
+
+**Left time.** `leftAt` on a `track` or `published` row is the poll's time when the story was first read off the board after a sample on it. It stays while the story is off the board, is cleared when it is back, and carries over when a story followed off the board is proposed. A story never seen on the board has none. Rows stored before the field read it as null.
 
 **Display history.** Each `track` and `published` row carries `line`, the story's heat over time for readers, separate from the samples: tuples `[at, heat, points]`, where `at` is the sample's time and `heat` is the board heat at that sample, rounded to one decimal. A new sample adds a point; a point in the same 15-minute slot as the newest one replaces it, and points more than 48 hours older than the newest are dropped, so a line holds at most 192 points (about 5 KiB of JSON). A story is followed for at most a day, so a line holds about 96 points in practice. The newest point's heat also ranks the stories for the follow limit. Scoring never reads it. The board copies the heats of each story's line for the trend page.
 
@@ -328,7 +330,7 @@ The source mounts one page, `/s/hn/trend` (`src/pages/trend.ts`), listed in the 
 
 - **Rows.** One per ranked story of the latest completed poll's board (`meta/board`), in rank order: rank, the title linking to the story (or to its discussion for a text post) with a link to the discussion, points, comments, the heat score and level with the heat line, and the relevance label.
 - **Heat line.** A sparkline of the story's display history beside its heat (`sparkline` from `@tracker/ui`): inline SVG with no script, on a fixed 0 to 100 scale so rows compare, with a dot on the latest point. Its text alternative states the trend in words with the first and latest heat: rising, steady (a change of at most 5), or falling; one point and no point have their own sentences.
-- **Left the front page.** Below the board, the published stories that have left it and are on the timeline, from the board's `left` list, most recently proposed first: the title and links, points, comments, heat with its line, and the timeline link. The section is left out when there is none.
+- **Left the front page.** Below the board, the published stories that have left it and are on the timeline, from the board's `left` list, most recently proposed first: when it left the board (in the rank column, as 「{time} に圏外」, 「{time} 跌出首页」 or "Left {time}", with the locale's date and time; nothing when it is not known), the title and links, points, comments, heat with its line, and the timeline link. The section is left out when there is none.
 - **Three statuses, kept apart.**
 
   | Column | Shows | From |

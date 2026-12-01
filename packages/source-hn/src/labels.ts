@@ -60,7 +60,8 @@ export interface TrendLabels {
   // The link to the rest of the board: `{count}` stories.
   readonly showAll: string;
   // The list of published stories that have left the front page.
-  readonly left: { readonly title: string; readonly caption: string };
+  // `at`: when a story was first seen off the board, `{time}` a date and time.
+  readonly left: { readonly title: string; readonly caption: string; readonly at: string };
 }
 
 // The trend page's text. The record type makes a missing locale or key a type error.
@@ -115,6 +116,7 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     left: {
       title: "Off the front page",
       caption: "Timeline stories that have left the Hacker News front page",
+      at: "Left {time}",
     },
   },
   ja: {
@@ -168,6 +170,7 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     left: {
       title: "フロントページを離れた話題",
       caption: "フロントページを離れた掲載中の話題",
+      at: "{time} に圏外",
     },
   },
   "zh-CN": {
@@ -219,6 +222,7 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     left: {
       title: "已离开首页的话题",
       caption: "已离开 Hacker News 首页的时间线帖子",
+      at: "{time} 跌出首页",
     },
   },
 };

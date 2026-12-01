@@ -683,6 +683,8 @@ function board(locale: LocaleId): Board {
             level: null,
             line: line(entry.pulse?.kind ?? "fade", entry.pulse?.latest ?? 0),
             proposedAt: entry.listedAt - 10 * MINUTE,
+            // 21:10 the day before and 06:40 that day in Tokyo, as drawn.
+            leftAt: index === 0 ? Date.UTC(2026, 10, 30, 12, 10) : Date.UTC(2026, 10, 30, 21, 40),
           },
         ],
   );

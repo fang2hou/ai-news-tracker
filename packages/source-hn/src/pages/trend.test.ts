@@ -5,7 +5,7 @@ import { entryId } from "@tracker/engine";
 import type { Delivery, Entry, LocaleId, PageContext } from "@tracker/engine";
 import { manualClock, memorySourceState, memoryStore } from "@tracker/engine/memory";
 import { deliveryRow, entryRow, recordingLogger, testLocale } from "@tracker/engine/testing";
-import { formatCount, formatDateTime, formatRelativeTime } from "@tracker/locale";
+import { formatCount, formatDateTime, formatMoment, formatRelativeTime } from "@tracker/locale";
 
 import { parseConfig } from "../config.ts";
 import { TREND_LABELS } from "../labels.ts";
@@ -270,12 +270,17 @@ function story(partial: Case["story"], rank: number): Story {
   };
 }
 
+const LEFT_AT = NOW - 6 * 60 * MINUTE;
+
 // Published stories that left the board: only those on the timeline are listed.
 const LEFT: readonly {
   readonly story: Partial<Left> & { readonly id: number };
   readonly entry?: EntryState;
 }[] = [
-  { story: { id: 301, heat: 20.4, level: null, line: [70, 88.2, 52, 20.4] }, entry: LISTED_NOTIFY },
+  {
+    story: { id: 301, heat: 20.4, level: null, line: [70, 88.2, 52, 20.4], leftAt: LEFT_AT },
+    entry: LISTED_NOTIFY,
+  },
   { story: { id: 302 }, entry: { status: "discarded", outcome: null, tier: null, listedAt: null } },
   { story: { id: 303 } },
   { story: { id: 304, title: HOSTILE, line: [29, 30, 31] }, entry: LISTED_TIMELINE },
@@ -293,6 +298,7 @@ function left(partial: Partial<Left> & { readonly id: number }): Left {
     level: null,
     line: [12],
     proposedAt: NOW - 20 * 60 * MINUTE,
+    leftAt: null,
     ...partial,
   };
 }
@@ -602,6 +608,17 @@ for (const locale of LOCALES) {
     }
     assert.ok(departed[0]?.cells[labels.columns.story]?.includes(formatCount(locale, 300)));
     assert.equal(departed[0]?.cells[labels.columns.qualified], "—");
+    // When it left the board, where the board shows the rank; nothing when it is not known.
+    assert.equal(
+      departed[0]?.cells[labels.columns.rank],
+      labels.left.at.replace("{time}", formatMoment(locale, LEFT_AT, TIME_ZONE, NOW)),
+    );
+    assert.ok(
+      departed[0]?.raw.includes(
+        `<time datetime="${new Date(LEFT_AT).toISOString()}" title="${formatDateTime(locale, LEFT_AT, TIME_ZONE)}">`,
+      ),
+    );
+    assert.equal(departed[1]?.cells[labels.columns.rank], "");
     for (const row of departed.slice(0, 2)) assert.match(row.raw, /sparkline-quiet/u);
   });
 }
@@ -616,6 +633,14 @@ test("a story with one point on its line shows a dot, and no list appears when n
   const markup = String((await page.render(ctx, { url: TREND_URL })).html);
   assert.deepEqual(lines(markup), [{ label: "Momentum 55, one reading so far", points: 1 }]);
   assert.ok(!markup.includes("<h2"));
+});
+
+test("a board stored before departed stories had a left time still renders", async () => {
+  const { leftAt: _, ...old } = left({ id: 304 });
+  const { ctx } = await seeded("en", { board: { at: NOW, stories: [], left: [old as Left] } });
+  const markup = String((await page.render(ctx, { url: TREND_URL })).html);
+  assert.ok(markup.includes(TREND_LABELS.en.left.title));
+  assert.ok(!markup.includes("Left "));
 });
 
 test("a board that fails its schema is an error, not a page", async () => {
