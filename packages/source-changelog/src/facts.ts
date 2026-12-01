@@ -10,10 +10,6 @@ const stored = {
   // When the poll first proposed the release. `decide` measures freshness from it, and a
   // revision keeps it.
   seenAt: z.number().int().nonnegative(),
-  // Present when the release was proposed by the first poll of its surface or repository. It
-  // was already out before anything was watching, so `decide` lists it without notifying.
-  // Optional because entries stored before the flag existed do not carry it.
-  coldStart: z.literal(true).exactOptional(),
 };
 
 const pageFactsSchema = z.strictObject({
@@ -39,7 +35,7 @@ export const factsSchema = z.discriminatedUnion("kind", [pageFactsSchema, github
 
 export type Facts = z.infer<typeof factsSchema>;
 
-type Stored = "notesRef" | "notesHash" | "seenAt" | "coldStart";
+type Stored = "notesRef" | "notesHash" | "seenAt";
 
 // The part of the facts a collector knows before the notes are stored.
 export type Identity =

@@ -6,12 +6,11 @@ import { sha256Hex } from "@tracker/kernel";
 import { offlineRun } from "./offline.ts";
 
 // The changelog-only site, pinned byte for byte as it rendered before sources could mount
-// pages: status, every header and the body of each page, after the same offline run. The
-// timeline and entry pins were taken again when cold-start entries stopped carrying a tier.
+// pages: status, every header and the body of each page, after the same offline run.
 const PINNED: Readonly<Record<string, string>> = {
-  timeline: "8415022d8da8d7cf934af8c3134134ebf57a8b3da4c4aa4eb1e1f8631dde4df1",
+  timeline: "13b424a198c0faaef1c2cd04cfeb920b34b9ef5a23b1262d882ba89b3deacaa8",
   status: "da55bf167a0d111b5613acbac9637b4e601cd441bd5c85d8bcb0bb2fefa06c10",
-  entry: "5585de29185802a771344f74f7589ed891e22df3f9e523ca5ec21875b3493fb9",
+  entry: "0055a68f26bbcbafaefdb295c67f17f0fe8f7e49e6af4a376fda6b9e2afc89c6",
   stylesheet: "146f6f8d9f7d2cb81e6d322b814aace8babb06974790647ab1c52fe4b7489c53",
   notFound: "d285ba93f341a24a967d8b8b2a0a59624a0767fc60f8d3e9274a381a2b53cb28",
   sourcePage: "d285ba93f341a24a967d8b8b2a0a59624a0767fc60f8d3e9274a381a2b53cb28",

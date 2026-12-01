@@ -17,7 +17,7 @@ test("a product is one page() line, and the source takes its defaults", () => {
   const source = changelog({ watch: [claude] });
   assert.equal(source.id, "changelog");
   assert.equal(source.pollEveryMinutes, 30);
-  assert.deepEqual(source.rule, { id: "changelog.release", version: 'r2:{"freshHours":168}' });
+  assert.deepEqual(source.rule, { id: "changelog.release", version: 'r1:{"freshHours":168}' });
   assert.deepEqual(claude, {
     kind: "page",
     id: "claude-code",

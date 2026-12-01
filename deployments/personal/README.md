@@ -8,7 +8,7 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 | `src/worker.ts` | The Worker module: `cloudflare(composition(), { site: createSite })`. Typechecked against the official Workers types (`tsconfig.worker.json`). |
 | `wrangler.jsonc` | The `dev` environment: the Worker, its cron, the D1 database, the R2 bucket and three queues. |
 | `src/offline.ts`, `fixtures/` | The composition with saved pages, saved GitHub answers, an offline model and made-up secrets. |
-| `src/e2e.test.ts` | The whole path on the memory platform: a cold start listed without a delivery, a new release through a dry-run send, an unchanged page, an edited release, and a failing page with its maintainer notices. |
+| `src/e2e.test.ts` | The whole path on the memory platform: a new release through a dry-run send, an unchanged page, an edited release, and a failing page with its maintainer notices. |
 | `src/wrangler.test.ts` | Holds `wrangler.jsonc` to the entry points' queue-name rule and to names that differ from the predecessor's. |
 | `src/serve.ts` | `mise run serve`: the reader site, locally and offline. |
 
@@ -224,7 +224,7 @@ Give it five minutes, then check every item below. All of them are read-only. In
    curl -s -o /dev/null -w '%{http_code}\n' "$SITE$(curl -s $SITE/ | grep -o '/e/[0-9a-f]\{64\}' | head -1)"
    ```
 
-   After the first reads, the timeline lists the newest release of each page and repository: about seven entries. Their Chinese summaries come from the model. These are cold-start entries: they are listed without a tier badge and are never notified.
+   After the first reads, the timeline lists the newest release of each page and repository: about seven entries. Their Chinese summaries come from the model.
 
 4. **A dry-run delivery row.**
 
@@ -233,13 +233,7 @@ Give it five minutes, then check every item below. All of them are read-only. In
      "SELECT e.title, d.route, d.state, d.dry_run, d.tier, datetime(d.updated_at / 1000, 'unixepoch') AS at_utc FROM deliveries d JOIN entries e ON e.id = d.entry_id ORDER BY d.updated_at DESC LIMIT 20"
    ```
 
-   Right after a fresh deployment this returns no rows: every entry so far came from a cold start, and a cold start plans no delivery. The first row appears when a page or repository publishes a new release after the first poll, which may take days. That release has exactly one row, with route `changelog>news`, `dry_run` 1, and state `pending` or `sent`. Sends are 10 minutes apart. Between 23:00 and 07:00 Tokyo time (14:00–22:00 UTC) rows stay `pending` until 07:00. Nothing appears in the news channel.
-
-   To confirm the cold start was judged as such, every entry so far has the reason `release.cold_start`:
-
-   ```sh
-   pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command "SELECT outcome, reasons, count(*) FROM verdicts GROUP BY outcome, reasons"
-   ```
+   Each fresh release has exactly one row, with route `changelog>news`, `dry_run` 1, and state `pending` or `sent`. Sends are 10 minutes apart, so five rows take about 50 minutes to all reach `sent`. Between 23:00 and 07:00 Tokyo time (14:00–22:00 UTC) the rows stay `pending` until 07:00. Nothing appears in the news channel.
 
 5. **The status page.** `curl -s $SITE/status | grep -c 所有来源运行正常` prints `1` once every source is healthy. If it prints `0`, the page lists each failing source with its stage and error code. Report it, together with:
 
@@ -254,7 +248,7 @@ These behaviors could not be verified offline. Record the result of each check i
 | Behavior | Check | Expected |
 | --- | --- | --- |
 | D1 supports `STRICT`, `RETURNING`, upserts with `WHERE`, and partial indexes | The first `worker.ready` lists the applied migrations. `d1 execute … --command "SELECT id FROM tracker_migrations"` | Every migration id, and no `worker.migrate_failed` |
-| `claimNextDelivery` reads `UPDATE … RETURNING` rows from a batch | The dry-run rows in step 9.4, once a new release has arrived after the cold start | They reach `sent`. Rows stuck in `pending` after `not_before`, outside quiet hours, mean the claim fails. Until a new release arrives there is no row, and this check stays open. |
+| `claimNextDelivery` reads `UPDATE … RETURNING` rows from a batch | The dry-run rows in step 9.4 | They reach `sent`. Rows stuck in `pending` after `not_before`, outside quiet hours, mean the claim fails. |
 | Integers stay integers | `d1 execute … --command "SELECT typeof(published_at), typeof(listed_at), typeof(first_seen_at) FROM entries LIMIT 3"` | `integer` (or `null` for an undated release) |
 | The planner uses the partial indexes | `d1 execute … --command "EXPLAIN QUERY PLAN SELECT id FROM deliveries WHERE route = 'changelog>news' AND state = 'pending' ORDER BY tier DESC, created_at, id LIMIT 1"`, and the same for `SELECT id FROM entries WHERE source = 'changelog' AND wake_at IS NOT NULL AND wake_at <= 0 ORDER BY wake_at, id LIMIT 10` | `USING INDEX deliveries_route_pending`, then `USING INDEX entries_due` |
 | D1 queries per invocation | `grep -ci 'too many\|D1_ERROR' $TAIL` | `0` |
