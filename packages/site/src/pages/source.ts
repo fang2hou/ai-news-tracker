@@ -1,8 +1,10 @@
 import { entryId, slugSchema } from "@tracker/engine";
 import type {
   EngineStore,
+  Identity,
   PageContext as SourcePageContext,
   Source,
+  SourceAction,
   SourcePage,
   SourceState,
 } from "@tracker/engine";
@@ -26,30 +28,48 @@ interface Mounted {
   readonly page: SourcePage;
 }
 
+export interface MountedAction {
+  readonly source: string;
+  readonly path: string;
+  readonly action: SourceAction;
+}
+
 export interface SourcePages {
-  // By path, `/s/<source>/<page>`.
+  // By path, `/s/<source>/<page>`, and `/s/<source>/` for a source's index page.
   readonly byPath: ReadonlyMap<string, Mounted>;
+  // By path, `/s/<source>/<action>`.
+  readonly actions: ReadonlyMap<string, MountedAction>;
   readonly nav: readonly { readonly href: string; readonly label: string }[];
 }
 
-export const SOURCE_PAGE_PATH = /^\/s\/[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u;
+export const SOURCE_PAGE_PATH = /^\/s\/[a-z][a-z0-9-]*\/(?:[a-z][a-z0-9-]*)?$/u;
+
+// A page or an action name: a slug, or "" for a source's index page.
+function mountable(source: string, name: string, index: boolean): boolean {
+  return (
+    slugSchema.safeParse(source).success &&
+    (slugSchema.safeParse(name).success || (index && name === ""))
+  );
+}
 
 /**
- * Every page the sources mount, checked once when the site is built: source ids and page names
- * must be slugs, so that every path is a plain `/s/<source>/<page>`.
+ * Every page and action the sources mount, checked once when the site is built: source ids and
+ * names must be slugs, so that every path is a plain `/s/<source>/<name>`, except that the page
+ * named "" is the source's index at `/s/<source>/`. A page and an action never share a path.
  */
 export function mountSourcePages(
   sources: readonly AnySource[],
   locale: SourcePageContext["locale"]["id"],
 ): SourcePages {
   const byPath = new Map<string, Mounted>();
+  const actions = new Map<string, MountedAction>();
   const nav: { href: string; label: string }[] = [];
   for (const source of sources) {
     const pages = source.pages ?? {};
     for (const name of Object.keys(pages)) {
       const mounted = pages[name];
       if (mounted === undefined) continue;
-      if (!slugSchema.safeParse(source.id).success || !slugSchema.safeParse(name).success) {
+      if (!mountable(source.id, name, true)) {
         throw new AppError(
           "invalid_config",
           `The page "${name}" of "${source.id}" is not a slug.`,
@@ -67,8 +87,27 @@ export function mountSourcePages(
       byPath.set(path, { source: source.id, path, page: mounted });
       if (mounted.nav !== undefined) nav.push({ href: path, label: mounted.nav[locale] });
     }
+    const declared = source.actions ?? {};
+    for (const name of Object.keys(declared)) {
+      const action = declared[name];
+      if (action === undefined) continue;
+      if (!mountable(source.id, name, false)) {
+        throw new AppError(
+          "invalid_config",
+          `The action "${name}" of "${source.id}" is not a slug.`,
+          { details: { source: source.id, action: name } },
+        );
+      }
+      const path = `/s/${source.id}/${name}`;
+      if (byPath.has(path)) {
+        throw new AppError("invalid_config", `A page and an action are both mounted at ${path}.`, {
+          details: { path },
+        });
+      }
+      actions.set(path, { source: source.id, path, action });
+    }
   }
-  return { byPath, nav };
+  return { byPath, actions, nav };
 }
 
 const silent: Logger = {
@@ -101,19 +140,31 @@ export interface PageDeps {
  * What one render of a source's page or panel gets: its own reads and nothing that writes.
  * `part` names what renders, for the log.
  */
-export function sourcePageContext(deps: PageDeps, source: string, part: string): SourcePageContext {
+export function sourcePageContext(
+  deps: PageDeps,
+  source: string,
+  part: string,
+  identity: Identity | null,
+): SourcePageContext {
   const { store } = deps;
   const ownEntryId = (key: string): Promise<string> => entryId(source, key);
+  const own = async (key: string) => {
+    const entry = await store.getEntry(await ownEntryId(key));
+    return entry !== null && entry.source === source ? entry : null;
+  };
   return Object.freeze({
     now: deps.now,
     locale: deps.locale,
     timeZone: deps.timeZone,
     log: deps.logger?.child({ source, page: part }) ?? silent,
     state: readOnly(deps.state(source)),
+    identity,
     entries: Object.freeze({
-      async get(key: string) {
-        const entry = await store.getEntry(await ownEntryId(key));
-        return entry !== null && entry.source === source ? entry : null;
+      get: own,
+      async reading(key: string) {
+        const entry = await own(key);
+        if (entry === null || entry.readingId === null) return null;
+        return store.getReading(entry.readingId);
       },
       async deliveries(key: string) {
         return store.listDeliveries(await ownEntryId(key));
@@ -127,11 +178,12 @@ export async function sourcePage(
   ctx: PageContext,
   deps: PageDeps,
   mounted: Mounted,
-  url: URL,
+  request: { readonly url: URL; readonly identity: Identity | null },
 ): Promise<Html> {
-  const body = await mounted.page.render(sourcePageContext(deps, mounted.source, mounted.path), {
-    url,
-  });
+  const body = await mounted.page.render(
+    sourcePageContext(deps, mounted.source, mounted.path, request.identity),
+    { url: request.url },
+  );
   const siteName = ctx.pack.label("site.name");
   const tagline = ctx.pack.label("site.tagline");
   return page(ctx, {

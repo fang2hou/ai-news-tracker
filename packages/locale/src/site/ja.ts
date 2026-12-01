@@ -36,6 +36,7 @@ export const siteJa = {
   "site.entry.notification": "通知",
   "site.entry.sentAt": "送信時刻",
   "site.entry.sendsAt": "送信予定",
+  "site.entry.promotedBy": "配信を決めた人",
   "site.notify.sent": "送信済み",
   "site.notify.dryRun": "試験運用のため未送信",
   "site.notify.held": "夜間保留",

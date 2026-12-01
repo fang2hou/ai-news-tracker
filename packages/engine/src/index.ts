@@ -1,3 +1,4 @@
+export type { ActionContext, SourceAction } from "./action.ts";
 export { blockSchema, documentSchema } from "./document.ts";
 export type { Block, Document } from "./document.ts";
 export { deliveryId, entryId, readingId } from "./ids.ts";
@@ -32,6 +33,7 @@ export type {
 } from "./ports.ts";
 export { promptHash } from "./prompt.ts";
 export { createEngine } from "./runtime/engine.ts";
+export { PROMOTE_RULE, promotedBy } from "./runtime/promote.ts";
 export type { Engine } from "./runtime/engine.ts";
 export { DEFAULT_TIMING } from "./runtime/options.ts";
 export type { EngineOptions, EngineTiming } from "./runtime/options.ts";
@@ -44,6 +46,7 @@ export {
   figureSchema,
   hashSchema,
   iconPathSchema,
+  identitySchema,
   incidentSchema,
   jobSchema,
   MAX_FIGURE_LENGTH,
@@ -69,6 +72,7 @@ export type {
   Entry,
   EntrySeed,
   EntryStatus,
+  Identity,
   Incident,
   IncidentKey,
   Job,

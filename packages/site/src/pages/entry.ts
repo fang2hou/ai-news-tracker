@@ -1,4 +1,4 @@
-import { entryPath, releaseAt, routeId } from "@tracker/engine";
+import { entryPath, promotedBy, releaseAt, routeId } from "@tracker/engine";
 import type {
   Delivery,
   Document,
@@ -169,11 +169,21 @@ function moment(ctx: PageContext, at: number, clockToday: boolean): Html {
 function why(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {
   const label = ctx.pack.label.bind(ctx.pack);
   const { entry } = listed;
-  const verdict = placingVerdict(entry, listed.verdicts);
+  const placing = placingVerdict(entry, listed.verdicts);
   const source = deps.sources.find((one) => one.id === entry.source);
+  // A promoted entry stands where someone put it. The source explains its own latest verdict,
+  // and the site names who promoted it.
+  const promoter = placing === null ? null : promotedBy(placing);
+  const verdict =
+    promoter === null
+      ? placing
+      : (listed.verdicts.findLast((one) => one.rule.id === source?.rule.id) ?? null);
   let explained: readonly ExplainRow[] = [];
   if (verdict !== null && source?.explain !== undefined) {
     explained = source.explain({ verdict, locale: ctx.pack });
+  }
+  if (promoter !== null) {
+    explained = [...explained, { label: label("site.entry.promotedBy"), value: promoter.name }];
   }
   const notification = notificationState(listed.deliveries, deps.routes, ctx.now);
   const timeLabel =

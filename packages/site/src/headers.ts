@@ -24,5 +24,7 @@ export const CACHE = {
   notFound: "public, max-age=60",
   staleAsset: "public, max-age=60",
   failure: "no-store",
+  // A page rendered for someone who was identified, and every answer to an action.
+  personal: "private, no-store",
   asset: "public, max-age=31536000, immutable",
 } as const;

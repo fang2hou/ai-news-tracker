@@ -9,6 +9,14 @@ export type Tier = 1 | 2 | 3;
 export type Outcome = "discard" | "timeline" | "notify";
 export type EntryStatus = "queued" | "reading" | "listed" | "discarded" | "failed";
 
+/** Who is asking, as the platform knows them. */
+export interface Identity {
+  // Stable for one person on one platform. Never shown to readers.
+  readonly id: string;
+  // The name readers may see.
+  readonly name: string;
+}
+
 /** Where an entry came from, as a reader sees it beside the entry. */
 export interface Origin {
   // Shown beside the icon: "Hacker News", "openai/codex", "Claude Code".
@@ -205,6 +213,17 @@ export const originSchema = z.strictObject({
 }) satisfies z.ZodType<Origin>;
 
 export const figureSchema = shown(MAX_FIGURE_LENGTH);
+
+// What a platform says about who is asking. The id may be an address and is never shown; the name
+// is.
+export const identitySchema = z.strictObject({
+  id: z
+    .string()
+    .min(1)
+    .max(320)
+    .regex(/^\S(?:.*\S)?$/su),
+  name: shown(100),
+}) satisfies z.ZodType<Identity>;
 
 export const pulseSchema = z.strictObject({
   values: z.array(z.number().min(0).max(100)).min(1).max(MAX_PULSE_POINTS),

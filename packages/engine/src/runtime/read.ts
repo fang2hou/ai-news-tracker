@@ -74,7 +74,9 @@ async function keepReading(rt: Runtime, reading: Reading): Promise<Reading> {
   return stored;
 }
 
-async function appendVerdictOnce(rt: Runtime, verdict: Omit<Verdict, "seq">): Promise<void> {
+// A verdict is appended once per reading and rule, so a replayed job or a repeated request adds
+// nothing.
+export async function appendVerdictOnce(rt: Runtime, verdict: Omit<Verdict, "seq">): Promise<void> {
   const latest = (await rt.platform.store.listVerdicts(verdict.entryId)).at(-1);
   const same =
     latest !== undefined &&

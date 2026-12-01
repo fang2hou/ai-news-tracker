@@ -1,11 +1,13 @@
 import { AppError, consoleLogger } from "@tracker/kernel";
 
+import type { ActionContext } from "../action.ts";
 import type { Deployment, Route } from "../output.ts";
 import type { Platform } from "../platform.ts";
 import { jobSchema } from "../records.ts";
-import type { Job } from "../records.ts";
+import type { Identity, Job } from "../records.ts";
 import { routeId } from "../routing.ts";
 import type { Llm } from "../source.ts";
+import { actionContext } from "./action.ts";
 import { deliver } from "./deliver.ts";
 import { engineTiming } from "./options.ts";
 import type { EngineOptions } from "./options.ts";
@@ -25,6 +27,11 @@ export interface Engine {
    * the queue should deliver the job again: the store, or the queue, could not be reached.
    */
   handle(job: Job): Promise<void>;
+  /**
+   * The context one request to an action of `source` runs with, for the site to hand to the
+   * action. Throws `not_found` for a source the deployment does not have.
+   */
+  actionContext(source: string, identity: Identity | null): ActionContext;
 }
 
 // The deployment's model client behind the platform's AI pause, which is read on every call.
@@ -80,6 +87,7 @@ export function createEngine(
 
   return {
     tick: () => tick(rt),
+    actionContext: (source, identity) => actionContext(rt, source, identity),
     async handle(job) {
       const parsed = jobSchema.safeParse(job);
       if (!parsed.success) {

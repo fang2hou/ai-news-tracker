@@ -1,4 +1,13 @@
-import type { EngineStore, LocaleId, LocalePack, Route, Source } from "@tracker/engine";
+import { identitySchema } from "@tracker/engine";
+import type {
+  ActionContext,
+  EngineStore,
+  Identity,
+  LocaleId,
+  LocalePack,
+  Route,
+  Source,
+} from "@tracker/engine";
 import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import type { Clock, Logger } from "@tracker/kernel";
 import { formatDateTime } from "@tracker/locale";
@@ -11,9 +20,10 @@ import { CACHE, SECURITY_HEADERS } from "./headers.ts";
 import { entryPage, findListed } from "./pages/entry.ts";
 import { errorPage } from "./pages/error.ts";
 import { SOURCE_PAGE_PATH, mountSourcePages, sourcePage } from "./pages/source.ts";
-import type { PageDeps, StateReader } from "./pages/source.ts";
+import type { MountedAction, PageDeps, StateReader } from "./pages/source.ts";
 import { statusPage } from "./pages/status.ts";
 import { timelinePage } from "./pages/timeline.ts";
+import { readBounded, refuse, withBody } from "./write-boundary.ts";
 
 export interface SiteOptions {
   readonly store: EngineStore;
@@ -34,6 +44,11 @@ export interface SiteOptions {
   readonly routes?: readonly Route[];
   // Reads one source's private state. Required when a source mounts a page or a panel.
   readonly state?: (source: string) => StateReader;
+  // Who sent a request, when the platform can tell. Absent: nobody is ever identified.
+  readonly identify?: (request: Request) => Promise<Identity | null>;
+  // The context one request to a source's action runs with: the engine's `actionContext`.
+  // Required when a source declares an action.
+  readonly actions?: (source: string, identity: Identity | null) => ActionContext;
 }
 
 const ENTRY_PATH = /^\/e\/([0-9a-f]{64})$/u;
@@ -79,6 +94,17 @@ async function htmlResponse(markup: Html, status: number, cache: string): Promis
   });
 }
 
+function bare(status: number, headers: Readonly<Record<string, string>> = {}): Response {
+  return new Response(null, { status, headers: { "cache-control": CACHE.failure, ...headers } });
+}
+
+function describe(error: unknown): { readonly code: string; readonly message: string } {
+  return {
+    code: isAppError(error) ? error.code : "unexpected",
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
+
 function withSecurity(response: Response, head: boolean): Response {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
@@ -100,6 +126,13 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
   const mounted = mountSourcePages(sources, options.locale.id);
   const hasPages = mounted.byPath.size > 0;
   const state = options.state;
+  const actionContext = options.actions;
+  if (mounted.actions.size > 0 && actionContext === undefined) {
+    throw new AppError(
+      "invalid_config",
+      "A source declares an action, so the site needs `actions`.",
+    );
+  }
   if (
     (hasPages || sources.some((one) => one.panels?.timeline !== undefined)) &&
     state === undefined
@@ -136,7 +169,48 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     };
   }
 
-  async function route(url: URL): Promise<Response> {
+  // An identity the platform gave that does not parse is treated as none, as is a failure to
+  // identify: nobody gains what an identity grants by accident.
+  async function identityOf(request: Request): Promise<Identity | null> {
+    if (options.identify === undefined) return null;
+    try {
+      const found = await options.identify(request);
+      if (found === null) return null;
+      const parsed = identitySchema.safeParse(found);
+      if (parsed.success) return parsed.data;
+      logger?.warn("site.identity_invalid");
+    } catch (error) {
+      logger?.error("site.identify_failed", describe(error));
+    }
+    return null;
+  }
+
+  async function act(found: MountedAction, request: Request): Promise<Response> {
+    const refusal = refuse(request, { origin, accepts: found.action.accepts });
+    if (refusal !== null) {
+      logger?.info("site.action_refused", { path: found.path, reason: refusal.reason });
+      return bare(refusal.status);
+    }
+    const body = await readBounded(request);
+    if (body === null) {
+      logger?.info("site.action_refused", { path: found.path, reason: "too_large" });
+      return bare(413);
+    }
+    const identity = await identityOf(request);
+    try {
+      const ctx = actionContext?.(found.source, identity);
+      if (ctx === undefined) throw new AppError("internal", "No action context");
+      const response = await found.action.handle(ctx, withBody(request, body));
+      const headers = new Headers(response.headers);
+      headers.set("cache-control", CACHE.personal);
+      return new Response(response.body, { status: response.status, headers });
+    } catch (error) {
+      logger?.error("site.action_failed", { path: found.path, ...describe(error) });
+      return bare(500);
+    }
+  }
+
+  async function route(url: URL, request: Request): Promise<Response> {
     const { pathname } = url;
     if (STYLESHEET_PATH.test(pathname)) {
       // A page cached before a deploy still names the previous hash. It gets the current
@@ -187,10 +261,18 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     if (pathname === "/status") {
       return htmlResponse(await statusPage(ctx, store), 200, CACHE.page);
     }
-    if (hasPages && pageDeps !== null && SOURCE_PAGE_PATH.test(pathname)) {
+    if (SOURCE_PAGE_PATH.test(pathname)) {
       const found = mounted.byPath.get(pathname);
-      if (found === undefined) throw new NotFound();
-      return htmlResponse(await sourcePage(ctx, pageDeps, found, url), 200, CACHE.page);
+      if (hasPages && pageDeps !== null && found !== undefined) {
+        const identity = await identityOf(request);
+        return htmlResponse(
+          await sourcePage(ctx, pageDeps, found, { url, identity }),
+          200,
+          identity === null ? CACHE.page : CACHE.personal,
+        );
+      }
+      if (mounted.actions.has(pathname)) return bare(405, { allow: "POST" });
+      throw new NotFound();
     }
     const id = ENTRY_PATH.exec(pathname)?.[1];
     if (id !== undefined) {
@@ -209,11 +291,7 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     if (error instanceof NotFound) {
       return htmlResponse(errorPage(await context(), "notFound"), 404, CACHE.notFound);
     }
-    logger?.error("site.request_failed", {
-      path: url.pathname,
-      code: isAppError(error) ? error.code : "unexpected",
-      message: error instanceof Error ? error.message : String(error),
-    });
+    logger?.error("site.request_failed", { path: url.pathname, ...describe(error) });
     try {
       return await htmlResponse(errorPage(await context(), "generic"), 500, CACHE.failure);
     } catch {
@@ -226,19 +304,17 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
 
   return async (request) => {
     const head = request.method === "HEAD";
+    const url = new URL(request.url);
     if (request.method !== "GET" && !head) {
+      const found = mounted.actions.get(url.pathname);
       return withSecurity(
-        new Response(null, {
-          status: 405,
-          headers: { allow: "GET, HEAD", "cache-control": CACHE.failure },
-        }),
+        found === undefined ? bare(405, { allow: "GET, HEAD" }) : await act(found, request),
         false,
       );
     }
-    const url = new URL(request.url);
     let response: Response;
     try {
-      response = await route(url);
+      response = await route(url, request);
     } catch (error) {
       response = await failure(error, url);
     }

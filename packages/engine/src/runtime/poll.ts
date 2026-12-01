@@ -5,6 +5,7 @@ import { entryId } from "../ids.ts";
 import { entrySchema, pulseSchema } from "../records.ts";
 import type { Entry } from "../records.ts";
 import type { PollContext } from "../source.ts";
+import { proposeEntry, sourceEntry } from "./entries.ts";
 import { recordFailure, recordSuccess } from "./incidents.ts";
 import { now, sourceContext } from "./runtime.ts";
 import type { EngineSource, Runtime } from "./runtime.ts";
@@ -19,54 +20,11 @@ function pollBackoff(intervalMs: number, failures: number): number {
 }
 
 function entries(rt: Runtime, source: EngineSource, log: Logger): PollContext<Json>["entries"] {
-  const { store, queue } = rt.platform;
+  const { store } = rt.platform;
   const what = `${source.id} entry`;
 
   return {
-    async propose(seed) {
-      const facts = parse(source.facts, seed.facts, `${source.id} facts`);
-      const id = await entryId(source.id, seed.key);
-      const at = now(rt);
-      const entry: Entry = parse(
-        entrySchema,
-        {
-          key: seed.key,
-          url: seed.url,
-          title: seed.title,
-          publishedAt: seed.publishedAt,
-          tags: seed.tags,
-          facts,
-          origin: seed.origin,
-          figure: seed.figure,
-          pulse: null,
-          id,
-          source: source.id,
-          revision: 1,
-          readRevision: 0,
-          status: "queued",
-          outcome: null,
-          tier: null,
-          readingId: null,
-          listedAt: null,
-          attempts: 0,
-          // The read is enqueued now; the tick releases it only if that message is lost.
-          wakeAt: at + rt.timing.firstReadGraceMs,
-          firstSeenAt: at,
-          updatedAt: at,
-          version: 1,
-        },
-        what,
-      );
-      if (await store.insertEntry(entry)) {
-        log.info("engine.entry.proposed", { entry: id });
-        await queue.send({ kind: "read", entry: id });
-        return { created: true, entry };
-      }
-      const stored = await store.getEntry(id);
-      if (stored === null)
-        throw new AppError("internal", `The entry ${id} exists but cannot be read`);
-      return { created: false, entry: stored };
-    },
+    propose: (seed) => proposeEntry(rt, source, log, seed),
 
     async revise(key, change) {
       const id = await entryId(source.id, key);
@@ -112,9 +70,7 @@ function entries(rt: Runtime, source: EngineSource, log: Logger): PollContext<Js
       return false;
     },
 
-    async get(key) {
-      return store.getEntry(await entryId(source.id, key));
-    },
+    get: (key) => sourceEntry(rt, source, key),
 
     async pulse(key, pulse) {
       const value = parse(pulseSchema, pulse, `${source.id} pulse`);

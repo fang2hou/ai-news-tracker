@@ -142,7 +142,10 @@ async function firstPanel(deps: TimelineDeps): Promise<PanelBody | null> {
     const panel = source.panels?.timeline;
     if (panel === undefined) continue;
     try {
-      const body = await panel.render(sourcePageContext(pageDeps, source.id, "panel:timeline"));
+      // A panel renders on a page cached for everyone, so it never sees who is asking.
+      const body = await panel.render(
+        sourcePageContext(pageDeps, source.id, "panel:timeline", null),
+      );
       if (body !== null) return body;
     } catch (error) {
       pageDeps.logger?.warn("site.panel_failed", {
