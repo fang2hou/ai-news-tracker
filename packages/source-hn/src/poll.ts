@@ -472,13 +472,51 @@ function leftBoard(
     });
 }
 
+interface Counts {
+  requests: number;
+  state: number;
+  entries: number;
+}
+
+// The poll's context with every outgoing request, state operation and entry operation counted,
+// for the poll log line: a platform may cap each per invocation.
+function counted(ctx: Ctx): { readonly ctx: Ctx; readonly counts: Counts } {
+  const counts: Counts = { requests: 0, state: 0, entries: 0 };
+  const { state, entries } = ctx;
+  const count = <T>(kind: keyof Counts, run: () => Promise<T>): Promise<T> => {
+    counts[kind] += 1;
+    return run();
+  };
+  return {
+    counts,
+    ctx: {
+      ...ctx,
+      now: () => ctx.now(),
+      fetch: (url, init) => count("requests", () => ctx.fetch(url, init)),
+      state: {
+        get: (partition, key) => count("state", () => state.get(partition, key)),
+        put: (partition, key, value, opts) =>
+          count("state", () => state.put(partition, key, value, opts)),
+        delete: (partition, key) => count("state", () => state.delete(partition, key)),
+        list: (partition, range) => count("state", () => state.list(partition, range)),
+      },
+      entries: {
+        propose: (seed) => count("entries", () => entries.propose(seed)),
+        revise: (key, change) => count("entries", () => entries.revise(key, change)),
+        get: (key) => count("entries", () => entries.get(key)),
+      },
+    },
+  };
+}
+
 /**
  * One poll of Hacker News. See README.md for the steps, the requests, the state they keep and
  * the rules they apply. The official list failing, or no board story being readable, fails the
  * poll; a search request failing falls back or skips, and a model failure never fails it. The
  * poll stops starting work at the deadline, leaving every row it wrote consistent.
  */
-export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
+export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary> {
+  const { ctx, counts } = counted(outer);
   const sampledAt = ctx.now();
   const ids = await topStories(ctx.fetch);
 
@@ -717,6 +755,9 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
     followedRead: reads.followedRead,
     fallbackRequests: reads.fallback,
     oldestBulkAgeSeconds: reads.oldestAgeSeconds,
+    requests: counts.requests,
+    stateOperations: counts.state,
+    entryOperations: counts.entries,
   });
   return summary;
 }
