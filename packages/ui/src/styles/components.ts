@@ -12,6 +12,7 @@ export const components = `.signal { --on: var(--gold-6); --off: var(--line); di
 
 .origin { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .tile { position: relative; display: block; flex: none; width: 1.375rem; height: 1.375rem; overflow: hidden; border-radius: 0.34375rem; background: var(--wash); box-shadow: inset 0 0 0 1px var(--line); }
+.tile:has(img) { background: var(--white); }
 .tile img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .origin-name { overflow: hidden; color: var(--ink); font-family: var(--font-latin); font-size: 0.875rem; font-weight: 500; line-height: 1.375rem; text-overflow: ellipsis; white-space: nowrap; }
 

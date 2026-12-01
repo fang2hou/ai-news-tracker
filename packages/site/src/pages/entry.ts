@@ -1,18 +1,31 @@
-import { entryPath } from "@tracker/engine";
-import type { Document, EngineStore, Entry, Reading } from "@tracker/engine";
+import { entryPath, releaseAt, routeId } from "@tracker/engine";
+import type {
+  Delivery,
+  Document,
+  EngineStore,
+  Entry,
+  ExplainRow,
+  Reading,
+  Route,
+  Source,
+  Verdict,
+} from "@tracker/engine";
+import { formatClock, formatMoment } from "@tracker/locale";
 import {
-  displayHost,
+  bellIcon,
+  externalButton,
   html,
   nothing,
+  originMark,
   renderBlock,
   safeHref,
-  tierMark,
-  timeDisplay,
+  signal,
 } from "@tracker/ui";
-import type { Html, TimeText } from "@tracker/ui";
+import type { Html } from "@tracker/ui";
 
-import { absoluteTime, blockCopy, page, tierLabel } from "../context.ts";
+import { blockCopy, page } from "../context.ts";
 import type { PageContext } from "../context.ts";
+import { calendarDay } from "./timeline.ts";
 
 const DESCRIPTION_LIMIT = 200;
 
@@ -28,98 +41,233 @@ function clip(text: string, limit: number): string {
         .trimEnd()}…`;
 }
 
-interface Listed {
+// oxlint-disable-next-line typescript/no-explicit-any -- sources with different Facts and Judgment share no other type; the entry page calls only `explain`
+type AnySource = Source<any, any>;
+
+export interface EntryDeps {
+  readonly store: EngineStore;
+  readonly sources: readonly AnySource[];
+  readonly routes: readonly Route[];
+}
+
+export interface Listed {
   readonly entry: Entry;
   readonly reading: Reading;
   readonly document: Document;
+  readonly verdicts: readonly Verdict[];
+  readonly deliveries: readonly Delivery[];
 }
 
-/** The entry with its current document, or null when it is not on the timeline. */
+/** The entry with its current document, verdicts and deliveries, or null when it is not listed. */
 export async function findListed(store: EngineStore, id: string): Promise<Listed | null> {
   const entry = await store.getEntry(id);
   if (entry === null || entry.listedAt === null || entry.readingId === null) return null;
-  const reading = await store.getReading(entry.readingId);
+  const [reading, verdicts, deliveries] = await Promise.all([
+    store.getReading(entry.readingId),
+    store.listVerdicts(entry.id),
+    store.listDeliveries(entry.id),
+  ]);
   if (reading === null || reading.document === null) return null;
-  return { entry, reading, document: reading.document };
+  return { entry, reading, document: reading.document, verdicts, deliveries };
 }
 
-function metaItem(term: string, value: Html): Html {
-  return html`<div>
-    <dt>${term}</dt>
-    <dd>${value}</dd>
+/**
+ * The verdict that placed the entry where it is: the latest whose outcome and tier are the
+ * entry's. Every reading appends a verdict, and an outcome only moves up, so the last verdict
+ * can stand below the entry.
+ */
+export function placingVerdict(entry: Entry, verdicts: readonly Verdict[]): Verdict | null {
+  return (
+    verdicts.findLast(
+      (verdict) => verdict.outcome === entry.outcome && verdict.tier === entry.tier,
+    ) ?? null
+  );
+}
+
+export type NotificationState = "sent" | "dryRun" | "held" | "waiting" | "belowFloor" | "none";
+
+export interface Notification {
+  readonly state: NotificationState;
+  // When it was sent, or when a held one may go out.
+  readonly at: number | null;
+}
+
+const PRECEDENCE: readonly NotificationState[] = [
+  "sent",
+  "dryRun",
+  "held",
+  "waiting",
+  "belowFloor",
+  "none",
+];
+
+function notificationOf(delivery: Delivery, routes: readonly Route[], now: number): Notification {
+  switch (delivery.state) {
+    case "sent":
+      return delivery.dryRun
+        ? { state: "dryRun", at: null }
+        : { state: "sent", at: delivery.updatedAt };
+    case "pending":
+    case "sending": {
+      const route = routes.find((one) => routeId(one) === delivery.route);
+      const release = releaseAt(now, route?.quiet);
+      return release > now ? { state: "held", at: release } : { state: "waiting", at: null };
+    }
+    case "skipped":
+      return {
+        state: delivery.skippedReason === "below_tier" ? "belowFloor" : "none",
+        at: null,
+      };
+    // Final without a confirmed send, or an outcome nobody can know: nothing reached a reader.
+    case "unknown":
+    case "failed":
+    case "expired":
+      return { state: "none", at: null };
+    default: {
+      const unhandled: never = delivery.state;
+      return unhandled;
+    }
+  }
+}
+
+/**
+ * What became of the entry's notification, from its deliveries: the most advanced state over
+ * every route, with the time it was sent or will be released.
+ */
+export function notificationState(
+  deliveries: readonly Delivery[],
+  routes: readonly Route[],
+  now: number,
+): Notification {
+  const all = deliveries.map((delivery) => notificationOf(delivery, routes, now));
+  for (const state of PRECEDENCE) {
+    const found = all.filter((one) => one.state === state);
+    if (found.length > 0) {
+      const times = found.flatMap((one) => (one.at === null ? [] : [one.at]));
+      return { state, at: times.length === 0 ? null : Math.min(...times) };
+    }
+  }
+  return { state: "none", at: null };
+}
+
+function reasonRow(label: string, value: Html | string, icon: Html = nothing): Html {
+  return html`<div class="why-row">
+    <dt>${label}</dt>
+    <dd>${icon}<span>${value}</span></dd>
   </div>`;
 }
 
-function sourceLink(name: string, href: string | null): Html {
-  if (href === null) return nothing;
-  return html`<li>
-    <a class="source-link" href="${href}" rel="noopener noreferrer"
-      ><span class="source-name">${name}</span
-      ><span class="source-host">${displayHost(href)}</span></a
-    >
-  </li>`;
+// The time alone when it is today, as the reasons show it; the date and time otherwise.
+function moment(ctx: PageContext, at: number, clockToday: boolean): Html {
+  const text =
+    clockToday && calendarDay(at, ctx.timeZone) === calendarDay(ctx.now, ctx.timeZone)
+      ? formatClock(ctx.pack.id, at, ctx.timeZone)
+      : formatMoment(ctx.pack.id, at, ctx.timeZone, ctx.now);
+  return html`<time datetime="${new Date(at).toISOString()}">${text}</time>`;
 }
 
-export function entryPage(ctx: PageContext, { entry, reading, document }: Listed): Html {
+function why(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {
   const label = ctx.pack.label.bind(ctx.pack);
+  const { entry } = listed;
+  const verdict = placingVerdict(entry, listed.verdicts);
+  const source = deps.sources.find((one) => one.id === entry.source);
+  let explained: readonly ExplainRow[] = [];
+  if (verdict !== null && source?.explain !== undefined) {
+    explained = source.explain({ verdict, locale: ctx.pack });
+  }
+  const notification = notificationState(listed.deliveries, deps.routes, ctx.now);
+  const timeLabel =
+    notification.state === "held" ? label("site.entry.sendsAt") : label("site.entry.sentAt");
+  return html`<section class="why" aria-labelledby="why-title">
+    <h2 id="why-title">${label("site.entry.why")}</h2>
+    <dl>
+      ${
+        entry.tier === null
+          ? nothing
+          : reasonRow(label("site.entry.tier"), label(`site.tier.${entry.tier}`))
+      }
+      ${explained.map((row) => reasonRow(row.label, row.value))}
+      ${reasonRow(
+        label("site.entry.notification"),
+        label(`site.notify.${notification.state}`),
+        bellIcon,
+      )}
+      ${notification.at === null ? nothing : reasonRow(timeLabel, moment(ctx, notification.at, true))}
+    </dl>
+  </section>`;
+}
+
+export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {
+  const label = ctx.pack.label.bind(ctx.pack);
+  const { entry, document } = listed;
   const publishedAt = entry.publishedAt ?? entry.listedAt;
-  const published: TimeText | null = publishedAt === null ? null : absoluteTime(ctx, publishedAt);
-  // A later revision is a rewrite of the document; the first reading is the published one.
-  const updated: TimeText | null =
-    reading.revision > 1 ? absoluteTime(ctx, reading.createdAt) : null;
-  const source = safeHref(document.links.source) ?? safeHref(entry.url);
+  const original = safeHref(document.links.source) ?? safeHref(entry.url);
   const discussion = safeHref(document.links.discussion);
-  const tier = tierLabel(ctx, entry.tier);
   const copy = blockCopy(ctx);
-
-  const meta = [
-    published === null
-      ? nothing
-      : metaItem(label("site.entry.publishedAt"), timeDisplay(published)),
-    updated === null ? nothing : metaItem(label("site.entry.updatedAt"), timeDisplay(updated)),
-    document.attribution === undefined
-      ? nothing
-      : metaItem(label("site.entry.attribution"), html`${document.attribution}`),
-  ];
-  const links =
-    source === null && discussion === null
-      ? nothing
-      : html`<aside class="sources" aria-labelledby="sources-heading">
-          <h2 id="sources-heading">${label("site.entry.links")}</h2>
-          <ul>
-            ${sourceLink(label("site.entry.readOriginal"), source)}
-            ${sourceLink(label("site.entry.openDiscussion"), discussion)}
-          </ul>
-        </aside>`;
-
+  const [before = "", after = ""] = label("site.entry.published", { time: "\u0000" }).split(
+    "\u0000",
+  );
+  const description = clip(document.summary, DESCRIPTION_LIMIT);
   return page(ctx, {
     title: `${document.headline} · ${label("site.name")}`,
-    description: clip(document.summary, DESCRIPTION_LIMIT),
+    description,
     path: entryPath(entry.id),
     section: null,
     openGraph: {
       type: "article",
       title: document.headline,
-      description: clip(document.summary, DESCRIPTION_LIMIT),
-      ...(published === null ? {} : { publishedTime: published.iso }),
-      ...(updated === null ? {} : { modifiedTime: updated.iso }),
+      description,
+      ...(publishedAt === null ? {} : { publishedTime: new Date(publishedAt).toISOString() }),
+      ...(listed.reading.revision > 1
+        ? { modifiedTime: new Date(listed.reading.createdAt).toISOString() }
+        : {}),
     },
     main: html`<article class="entry">
-      <a class="back" href="/">${label("site.entry.back")}</a>
-      <header class="entry-head">
-        ${tierMark(tier)}
-        <h1>${document.headline}</h1>
-        <dl class="entry-meta">${meta}</dl>
-      </header>
-      <div class="entry-body">
-        <div class="entry-main">
-          <section class="insight" aria-labelledby="insight-heading">
-            <h2 id="insight-heading">${label("site.entry.summary")}</h2>
-            <p>${document.summary}</p>
+      <p class="edge-label on-gold">
+        ${
+          entry.tier === null
+            ? nothing
+            : html`<span class="tier tier-${String(entry.tier)}"
+                >${signal(entry.tier)}<span class="tier-label"
+                  >${label(`site.tier.${entry.tier}`)}</span
+                ></span
+              >`
+        }
+        ${originMark(entry.origin)}
+        ${entry.figure === null ? nothing : html`<span class="edge-figure latin">${entry.figure}</span>`}
+      </p>
+      <div class="entry-grid">
+        <header class="entry-head">
+          <h1 class="entry-title">${document.headline}</h1>
+          ${
+            publishedAt === null
+              ? nothing
+              : html`<p class="entry-time">${before}${moment(ctx, publishedAt, false)}${after}</p>`
+          }
+          ${
+            document.attribution === undefined
+              ? nothing
+              : html`<p class="entry-attribution">${document.attribution}</p>`
+          }
+        </header>
+        <aside class="entry-rail">
+          ${externalButton(original, label("site.entry.readOriginal")) ?? nothing}
+          ${
+            discussion === null
+              ? nothing
+              : html`<a class="entry-discussion" href="${discussion}" rel="noopener noreferrer"
+                  >${label("site.entry.openDiscussion")}</a
+                >`
+          }
+          ${why(ctx, deps, listed)}
+        </aside>
+        <div class="entry-body">
+          <section class="block block-summary" aria-labelledby="summary-title">
+            <h2 id="summary-title">${label("site.entry.summary")}</h2>
+            <p class="entry-summary">${document.summary}</p>
           </section>
           ${document.blocks.map((block) => renderBlock(block, copy))}
         </div>
-        ${links}
       </div>
     </article>`,
   });

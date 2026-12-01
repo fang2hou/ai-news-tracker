@@ -112,3 +112,24 @@ export function formatClock(id: LocaleId, time: Instant, timeZone: string): stri
   });
   return `${hour ?? ""}:${minute ?? ""}`;
 }
+
+/**
+ * A date and time without the weekday, in the named time zone: 12月1日 10:42, Dec 1, 10:42. The
+ * year is added when it is not the year of `now` there.
+ */
+export function formatMoment(id: LocaleId, time: Instant, timeZone: string, now: Instant): string {
+  const { year, month, day, hour, minute } = parts(id, time, timeZone, {
+    year: "numeric",
+    month: id === "en" ? "short" : "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const sameYear = parts(id, now, timeZone, { year: "numeric" }).year === year;
+  const clock = `${hour ?? ""}:${minute ?? ""}`;
+  if (id === "en") {
+    return `${month ?? ""} ${day ?? ""}${sameYear ? "" : `, ${year ?? ""}`}, ${clock}`;
+  }
+  return `${sameYear ? "" : `${year ?? ""}年`}${month ?? ""}月${day ?? ""}日 ${clock}`;
+}

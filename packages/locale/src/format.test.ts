@@ -9,6 +9,7 @@ import {
   formatCount,
   formatDateTime,
   formatDay,
+  formatMoment,
   formatRelativeTime,
 } from "./format.ts";
 
@@ -111,4 +112,14 @@ test("a day reads in each locale's own form, in the named time zone", () => {
   assert.equal(formatClock("ja", at, "Asia/Tokyo"), "00:15");
   assert.equal(formatClock("en", Date.UTC(2026, 0, 1, 13, 5), "UTC"), "13:05");
   assert.throws(() => formatDay("en", at, "Not/AZone"), { code: "invalid_data" });
+});
+
+test("a moment reads as the date and time, with the year only when it is not this year's", () => {
+  const at = Date.UTC(2026, 11, 1, 1, 42);
+  assert.equal(formatMoment("ja", at, "Asia/Tokyo", at), "12月1日 10:42");
+  assert.equal(formatMoment("zh-CN", at, "Asia/Tokyo", at), "12月1日 10:42");
+  assert.equal(formatMoment("en", at, "Asia/Tokyo", at), "Dec 1, 10:42");
+  const later = Date.UTC(2027, 1, 1);
+  assert.equal(formatMoment("ja", at, "Asia/Tokyo", later), "2026年12月1日 10:42");
+  assert.equal(formatMoment("en", at, "Asia/Tokyo", later), "Dec 1, 2026, 10:42");
 });

@@ -814,6 +814,7 @@ export async function demoRun(locale: LocaleId, log?: Logger): Promise<DemoRun> 
     timeZone: deployment.timeZone,
     ...(log === undefined ? {} : { logger: log }),
     sources: deployment.sources,
+    routes: deployment.routes,
     state: (source) => platform.state(source),
   });
   return { deployment, platform, site };

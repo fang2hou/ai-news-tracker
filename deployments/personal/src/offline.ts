@@ -395,6 +395,7 @@ export function offlineRun(options: OfflineOptions = {}): OfflineRun {
     timeZone: deployment.timeZone,
     ...(options.log ? { logger: options.log } : {}),
     sources: deployment.sources,
+    routes: deployment.routes,
     state: (source) => platform.state(source),
   });
 

@@ -147,45 +147,42 @@ test("the entry page renders the document, its links, times, tier and meta tags"
     body,
     /<meta property="article:modified_time" content="2026-01-01T02:00:00.000Z" \/>/u,
   );
-  assert.match(body, /<h1>Tool 2\.0 ships<\/h1>/u);
+  const flat = body.replaceAll(/\s+/gu, " ");
+  assert.match(flat, /<h1 class="entry-title">Tool 2\.0 ships<\/h1>/u);
   assert.match(
-    body,
-    /<span class="tier tier-2"\s*><span class="signal signal-2"[\s\S]*?<span class="tier-label">Important<\/span>/u,
+    flat,
+    /<p class="edge-label on-gold"> <span class="tier tier-2" ><span class="signal signal-2"[^]*?<span class="tier-label" >Important<\/span/u,
   );
   assert.match(
-    body,
-    /<dt>Published<\/dt>\s*<dd><time datetime="2026-01-01T00:00:00.000Z">Jan 1, 2026, 12:00 AM<\/time><\/dd>/u,
+    flat,
+    /<p class="entry-time">Published <time datetime="2026-01-01T00:00:00.000Z">Jan 1, 00:00<\/time><\/p>/u,
   );
-  assert.match(body, /<dt>Updated<\/dt>\s*<dd><time datetime="2026-01-01T02:00:00.000Z">/u);
-  assert.match(body, /<dt>Via<\/dt>\s*<dd>A submitter<\/dd>/u);
+  assert.match(flat, /<p class="entry-attribution">A submitter<\/p>/u);
   assert.match(
-    body,
-    /<h2 id="insight-heading">AI insight<\/h2>\s*<p>A short summary of why it matters\.<\/p>/u,
+    flat,
+    /<h2 id="summary-title">In short<\/h2> <p class="entry-summary">A short summary of why it matters\.<\/p>/u,
   );
-  assert.match(body, /<h2>What changed<\/h2>/u);
-  assert.match(body, /<h2>What the community thinks<\/h2>/u);
-  assert.match(body, /<h2>Quote<\/h2>/u);
-  assert.match(body, /<figcaption>The changelog<\/figcaption>/u);
+  assert.match(flat, /<h2>What changed<\/h2>/u);
+  assert.match(flat, /<h2>What the community thinks<\/h2>/u);
+  assert.match(flat, /<h2>Quote<\/h2>/u);
+  assert.match(flat, /<figcaption>The changelog<\/figcaption>/u);
   assert.match(
-    body,
-    /<a class="source-link" href="https:\/\/example\.com\/releases\/2\.0" rel="noopener noreferrer"\s*><span class="source-name">Read the source<\/span\s*><span class="source-host">example\.com<\/span><\/a/u,
+    flat,
+    /<a class="button-external" href="https:\/\/example\.com\/releases\/2\.0" rel="noopener noreferrer" ><span class="button-label">Read the source<\/span><svg/u,
   );
   assert.match(
-    body,
-    /href="https:\/\/forum\.example\.net\/t\/1" rel="noopener noreferrer"\s*><span class="source-name">Open the discussion/u,
+    flat,
+    /<a class="entry-discussion" href="https:\/\/forum\.example\.net\/t\/1" rel="noopener noreferrer" >Open the discussion<\/a/u,
   );
   assert.equal(body.match(/<a [^>]*href="https?:/gu)?.length, 2);
 });
 
-test("a first revision shows no updated time, attribution or tier", async () => {
+test("a first revision without tier or attribution shows neither", async () => {
   const store = memoryStore();
   const id = await seed(store, { key: "plain", publishedAt: null });
   const { body } = await get(site({ store }), `/e/${id}`);
-  assert.match(body, /<dt>Published<\/dt>/u);
-  assert.doesNotMatch(
-    body,
-    /<dt>Updated<\/dt>|<dt>Via<\/dt>|article:modified_time|class="tier-label/u,
-  );
+  assert.match(body, /<p class="entry-time">Published <time/u);
+  assert.doesNotMatch(body, /entry-attribution|article:modified_time|class="tier-label/u);
   assert.match(body, /Read the source/u);
 });
 
@@ -392,7 +389,7 @@ test("every page renders in each locale with its copy and language", async () =>
       locale,
     );
     assert.ok(timeline.body.includes(copy.label("site.tier.1")), locale);
-    assert.ok(entry.body.includes(`>${copy.label("site.entry.back")}</a>`), locale);
+    assert.ok(entry.body.includes(copy.label("site.entry.why")), locale);
     assert.ok(entry.body.includes(copy.label("site.entry.summary")), locale);
     assert.ok(entry.body.includes(copy.label("site.entry.discussion")), locale);
     assert.ok(entry.body.includes(copy.label("site.entry.readOriginal")), locale);

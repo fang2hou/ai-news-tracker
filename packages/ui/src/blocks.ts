@@ -10,18 +10,22 @@ export interface BlockCopy {
   readonly quote: string;
 }
 
+// Items with labels set them in a fixed-width column, so the texts line up.
 function points(block: Extract<Block, { kind: "points" }>, copy: BlockCopy): Html {
+  const labelled = block.items.some((item) => item.label !== undefined);
   const items = block.items.map(
     (item) =>
       html`<li>
-        ${item.label === undefined ? nothing : html`<span class="point-label">${item.label}</span>`}
-        <span class="point-text">${item.text}</span>
-        ${item.note === undefined ? nothing : html`<span class="point-note">${item.note}</span>`}
+        ${labelled ? html`<span class="point-label">${item.label ?? ""}</span>` : nothing}
+        <div class="point-body">
+          <p class="point-text">${item.text}</p>
+          ${item.note === undefined ? nothing : html`<p class="point-note">${item.note}</p>`}
+        </div>
       </li>`,
   );
   return html`<section class="block block-points">
     <h2>${block.title ?? copy.points}</h2>
-    <ul class="points">
+    <ul class="${labelled ? "points points-labelled" : "points"}">
       ${items}
     </ul>
   </section>`;
@@ -31,8 +35,8 @@ function discussion(block: Extract<Block, { kind: "discussion" }>, copy: BlockCo
   const stances = block.stances.map(
     (stance) =>
       html`<li class="stance">
-        <span class="stance-label">${stance.label}</span>
-        <p>${stance.text}</p>
+        <p class="stance-label">${stance.label}</p>
+        <p class="stance-text">${stance.text}</p>
         ${
           stance.quote === undefined
             ? nothing
@@ -42,7 +46,7 @@ function discussion(block: Extract<Block, { kind: "discussion" }>, copy: BlockCo
   );
   return html`<section class="block block-discussion">
     <h2>${copy.discussion}</h2>
-    <p>${block.summary}</p>
+    <p class="discussion-summary">${block.summary}</p>
     ${
       stances.length === 0
         ? nothing

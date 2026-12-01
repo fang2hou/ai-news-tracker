@@ -20,7 +20,10 @@ test("points render their title, labels, texts and notes in order", async () => 
   });
   assert.match(out, /<h2>What changed<\/h2>/u);
   assert.match(out, /point-label">New<\/span>/u);
-  assert.match(out, /point-note">A note<\/span>/u);
+  assert.match(out, /<p class="point-note">A note<\/p>/u);
+  assert.match(out, /<ul class="points points-labelled">/u);
+  // An item without a label keeps the empty label column, so the texts line up.
+  assert.match(out, /<span class="point-label"><\/span>/u);
   assert.ok(out.indexOf("First point") < out.indexOf("Second point"));
   assert.equal(out.match(/<li>/gu)?.length, 2);
 });
@@ -29,6 +32,7 @@ test("points without a title fall back to the locale heading", async () => {
   const out = await render({ kind: "points", items: [{ text: "Only" }] });
   assert.match(out, /<h2>Key points<\/h2>/u);
   assert.doesNotMatch(out, /point-label|point-note/u);
+  assert.match(out, /<ul class="points">/u);
 });
 
 test("a discussion renders its summary and each stance with its quote", async () => {
@@ -41,8 +45,8 @@ test("a discussion renders its summary and each stance with its quote", async ()
     ],
   });
   assert.match(out, /<h2>Discussion<\/h2>/u);
-  assert.match(out, /<p>People disagree\.<\/p>/u);
-  assert.match(out, /stance-label">For<\/span>/u);
+  assert.match(out, /<p class="discussion-summary">People disagree\.<\/p>/u);
+  assert.match(out, /<p class="stance-label">For<\/p>/u);
   assert.match(out, /<blockquote class="stance-quote"><p>Ship it<\/p><\/blockquote>/u);
   assert.equal(out.match(/<blockquote/gu)?.length, 1);
 });
