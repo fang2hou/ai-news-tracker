@@ -1,7 +1,8 @@
+import type { Relevance } from "@tracker/editorial";
 import type { BaseContext } from "@tracker/engine";
 import { isAppError } from "@tracker/kernel";
 
-import type { HnConfig, Relevance } from "./config.ts";
+import type { HnConfig } from "./config.ts";
 import { relevancePrompt, relevanceSchema } from "./prompt.ts";
 import type { ScreenedStory } from "./prompt.ts";
 

@@ -1,10 +1,11 @@
+import { RELEVANCE } from "@tracker/editorial";
 import { MAX_PULSE_POINTS } from "@tracker/engine";
 import type { Pulse, SourceState, Stored } from "@tracker/engine";
 import type { Json } from "@tracker/kernel";
 import { parse } from "@tracker/kernel";
 import { z } from "zod";
 
-import { HEAT_LEVELS, RELEVANCE } from "./config.ts";
+import { HEAT_LEVELS } from "./config.ts";
 import type { HnConfig } from "./config.ts";
 import type { Sample } from "./scoring.ts";
 

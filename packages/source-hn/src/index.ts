@@ -38,7 +38,7 @@ export function hn(options: HnOptions = {}): Source<Facts, Judgment> {
   };
 }
 
-export type { HeatLevel, HnOptions, Relevance } from "./config.ts";
+export type { HeatLevel, HnOptions } from "./config.ts";
 export type { Facts } from "./facts.ts";
 export type { Judgment } from "./judgment.ts";
 export type { Board } from "./state.ts";
