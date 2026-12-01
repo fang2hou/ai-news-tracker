@@ -1267,3 +1267,30 @@ test("each new sample adds to a story's display history, which follows it off th
   // Unmoved numbers add no point.
   assert.equal((await publishedRow(h.state, 1))?.line.at(-1)?.[0], START + 6 * STEP);
 });
+
+test("an entry's pulse follows its display history, set only on polls that add a point", async () => {
+  const h = harness({ top: 2, productReleases: false, icon: "/assets/icons/ycombinator.svg" });
+  const posted = START - HOUR;
+  for (const id of [2, 3]) h.up.set(id);
+  h.up.state.board = [1, 2];
+  for (let poll = 0; poll < 4; poll++) {
+    h.up.set(1, { points: 40 + poll * 60, comments: 5 + poll * 30, publishedAt: posted });
+    await h.poll({ at: START + poll * STEP });
+  }
+  const [entry] = h.recording.list();
+  assert.deepEqual(
+    [entry?.origin, entry?.figure],
+    [{ name: "Hacker News", icon: "/assets/icons/ycombinator.svg" }, null],
+  );
+  const line = (await publishedRow(h.state, 1))?.line ?? [];
+  const expected = { values: line.map(([, heat]) => heat), at: line.at(-1)?.[0] };
+  assert.deepEqual(h.recording.pulses.at(-1), { key: "1", pulse: expected });
+  assert.deepEqual(entry?.pulse, expected);
+  // From the poll that proposed it onwards, every poll that added a sample set the pulse.
+  assert.equal(h.recording.pulses.length, 2);
+
+  const before = h.recording.pulses.length;
+  h.up.set(1, { points: 220, comments: 95, publishedAt: posted, updatedAt: START + 3 * STEP });
+  await h.poll({ at: START + 4 * STEP });
+  assert.equal(h.recording.pulses.length, before, "an unmoved story keeps its pulse");
+});

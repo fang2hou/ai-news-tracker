@@ -33,6 +33,7 @@ import {
   extendLine,
   keepSamples,
   lastHeat,
+  pulseOf,
   publishedRowSchema,
   readRow,
   readingRowSchema,
@@ -684,7 +685,7 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
             comments: story.comments,
             qualifiedAt: sampledAt,
           },
-          origin: { name: "Hacker News", icon: null },
+          origin: { name: "Hacker News", icon: config.icon },
           figure: null,
         });
         const value = { ...fields, proposedAt: sampledAt };
@@ -736,6 +737,19 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
     }
   }
 
+  // An entry's pulse follows its display history, but only when this poll added a point to it.
+  let pulsed = 0;
+  for (const [id, row] of written) {
+    if (ctx.now() >= ctx.deadline) {
+      cutShort = true;
+      break;
+    }
+    const pulse = pulseOf(row.line);
+    if (pulse === null) continue;
+    await ctx.entries.pulse(String(id), pulse);
+    pulsed += 1;
+  }
+
   let revised = 0;
   for (const one of refreshable) {
     if (ctx.now() >= ctx.deadline) {
@@ -761,6 +775,7 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
     bulkHits: reads.hits,
     followed: follow.length,
     followedRead: reads.followedRead,
+    pulsed,
     fallbackRequests: reads.fallback,
     oldestBulkAgeSeconds: reads.oldestAgeSeconds,
     oldestBoardAgeSeconds: reads.oldestBoardAgeSeconds,

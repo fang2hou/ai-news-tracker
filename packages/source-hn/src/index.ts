@@ -3,10 +3,12 @@ import type { Source } from "@tracker/engine";
 import { parseConfig } from "./config.ts";
 import type { HnOptions } from "./config.ts";
 import { decideStory, storyRule } from "./decide.ts";
+import { explainStory } from "./explain.ts";
 import { factsSchema } from "./facts.ts";
 import type { Facts } from "./facts.ts";
 import { judgmentSchema } from "./judgment.ts";
 import type { Judgment } from "./judgment.ts";
+import { SOURCE_TITLES } from "./labels.ts";
 import { trendPage } from "./pages/trend.ts";
 import { pollHn } from "./poll.ts";
 import { readHnStory } from "./read.ts";
@@ -25,12 +27,13 @@ export function hn(options: HnOptions = {}): Source<Facts, Judgment> {
     facts: factsSchema,
     judgment: judgmentSchema,
     rule: storyRule(config.push),
-    title: { en: "Community", ja: "コミュニティ", "zh-CN": "社区" },
+    title: SOURCE_TITLES,
     poll: async (ctx) => {
       await pollHn(ctx, config);
     },
     read: (ctx, entry) => readHnStory(ctx, config, entry),
     decide: (input) => decideStory(config.push, input),
+    explain: explainStory,
     pages: { trend: trendPage(config) },
   };
 }

@@ -14,6 +14,7 @@ test("hn({}) is a working source with the predecessor's defaults", () => {
   assert.equal(source.rule.id, "hn.story");
   assert.equal(typeof source.poll, "function");
   assert.deepEqual(parseConfig({}), {
+    icon: null,
     pollEveryMinutes: 5,
     top: 30,
     followLimit: 100,
@@ -98,6 +99,8 @@ test("an invalid configuration fails at startup with invalid_config", () => {
     // The rotation over stories off the board and the scan's window are gone, with their options.
     { trackLimit: 60 },
     { productReleases: { scanDepth: 150 } },
+    { icon: "https://news.ycombinator.com/favicon.ico" },
+    { icon: "/assets/../icons/y.svg" },
   ];
   for (const options of invalid) {
     assert.throws(
@@ -106,4 +109,10 @@ test("an invalid configuration fails at startup with invalid_config", () => {
       JSON.stringify(options),
     );
   }
+});
+
+test("the source names itself for the timeline filter and explains its verdicts", () => {
+  const source = hn({ icon: "/assets/icons/ycombinator.svg" });
+  assert.deepEqual(source.title, { en: "Community", ja: "コミュニティ", "zh-CN": "社区" });
+  assert.equal(typeof source.explain, "function");
 });
