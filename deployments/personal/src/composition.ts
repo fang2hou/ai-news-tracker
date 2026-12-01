@@ -5,6 +5,7 @@ import { pack } from "@tracker/locale";
 import { discord } from "@tracker/output-discord";
 import { changelog, github, page } from "@tracker/source-changelog";
 import { hn } from "@tracker/source-hn";
+import { submissions } from "@tracker/source-submissions";
 
 // The owner's personal deployment: Simplified Chinese, on Cloudflare. The watch list, the
 // thresholds and the model targets are the predecessor's personal seed
@@ -22,6 +23,8 @@ export const SECRETS = {
   news: "DISCORD_NEWS_WEBHOOK",
   maintainer: "DISCORD_MAINTAINER_WEBHOOK",
   github: "GITHUB_TOKEN",
+  submissionsPassphrase: "SUBMISSIONS_PASSPHRASE",
+  submissionsMcpToken: "SUBMISSIONS_MCP_TOKEN",
 } as const;
 
 export const MODELS: RoleTargets = {
@@ -93,6 +96,14 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
       // The seed's `hn-top` source: polled every 300 seconds over the top 30, with every other
       // threshold at the predecessor's default, which `hn` shares.
       hn({ pollEveryMinutes: 5, top: 30, icon: ICONS.hackerNews }),
+      // The predecessor's gate (importance 3 and up) with its passphrase, and the MCP endpoint
+      // behind a bearer token of its own.
+      submissions({
+        access: {
+          passphraseSecret: SECRETS.submissionsPassphrase,
+          mcpTokenSecret: SECRETS.submissionsMcpToken,
+        },
+      }),
     ],
     outputs: { news: discord({ webhookSecret: SECRETS.news }) },
     routes: [
@@ -113,6 +124,17 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         paceMinutes: PACE_MINUTES,
         quiet: QUIET,
         expiresAfterHours: 6,
+        dryRun: true,
+      },
+      // `delivery.expiry_hours.submission`. Every tier, so a submission published anyway is sent
+      // too.
+      {
+        from: "submissions",
+        to: "news",
+        minTier: 1,
+        paceMinutes: PACE_MINUTES,
+        quiet: QUIET,
+        expiresAfterHours: 24,
         dryRun: true,
       },
     ],

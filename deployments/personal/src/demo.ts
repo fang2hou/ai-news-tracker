@@ -1,5 +1,14 @@
-import { entryId, routeId } from "@tracker/engine";
-import type { Block, Deployment, Document, LocaleId, Outcome, Pulse, Tier } from "@tracker/engine";
+import { createEngine, entryId, routeId } from "@tracker/engine";
+import type {
+  Block,
+  Deployment,
+  Document,
+  Identity,
+  LocaleId,
+  Outcome,
+  Pulse,
+  Tier,
+} from "@tracker/engine";
 import { manualClock } from "@tracker/engine/memory";
 import { deliveryRow, entryRow, fakeHash, readingRow, verdictRow } from "@tracker/engine/testing";
 import type { Logger } from "@tracker/kernel";
@@ -9,6 +18,7 @@ import type { MemoryPlatform } from "@tracker/platform-memory";
 import { createSite } from "@tracker/site";
 import { BOARD_KEY, BOARD_PARTITION } from "@tracker/source-hn";
 import type { Board } from "@tracker/source-hn";
+import { rememberSubmission } from "@tracker/source-submissions";
 
 import { ICONS, composition } from "./composition.ts";
 import { OFFLINE_SECRETS } from "./offline.ts";
@@ -784,20 +794,174 @@ async function write(
   );
 }
 
+// The design's three submissions (07 投稿): one declined on its rubric, one not judged yet, one
+// published.
+interface DemoSubmission {
+  readonly url: string;
+  readonly name: string;
+  readonly ago: number;
+  readonly state: "declined" | "pending" | "published";
+  readonly headline?: Text;
+  readonly scores?: readonly [number, number, number, number];
+  readonly why?: Readonly<Record<LocaleId, readonly [string, string, string, string]>>;
+}
+
+const SUBMISSIONS: readonly DemoSubmission[] = [
+  {
+    url: "https://diary.example.com/new-keyboard",
+    name: "高橋",
+    ago: 10 * MINUTE,
+    state: "declined",
+    headline: t("新しいキーボードを買った話", "买了一把新键盘", "I bought a new keyboard"),
+    scores: [1, 0, 1, 2],
+    why: {
+      ja: [
+        "AI 開発の話題ではありません",
+        "仕事の進め方は変わりません",
+        "個人の感想が中心です",
+        "実体験にもとづいています",
+      ],
+      "zh-CN": ["不是 AI 开发的话题", "不会改变工作方式", "以个人感想为主", "基于亲身经历"],
+      en: [
+        "Not about AI development",
+        "Changes nothing about how we work",
+        "Mostly personal impressions",
+        "Based on first-hand experience",
+      ],
+    },
+  },
+  {
+    url: "https://notes.example.com/long-running-agents",
+    name: "佐藤",
+    ago: HOUR,
+    state: "pending",
+  },
+  {
+    url: "https://blog.example.com/small-model-review",
+    name: "鈴木",
+    ago: 25 * HOUR,
+    state: "published",
+    headline: t(
+      "小さなモデルでコードレビューを自動化した記録",
+      "用小模型自动化代码审查的记录",
+      "Automating code review with a small model",
+    ),
+    scores: [3, 2, 3, 3],
+    why: {
+      ja: [
+        "AI でのレビュー自動化の実例です",
+        "レビュー体制の参考になります",
+        "測定した数字があります",
+        "再現できる手順があります",
+      ],
+      "zh-CN": ["AI 自动审查的实际案例", "可供团队审查流程参考", "有实测数据", "步骤可以复现"],
+      en: [
+        "A real case of AI-automated review",
+        "Useful for how teams review",
+        "Backed by measured numbers",
+        "Steps can be reproduced",
+      ],
+    },
+  },
+];
+
+async function writeSubmission(
+  platform: MemoryPlatform,
+  deployment: Deployment,
+  item: DemoSubmission,
+  locale: LocaleId,
+): Promise<void> {
+  const id = await entryId("submissions", item.url);
+  const readingId = fakeHash(`demo-reading:${id}`);
+  const at = DEMO_NOW - item.ago;
+  const published = item.state === "published";
+  const read = item.state !== "pending";
+  await platform.store.insertEntry(
+    entryRow({
+      id,
+      source: "submissions",
+      key: item.url,
+      url: item.url,
+      title: item.url,
+      facts: { note: null, submitter: { id: item.name, name: item.name } },
+      origin: { name: new URL(item.url).hostname, icon: null },
+      status: published ? "listed" : read ? "discarded" : "queued",
+      outcome: published ? "notify" : read ? "discard" : null,
+      tier: published ? 3 : null,
+      readRevision: read ? 1 : 0,
+      readingId: read ? readingId : null,
+      listedAt: published ? at + 20 * MINUTE : null,
+      firstSeenAt: at,
+      updatedAt: at + 20 * MINUTE,
+    }),
+  );
+  await rememberSubmission(platform.state("submissions"), { key: item.url, at, entryId: id }, 50);
+  const { headline, scores, why } = item;
+  if (!read || headline === undefined || scores === undefined || why === undefined) return;
+  const reasons = why[locale];
+  await platform.store.putReading(
+    readingRow({
+      id: readingId,
+      entryId: id,
+      document: {
+        headline: headline[locale],
+        summary: headline[locale],
+        blocks: [{ kind: "points", items: [{ text: headline[locale] }] }],
+        links: { source: item.url },
+        attribution: item.name,
+      },
+      judgment: {
+        fit: { score: scores[0], why: reasons[0] },
+        impact: { score: scores[1], why: reasons[1] },
+        substance: { score: scores[2], why: reasons[2] },
+        evidence: { score: scores[3], why: reasons[3] },
+      },
+      createdAt: at + 20 * MINUTE,
+    }),
+  );
+  const source = deployment.sources.find((one) => one.id === "submissions");
+  await platform.store.appendVerdict(
+    verdictRow({
+      entryId: id,
+      readingId,
+      rule: source?.rule ?? { id: "submissions.gate", version: "demo" },
+      inputs: {},
+      outcome: published ? "notify" : "discard",
+      tier: published ? 3 : null,
+      reasons: published ? ["importance.5", "gate.passed"] : ["importance.1", "gate.below_floor"],
+      createdAt: at + 20 * MINUTE,
+    }),
+  );
+}
+
 export interface DemoRun {
   readonly deployment: Deployment;
   readonly platform: MemoryPlatform;
   readonly site: (request: Request) => Promise<Response>;
 }
 
-/** The personal composition in `locale`, its stores filled with the design's content. */
-export async function demoRun(locale: LocaleId, log?: Logger): Promise<DemoRun> {
+/**
+ * The personal composition in `locale`, its stores filled with the design's content. With
+ * `identity`, the platform identifies every request as that reader, as a platform that knows
+ * who is asking would.
+ */
+export async function demoRun(
+  locale: LocaleId,
+  log?: Logger,
+  identity: Identity | null = null,
+): Promise<DemoRun> {
   const clock = manualClock(DEMO_NOW);
   const deployment: Deployment = { ...composition(), locale: pack(locale) };
-  const platform = memoryPlatform({ clock, secrets: OFFLINE_SECRETS });
+  const platform = memoryPlatform({
+    clock,
+    secrets: OFFLINE_SECRETS,
+    ...(identity === null ? {} : { identify: () => Promise.resolve(identity) }),
+  });
+  const engine = createEngine(deployment, platform, log === undefined ? {} : { log });
   for (const entry of [...ENTRIES, ...olderEntries()]) {
     await write(platform, deployment, entry, locale);
   }
+  for (const item of SUBMISSIONS) await writeSubmission(platform, deployment, item, locale);
   await platform.state("hn").put(BOARD_PARTITION, BOARD_KEY, board(locale));
   const latest: readonly [string, string, number][] = [
     ["claude-code", "2.4.0", DEMO_NOW - 2 * HOUR],
@@ -821,6 +985,8 @@ export async function demoRun(locale: LocaleId, log?: Logger): Promise<DemoRun> 
     sources: deployment.sources,
     routes: deployment.routes,
     state: (source) => platform.state(source),
+    ...(platform.identify === undefined ? {} : { identify: platform.identify.bind(platform) }),
+    actions: (source, asking) => engine.actionContext(source, asking),
   });
   return { deployment, platform, site };
 }

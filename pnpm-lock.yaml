@@ -269,6 +269,9 @@ importers:
       '@tracker/source-hn':
         specifier: workspace:*
         version: link:../../packages/source-hn
+      '@tracker/source-submissions':
+        specifier: workspace:*
+        version: link:../../packages/source-submissions
       '@tracker/ui':
         specifier: workspace:*
         version: link:../../packages/ui

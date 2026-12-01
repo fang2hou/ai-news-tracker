@@ -491,6 +491,102 @@ Stop the tail when the checks are done, report the results, and delete the captu
 
 For a quick stop without a code change, pause AI and notifications as in [Rolling back and deleting](#rolling-back-and-deleting). That stops reads and sends for both sources, while polling continues. To return to the first deployment's code, roll back to the version recorded in [What was verified before handing over](#what-was-verified-before-handing-over), which runs the same migrations.
 
+## Turning submissions on
+
+This section deploys the composition with reader submissions (`@tracker/source-submissions`). Follow it from a `main` that contains the change. The route stays in dry run.
+
+### What changes
+
+- **One more source**, `submissions`. It does not poll: entries arrive when someone submits a link.
+  - **Reading.** Each submission is read once: one page request through the guarded fetch (1 MiB, 10 s), or one FxTwitter request for an X post, and one `deep` call.
+  - **Publishing.** A submission with an importance of 3 or more is published and planned on the route. Anything else is declined with its reasons, and is still readable on the page.
+- **One more route**, `submissions>news`. It takes every tier, sends 10 minutes apart, holds during quiet hours (23:00–07:00 Tokyo) and expires after 24 hours (the predecessor's submission expiry). It is in **dry run**.
+- **The site.**
+  - **The page.** `/s/submissions/` (navigation 投稿) shows the form, the criteria, the recent submissions with their review cards, and the MCP panel.
+  - **Writes.** The Worker now takes POST at `/s/submissions/submit`, `/s/submissions/force` and `/s/submissions/mcp`, behind the write boundary: same-origin form posts only, JSON for MCP, 64 KiB. Every other path still answers 405 to a POST.
+  - **Publishing anyway.** `force` needs a platform that identifies readers. The Cloudflare platform identifies nobody yet, so the card never offers 还是要推送 and `force` answers 403.
+- **Two secrets.**
+  - `SUBMISSIONS_PASSPHRASE` is what the form asks for, compared in constant time.
+  - `SUBMISSIONS_MCP_TOKEN` is the bearer token MCP clients send.
+
+  Without them, the form answers 暂时无法投稿 and MCP answers 401. Each logs an error.
+- **Unchanged.** No binding, queue, cron or migration. The source keeps its recent list in `source_state` (partition `recent`, at most 50 rows).
+
+### Deploy
+
+1. Run step 1 on that `main`, then step 6. The binding table is the same as before.
+2. **☁ OWNER CONFIRMS: set the two secrets**, in the owner's own terminal as in step 8. Use two different random values, for example from `openssl rand -base64 24`, and keep them in the password manager:
+
+   ```sh
+   pnpm exec wrangler secret put SUBMISSIONS_PASSPHRASE --env dev
+   pnpm exec wrangler secret put SUBMISSIONS_MCP_TOKEN --env dev
+   pnpm exec wrangler secret list --env dev
+   ```
+
+   The list shows both names among the others.
+3. **☁ OWNER CONFIRMS: deploy**, exactly as in step 7, with a log capture: `pnpm exec wrangler tail --env dev --format json > ../../../tail-personal-dev-submissions.jsonl`.
+4. Record the version: the latest in `pnpm exec wrangler deployments list --env dev`.
+
+### Checks
+
+Use `SITE=https://ai-news-tracker-next-dev.fang2hou.workers.dev` and `TAIL=../../../tail-personal-dev-submissions.jsonl`. Checks 1 to 3 are read-only. Check 4 makes one model call and is the owner's.
+
+1. **The page renders.**
+   - `curl -s -o /dev/null -w '%{http_code} %header{cache-control}\n' $SITE/s/submissions/` prints `200 public, max-age=60, stale-while-revalidate=300`.
+   - `curl -s $SITE/s/submissions/ | grep -c 'name="passphrase"'` prints `1`, and the page shows the MCP panel with `$SITE/s/submissions/mcp` in its snippet.
+   - In Chrome, at full width and at 390 px: the form, 收录标准, and the MCP panel. 复制配置 copies the snippet. The console shows no `Refused to …` message.
+2. **The write boundary refuses what it should.** Each prints the status shown:
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST $SITE/s/submissions/submit -H 'content-type: application/x-www-form-urlencoded' --data 'url=https://example.com/'   # 403: a form without the site's Origin
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST $SITE/s/submissions/submit -H 'content-type: application/x-www-form-urlencoded' -H 'origin: https://evil.example' --data 'url=https://example.com/'   # 403
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST $SITE/s/submissions/force -H 'content-type: application/x-www-form-urlencoded' -H "origin: $SITE" --data 'url=https://example.com/'   # 403: nobody is identified
+   curl -s -o /dev/null -w '%{http_code}\n' $SITE/s/submissions/mcp   # 405
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST $SITE/   # 405, as before
+   ```
+
+3. **MCP answers only with the token.** With `TOKEN` set to the secret's value in the owner's terminal:
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST $SITE/s/submissions/mcp -H 'content-type: application/json' --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'   # 401
+   curl -s -X POST $SITE/s/submissions/mcp -H 'content-type: application/json' -H "authorization: Bearer $TOKEN" --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq -r '.result.tools[].name'
+   ```
+
+   The second prints `submit_item`, `list_submissions` and `get_submission`.
+4. **☁ OWNER CONFIRMS: one submission.** On the page, submit a public article with the passphrase.
+   - The page comes back with it first, marked 审核中.
+   - Within a few minutes a reload shows 已收录 or 未收录. Hovering the label shows the card: the reason, the four rubric rows with their reasons, and the importance band.
+   - The entry and its delivery:
+
+     ```sh
+     d1 execute … --command "SELECT e.title, e.status, e.outcome, e.tier, d.state, d.dry_run FROM entries e LEFT JOIN deliveries d ON d.entry_id = e.id WHERE e.source = 'submissions' ORDER BY e.first_seen_at DESC LIMIT 5"
+     ```
+
+     A published one has one `submissions>news` row with `dry_run` 1. A declined one has none.
+   - `grep -cE '\\"level\\":\\"error\\"' $TAIL` prints `0`.
+   - Submitting the same link again returns to the same entry, and makes no second model call.
+5. **The recent list stays small.** `d1 execute … --command "SELECT count(*) FROM source_state WHERE source = 'submissions' AND partition = 'recent'"` prints at most `50`.
+
+Stop the tail when the checks are done, report the results, and delete the capture.
+
+**What only a real deployment settles:**
+- how the deep model scores and words real submissions;
+- that real pages read through the guarded fetch (DNS-over-HTTPS, redirects, the 1 MiB and 10 s bounds) and FxTwitter;
+- that real MCP clients accept the endpoint;
+- how the review card opens on a touch screen in Safari.
+
+### Turning submissions off
+
+**☁ OWNER CONFIRMS** at the deploy.
+
+1. Remove `submissions(…)` and the `submissions` → `news` route from `src/composition.ts`, with `src/wrangler.test.ts` and the e2e test, through a pull request.
+2. Deploy as in step 7. What to expect afterwards:
+   - `/s/submissions/` answers 404 and leaves the navigation.
+   - The three POST paths answer 405.
+   - Published submissions stay on the timeline.
+   - Rows still `pending` on `submissions>news` are never sent. It is a dry-run route.
+3. Optionally delete the secrets (`pnpm exec wrangler secret delete SUBMISSIONS_PASSPHRASE --env dev`, and the token) and the recent list (`d1 execute … --command "DELETE FROM source_state WHERE source = 'submissions'"`), each **☁ OWNER CONFIRMS**.
+
 ## Rolling back and deleting
 
 Every action in this section is **☁ OWNER CONFIRMS**.
