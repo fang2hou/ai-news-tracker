@@ -1,6 +1,6 @@
 import { html, nothing } from "./html.ts";
 import type { Html } from "./html.ts";
-import { tierBadge } from "./tier.ts";
+import { tierMark } from "./tier.ts";
 import type { TierLabel } from "./tier.ts";
 import { timeDisplay } from "./time.ts";
 import type { TimeText } from "./time.ts";
@@ -21,7 +21,7 @@ export function entryCard(props: EntryCardProps): Html {
     props.tier === null && props.time === null
       ? nothing
       : html`<p class="card-meta">
-          ${props.tier === null ? nothing : tierBadge(props.tier)}
+          ${props.tier === null ? nothing : tierMark(props.tier)}
           ${props.time === null ? nothing : timeDisplay(props.time)}
         </p>`;
   return html`<article class="${props.featured === true ? "card card-featured" : "card"}">

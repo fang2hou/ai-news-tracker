@@ -100,11 +100,7 @@ test("a source page is served at /s/<source>/<page> inside the shared layout", a
   assertSecure(response);
   assert.ok(body.includes(`<title>Alpha trend · AI News Tracker</title>`));
   assert.ok(body.includes(`<link rel="canonical" href="${ORIGIN}/s/alpha/trend" />`));
-  assert.ok(
-    body.includes(
-      `<main id="main" class="wrap" tabindex="-1"><p class="probe">alpha body</p></main>`,
-    ),
-  );
+  assert.ok(body.includes(`<main id="main" tabindex="-1"><p class="probe">alpha body</p></main>`));
   assert.doesNotMatch(body, /<script|<style|style="|\son[a-z]+=/u);
 
   const quiet = await get(site(), "/s/alpha/quiet");
@@ -112,28 +108,22 @@ test("a source page is served at /s/<source>/<page> inside the shared layout", a
   assert.ok(quiet.body.includes(`<p class="probe">q</p>`));
 });
 
-test("pages that declare nav get a navigation entry in the deployment's locale, marked current on their page", async () => {
+test("the navigation is the timeline and the pages that declare nav, in the locale, never the status page", async () => {
   assert.deepEqual(navLinks((await get(site(), "/")).body), [
     "/ Timeline *",
     "/s/alpha/trend Trend board",
-    "/status Status",
   ]);
   assert.deepEqual(navLinks((await get(site(), "/s/alpha/trend")).body), [
     "/ Timeline",
     "/s/alpha/trend Trend board *",
-    "/status Status",
   ]);
   assert.deepEqual(navLinks((await get(site(), "/s/alpha/quiet")).body), [
     "/ Timeline",
     "/s/alpha/trend Trend board",
-    "/status Status",
   ]);
   const ja = await get(site({ locale: pack("ja") }), "/status");
-  assert.deepEqual(navLinks(ja.body), [
-    "/ タイムライン",
-    "/s/alpha/trend トレンド",
-    "/status 稼働状況 *",
-  ]);
+  assert.deepEqual(navLinks(ja.body), ["/ タイムライン", "/s/alpha/trend トレンド"]);
+  assert.deepEqual(navLinks((await get(site({ sources: [] }, true), "/")).body), ["/ Timeline *"]);
 });
 
 test("an unknown source, an unknown page and near misses are 404 pages", async () => {

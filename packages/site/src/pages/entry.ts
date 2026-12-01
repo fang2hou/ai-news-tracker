@@ -6,7 +6,7 @@ import {
   nothing,
   renderBlock,
   safeHref,
-  tierBadge,
+  tierMark,
   timeDisplay,
 } from "@tracker/ui";
 import type { Html, TimeText } from "@tracker/ui";
@@ -107,7 +107,7 @@ export function entryPage(ctx: PageContext, { entry, reading, document }: Listed
     main: html`<article class="entry">
       <a class="back" href="/">${label("site.entry.back")}</a>
       <header class="entry-head">
-        ${tier === null ? nothing : tierBadge(tier)}
+        ${tierMark(tier)}
         <h1>${document.headline}</h1>
         <dl class="entry-meta">${meta}</dl>
       </header>
