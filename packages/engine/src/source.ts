@@ -1,4 +1,4 @@
-import type { Logger } from "@tracker/kernel";
+import type { Clock, Logger } from "@tracker/kernel";
 import type { z } from "zod";
 
 import type { Document } from "./document.ts";
@@ -13,6 +13,15 @@ export interface Llm {
     readonly schema: z.ZodType<T>;
     readonly timeoutMs?: number;
   }): Promise<{ readonly value: T; readonly model: string; readonly usage: Usage | null }>;
+}
+
+// What the engine builds a deployment's model client from: the platform's secrets, egress and
+// clock, and the engine's logger.
+export interface LlmDeps {
+  readonly secrets: Secrets;
+  readonly fetch: GuardedFetch;
+  readonly clock: Clock;
+  readonly log: Logger;
 }
 
 export interface BaseContext {

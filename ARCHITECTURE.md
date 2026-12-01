@@ -184,11 +184,11 @@ Every link shown to a reader comes from a field the program owns. Model prose is
 
 - A prompt lives in its source. Text shared by more than one source (house style, locale writing rules, the editorial rubric) lives in one place and is included by reference.
 - A prompt's version is a hash of its system text and response schema, shared text included. Editing shared text therefore invalidates every reading that used it, without anyone remembering to bump a constant.
-- Sources ask for a model by role (`deep`, `fast`). The deployment maps roles to providers and fallbacks.
+- Sources ask for a model by role (`deep`, `fast`). The deployment maps roles to providers and fallbacks with `models()` from `llm`, and the engine builds the client from the platform's secrets, egress and clock, since neither the engine nor a platform may import `llm`.
 
 ## Locale
 
-One locale per deployment. It drives the site copy, output labels and the language the model writes in. Documents are stored in that one language; there is no translation stage and no per-language document.
+One locale per deployment, given as its pack. It drives the site copy, output labels and the language the model writes in. Documents are stored in that one language; there is no translation stage and no per-language document.
 
 Code, logs, errors and repository documents are English. Reader-facing text comes only from a locale pack or from verbatim source content.
 
@@ -210,18 +210,20 @@ A platform provides the engine store, source state, blobs, queues, secrets, guar
 
 ```ts
 export default cloudflare({
-  locale: "zh-CN",
-  models: { deep: [/* targets */], fast: [/* targets */] },
+  locale: pack("zh-CN"),
+  siteOrigin: "https://news.example.com",
+  timeZone: "Asia/Tokyo",
+  llm: models({ deep: [/* targets */], fast: [/* targets */] }),
   sources: [
     changelog({ watch: [page("claude-code", { /* urls */ }), github("openai/codex")] }),
     hn({ top: 30 }),
   ],
-  outputs: { news: discord({ webhook: secret("DISCORD_NEWS") }) },
+  outputs: { news: discord({ webhookSecret: "DISCORD_NEWS" }) },
   routes: [
     { from: "changelog", to: "news", minTier: 1, expiresAfterHours: 168 },
     { from: "hn", to: "news", minTier: 2, paceMinutes: 10, expiresAfterHours: 6 },
   ],
-  maintainer: discord({ webhook: secret("DISCORD_MAINTAINER") }),
+  maintainer: discord({ webhookSecret: "DISCORD_MAINTAINER" }),
 });
 ```
 
