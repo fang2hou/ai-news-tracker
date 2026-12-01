@@ -61,6 +61,7 @@ export interface Source<Facts, Judgment> {
   readonly facts: z.ZodType<Facts>;            // schema of the source-owned payload on an entry
   readonly judgment: z.ZodType<Judgment>;
   readonly rule: { id: string; version: string };
+  readonly title: Readonly<Record<LocaleId, string>>;   // filter label for this source's entries
 
   // Observe upstream. Keeps private state in ctx.state and reports entries through
   // ctx.entries.propose (new) and ctx.entries.revise (changed enough to read again).
@@ -71,6 +72,9 @@ export interface Source<Facts, Judgment> {
 
   // Pure. The engine stores its inputs, so any entry can be judged again offline.
   decide(input: DecideInput<Facts, Judgment>): VerdictDraft;
+
+  // Pure, over the stored verdict alone: the source's reasons in the locale's words.
+  explain?(input: { verdict: Verdict; locale: LocalePack }): readonly { label: string; value: string }[];
 }
 
 type ReadOutcome<Judgment> =
@@ -128,6 +132,39 @@ An entry carries `facts`: a source-owned JSON value validated by the source's sc
 
 An entry also carries `tags: string[]` set by the source from its configuration (the product name, the account). Routes may match on tags.
 
+### Presentation
+
+The site never branches on which source an entry came from, so everything it shows per entry arrives as generic presentation data that any source fills in:
+
+```ts
+interface Origin { name: string; icon: string | null }   // "Hacker News", "openai/codex", "Claude Code"
+interface Pulse { values: number[]; at: number }         // 0–100, oldest first, 1 to 48 points
+
+// on EntrySeed and Entry
+origin: Origin;          // icon: a site-relative path the deployment serves, or null for the generic tile
+figure: string | null;   // a short figure shown large on the row, such as a version: at most 16 characters
+// on Entry only
+pulse: Pulse | null;     // how attention moved: display only, never read by a rule
+
+// on PollContext.entries
+pulse(key: string, pulse: Pulse): Promise<void>;
+```
+
+- `propose` sets `origin` and `figure`, and `revise` may change them. The schemas bound every field. An icon path is plain segments under `/`, with no scheme, host, dot segment, query or fragment.
+- `pulse` is outside revisions: it starts no new reading and does not change `version` or `updatedAt`. The store's `setEntryPulse` writes `pulse` alone, so it never makes a concurrent compare-and-set or reading claim fail. An unknown key is ignored.
+  - A compare-and-set writes the whole row, `pulse` included. A pulse set while an entry is being read therefore reverts to the one the read claimed, until the next pulse.
+- `Source.title` is the filter label for the source's entries. It is per locale, like a page's `nav`.
+- `explain` turns a stored verdict's reasons and inputs into the rows a reader sees under "why this was selected", in the locale's words. The site adds the generic rows itself: tier, notification state and time.
+- A source may fill a panel on a generic page. A panel renders under the rules of a source page and returns `null` when it has nothing to show:
+
+```ts
+// on Source
+readonly panels?: { readonly timeline?: SourcePanel };
+
+export interface SourcePanel { render(ctx: PageContext): Promise<PanelBody | null> }
+export interface PanelBody { readonly title: string; readonly html: SafeHtml }
+```
+
 ## Data
 
 Two stores with different jobs.
@@ -136,7 +173,7 @@ Two stores with different jobs.
 
 | Table | Key | Notes |
 | --- | --- | --- |
-| `entries` | `hash(source, key)` | url, title, publishedAt, revision, tags, facts, status, current outcome, listedAt |
+| `entries` | `hash(source, key)` | url, title, publishedAt, revision, tags, facts, origin, figure, pulse, status, current outcome, listedAt |
 | `readings` | `hash(entry, revision, inputHash, promptHash)` | document or the reason there is none, judgment, model, usage; the first reading stored under a key is kept, so a replay is free |
 | `verdicts` | append-only per entry | reading id, rule id and version, inputs, outcome, tier, reasons |
 | `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id |

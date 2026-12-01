@@ -4,6 +4,7 @@ import {
   entrySchema,
   incidentSchema,
   pollScheduleSchema,
+  pulseSchema,
   readingSchema,
   verdictSchema,
 } from "@tracker/engine";
@@ -35,6 +36,10 @@ const ENTRY: Columns<Entry> = [
   ["published_at", (e) => e.publishedAt],
   ["tags", (e) => json(e.tags)],
   ["facts", (e) => json(e.facts)],
+  ["origin_name", (e) => e.origin.name],
+  ["origin_icon", (e) => e.origin.icon],
+  ["figure", (e) => e.figure],
+  ["pulse", (e) => (e.pulse === null ? null : json(e.pulse))],
   ["revision", (e) => e.revision],
   ["read_revision", (e) => e.readRevision],
   ["status", (e) => e.status],
@@ -106,6 +111,9 @@ function toEntry(row: SqlRow): Entry {
       publishedAt: row["published_at"],
       tags: unjson(row["tags"]),
       facts: unjson(row["facts"]),
+      origin: { name: row["origin_name"], icon: row["origin_icon"] },
+      figure: row["figure"],
+      pulse: unjsonOrNull(row["pulse"]),
       revision: row["revision"],
       readRevision: row["read_revision"],
       status: row["status"],
@@ -236,6 +244,8 @@ const INSERT_ENTRY = `INSERT INTO entries (${names(ENTRY)}) VALUES (${slots(ENTR
 const UPDATE_ENTRY = `UPDATE entries SET ${assignments(ENTRY, (_, i) => `?${i + 1}`)}
   WHERE id = ?1 AND version = ?${ENTRY.length + 1} RETURNING id`;
 
+const SET_ENTRY_PULSE = "UPDATE entries SET pulse = ?2 WHERE id = ?1";
+
 const CLAIM_ENTRY = `UPDATE entries
   SET status = 'reading', attempts = attempts + 1, wake_at = ?3, updated_at = ?2,
     version = version + 1
@@ -342,6 +352,11 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
     async updateEntry(next) {
       const row = parse(entrySchema, next, "entry");
       return (await one(UPDATE_ENTRY, ...values(ENTRY, row), row.version - 1)) !== null;
+    },
+
+    async setEntryPulse(id, pulse) {
+      const value = parse(pulseSchema, pulse, "entry pulse");
+      await db.prepare(SET_ENTRY_PULSE).bind(id, json(value)).run();
     },
 
     async claimEntryForReading(id, lease) {

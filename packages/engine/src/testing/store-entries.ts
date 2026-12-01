@@ -24,6 +24,9 @@ export function entryContract(it: StoreTest): void {
         version: 7,
         attempts: 3,
         wakeAt: T + 3,
+        origin: { name: "openai/codex", icon: "/assets/icons/openai.png" },
+        figure: "0.52.0",
+        pulse: { values: [0, 12.5, 33.25, 100], at: T + 4 },
       });
       assert.equal(await store.insertEntry(entry), true);
       assert.deepStrictEqual(await store.getEntry(entry.id), entry);
@@ -78,6 +81,81 @@ export function entryContract(it: StoreTest): void {
       assert.equal(results.filter(Boolean).length, 1);
       const winner = results.indexOf(true);
       assert.equal((await store.getEntry(entry.id))?.title, `Racer ${winner}`);
+    });
+  });
+
+  describe("setEntryPulse", () => {
+    const pulse = { values: [3, 12.5, 99.75], at: T + 30 };
+
+    it("sets only the pulse, verbatim, leaving version and updatedAt", async (store) => {
+      const entry = entryRow({ version: 4, figure: "1.2", updatedAt: T + 1 });
+      await store.insertEntry(entry);
+      await store.setEntryPulse(entry.id, pulse);
+      assert.deepStrictEqual(await store.getEntry(entry.id), { ...entry, pulse });
+      const next = { values: [50], at: T + 60 };
+      await store.setEntryPulse(entry.id, next);
+      assert.deepStrictEqual(await store.getEntry(entry.id), { ...entry, pulse: next });
+    });
+
+    it("ignores a missing entry and creates nothing", async (store) => {
+      const id = fakeHash("missing");
+      await store.setEntryPulse(id, pulse);
+      assert.equal(await store.getEntry(id), null);
+    });
+
+    it("never makes a compare-and-set read before it fail", async (store) => {
+      const entry = entryRow();
+      await store.insertEntry(entry);
+      const read = await store.getEntry(entry.id);
+      assert.ok(read);
+      await store.setEntryPulse(entry.id, pulse);
+      const next = { ...read, title: "Changed", version: read.version + 1 };
+      assert.equal(await store.updateEntry(next), true);
+      assert.deepStrictEqual(await store.getEntry(entry.id), next);
+    });
+
+    it("keeps the claim and the pulse when they race", async (store) => {
+      const entry = entryRow({ attempts: 1, version: 2 });
+      await store.insertEntry(entry);
+      const [claimed] = await Promise.all([
+        store.claimEntryForReading(entry.id, { now: T + 5, until: T + 5 + LEASE }),
+        store.setEntryPulse(entry.id, pulse),
+      ]);
+      assert.ok(claimed);
+      assert.equal(claimed.version, 3);
+      assert.deepStrictEqual(await store.getEntry(entry.id), {
+        ...entry,
+        status: "reading",
+        attempts: 2,
+        wakeAt: T + 5 + LEASE,
+        updatedAt: T + 5,
+        version: 3,
+        pulse,
+      });
+    });
+
+    it("keeps a claim working after a pulse, and a pulse after a claim", async (store) => {
+      const entry = entryRow();
+      await store.insertEntry(entry);
+      await store.setEntryPulse(entry.id, pulse);
+      const claimed = await store.claimEntryForReading(entry.id, { now: T, until: T + LEASE });
+      assert.deepStrictEqual(claimed?.pulse, pulse);
+      const later = { values: [7], at: T + 90 };
+      await store.setEntryPulse(entry.id, later);
+      const stored = await store.getEntry(entry.id);
+      assert.equal(stored?.status, "reading");
+      assert.equal(stored.version, 2);
+      assert.deepStrictEqual(stored.pulse, later);
+    });
+
+    it("of concurrent updates and pulses every update from one version still has one winner", async (store) => {
+      const entry = entryRow();
+      await store.insertEntry(entry);
+      const results = await race(async (i) => {
+        await store.setEntryPulse(entry.id, { values: [i], at: T + i });
+        return store.updateEntry(entryRow({ title: `Racer ${i}`, version: 2 }));
+      });
+      assert.equal(results.filter(Boolean).length, 1);
     });
   });
 

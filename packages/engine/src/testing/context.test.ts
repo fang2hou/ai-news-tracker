@@ -65,6 +65,8 @@ test("pollContext keeps sources' state apart and accepts recording entries", asy
     publishedAt: null,
     tags: [],
     facts: { n: 1 },
+    origin: { name: "Beta", icon: null },
+    figure: null,
   });
   assert.equal(entries.proposals.length, 1);
   const defaults = pollContext();

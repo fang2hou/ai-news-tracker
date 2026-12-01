@@ -9,6 +9,25 @@ export type Tier = 1 | 2 | 3;
 export type Outcome = "discard" | "timeline" | "notify";
 export type EntryStatus = "queued" | "reading" | "listed" | "discarded" | "failed";
 
+/** Where an entry came from, as a reader sees it beside the entry. */
+export interface Origin {
+  // Shown beside the icon: "Hacker News", "openai/codex", "Claude Code".
+  readonly name: string;
+  // A site-relative path of an icon the deployment serves, or null for the generic tile.
+  readonly icon: string | null;
+}
+
+/** How attention to an entry moved: display only, never read by a rule. */
+export interface Pulse {
+  // From 0 to 100, oldest first, at most `MAX_PULSE_POINTS`.
+  readonly values: readonly number[];
+  // When the newest value was observed.
+  readonly at: number;
+}
+
+export const MAX_PULSE_POINTS = 48;
+export const MAX_FIGURE_LENGTH = 16;
+
 export interface EntrySeed<Facts> {
   readonly key: string;
   readonly url: string;
@@ -16,9 +35,14 @@ export interface EntrySeed<Facts> {
   readonly publishedAt: number | null;
   readonly tags: readonly string[];
   readonly facts: Facts;
+  readonly origin: Origin;
+  // A short figure for the entry, such as a release's version.
+  readonly figure: string | null;
 }
 
 export interface Entry<Facts = Json> extends EntrySeed<Facts> {
+  // Set by `PollContext.entries.pulse` alone, outside revisions.
+  readonly pulse: Pulse | null;
   readonly id: string;
   readonly source: string;
   readonly revision: number;
@@ -161,6 +185,32 @@ export const slugSchema = z
 export const hashSchema = z.string().regex(/^[0-9a-f]{64}$/u);
 export const reasonSchema = z.string().regex(/^[a-z0-9][a-z0-9_.:-]*$/u);
 
+// A path on the reader site's own origin made only of plain segments, none starting with a dot:
+// no scheme, no host (`//host`), no `.` or `..`, no backslash, query or fragment.
+export const iconPathSchema = z
+  .string()
+  .max(200)
+  .regex(/^(?:\/[A-Za-z0-9_][A-Za-z0-9._-]*)+$/u);
+
+// Shown as it is: no leading or trailing space, rather than trimmed, so a row round-trips.
+const shown = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .regex(/^\S(?:.*\S)?$/su);
+
+export const originSchema = z.strictObject({
+  name: shown(200),
+  icon: iconPathSchema.nullable(),
+}) satisfies z.ZodType<Origin>;
+
+export const figureSchema = shown(MAX_FIGURE_LENGTH);
+
+export const pulseSchema = z.strictObject({
+  values: z.array(z.number().min(0).max(100)).min(1).max(MAX_PULSE_POINTS),
+  at: epochMs,
+}) satisfies z.ZodType<Pulse>;
+
 export const tierSchema = z.literal([1, 2, 3]);
 export const outcomeSchema = z.enum(["discard", "timeline", "notify"]);
 export const entryStatusSchema = z.enum(["queued", "reading", "listed", "discarded", "failed"]);
@@ -189,6 +239,9 @@ export const entrySchema = z
     publishedAt: epochMs.nullable(),
     tags: z.array(text),
     facts: z.json(),
+    origin: originSchema,
+    figure: figureSchema.nullable(),
+    pulse: pulseSchema.nullable(),
     revision: ordinal,
     readRevision: count,
     status: entryStatusSchema,

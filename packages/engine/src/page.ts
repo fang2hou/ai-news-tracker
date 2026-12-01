@@ -19,6 +19,20 @@ export interface PageBody {
 }
 
 /**
+ * A panel a source fills on one of the site's generic pages. Its render follows the rules of a
+ * page render: it reads and never writes.
+ */
+export interface SourcePanel {
+  // Null: nothing to show, and the site leaves the panel out.
+  render(ctx: PageContext): Promise<PanelBody | null>;
+}
+
+export interface PanelBody {
+  readonly title: string;
+  readonly html: SafeHtml;
+}
+
+/**
  * What a page render gets. It reads and never writes: no model, no fetch, no secrets and no
  * blobs, and only the reading half of the source's own state.
  */

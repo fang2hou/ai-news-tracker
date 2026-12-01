@@ -125,6 +125,8 @@ export function seed(key: string, extra: Partial<EntrySeed<Facts>> = {}): EntryS
     publishedAt: TEST_EPOCH - HOUR,
     tags: [],
     facts: { n: 1 },
+    origin: { name: "Upstream", icon: null },
+    figure: null,
     ...extra,
   };
 }
@@ -156,6 +158,7 @@ export function testSource(
     facts: factsSchema,
     judgment: judgmentSchema,
     rule: { id: `${id}.rule`, version: "r1" },
+    title: { en: id, ja: id, "zh-CN": id },
     feed: [],
     revisions: [],
     revised: [],

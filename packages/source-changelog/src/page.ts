@@ -87,6 +87,7 @@ function propose(ctx: PollContext<Facts>, watch: PageWatch, release: Release): P
       title: releaseTitle(watch, release),
       publishedAt: release.publishedAt,
       tags: [watch.id],
+      origin: { name: watch.label, icon: null },
       identity: {
         kind: "page",
         product: watch.id,

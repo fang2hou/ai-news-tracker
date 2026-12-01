@@ -119,7 +119,7 @@ Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the 
 
 | Table | Primary key | Other columns |
 | --- | --- | --- |
-| `entries` | `id` | One column per `Entry` field. `tags` and `facts` are JSON. |
+| `entries` | `id` | One column per `Entry` field, with `origin` as `origin_name` and `origin_icon`. `tags`, `facts` and `pulse` are JSON. `setEntryPulse` is one `UPDATE` of `pulse` alone, so it never moves `version`. |
 | `readings` | `id` | One column per field. `document`, `judgment` and `usage` are JSON, so optional document fields round-trip absent rather than null. |
 | `verdicts` | `(entry_id, seq)` | `rule_id`, `rule_version`. `inputs` and `reasons` are JSON. |
 | `deliveries` | `id` | One column per field. `dry_run` is 0 or 1. |

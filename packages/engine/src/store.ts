@@ -4,6 +4,7 @@ import type {
   Incident,
   IncidentKey,
   PollSchedule,
+  Pulse,
   Reading,
   Verdict,
 } from "./records.ts";
@@ -48,6 +49,13 @@ export interface EngineStore {
    * missing or the version differs. The caller sets `next.updatedAt`.
    */
   updateEntry(next: Entry): Promise<boolean>;
+
+  /**
+   * One write that sets only `pulse`. It changes neither `version` nor `updatedAt` nor anything
+   * else, so it never makes a concurrent `updateEntry` or `claimEntryForReading` fail. A missing
+   * entry is ignored and nothing is created.
+   */
+  setEntryPulse(id: string, pulse: Pulse): Promise<void>;
 
   /**
    * Atomic claim for reading: one conditional write. Succeeds when the stored status is

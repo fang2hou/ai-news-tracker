@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { manualClock } from "@tracker/engine/memory";
-import { TEST_EPOCH } from "@tracker/engine/testing";
+import { TEST_EPOCH, fakeHash } from "@tracker/engine/testing";
 
+import { d1EngineStore } from "./engine-store.ts";
 import { migrate } from "./migrate.ts";
 import { nodeSqliteDriver } from "./node-sqlite.ts";
 import { MIGRATIONS } from "./schema.ts";
@@ -51,7 +52,8 @@ test("0003 keys incidents by subject and drops delivery incidents keyed by sourc
   for (const stage of ["poll", "read", "deliver"]) {
     await db.prepare(insert).bind("alpha", stage).run();
   }
-  assert.deepStrictEqual(await migrate(db, clock), ["0003_incident_subjects"]);
+  const through = MIGRATIONS.filter((migration) => migration.id < "0004");
+  assert.deepStrictEqual(await migrate(db, clock, through), ["0003_incident_subjects"]);
   assert.deepStrictEqual(
     await db.prepare("SELECT subject, stage FROM incidents ORDER BY stage").all(),
     [
@@ -59,6 +61,33 @@ test("0003 keys incidents by subject and drops delivery incidents keyed by sourc
       { subject: "alpha", stage: "read" },
     ],
   );
+});
+
+test("0004 gives every stored entry an origin it can be read back with", async () => {
+  const db = nodeSqliteDriver();
+  const before = MIGRATIONS.filter((migration) => migration.id < "0004");
+  assert.equal(before.length, 3);
+  await migrate(db, clock, before);
+  const insert = `INSERT INTO entries
+    (id, source, key, url, title, published_at, tags, facts, revision, read_revision, status,
+      outcome, tier, reading_id, listed_at, attempts, wake_at, first_seen_at, updated_at, version)
+    VALUES (?1, ?2, 'k', 'https://example.com/k', 'Title', NULL, ?3, '{}', 1, 1, 'listed',
+      'timeline', NULL, NULL, 1, 1, NULL, 1, 1, 2)`;
+  const tagged = fakeHash("tagged");
+  const untagged = fakeHash("untagged");
+  await db.prepare(insert).bind(tagged, "changelog", '["openai/codex","x"]').run();
+  await db.prepare(insert).bind(untagged, "hn", "[]").run();
+  assert.deepStrictEqual(await migrate(db, clock), ["0004_entry_presentation"]);
+  const store = d1EngineStore(db);
+  const first = await store.getEntry(tagged);
+  assert.deepStrictEqual(
+    [first?.origin, first?.figure, first?.pulse, first?.version],
+    [{ name: "openai/codex", icon: null }, null, null, 2],
+  );
+  assert.deepStrictEqual((await store.getEntry(untagged))?.origin, { name: "hn", icon: null });
+  const pulse = { values: [1, 2.5], at: 3 };
+  await store.setEntryPulse(untagged, pulse);
+  assert.deepStrictEqual((await store.getEntry(untagged))?.pulse, pulse);
 });
 
 test("migrate applies only what is new, in order", async () => {

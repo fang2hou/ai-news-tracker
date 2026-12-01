@@ -25,6 +25,7 @@ export function hn(options: HnOptions = {}): Source<Facts, Judgment> {
     facts: factsSchema,
     judgment: judgmentSchema,
     rule: storyRule(config.push),
+    title: { en: "Community", ja: "コミュニティ", "zh-CN": "社区" },
     poll: async (ctx) => {
       await pollHn(ctx, config);
     },

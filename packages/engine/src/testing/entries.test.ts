@@ -14,6 +14,8 @@ const seed = {
   publishedAt: null,
   tags: ["tool"],
   facts: { score: 1 },
+  origin: { name: "Tool", icon: null },
+  figure: "1.0",
 };
 
 test("recordingEntries creates an entry once and remembers every proposal", async () => {
@@ -60,4 +62,20 @@ test("recordingEntries applies revisions, refuses them while busy, and records b
   );
   assert.equal(entries.list().length, 1);
   await assert.rejects(entries.revise("missing", { reason: "x" }), { code: "not_found" });
+});
+
+test("recordingEntries revises the figure and origin and sets a pulse alone", async () => {
+  const entries = recordingEntries<{ score: number }>();
+  await entries.propose(seed);
+  const origin = { name: "Renamed", icon: "/assets/icons/tool.svg" };
+  assert.equal(await entries.revise("v1", { figure: "1.1", origin, reason: "renamed" }), true);
+  const revised = await entries.get("v1");
+  assert.equal(revised?.figure, "1.1");
+  assert.deepStrictEqual(revised.origin, origin);
+  const pulse = { values: [1, 2], at: TEST_EPOCH };
+  await entries.pulse("v1", pulse);
+  await entries.pulse("missing", pulse);
+  assert.deepStrictEqual(await entries.get("v1"), { ...revised, pulse });
+  assert.deepStrictEqual(entries.pulses, [{ key: "v1", pulse }]);
+  assert.equal(await entries.get("missing"), null);
 });

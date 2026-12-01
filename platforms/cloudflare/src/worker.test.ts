@@ -45,6 +45,7 @@ const quiet: Source<{ readonly n: number }, { readonly ok: boolean }> = {
   facts: z.object({ n: z.number() }),
   judgment: z.object({ ok: z.boolean() }),
   rule: { id: "alpha.rule", version: "1" },
+  title: { en: "Alpha", ja: "Alpha", "zh-CN": "Alpha" },
   async poll(ctx) {
     ctx.log.info("alpha.polled", { note: `posting to ${await ctx.secrets.get("DISCORD_NEWS")}` });
     await ctx.state.put("meta", "polled", ctx.now());

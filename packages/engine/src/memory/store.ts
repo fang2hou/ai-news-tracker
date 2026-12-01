@@ -5,6 +5,7 @@ import {
   entrySchema,
   incidentSchema,
   pollScheduleSchema,
+  pulseSchema,
   readingSchema,
   verdictSchema,
 } from "../records.ts";
@@ -80,6 +81,12 @@ export function memoryStore(): EngineStore {
       if (stored?.version !== row.version - 1) return copy(false);
       entries.set(row.id, copy(row));
       return copy(true);
+    },
+
+    async setEntryPulse(id, pulse) {
+      const value = parse(pulseSchema, pulse, "entry pulse");
+      const stored = entries.get(id);
+      if (stored !== undefined) entries.set(id, { ...stored, pulse: copy(value) });
     },
 
     async claimEntryForReading(id, lease) {

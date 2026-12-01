@@ -56,6 +56,7 @@ function proposal(watch: GitHubWatch, release: GitHubRelease) {
     title: githubTitle(watch, release),
     publishedAt: release.publishedAt,
     tags: [watch.repo],
+    origin: { name: watch.repo, icon: null },
     identity: {
       kind: "github" as const,
       repo: watch.repo,

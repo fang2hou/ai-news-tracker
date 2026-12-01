@@ -7,9 +7,12 @@ import { quietHoursSchema, routeSchema } from "./output.ts";
 import {
   deliverySchema,
   entrySchema,
+  iconPathSchema,
   incidentSchema,
   jobSchema,
+  originSchema,
   pollScheduleSchema,
+  pulseSchema,
   readingSchema,
   slugSchema,
   storedSchema,
@@ -40,6 +43,9 @@ const entry: Entry = {
   publishedAt: null,
   tags: ["codex"],
   facts: { version: "1.2.0" },
+  origin: { name: "openai/codex", icon: "/assets/icons/openai.png" },
+  figure: "1.2.0",
+  pulse: null,
   revision: 1,
   readRevision: 0,
   status: "queued",
@@ -128,6 +134,62 @@ test("an entry rejects broken identity, links and counters", () => {
   rejects(entrySchema, { ...entry, status: "published" });
   rejects(entrySchema, { ...entry, facts: undefined });
   rejects(entrySchema, { ...entry, publishedAt: 1.5 });
+});
+
+test("an entry's presentation fields keep to their bounds", () => {
+  const pulse = { values: [0, 12.5, 100], at: 5 };
+  assert.deepEqual(entrySchema.parse({ ...entry, pulse }), { ...entry, pulse });
+  assert.deepEqual(entrySchema.parse({ ...entry, figure: null }), { ...entry, figure: null });
+  rejects(entrySchema, { ...entry, origin: undefined });
+  rejects(entrySchema, { ...entry, figure: undefined });
+  rejects(entrySchema, { ...entry, pulse: undefined });
+  rejects(entrySchema, { ...entry, figure: "" });
+  rejects(entrySchema, { ...entry, figure: "1.2.3-nightly.20261201" });
+  rejects(entrySchema, { ...entry, figure: " 1.2" });
+  assert.ok(entrySchema.safeParse({ ...entry, figure: "x".repeat(16) }).success);
+});
+
+test("an origin has a name to show and an icon path on the site, or none", () => {
+  assert.ok(originSchema.safeParse({ name: "Hacker News", icon: null }).success);
+  assert.ok(originSchema.safeParse({ name: "x".repeat(200), icon: null }).success);
+  for (const name of ["", " ", " Claude Code", "Claude Code ", "x".repeat(201)]) {
+    rejects(originSchema, { name, icon: null });
+  }
+  rejects(originSchema, { name: "Extra", icon: null, color: "red" });
+  for (const icon of ["/assets/icons/claude.svg", "/a", "/assets/icons/ag-apple-touch-icon.png"]) {
+    assert.ok(iconPathSchema.safeParse(icon).success, icon);
+  }
+  for (const icon of [
+    "",
+    "/",
+    "assets/icons/claude.svg",
+    "https://example.com/icon.svg",
+    "//example.com/icon.svg",
+    "/\\example.com/icon.svg",
+    "/assets/../secret",
+    "/assets/./icon.svg",
+    "/assets/.hidden",
+    "/assets//icon.svg",
+    "/assets/icon.svg?v=1",
+    "/assets/icon.svg#x",
+    "/assets/icon one.svg",
+    "javascript:alert(1)",
+    `/${"a".repeat(200)}`,
+  ]) {
+    rejects(iconPathSchema, icon);
+  }
+});
+
+test("a pulse holds 1 to 48 values from 0 to 100", () => {
+  const values = Array.from({ length: 48 }, (_, i) => i * 2);
+  assert.deepEqual(pulseSchema.parse({ values, at: 1 }), { values, at: 1 });
+  rejects(pulseSchema, { values: [], at: 1 });
+  rejects(pulseSchema, { values: [...values, 1], at: 1 });
+  rejects(pulseSchema, { values: [-1], at: 1 });
+  rejects(pulseSchema, { values: [100.5], at: 1 });
+  rejects(pulseSchema, { values: [Number.NaN], at: 1 });
+  rejects(pulseSchema, { values: [1], at: -1 });
+  rejects(pulseSchema, { values: [1], at: 1, extra: true });
 });
 
 test("a reading has a document or a reason, never both or neither", () => {
