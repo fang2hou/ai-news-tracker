@@ -269,6 +269,9 @@ importers:
       '@tracker/source-hn':
         specifier: workspace:*
         version: link:../../packages/source-hn
+      '@tracker/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       zod:
         specifier: 'catalog:'
         version: 4.6.7

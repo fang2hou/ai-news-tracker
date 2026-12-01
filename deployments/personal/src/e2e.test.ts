@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 import { entryId, routeId } from "@tracker/engine";
@@ -353,10 +352,4 @@ test("a burst of Hacker News stories does not delay a changelog release on its o
   }
   assert.ok((sent[0] ?? 0) < sentRelease.updatedAt && sentRelease.updatedAt < (sent.at(-1) ?? 0));
   assert.equal(calls(run, WEBHOOKS.news).length, 0);
-});
-
-test("every icon the composition names is a file in the deployment's assets", () => {
-  for (const path of Object.values(ICONS)) {
-    assert.ok(existsSync(new URL(`..${path}`, import.meta.url)), path);
-  }
 });

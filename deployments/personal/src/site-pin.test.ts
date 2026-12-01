@@ -5,17 +5,17 @@ import { sha256Hex } from "@tracker/kernel";
 
 import { offlineRun } from "./offline.ts";
 
-// The changelog-only site, pinned byte for byte as it rendered before sources could mount
-// pages: status, every header and the body of each page, after the same offline run. The
-// composition now has Hacker News too, which adds its page to the navigation, so the pin is
-// taken from the composition with the changelog source and its route alone.
+// The changelog-only site, pinned byte for byte: status, every header and the body of each page,
+// after the same offline run. A change to the markup, the stylesheet or the headers shows here
+// and is pinned again on purpose. The composition also has Hacker News, which adds its page to
+// the navigation, so the pin is taken from the composition with the changelog source alone.
 const PINNED: Readonly<Record<string, string>> = {
-  timeline: "13b424a198c0faaef1c2cd04cfeb920b34b9ef5a23b1262d882ba89b3deacaa8",
-  status: "da55bf167a0d111b5613acbac9637b4e601cd441bd5c85d8bcb0bb2fefa06c10",
-  entry: "0055a68f26bbcbafaefdb295c67f17f0fe8f7e49e6af4a376fda6b9e2afc89c6",
-  stylesheet: "146f6f8d9f7d2cb81e6d322b814aace8babb06974790647ab1c52fe4b7489c53",
-  notFound: "d285ba93f341a24a967d8b8b2a0a59624a0767fc60f8d3e9274a381a2b53cb28",
-  sourcePage: "d285ba93f341a24a967d8b8b2a0a59624a0767fc60f8d3e9274a381a2b53cb28",
+  timeline: "e0e140981dfdc6b0e5e807b16d4ff04a4c16492e9a1d1fc6b6d75acc5614c3b8",
+  status: "7fad0141a83b18dc89969ccce3d6f85f5e3f5a3f961c39699cb9daadbd83716b",
+  entry: "27b19d126bab98013ce93e3bcb0e1d59dff6a4eaaeba4eb787505cc1410751e4",
+  stylesheet: "6c748993013309704944a846b5888844449bdf188dcd0159e025974b55c8383a",
+  notFound: "99b79a31a881ef105bb96309146d22bd5bb5ab97af54d1d8b3d359b1595bae09",
+  sourcePage: "99b79a31a881ef105bb96309146d22bd5bb5ab97af54d1d8b3d359b1595bae09",
   head: "44461ba120cb8c22be23d0d0f2501814734c5c64c60f4d83ecb524d859b5d834",
   post: "d8a8f7d320a69583938d347f35a9b6e9169276e6eb868c03db6931b8206eaf54",
 };
@@ -27,7 +27,7 @@ async function digest(response: Response): Promise<string> {
   return sha256Hex([String(response.status), ...headers, bodyHash].join("\n"));
 }
 
-test("a composition whose sources mount no page renders the site exactly as before", async () => {
+test("a composition whose sources mount no page renders the site exactly as pinned", async () => {
   const run = offlineRun({ sources: ["changelog"] });
   await run.minutes(90);
   const timeline = await run.page("/");

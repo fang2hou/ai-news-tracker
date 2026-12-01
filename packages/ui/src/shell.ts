@@ -1,3 +1,4 @@
+import { ASSETS } from "./assets.ts";
 import { html, nothing } from "./html.ts";
 import type { Html } from "./html.ts";
 
@@ -89,6 +90,8 @@ export function documentShell(props: ShellProps): Html {
         ${props.canonical === null ? nothing : html`<link rel="canonical" href="${props.canonical}" />`}
         ${props.openGraph === null ? nothing : openGraphTags(props.openGraph)}
         <meta name="theme-color" content="#F7F5F0" />
+        <link rel="icon" type="image/png" sizes="64x64" href="${ASSETS.favicon}" />
+        <link rel="apple-touch-icon" href="${ASSETS.touchIcon}" />
         <link rel="stylesheet" href="${props.stylesheet}" />
       </head>
       <body>

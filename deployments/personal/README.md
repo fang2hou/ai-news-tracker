@@ -12,7 +12,11 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 | `src/site-pin.test.ts` | Pins the changelog-only site byte for byte, from the composition with the changelog source and its route alone. |
 | `src/wrangler.test.ts` | Holds `wrangler.jsonc` to the entry points' queue-name rule and to names that differ from the predecessor's. |
 | `src/serve.ts` | `mise run serve`: the reader site, locally and offline. |
-| `assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.svg`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.svg`. The end-to-end test checks that every entry carries its icon path and that each file exists. The Worker does not serve these files yet. |
+| `public/` | The Worker's static assets (`assets.directory` in `wrangler.jsonc`): a file at `public/<path>` is served at `/<path>`, before the Worker runs. `public/_headers` gives them the security headers and their caching; it is not served. `mise run serve` serves the same files with the same headers (`src/static.ts`). |
+| `public/assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.svg`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.svg`. |
+| `public/assets/app/` | The app icon: 512, 180 (touch icon) and 64 (favicon) pixels square. |
+| `public/assets/fonts/` | Outfit (variable, Latin and Latin Extended) and M PLUS 1p (the Japanese subsets, weights 400, 500, 700 and 800), as WOFF2 files split by unicode range, from [Fontsource](https://fontsource.org) 5.3.0 (`@fontsource-variable/outfit`, `@fontsource/m-plus-1p`), which builds them from [Google Fonts](https://github.com/google/fonts). Both are under the SIL Open Font License 1.1; each family's `OFL.txt` holds its license and copyright. `@tracker/ui` names the files in its `@font-face` rules; only a Japanese site names M PLUS 1p. |
+| `src/static.test.ts` | Checks that every icon, app icon and font file the pages name exists, that each asset gets the security headers from exactly one `_headers` rule, and that the local run serves nothing outside `public/`. |
 
 ## What it carries from the predecessor
 
@@ -536,9 +540,11 @@ These points were checked on 2026-12-01 against the Cloudflare documentation pag
 - [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
 - [Cron triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 - [Wrangler commands](https://developers.cloudflare.com/workers/wrangler/commands/)
+- [Static assets](https://developers.cloudflare.com/workers/static-assets/), [its routing](https://developers.cloudflare.com/workers/static-assets/binding/) and [its headers](https://developers.cloudflare.com/workers/static-assets/headers/)
 
 What the configuration relies on:
 
+- `assets` is inheritable, so the top-level `{ "directory": "./public" }` applies to `env.dev` too (`wrangler deploy --dry-run --env dev` reads its files). A request that matches no file goes to the Worker, which serves the stylesheet at `/assets/site.<hash>.css` and every page. Headers from `_headers` apply only to responses served from the assets, never to the Worker's, and the file itself is not served ([Static assets](https://developers.cloudflare.com/workers/static-assets/), [Headers](https://developers.cloudflare.com/workers/static-assets/headers/)).
 - An environment does not inherit bindings (`vars`, `d1_databases`, `r2_buckets`, `queues`), so all of them are declared under `env.dev`. `name` is set there explicitly.
 - Queue consumers:
   - `max_batch_size` is 1 for polls, so each poll gets its own invocation and budget. It is 1 for reads, which make one model call each, and 10 for deliveries.

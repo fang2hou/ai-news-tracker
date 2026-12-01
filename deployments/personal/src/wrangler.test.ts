@@ -25,6 +25,7 @@ const config = z
     name: z.string(),
     main: z.literal("src/worker.ts"),
     compatibility_date: z.string(),
+    assets: z.strictObject({ directory: z.string() }),
     env: z.object({
       dev: z.object({
         name: z.string(),
@@ -120,4 +121,9 @@ test("the real composition, with its real model targets, is a valid deployment",
       ["hn", "news", true],
     ],
   );
+});
+
+test("the Worker serves public/ as its static assets, in every environment", () => {
+  assert.equal(config.assets.directory, "./public");
+  assert.ok(!("assets" in config.env.dev));
 });

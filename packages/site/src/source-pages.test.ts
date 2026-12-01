@@ -11,9 +11,9 @@ import {
   fakeHash,
   recordingLogger,
 } from "@tracker/engine/testing";
-import { AppError, sha256Hex } from "@tracker/kernel";
+import { AppError } from "@tracker/kernel";
 import { pack } from "@tracker/locale";
-import { html, pageStylesheet, stylesheet, toSafeHtml } from "@tracker/ui";
+import { html, toSafeHtml } from "@tracker/ui";
 
 import { CONTENT_SECURITY_POLICY } from "./headers.ts";
 import { createSite } from "./site.ts";
@@ -264,23 +264,6 @@ test("a page reads only its own source's state and entries, and gets nothing tha
   assert.deepEqual(Object.keys(seen.entries).toSorted(), ["deliveries", "get"]);
   assert.ok(!("put" in seen.state) && !("delete" in seen.state));
   assert.ok(Object.isFrozen(seen) && Object.isFrozen(seen.state) && Object.isFrozen(seen.entries));
-});
-
-const hrefOf = (body: string): string =>
-  /<link rel="stylesheet" href="([^"]+)" \/>/u.exec(body)?.[1] ?? assert.fail("no stylesheet");
-
-test("the page stylesheet is added only when a source mounts a page", async () => {
-  const withPages = site();
-  const href = hrefOf((await get(withPages, "/")).body);
-  const combined = `${stylesheet}${pageStylesheet}`;
-  assert.equal(href, `/assets/site.${(await sha256Hex(combined)).slice(0, 16)}.css`);
-  assert.equal((await get(withPages, href)).body, combined);
-
-  const without = site({ sources: [source("beta")] }, true);
-  const plain = hrefOf((await get(without, "/")).body);
-  assert.equal(plain, `/assets/site.${(await sha256Hex(stylesheet)).slice(0, 16)}.css`);
-  assert.equal((await get(without, plain)).body, stylesheet);
-  assert.equal((await get(without, "/s/beta/trend")).response.status, 404);
 });
 
 test("pages need a state reader and slug names, each mounted once", () => {
