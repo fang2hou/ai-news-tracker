@@ -1,6 +1,6 @@
 import type { Block, LocalePack, OutputMessage, Tier } from "@tracker/engine";
 import { AppError } from "@tracker/kernel";
-import type { MessageKey } from "@tracker/locale";
+import type { LabelVars, MessageKey } from "@tracker/locale";
 
 import { DISCORD_LIMITS, embedLength } from "./limits.ts";
 import type { Embed, EmbedField, WebhookPayload } from "./limits.ts";
@@ -36,8 +36,8 @@ const NOTICE_MARKS = { problem: "🚨", recovered: "✅" } as const;
 
 const NO_MENTIONS = { parse: [] } as const;
 
-function label(locale: LocalePack, key: MessageKey): string {
-  return locale.label(key);
+function label(locale: LocalePack, key: MessageKey, vars?: LabelVars): string {
+  return locale.label(key, vars);
 }
 
 // An http(s) address without credentials, with parentheses encoded so it cannot close a masked
@@ -76,7 +76,7 @@ function blockParts(block: Block, locale: LocalePack): BlockParts {
   switch (block.kind) {
     case "points": {
       const title = block.title === undefined ? "" : markdownText(block.title, BLOCK_TITLE_LIMIT);
-      const first = block.items[0];
+      const first = block.items.find((item) => markdownText(item.text, 1) !== "");
       return {
         name: title === "" ? label(locale, "card.points") : title,
         units: block.items.map((item) => {
@@ -106,7 +106,9 @@ function blockParts(block: Block, locale: LocalePack): BlockParts {
             return quote === "" ? line : `${line}\n-# ${quote}`;
           }),
         ],
-        shortened: (limit) => markdownText(block.summary, limit),
+        shortened: (limit) =>
+          markdownText(block.summary, limit) ||
+          prefixed("- ", markdownText(block.stances[0]?.text ?? "", limit - 2)),
       };
     }
     case "quote": {
@@ -170,9 +172,7 @@ export function renderCard(message: OutputMessage, locale: LocalePack): WebhookP
   const attribution =
     document.attribution === undefined ? "" : plainLine(document.attribution, ATTRIBUTION_LIMIT);
   const footer =
-    attribution === ""
-      ? undefined
-      : { text: `${label(locale, "card.attribution")}: ${attribution}` };
+    attribution === "" ? undefined : { text: label(locale, "card.via", { name: attribution }) };
 
   // Every link comes from a program-owned field. The entry's own address stands in when the
   // document's source link cannot be shown.
@@ -209,7 +209,10 @@ export function renderCard(message: OutputMessage, locale: LocalePack): WebhookP
     const name = truncate(parts.name, DISCORD_LIMITS.fieldName);
     const limit = Math.min(FIELD_LIMIT, budget - name.length) - GAP.length;
     const { value, complete } = packBlock(parts, limit);
-    if (value === "") break;
+    if (value === "") {
+      if (complete) continue;
+      break;
+    }
     blocks.push({ name, value });
     budget -= name.length + value.length;
     if (!complete) break;

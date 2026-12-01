@@ -10,5 +10,6 @@ export const cardEn = {
   "card.publishedAt": "Published",
   "card.updatedAt": "Updated",
   "card.attribution": "Via",
+  "card.via": "Via {name}",
   "card.details": "View details",
 } satisfies CardMessages;

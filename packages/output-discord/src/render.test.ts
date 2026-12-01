@@ -138,7 +138,7 @@ test("every locale labels the card in its own language", () => {
         locale.label("card.readOriginal"),
       ],
     );
-    assert.equal(embed.footer?.text, `${locale.label("card.attribution")}: alice`);
+    assert.equal(embed.footer?.text, locale.label("card.via", { name: "alice" }));
   }
   assert.equal(embedOf(message({}, 3), pack("ja")).author?.name, "必読");
   assert.equal(embedOf(message({}, 3), pack("zh-CN")).author?.name, "必读");
@@ -194,6 +194,35 @@ test("links come only from program-owned fields and stay inside their masked lin
   assert.throws(() => renderCard({ ...message(), detailUrl: "ftp://x" }, en), {
     code: "invalid_data",
   });
+});
+
+test("a block that cleans to nothing is skipped, not the end of the card", () => {
+  const embed = embedOf(
+    message({
+      blocks: [
+        { kind: "quote", text: " " },
+        { kind: "points", items: [{ text: "\u0007" }] },
+        { kind: "quote", text: "kept" },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    embed.fields?.map((field) => field.name),
+    ["📝 Quote", "Read source"],
+  );
+  assert.ok(embed.fields?.[0]?.value.startsWith("> kept"));
+});
+
+test("the footer names the attribution in each locale's own words", () => {
+  assert.equal(embedOf(message({ attribution: "alice" })).footer?.text, "Via alice");
+  assert.equal(
+    embedOf(message({ attribution: "alice" }), pack("zh-CN")).footer?.text,
+    "来自：alice",
+  );
+  assert.equal(
+    embedOf(message({ attribution: "alice" }), pack("ja")).footer?.text,
+    "投稿者：alice",
+  );
 });
 
 test("a headline that cleans to nothing falls back to the entry title", () => {

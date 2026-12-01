@@ -24,7 +24,7 @@ The renderer is a pure function, `renderCard(message, locale)`. It renders the c
 | `discussion` field | `card.discussion`: the summary, then one line per stance with its quote as subtext |
 | `quote` field | `card.quote`: the text as a `> ` quote, its source as subtext |
 | Link fields | `card.readOriginal` with `document.links.source` (or `entry.url` when that cannot be shown), and `card.openDiscussion` with `document.links.discussion` |
-| Footer | `card.attribution: <attribution>` when there is one |
+| Footer | `card.via` with the attribution, when there is one |
 | Timestamp | `entry.publishedAt`; Discord shows it in each reader's own time zone |
 
 Carried over from the predecessor's tuned card:

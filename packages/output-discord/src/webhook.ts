@@ -43,7 +43,6 @@ async function webhookUrl(ctx: OutputContext, secretName: string): Promise<strin
     throw new AppError(
       "invalid_config",
       `The secret "${secretName}" is not a Discord webhook URL.`,
-      { details: { secret: secretName } },
     );
   }
   // Discord then answers only once the message is stored, with the message itself.
@@ -75,13 +74,13 @@ function retryAfterMs(body: unknown, header: string | null): number | null {
 async function rejection(response: Response, secretName: string): Promise<AppError> {
   const body = await readJson(response).catch(() => undefined);
   const status = response.status;
-  const details: Record<string, Json> = { secret: secretName, status };
+  const details: Record<string, Json> = { status };
   const code = field(body, "code");
   if (typeof code === "number") details["discordCode"] = code;
   if (status === 429) {
     const delay = retryAfterMs(body, response.headers.get("retry-after"));
     if (delay !== null) details["retryAfterMs"] = delay;
-    return new AppError("rate_limited", "Discord rate limited the webhook.", { details });
+    return new AppError("rate_limited", `Discord rate limited "${secretName}".`, { details });
   }
   if (status >= 500) {
     return new AppError("upstream_unavailable", `Discord answered ${status}.`, { details });
@@ -94,8 +93,7 @@ async function rejection(response: Response, secretName: string): Promise<AppErr
 function unknownOutcome(secretName: string, reason: string): AppError {
   return new AppError(
     "outcome_unknown",
-    `The Discord message may have been posted, but ${reason}.`,
-    { details: { secret: secretName } },
+    `The Discord message to "${secretName}" may have been posted, but ${reason}.`,
   );
 }
 
@@ -124,9 +122,10 @@ export async function postWebhook(
   } catch (error) {
     // The guard refuses a blocked address before connecting; nothing else proves nothing was sent.
     if (isAppError(error) && error.code === "address_blocked") {
-      throw new AppError("address_blocked", "The Discord webhook address is blocked.", {
-        details: { secret: secretName },
-      });
+      throw new AppError(
+        "address_blocked",
+        `The Discord webhook address in "${secretName}" is blocked.`,
+      );
     }
     throw unknownOutcome(secretName, "no answer came back");
   }

@@ -10,5 +10,6 @@ export const cardZhCN = {
   "card.publishedAt": "发布时间",
   "card.updatedAt": "更新时间",
   "card.attribution": "来自",
+  "card.via": "来自：{name}",
   "card.details": "查看详情",
 } satisfies CardMessages;
