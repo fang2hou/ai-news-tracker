@@ -23,6 +23,10 @@ export type {
   SourceState,
 } from "./ports.ts";
 export { promptHash } from "./prompt.ts";
+export { createEngine } from "./runtime/engine.ts";
+export type { Engine } from "./runtime/engine.ts";
+export { DEFAULT_TIMING } from "./runtime/options.ts";
+export type { EngineOptions, EngineTiming } from "./runtime/options.ts";
 export { releaseAt } from "./quiet.ts";
 export {
   deliverySchema,

@@ -204,7 +204,7 @@ Server-rendered HTML from the same handler on every platform. No client framewor
 
 ## Failures
 
-A failing stage is recorded as an incident per source and stage and shown on the status page. Incidents never travel on a route. A deployment may name one maintainer output (a separate webhook or a direct message); an incident is announced there once when it opens and once when it clears.
+A failing stage is recorded as an incident per source and stage and shown on the status page. Incidents never travel on a route. A deployment may name one maintainer output (a separate webhook or a direct message); an incident is announced there once, when it reaches three consecutive failures or has been open thirty minutes, and its recovery is announced once, only if the problem was.
 
 ## Platforms and deployments
 
