@@ -208,10 +208,11 @@ A failing stage is recorded as an incident per subject and stage and shown on th
 
 ## Platforms and deployments
 
-A platform provides the engine store, source state, blobs, queues, secrets, guarded egress and the entry points. A deployment composes everything with explicit imports:
+A platform provides the engine store, source state, blobs, queues, secrets, guarded egress and the entry points. A deployment composes everything with explicit imports, in two short files. The composition holds what the deployment is; the platform module hands it to a platform together with the site, which a platform may not import itself:
 
 ```ts
-export default cloudflare({
+// composition.ts
+export const composition = (): Deployment => ({
   locale: pack("zh-CN"),
   siteOrigin: "https://news.example.com",
   timeZone: "Asia/Tokyo",
@@ -227,7 +228,12 @@ export default cloudflare({
   ],
   maintainer: discord({ webhookSecret: "DISCORD_MAINTAINER" }),
 });
+
+// worker.ts
+export default cloudflare(composition(), { site: createSite });
 ```
+
+The end-to-end test builds the same composition on the memory platform, so the test cannot drift from what is deployed.
 
 Thresholds and watch lists live in this file, validated per source at build time. Changing one is a commit and a deploy. Two runtime switches, pause AI and pause notifications, are platform variables.
 
