@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 import { entryId, routeId } from "@tracker/engine";
@@ -6,6 +7,8 @@ import { recordingLogger } from "@tracker/engine/testing";
 import { pack } from "@tracker/locale";
 import { renderNotice } from "@tracker/output-discord";
 import type { FetchCall } from "@tracker/engine/testing";
+
+import { ICONS } from "./composition.ts";
 
 import {
   OFFLINE_EPOCH,
@@ -86,7 +89,9 @@ test("the personal composition, from a new release to a dry run, an edit, and a 
   await run.minutes(90);
   const cold = await run.platform.store.listTimeline({ limit: 50 });
   assert.equal(cold.entries.length, 7);
+  const icons = new Set<string>(Object.values(ICONS));
   for (const entry of cold.entries) {
+    assert.ok(entry.origin.icon !== null && icons.has(entry.origin.icon), entry.key);
     const planned = await deliveries(run, entry.id);
     if (entry.outcome === "notify") {
       assert.deepEqual(
@@ -110,6 +115,8 @@ test("the personal composition, from a new release to a dry run, an edit, and a 
   assert.equal(entry.status, "listed");
   assert.equal(entry.outcome, "notify");
   assert.deepEqual(entry.tags, ["claude-code"]);
+  assert.deepEqual(entry.origin, { name: "Claude Code", icon: ICONS.claude });
+  assert.equal(entry.figure, "2.1.334");
   assert.equal(reads(run, NEW_TITLE), 1);
 
   const timeline = await run.page("/");
@@ -241,6 +248,9 @@ test("Hacker News in the personal composition: a hot story qualifies, is read wi
   assert.equal(entry.status, "listed");
   assert.equal(entry.outcome, "notify");
   assert.deepEqual(entry.tags, ["core"]);
+  assert.deepEqual(entry.origin, { name: "Hacker News", icon: ICONS.hackerNews });
+  assert.equal(entry.figure, null);
+  assert.ok(entry.pulse !== null && entry.pulse.values.length > 0, "the story has a pulse");
   assert.equal(entry.url, storyPageUrl(hot));
   assert.equal(run.model.stories.length, 1);
 
@@ -343,4 +353,10 @@ test("a burst of Hacker News stories does not delay a changelog release on its o
   }
   assert.ok((sent[0] ?? 0) < sentRelease.updatedAt && sentRelease.updatedAt < (sent.at(-1) ?? 0));
   assert.equal(calls(run, WEBHOOKS.news).length, 0);
+});
+
+test("every icon the composition names is a file in the deployment's assets", () => {
+  for (const path of Object.values(ICONS)) {
+    assert.ok(existsSync(new URL(`..${path}`, import.meta.url)), path);
+  }
 });
