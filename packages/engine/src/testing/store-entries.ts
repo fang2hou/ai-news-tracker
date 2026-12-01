@@ -294,6 +294,13 @@ export function entryContract(it: StoreTest): void {
       await store.insertEntry(entryRow());
       assert.deepStrictEqual(await store.listTimeline({ limit: 5 }), { entries: [], cursor: null });
     });
+
+    it("rejects a cursor it did not produce with invalid_data", async (store) => {
+      await store.insertEntry(listed("a", T));
+      for (const cursor of ["nope", "", "1:2:3", `${T}:not-an-id`]) {
+        await assert.rejects(store.listTimeline({ limit: 1, cursor }), { code: "invalid_data" });
+      }
+    });
   });
 
   describe("readings", () => {

@@ -136,6 +136,8 @@ export interface Incident {
   readonly failures: number;
   readonly lastErrorCode: string;
   readonly lastMessage: string;
+  // When the maintainer was told about it, or null until then.
+  readonly announcedAt: number | null;
 }
 
 const text = z.string().min(1);
@@ -296,4 +298,5 @@ export const incidentSchema = z.object({
   failures: ordinal,
   lastErrorCode: text,
   lastMessage: z.string(),
+  announcedAt: epochMs.nullable(),
 }) satisfies z.ZodType<Incident>;

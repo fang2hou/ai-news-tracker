@@ -76,7 +76,8 @@ export interface EngineStore {
    * One bounded range query: entries with a non-null `listedAt`, whatever their status (an entry
    * being read again stays on the timeline), ordered by `listedAt` descending and then `id`
    * descending, optionally only one source's. `cursor` continues after the last entry of the
-   * page that returned it.
+   * page that returned it. A cursor this store did not produce rejects with `AppError`
+   * `invalid_data`.
    */
   listTimeline(query: {
     readonly source?: string;
@@ -189,10 +190,11 @@ export interface EngineStore {
 
   /**
    * Records a failure for (source, stage): one write. When no incident is open it opens one
-   * with `openedAt = failure.at` and `failures = 1` and returns `opened: true`. Otherwise it
-   * adds 1 to `failures` and returns `opened: false`. Either way it sets `lastFailedAt`,
-   * `lastErrorCode` and `lastMessage` and returns the incident as written. Of concurrent first
-   * failures exactly one sees `opened: true`.
+   * with `openedAt = failure.at`, `failures = 1` and `announcedAt = null` and returns
+   * `opened: true`. Otherwise it adds 1 to `failures`, leaves `announcedAt` as it is and returns
+   * `opened: false`. Either way it sets `lastFailedAt`, `lastErrorCode` and `lastMessage` and
+   * returns the incident as written. Of concurrent first failures exactly one sees
+   * `opened: true`.
    */
   recordFailure(
     key: { readonly source: string; readonly stage: Stage },
@@ -205,6 +207,17 @@ export interface EngineStore {
    * incident.
    */
   recordSuccess(key: { readonly source: string; readonly stage: Stage }): Promise<Incident | null>;
+
+  /**
+   * Marks the open incident for (source, stage) as announced, so that it is announced once: one
+   * conditional write. Sets `announcedAt = mark.at` only when an incident is open, its
+   * `openedAt` equals `mark.openedAt` (it is the same incident, not a later one) and its
+   * `announcedAt` is null. Returns whether it wrote. Of concurrent marks at most one wins.
+   */
+  markIncidentAnnounced(
+    key: { readonly source: string; readonly stage: Stage },
+    mark: { readonly openedAt: number; readonly at: number },
+  ): Promise<boolean>;
 
   /** All open incidents, ordered by `openedAt` ascending. There are at most 3 per source. */
   listOpenIncidents(): Promise<readonly Incident[]>;

@@ -285,6 +285,7 @@ export function memoryStore(): EngineStore {
           failures: (open?.failures ?? 0) + 1,
           lastErrorCode: failure.code,
           lastMessage: failure.message,
+          announcedAt: open?.announcedAt ?? null,
         },
         "incident",
       );
@@ -297,6 +298,14 @@ export function memoryStore(): EngineStore {
       const open = incidents.get(id) ?? null;
       incidents.delete(id);
       return copy(open);
+    },
+
+    async markIncidentAnnounced(key, mark) {
+      const id = incidentKey(key);
+      const open = incidents.get(id);
+      if (open?.openedAt !== mark.openedAt || open.announcedAt !== null) return copy(false);
+      incidents.set(id, parse(incidentSchema, { ...open, announcedAt: mark.at }, "incident"));
+      return copy(true);
     },
 
     async listOpenIncidents() {

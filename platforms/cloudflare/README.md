@@ -132,6 +132,7 @@ D1 has no interactive transactions. Every method below is either one statement o
 | `recordPoll` | One upsert. `consecutive_failures` is reset or incremented in place. |
 | `recordFailure` | One upsert with `RETURNING *`. A new incident is inserted with `failures = 1`, and every later failure adds 1. So `opened` is `failures === 1` in the returned row. That row is either the inserted row or the updated row, never both. |
 | `recordSuccess` | `DELETE … RETURNING *`. Only the call that deleted the row gets it back. |
+| `markIncidentAnnounced` | `UPDATE … SET announced_at WHERE source = ? AND stage = ? AND opened_at = ? AND announced_at IS NULL RETURNING source`. A returned row means this call marked it. `recordFailure`'s upsert never writes `announced_at`, so a repeat failure keeps the mark. |
 | `SourceState.put` | Three statements, chosen by `ifVersion`. Without it: an upsert whose `version` becomes 1 when the stored row has expired and `version + 1` otherwise, incremented in place. With `ifVersion: 0`: an insert whose `ON CONFLICT DO UPDATE` applies only when the stored row has expired. With `ifVersion > 0`: `UPDATE … WHERE version = ? AND` the row is live. It never inserts. All three use `RETURNING version`. |
 
 ### `claimNextDelivery`
