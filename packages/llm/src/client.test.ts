@@ -143,6 +143,7 @@ test("a structured answer comes back parsed, with its model and usage", async ()
   assert.equal(call?.init?.method, "POST");
   assert.equal(call?.init?.headers?.["authorization"], `Bearer ${KEYS["OPENROUTER_API_KEY"]}`);
   assert.ok((call?.init?.timeoutMs ?? 0) <= 60_000);
+  assert.equal(call?.init?.redirect, "error");
   const body = JSON.parse(call?.init?.body ?? "{}") as Record<string, unknown>;
   assert.equal(body["model"], "vendor/deep-1");
   assert.deepEqual(body["provider"], { require_parameters: true, allow_fallbacks: false });
