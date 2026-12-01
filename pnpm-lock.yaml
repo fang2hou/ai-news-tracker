@@ -273,6 +273,18 @@ importers:
         specifier: workspace:*
         version: link:../kernel
 
+  packages/output-discord:
+    dependencies:
+      '@tracker/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@tracker/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@tracker/locale':
+        specifier: workspace:*
+        version: link:../locale
+
   platforms/memory:
     dependencies:
       '@tracker/engine':

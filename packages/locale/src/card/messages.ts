@@ -8,5 +8,6 @@ export interface CardMessages {
   readonly "card.publishedAt": string;
   readonly "card.updatedAt": string;
   readonly "card.attribution": string;
+  readonly "card.via": string;
   readonly "card.details": string;
 }
