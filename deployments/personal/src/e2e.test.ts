@@ -73,14 +73,23 @@ test("the personal composition, from a new release to a dry run, an edit, and a 
   const run = offlineRun({ log });
   const route = routeId(run.deployment.routes[0] ?? assert.fail("no route"));
 
-  // Cold start: each page and repository offers its newest dated release. It was out before
-  // the deployment watched it, so it is listed and no delivery is planned.
+  // Cold start: each page and repository offers its newest dated release. Every fresh one is
+  // planned on the dry-run route and paced ten minutes apart.
   await run.minutes(90);
   const cold = await run.platform.store.listTimeline({ limit: 50 });
   assert.equal(cold.entries.length, 7);
   for (const entry of cold.entries) {
-    assert.equal(entry.outcome, "timeline", entry.key);
-    assert.deepEqual(await deliveries(run, entry.id), [], entry.key);
+    const planned = await deliveries(run, entry.id);
+    if (entry.outcome === "notify") {
+      assert.deepEqual(
+        planned.map((one) => [one.route, one.state, one.dryRun]),
+        [[route, "sent", true]],
+        entry.key,
+      );
+    } else {
+      assert.equal(entry.outcome, "timeline", entry.key);
+      assert.deepEqual(planned, [], entry.key);
+    }
   }
 
   // A new release is collected, read, judged, listed and sent as a dry run exactly once.

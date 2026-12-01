@@ -185,53 +185,12 @@ test("cold start proposes the newest stable release only, linked to its release 
         notesRef: "-",
         notesHash: "-",
         seenAt: START,
-        coldStart: true,
       },
     },
   );
   const notes = await h.blobs.get(seed.facts.notesRef);
   assert.ok(new TextDecoder().decode(notes ?? new Uint8Array()).startsWith("## What's Changed"));
   assert.equal(h.gh.calls[0]?.init?.headers?.["if-none-match"], undefined);
-});
-
-test("a repository added to a running source cold-starts alone, and edits keep the flag", async () => {
-  const [one, two] = ["acme/one", "acme/two"];
-  const h = harness({ watch: [github(one)] });
-  h.gh.set(url.releases(one), [release("v1.0.0", START - HOUR)]);
-  await h.poll();
-
-  h.gh.set(url.releases(one), [release("v1.1.0", START), release("v1.0.0", START - HOUR)]);
-  h.gh.set(url.releases(two), [release("v2.0.0", START - HOUR)]);
-  const config = parseConfig({
-    pollEveryMinutes: 5,
-    githubTokenSecret: "GITHUB_TOKEN",
-    watch: [github(one), github(two)],
-  });
-  const ctx = pollContext<Facts>({
-    source: "changelog",
-    clock: h.clock,
-    fetch: h.gh.fetch,
-    state: h.state,
-    blobs: h.blobs,
-    secrets: memorySecrets({ GITHUB_TOKEN: TOKEN }),
-    entries: h.entries,
-  });
-  await pollChangelog(ctx, config);
-  assert.deepEqual(
-    h.entries.proposals.map((seed) => [seed.key, seed.facts.coldStart ?? false]),
-    [
-      ["github/acme/one/v1.0.0", true],
-      ["github/acme/one/v1.1.0", false],
-      ["github/acme/two/v2.0.0", true],
-    ],
-  );
-
-  h.gh.set(url.releases(two), [release("v2.0.0", START - HOUR, { body: "x".repeat(400) })]);
-  await pollChangelog(ctx, config);
-  assert.deepEqual(
-    h.entries.revisions.map((revision) => [revision.key, revision.change.facts?.coldStart]),
-    [["github/acme/two/v2.0.0", true]],
-  );
 });
 
 test("a new release is proposed; several at once are proposed oldest first", async () => {
