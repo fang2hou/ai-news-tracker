@@ -223,10 +223,11 @@ const CURSOR = /^(\d+):([0-9a-f]{64})$/u;
 
 function decodeCursor(cursor: string): readonly [listedAt: number, id: string] {
   const match = CURSOR.exec(cursor);
-  if (match?.[1] === undefined || match[2] === undefined) {
+  const listedAt = Number(match?.[1]);
+  if (match?.[2] === undefined || !Number.isSafeInteger(listedAt)) {
     throw new AppError("invalid_data", "Invalid timeline cursor");
   }
-  return [Number(match[1]), match[2]];
+  return [listedAt, match[2]];
 }
 
 const INSERT_ENTRY = `INSERT INTO entries (${names(ENTRY)}) VALUES (${slots(ENTRY)})

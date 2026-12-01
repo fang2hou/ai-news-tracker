@@ -8,6 +8,8 @@ import { verdictDraftSchema } from "./records.ts";
 import { assertDistinctRoutes, routesFor } from "./routing.ts";
 import { ruleVersion } from "./rule.ts";
 import type { Source } from "./source.ts";
+import { scriptedLlm } from "./testing/llm.ts";
+import { testLocale } from "./testing/locale.ts";
 
 // A source and a deployment written only against the contracts: if these stop compiling, the
 // shapes have become harder to implement than intended.
@@ -58,9 +60,10 @@ const output: Output = { id: "discard", send: () => Promise.resolve({ providerMe
 test("a source and a deployment can be written against the contracts", () => {
   const source = example({ minScore: 100 });
   const deployment: Deployment = {
-    locale: "en",
+    locale: testLocale("en"),
     siteOrigin: "https://news.example.com",
-    models: { deep: [{ provider: "p", model: "m" }], fast: [] },
+    timeZone: "Asia/Tokyo",
+    llm: () => scriptedLlm(),
     sources: [source],
     outputs: { news: output },
     routes: [{ from: "example", to: "news", minTier: 2, expiresAfterHours: 6 }],

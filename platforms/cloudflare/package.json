@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@tracker/engine": "workspace:*",
-    "@tracker/kernel": "workspace:*"
+    "@tracker/kernel": "workspace:*",
+    "zod": "catalog:"
   }
 }

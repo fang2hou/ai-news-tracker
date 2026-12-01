@@ -1,4 +1,3 @@
-import type { ModelTarget } from "@tracker/engine";
 import { AppError, parse } from "@tracker/kernel";
 import { z } from "zod";
 
@@ -9,18 +8,18 @@ import type { Connection, LlmApi } from "./providers.ts";
  * A model target as a deployment declares it. A known provider needs only `provider` and
  * `model`; any other provider gives all three connection fields.
  */
-export interface LlmTarget extends ModelTarget {
+export interface LlmTarget {
+  readonly provider: string;
+  readonly model: string;
   readonly api?: LlmApi;
   readonly baseUrl?: string;
   readonly secret?: string;
 }
 
-/**
- * Declares a target with connection fields inside a deployment's `models`, where an inline
- * literal would be checked against the engine's narrower `ModelTarget`.
- */
-export function target(value: LlmTarget): LlmTarget {
-  return value;
+// The ordered targets for each role a source can ask for.
+export interface RoleTargets {
+  readonly deep: readonly LlmTarget[];
+  readonly fast: readonly LlmTarget[];
 }
 
 export interface ResolvedTarget {
@@ -72,10 +71,9 @@ function resolve(declared: z.infer<typeof targetSchema>): ResolvedTarget {
   return { name, provider, model, connection: { api, baseUrl, secret } };
 }
 
-export function resolveModels(models: {
-  readonly deep: readonly ModelTarget[];
-  readonly fast: readonly ModelTarget[];
-}): Readonly<Record<Role, readonly ResolvedTarget[]>> {
+export function resolveModels(
+  models: RoleTargets,
+): Readonly<Record<Role, readonly ResolvedTarget[]>> {
   let parsed: z.infer<typeof modelsSchema>;
   try {
     parsed = parse(modelsSchema, models, "model targets");

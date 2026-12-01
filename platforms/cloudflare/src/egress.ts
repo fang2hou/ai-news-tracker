@@ -1,0 +1,219 @@
+import { AppError, isAppError } from "@tracker/kernel";
+import type { GuardedFetch, GuardedFetchInit } from "@tracker/engine";
+
+import { dohResolver } from "./dns.ts";
+import type { Resolver, Transport } from "./dns.ts";
+import { isPublicAddress, literalAddress } from "./public-address.ts";
+
+export interface EgressOptions {
+  // The Worker's own fetch. It is only ever called with `redirect: "manual"`.
+  readonly transport: Transport;
+  // Defaults to DNS over HTTPS through the transport.
+  readonly resolve?: Resolver;
+  readonly timeoutMs?: number;
+  readonly maxBytes?: number;
+  readonly maxRedirects?: number;
+}
+
+export const EGRESS_DEFAULTS = {
+  timeoutMs: 30_000,
+  maxBytes: 10 * 1024 * 1024,
+  maxRedirects: 5,
+} as const;
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const CREDENTIALS = new Set(["authorization", "cookie", "proxy-authorization"]);
+
+interface Hop {
+  readonly url: URL;
+  readonly method: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string | undefined;
+}
+
+// Settles with `work`, or rejects with the signal's reason as soon as it aborts, so that a
+// transport or resolver that ignores the signal still cannot outlive the timeout.
+function abortable<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+function target(href: string): URL {
+  const url = URL.parse(href);
+  if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) {
+    throw new AppError("address_blocked", "Only http and https URLs may be fetched", {
+      details: { url: href },
+    });
+  }
+  return url;
+}
+
+async function assertPublic(url: URL, resolve: Resolver, signal: AbortSignal): Promise<void> {
+  const host = url.hostname;
+  const literal = literalAddress(host);
+  const blocked = (address: string | null): AppError =>
+    new AppError("address_blocked", `Refused a request to a non-public address: ${host}`, {
+      details: { host, ...(address === null ? {} : { address }) },
+    });
+  if (literal !== null) {
+    if (!isPublicAddress(literal)) throw blocked(literal);
+    return;
+  }
+  if (host === "localhost" || host.endsWith(".localhost")) throw blocked(null);
+  const addresses = await abortable(resolve(host, signal), signal);
+  if (addresses.length === 0) {
+    throw new AppError("upstream_unavailable", `The host has no address: ${host}`, {
+      details: { host },
+    });
+  }
+  const refused = addresses.find((address) => !isPublicAddress(address));
+  if (refused !== undefined) throw blocked(refused);
+}
+
+function nextHop(hop: Hop, status: number, location: string): Hop {
+  const resolved = URL.parse(location, hop.url);
+  if (resolved === null) {
+    throw new AppError("upstream_rejected", "A redirect has an invalid Location", {
+      details: { from: hop.url.href },
+    });
+  }
+  const url = target(resolved.href);
+  const toGet =
+    (status === 303 && hop.method !== "HEAD") ||
+    ((status === 301 || status === 302) && hop.method === "POST");
+  const crossOrigin = url.origin !== hop.url.origin;
+  const headers = Object.fromEntries(
+    Object.entries(hop.headers).filter(
+      ([name]) => !(crossOrigin && CREDENTIALS.has(name.toLowerCase())),
+    ),
+  );
+  return toGet
+    ? { url, method: "GET", headers, body: undefined }
+    : { url, method: hop.method, headers, body: hop.body };
+}
+
+// Reads the body through a byte counter, so the cap and the timeout hold however the caller
+// consumes it.
+function limited(response: Response, maxBytes: number, signal: AbortSignal): Response {
+  const source = response.body;
+  if (source === null) return response;
+  const reader = source.getReader();
+  let received = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const chunk = await abortable(reader.read(), signal);
+        if (chunk.done) {
+          controller.close();
+          return;
+        }
+        received += chunk.value.byteLength;
+        if (received > maxBytes) {
+          throw new AppError(
+            "response_too_large",
+            `The response is larger than ${maxBytes} bytes`,
+            {
+              details: { maxBytes },
+            },
+          );
+        }
+        controller.enqueue(chunk.value);
+      } catch (error) {
+        void reader.cancel().catch(() => undefined);
+        controller.error(failure(error, signal));
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
+function failure(error: unknown, signal: AbortSignal): AppError {
+  if (isAppError(error)) return error;
+  if (signal.aborted) {
+    return new AppError("timeout", "The request timed out", { cause: error });
+  }
+  return new AppError("upstream_unavailable", "The request failed", { cause: error });
+}
+
+function tooLarge(response: Response, maxBytes: number): boolean {
+  const length = Number(response.headers.get("content-length") ?? Number.NaN);
+  return Number.isFinite(length) && length > maxBytes;
+}
+
+/**
+ * `GuardedFetch` for a Worker. A Worker cannot connect to an address of its choosing, so every
+ * hop's host is resolved first and refused unless all of its addresses are public; the request
+ * then goes out by hostname. Redirects are followed by hand, one checked hop at a time.
+ */
+export function guardedFetch(options: EgressOptions): GuardedFetch {
+  const transport = options.transport;
+  const resolve = options.resolve ?? dohResolver(transport);
+  const maxRedirects = options.maxRedirects ?? EGRESS_DEFAULTS.maxRedirects;
+
+  return async (url: string, init: GuardedFetchInit = {}) => {
+    const maxBytes = init.maxBytes ?? options.maxBytes ?? EGRESS_DEFAULTS.maxBytes;
+    const timeoutMs = init.timeoutMs ?? options.timeoutMs ?? EGRESS_DEFAULTS.timeoutMs;
+    const signal = AbortSignal.timeout(timeoutMs);
+    let hop: Hop = {
+      url: target(url),
+      method: (init.method ?? "GET").toUpperCase(),
+      headers: init.headers ?? {},
+      body: init.body,
+    };
+    try {
+      for (let redirects = 0; ; redirects += 1) {
+        await assertPublic(hop.url, resolve, signal);
+        const response = await abortable(
+          transport(hop.url.href, {
+            method: hop.method,
+            headers: hop.headers,
+            ...(hop.body === undefined ? {} : { body: hop.body }),
+            redirect: "manual",
+            signal,
+          }),
+          signal,
+        );
+        const location = response.headers.get("location");
+        if (!REDIRECTS.has(response.status) || location === null) {
+          if (tooLarge(response, maxBytes)) {
+            void response.body?.cancel().catch(() => undefined);
+            throw new AppError(
+              "response_too_large",
+              `The response is larger than ${maxBytes} bytes`,
+              {
+                details: { maxBytes },
+              },
+            );
+          }
+          return limited(response, maxBytes, signal);
+        }
+        void response.body?.cancel().catch(() => undefined);
+        if (init.redirect === "error") {
+          throw new AppError("upstream_rejected", "Refused to follow a redirect", {
+            details: { from: hop.url.href, status: response.status },
+          });
+        }
+        if (redirects === maxRedirects) {
+          throw new AppError("upstream_rejected", `More than ${maxRedirects} redirects`, {
+            details: { url },
+          });
+        }
+        hop = nextHop(hop, response.status, location);
+      }
+    } catch (error) {
+      throw failure(error, signal);
+    }
+  };
+}
