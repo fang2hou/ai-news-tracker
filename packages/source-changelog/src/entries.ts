@@ -1,3 +1,4 @@
+import { figureSchema } from "@tracker/engine";
 import type { Origin, PollContext } from "@tracker/engine";
 import { parse, sha256Hex } from "@tracker/kernel";
 import type { LogFields } from "@tracker/kernel";
@@ -5,6 +6,7 @@ import type { LogFields } from "@tracker/kernel";
 import type { ChangelogConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
 import type { Facts, Identity } from "./facts.ts";
+import { recordLatest } from "./latest.ts";
 
 const HOUR_MS = 3_600_000;
 const encoder = new TextEncoder();
@@ -40,7 +42,15 @@ async function storeNotes(ctx: PollContext<Facts>, notes: string) {
   return { notesRef: await ctx.blobs.put(bytes), notesHash: await sha256Hex(bytes) };
 }
 
+/** A release's figure: its version without a leading `v`, or null when it has none that fits. */
+export function releaseFigure(version: string | null): string | null {
+  const figure = (version ?? "").trim().replace(/^v(?=\d)/iu, "");
+  return figureSchema.safeParse(figure).success ? figure : null;
+}
+
 export interface Proposal {
+  // The watch's name, under which its latest release is recorded.
+  readonly watch: string;
   readonly key: string;
   readonly url: string;
   readonly title: string;
@@ -51,7 +61,10 @@ export interface Proposal {
   readonly notes: string;
 }
 
-/** Stores the release's notes and proposes its entry. Proposing a known key changes nothing. */
+/**
+ * Stores the release's notes and proposes its entry. Proposing a known key changes nothing. A
+ * new entry with a figure becomes the watch's latest release.
+ */
 export async function proposeRelease(
   ctx: PollContext<Facts>,
   proposal: Proposal,
@@ -63,6 +76,7 @@ export async function proposeRelease(
     ...(await storeNotes(ctx, notes)),
     seenAt: ctx.now(),
   };
+  const figure = releaseFigure(proposal.identity.version);
   const { created } = await ctx.entries.propose({
     key: proposal.key,
     url: proposal.url,
@@ -71,14 +85,23 @@ export async function proposeRelease(
     tags: proposal.tags,
     facts,
     origin: proposal.origin,
-    figure: null,
+    figure,
   });
-  if (created) ctx.log.info("changelog.proposed", { ...fields, key: proposal.key });
+  if (!created) return;
+  ctx.log.info("changelog.proposed", { ...fields, key: proposal.key });
+  if (figure !== null) {
+    await recordLatest(ctx.state, proposal.watch, {
+      figure,
+      publishedAt: proposal.publishedAt,
+      seenAt: facts.seenAt,
+    });
+  }
 }
 
 export interface Revision {
   readonly key: string;
   readonly title: string;
+  readonly origin: Origin;
   readonly version: string | null;
   readonly notes: string;
 }
@@ -111,6 +134,8 @@ export async function reviseRelease(
   const revised = await ctx.entries.revise(key, {
     facts: { ...known, ...(await storeNotes(ctx, notes)), version: revision.version },
     title: revision.title,
+    figure: releaseFigure(revision.version),
+    origin: revision.origin,
     reason: "notes_changed",
   });
   ctx.log.info(revised ? "changelog.revised" : "changelog.revision_deferred", {

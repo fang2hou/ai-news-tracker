@@ -2,6 +2,7 @@ import type { PollContext } from "@tracker/engine";
 import { AppError, parse, sha256Hex } from "@tracker/kernel";
 import { z } from "zod";
 
+import { watchOrigin } from "./config.ts";
 import type { ChangelogConfig, PageWatch } from "./config.ts";
 import { proposeRelease, reviseRelease } from "./entries.ts";
 import type { Facts } from "./facts.ts";
@@ -82,12 +83,13 @@ function propose(ctx: PollContext<Facts>, watch: PageWatch, release: Release): P
   return proposeRelease(
     ctx,
     {
+      watch: watch.id,
       key: releaseKey(watch.id, release.surface, release.marker),
       url: watch.pageUrl,
       title: releaseTitle(watch, release),
       publishedAt: release.publishedAt,
       tags: [watch.id],
-      origin: { name: watch.label, icon: null },
+      origin: watchOrigin(watch),
       identity: {
         kind: "page",
         product: watch.id,
@@ -113,6 +115,7 @@ function revise(
     {
       key: releaseKey(watch.id, release.surface, release.marker),
       title: releaseTitle(watch, release),
+      origin: watchOrigin(watch),
       version: release.version,
       notes: release.notes,
     },

@@ -3,10 +3,13 @@ import type { Source } from "@tracker/engine";
 import { github, page, parseConfig } from "./config.ts";
 import type { ChangelogOptions } from "./config.ts";
 import { decideRelease, releaseRule } from "./decide.ts";
+import { explainRelease } from "./explain.ts";
 import { factsSchema } from "./facts.ts";
 import type { Facts } from "./facts.ts";
 import { judgmentSchema } from "./judgment.ts";
 import type { Judgment } from "./judgment.ts";
+import { SOURCE_TITLES } from "./labels.ts";
+import { latestPanel } from "./panel.ts";
 import { pollChangelog } from "./poll.ts";
 import { readRelease } from "./read.ts";
 
@@ -24,10 +27,12 @@ export function changelog(options: ChangelogOptions): Source<Facts, Judgment> {
     facts: factsSchema,
     judgment: judgmentSchema,
     rule: releaseRule(thresholds),
-    title: { en: "Releases", ja: "リリース", "zh-CN": "发布" },
+    title: SOURCE_TITLES,
     poll: (ctx) => pollChangelog(ctx, config),
     read: (ctx, entry) => readRelease(ctx, config, entry),
     decide: (input) => decideRelease(thresholds, input),
+    explain: explainRelease,
+    panels: { timeline: latestPanel(config) },
   };
 }
 

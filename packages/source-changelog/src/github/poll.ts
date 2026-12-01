@@ -2,6 +2,7 @@ import type { PollContext } from "@tracker/engine";
 import { AppError, parse } from "@tracker/kernel";
 import { z } from "zod";
 
+import { watchOrigin } from "../config.ts";
 import type { ChangelogConfig, GitHubWatch } from "../config.ts";
 import { proposeRelease, reviseRelease } from "../entries.ts";
 import type { Facts } from "../facts.ts";
@@ -51,12 +52,13 @@ export function githubKey(repo: string, tag: string): string {
 
 function proposal(watch: GitHubWatch, release: GitHubRelease) {
   return {
+    watch: watch.repo,
     key: githubKey(watch.repo, release.tag),
     url: release.url,
     title: githubTitle(watch, release),
     publishedAt: release.publishedAt,
     tags: [watch.repo],
-    origin: { name: watch.repo, icon: null },
+    origin: watchOrigin(watch),
     identity: {
       kind: "github" as const,
       repo: watch.repo,
@@ -106,11 +108,11 @@ async function pollRepo(
   for (const release of fresh) await proposeRelease(ctx, proposal(watch, release), fields);
   let settled = true;
   for (const release of candidates) {
-    const { key, title, identity, notes } = proposal(watch, release);
+    const { key, title, origin, identity, notes } = proposal(watch, release);
     const revised = await reviseRelease(
       ctx,
       config,
-      { key, title, version: identity.version, notes },
+      { key, title, origin, version: identity.version, notes },
       fields,
     );
     settled = revised && settled;

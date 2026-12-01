@@ -16,6 +16,7 @@ import { isAppError } from "@tracker/kernel";
 import { github, page, parseConfig } from "../config.ts";
 import type { ChangelogOptions } from "../config.ts";
 import type { Facts } from "../facts.ts";
+import { readLatest } from "../latest.ts";
 import { pollChangelog } from "../poll.ts";
 import { readRelease } from "../read.ts";
 import { requestsPerRun } from "./api.ts";
@@ -187,7 +188,7 @@ test("cold start proposes the newest stable release only, linked to its release 
         seenAt: START,
       },
       origin: { name: "google-gemini/gemini-cli", icon: null },
-      figure: null,
+      figure: "0.71.1",
     },
   );
   const notes = await h.blobs.get(seed.facts.notesRef);
@@ -237,6 +238,9 @@ test("prereleases count only when the option says so, and are never announced la
   assert.deepEqual(on.created(), [
     "github/google-gemini/gemini-cli/v0.73.0-nightly.20261201.g60f8082b1",
   ]);
+  // A version too long to show as a figure shows none, and is not the latest to list.
+  assert.equal(on.entries.list()[0]?.figure, null);
+  assert.equal(await on.state.get("latest", GEMINI), null);
 
   const repo = "acme/tool";
   const off = harness({ watch: [github(repo)] });
@@ -256,6 +260,19 @@ test("Codex: a list of alphas only is completed with the latest stable release",
   await h.poll();
   assert.deepEqual(h.created(), ["github/openai/codex/rust-v0.172.0"]);
   assert.equal(h.entries.proposals[0]?.title, "Codex 0.172.0");
+});
+
+test("a project's release carries the project as its origin and its version as the figure", async () => {
+  const repo = "openai/codex";
+  const icon = "/assets/icons/openai.png";
+  const h = harness({ watch: [github(repo, { label: "Codex", icon })] });
+  h.gh.set(url.releases(repo), fixture("codex-releases.json"));
+  h.gh.set(url.latest(repo), fixture("codex-release-latest.json"));
+  await h.poll();
+  const entry = h.entries.list()[0];
+  assert.deepEqual([entry?.origin, entry?.figure], [{ name: repo, icon }, "0.172.0"]);
+  const latest = await h.state.get("latest", repo);
+  assert.equal(latest === null ? null : readLatest(latest.value).figure, "0.172.0");
 });
 
 test("a draft is ignored until it is published", async () => {
@@ -605,8 +622,12 @@ test("configuration: one line per repository, validated", () => {
     strategy: "releases",
     prereleases: false,
     changelogPath: "CHANGELOG.md",
+    icon: null,
   });
+  assert.equal(github("a/b", { icon: "/assets/icons/b.png" }).icon, "/assets/icons/b.png");
   for (const watch of [
+    github("a/b", { icon: "https://example.com/b.png" }),
+    github("a/b", { icon: "//example.com/b.png" }),
     github("not-a-repo"),
     github("a/.."),
     github("a/b", { changelogPath: "../etc/passwd" }),

@@ -26,6 +26,7 @@ test("a product is one page() line, and the source takes its defaults", () => {
     fetchUrl: "https://code.claude.com/docs/en/changelog.md",
     surfaces: [],
     parser: "markdown",
+    icon: null,
   });
   const plain = page("tool", { label: "Tool", pageUrl: "https://tool.example.com/changes" });
   assert.equal(plain.fetchUrl, plain.pageUrl);
@@ -47,6 +48,8 @@ test("an invalid configuration throws invalid_config at startup", () => {
   invalid([{ ...claude, fetchUrl: "https://user:pw@code.claude.com/docs" }]);
   invalid([{ ...claude, parser: "rss" }]);
   invalid([{ ...claude, label: " " }]);
+  invalid([{ ...claude, icon: "/assets/../icons/claude.svg" }]);
+  invalid([{ ...claude, icon: "assets/icons/claude.svg" }]);
   invalid([claude], { pollEveryMinutes: 1 });
   invalid([claude], { freshHours: 0 });
   invalid([claude], { minRevisionChars: 0 });
@@ -58,4 +61,11 @@ test("every locale has a label for every category", () => {
     for (const label of Object.values(labels)) assert.ok(label.trim().length > 0, locale);
   }
   assert.deepEqual(Object.keys(CATEGORY_LABELS).toSorted(), ["en", "ja", "zh-CN"]);
+});
+
+test("the source names itself for the timeline filter in every locale", () => {
+  const source = changelog({ watch: [claude] });
+  assert.deepEqual(source.title, { en: "Releases", ja: "リリース", "zh-CN": "发布" });
+  assert.ok(source.explain !== undefined);
+  assert.ok(source.panels?.timeline !== undefined);
 });

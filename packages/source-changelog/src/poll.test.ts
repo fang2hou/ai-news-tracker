@@ -135,7 +135,7 @@ test("cold start proposes only the newest release, with its facts and notes", as
         seenAt: NOW,
       },
       origin: { name: "Claude Code", icon: null },
-      figure: null,
+      figure: "2.1.333",
     },
   );
   const stored = await h.blobs.get(seed.facts.notesRef);
@@ -182,6 +182,29 @@ test("a new release on top is proposed; several are proposed oldest first", asyn
   h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.335", 30), claudeRelease("2.1.334", 30)));
   await h.poll();
   assert.deepEqual(h.created().slice(2), ["page/claude-code/2.1.334", "page/claude-code/2.1.335"]);
+});
+
+test("a release shows its product and version, and becomes the product's latest", async () => {
+  const icon = "/assets/icons/claude.svg";
+  const h = harness({ watch: [page("claude-code", { ...claude, icon })] });
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.332", 25)));
+  await h.poll();
+  const first = h.entries.list()[0];
+  assert.deepEqual([first?.origin, first?.figure], [{ name: "Claude Code", icon }, "2.1.332"]);
+  assert.deepEqual((await h.state.get("latest", "claude-code"))?.value, {
+    figure: "2.1.332",
+    publishedAt: day(11, 25),
+    seenAt: NOW,
+  });
+
+  h.clock.advance(HOUR);
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.333", 30), claudeRelease("2.1.332", 25)));
+  await h.poll();
+  assert.deepEqual((await h.state.get("latest", "claude-code"))?.value, {
+    figure: "2.1.333",
+    publishedAt: day(11, 30),
+    seenAt: NOW + HOUR,
+  });
 });
 
 test("an unchanged page is not parsed again", async () => {
@@ -344,6 +367,8 @@ test("a notes revision at or above the threshold is revised; one below it is not
   assert.equal(revision?.key, "page/claude-code/2.1.333");
   assert.equal(revision.accepted, true);
   assert.equal(revision.change.reason, "notes_changed");
+  assert.equal(revision.change.figure, "2.1.333");
+  assert.deepEqual(revision.change.origin, { name: "Claude Code", icon: null });
   assert.equal(revision.change.facts?.seenAt, NOW);
   assert.notEqual(revision.change.facts?.notesHash, original?.notesHash);
   assert.equal(h.entries.list()[0]?.revision, 2);

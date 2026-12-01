@@ -14,3 +14,62 @@ export const CATEGORY_LABELS: Readonly<Record<LocaleId, Readonly<Record<Category
 export function categoryLabel(locale: LocaleId, category: Category): string {
   return CATEGORY_LABELS[locale][category];
 }
+
+export const RELEASE_REASONS = ["release.fresh", "release.undated", "release.stale"] as const;
+export type ReleaseReason = (typeof RELEASE_REASONS)[number];
+
+export interface ExplainLabels {
+  readonly reason: string;
+  readonly reasons: Readonly<Record<ReleaseReason, string>>;
+  readonly impact: string;
+  // `{impact}` is the release's impact, from 0 to 3.
+  readonly impactValue: string;
+}
+
+// The rows under "why this was selected" on an entry page.
+export const EXPLAIN_LABELS: Readonly<Record<LocaleId, ExplainLabels>> = {
+  en: {
+    reason: "Reason",
+    reasons: {
+      "release.fresh": "A new version of a watched tool",
+      "release.undated": "A new version of a watched tool; the page gives no date",
+      "release.stale": "Found only after its freshness window had passed",
+    },
+    impact: "Impact",
+    impactValue: "{impact} / 3",
+  },
+  ja: {
+    reason: "理由",
+    reasons: {
+      "release.fresh": "ウォッチ中ツールの新バージョン",
+      "release.undated": "ウォッチ中ツールの新バージョン（ページに日付の記載なし）",
+      "release.stale": "公開からしばらく経って見つかったリリース",
+    },
+    impact: "影響の大きさ",
+    impactValue: "{impact} / 3",
+  },
+  "zh-CN": {
+    reason: "原因",
+    reasons: {
+      "release.fresh": "关注的工具发布了新版本",
+      "release.undated": "关注的工具发布了新版本（页面未注明日期）",
+      "release.stale": "发布已久，过了时效期才发现",
+    },
+    impact: "影响程度",
+    impactValue: "{impact} / 3",
+  },
+};
+
+// The timeline panel that lists the watched tools' latest versions.
+export const PANEL_TITLES: Readonly<Record<LocaleId, string>> = {
+  en: "Watched tools",
+  ja: "ウォッチ中のツール",
+  "zh-CN": "关注的工具",
+};
+
+// The filter label for this source's entries.
+export const SOURCE_TITLES: Readonly<Record<LocaleId, string>> = {
+  en: "Releases",
+  ja: "リリース",
+  "zh-CN": "发布",
+};

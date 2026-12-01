@@ -1,4 +1,5 @@
-import { slugSchema } from "@tracker/engine";
+import { iconPathSchema, slugSchema } from "@tracker/engine";
+import type { Origin } from "@tracker/engine";
 import { AppError, isAppError, parse, publicLink } from "@tracker/kernel";
 import { z } from "zod";
 
@@ -21,6 +22,7 @@ const pageWatchSchema = z.strictObject({
   // follows every surface on the page.
   surfaces: z.array(z.string().trim().min(1).max(100)).max(20),
   parser: z.enum(PARSER_NAMES),
+  icon: iconPathSchema.nullable(),
 });
 
 export const GITHUB_STRATEGIES = ["releases", "tags", "changelog"] as const;
@@ -41,6 +43,7 @@ const githubWatchSchema = z.strictObject({
     .string()
     .max(255)
     .regex(/^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[\w.-]+(?:\/[\w.-]+)*$/u),
+  icon: iconPathSchema.nullable(),
 });
 
 export type PageWatch = z.infer<typeof pageWatchSchema>;
@@ -57,6 +60,9 @@ export interface PageOptions {
   readonly fetchUrl?: string;
   readonly surfaces?: readonly string[];
   readonly parser?: ParserName;
+  // The product's icon: a path on the reader site, such as `/assets/icons/claude.svg`. Unset
+  // shows the generic tile.
+  readonly icon?: string;
 }
 
 /** One watched changelog page. `id` names the product and becomes its entries' tag. */
@@ -69,6 +75,7 @@ export function page(id: string, options: PageOptions): PageWatch {
     fetchUrl: options.fetchUrl ?? options.pageUrl,
     surfaces: [...(options.surfaces ?? [])],
     parser: options.parser ?? "markdown",
+    icon: options.icon ?? null,
   };
 }
 
@@ -83,6 +90,8 @@ export interface GitHubOptions {
   readonly prereleases?: boolean;
   // The changelog file for the `tags` and `changelog` strategies. Defaults to `CHANGELOG.md`.
   readonly changelogPath?: string;
+  // The project's icon: a path on the reader site. Unset shows the generic tile.
+  readonly icon?: string;
 }
 
 /** One watched GitHub repository, as `owner/name`. Its lower-case name becomes the entries' tag. */
@@ -94,6 +103,7 @@ export function github(repo: string, options: GitHubOptions = {}): GitHubWatch {
     strategy: options.strategy ?? "releases",
     prereleases: options.prereleases ?? false,
     changelogPath: options.changelogPath ?? "CHANGELOG.md",
+    icon: options.icon ?? null,
   };
 }
 
@@ -143,6 +153,11 @@ export type ChangelogConfig = z.infer<typeof configSchema>;
 /** The name a watch goes by in logs, errors and state: a page's id, a repository's `owner/name`. */
 export function watchName(watch: Watch): string {
   return watch.kind === "page" ? watch.id : watch.repo;
+}
+
+/** Where a watch's entries come from, as readers see it: a page's label, a repository's name. */
+export function watchOrigin(watch: Watch): Origin {
+  return { name: watch.kind === "page" ? watch.label : watch.repo, icon: watch.icon };
 }
 
 export function parseConfig(options: ChangelogOptions): ChangelogConfig {
