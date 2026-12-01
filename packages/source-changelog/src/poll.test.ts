@@ -469,3 +469,103 @@ test("pages the deadline leaves out wait for the next poll", async () => {
   assert.equal(h.fetch.calls.length, 0);
   assert.deepEqual(events(h.log), ["changelog.deadline_reached"]);
 });
+
+const DAY = 24 * HOUR;
+const isoDay = (at: number): string => new Date(at).toISOString().slice(0, 10);
+// An entry dated `daysFromNow` days from the harness's start (negative is earlier).
+const dated = (id: string, daysFromNow: number, title = `Entry ${id}`, notes = "Release notes.") =>
+  `<li id="${id}" data-product="codex"><time>${isoDay(NOW + daysFromNow * DAY)}</time><h3><span>${title}</span><button>Copy</button></h3><article><ul><li>${notes}</li></ul></article></li>`;
+const seenAnchors = async (h: Harness): Promise<{ marker: string; day: number }[]> => {
+  const stored = await h.state.get("page", "chatgpt");
+  const value = stored?.value as {
+    marks: Record<string, { seen: { marker: string; day: number }[] }>;
+  };
+  return value.marks[""]?.seen ?? [];
+};
+
+test("dated pages: an entry published two days late is announced once", async () => {
+  const h = harness({ watch: [openai] });
+  h.serve(OPENAI_PAGE, ul(dated("a", -1)));
+  await h.poll();
+  h.clock.advance(3 * DAY);
+  h.serve(OPENAI_PAGE, ul(dated("g", 3), dated("a", -1)));
+  await h.poll();
+  h.serve(OPENAI_PAGE, ul(dated("g", 3), dated("late", 1), dated("a", -1)));
+  await h.poll();
+  assert.deepEqual(h.created(), ["page/chatgpt/a", "page/chatgpt/g", "page/chatgpt/late"]);
+
+  h.serve(OPENAI_PAGE, ul(dated("late", 1), dated("g", 3), dated("a", -1), "<!-- moved -->"));
+  await h.poll();
+  assert.equal(h.entries.proposals.length, 3);
+});
+
+test("dated pages: an entry dated before the window or the first poll is never announced", async () => {
+  const h = harness({ watch: [openai], dateWindowDays: 14 });
+  h.serve(OPENAI_PAGE, ul(dated("a", -1)));
+  await h.poll();
+  h.clock.advance(20 * DAY);
+  h.serve(OPENAI_PAGE, ul(dated("b", 20), dated("a", -1)));
+  await h.poll();
+  h.serve(
+    OPENAI_PAGE,
+    ul(
+      dated("b", 20),
+      dated("in-window", 10),
+      dated("too-old", 4),
+      dated("before-first", -3),
+      dated("a", -1),
+    ),
+  );
+  await h.poll();
+  assert.deepEqual(h.created(), ["page/chatgpt/a", "page/chatgpt/b", "page/chatgpt/in-window"]);
+
+  const fresh = harness({ watch: [openai] });
+  fresh.serve(OPENAI_PAGE, ul(dated("a", 0)));
+  await fresh.poll();
+  fresh.serve(OPENAI_PAGE, ul(dated("a", 0), dated("older", -2)));
+  await fresh.poll();
+  assert.deepEqual(fresh.created(), ["page/chatgpt/a"]);
+});
+
+test("dated pages: the first poll announces only the newest entry", async () => {
+  const h = harness({ watch: [openai] });
+  h.serve(OPENAI_PAGE, ul(dated("x", 0), dated("y", 0), dated("z", -1)));
+  await h.poll();
+  assert.deepEqual(h.created(), ["page/chatgpt/x"]);
+  h.serve(OPENAI_PAGE, ul(dated("y", 0), dated("x", 0), dated("z", -1)));
+  await h.poll();
+  assert.equal(h.entries.proposals.length, 1);
+});
+
+test("dated pages: an entry whose title and notes change keeps its anchor and is not new again", async () => {
+  const h = harness({ watch: [openai] });
+  h.serve(OPENAI_PAGE, ul(dated("app", 0, "Codex app 26.1120")));
+  await h.poll();
+  h.serve(OPENAI_PAGE, ul(dated("app", 0, "Codex app 26.1121 (re-cut)", "Revised notes.")));
+  await h.poll();
+  assert.deepEqual(keys(h.entries.proposals), ["page/chatgpt/app"]);
+});
+
+test("dated pages: the state keeps only the window, however many polls run", async () => {
+  const h = harness({ watch: [openai], dateWindowDays: 14 });
+  const rows: string[] = [];
+  for (let poll = 0; poll < 60; poll++) {
+    rows.unshift(dated(`day-${poll}`, poll));
+    h.serve(OPENAI_PAGE, ul(...rows));
+    await h.poll();
+    h.clock.advance(DAY);
+  }
+  assert.equal(h.created().length, 60);
+  const seen = await seenAnchors(h);
+  const windowStart = Date.UTC(2026, 11, 1) + 59 * DAY - 14 * DAY;
+  assert.equal(seen.length, 15);
+  assert.ok(seen.every((anchor) => anchor.day >= windowStart));
+
+  const crowded = harness({ watch: [openai] });
+  crowded.serve(
+    OPENAI_PAGE,
+    ul(...Array.from({ length: 600 }, (_, index) => dated(`n${index}`, 0))),
+  );
+  await crowded.poll();
+  assert.equal((await seenAnchors(crowded)).length, 500);
+});

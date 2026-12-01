@@ -58,6 +58,8 @@ export interface ChangelogOptions {
   readonly freshHours?: number;
   // How many characters of a known release's notes must change before it is read again.
   readonly minRevisionChars?: number;
+  // How many days back a dated page is searched for entries published late.
+  readonly dateWindowDays?: number;
 }
 
 const configSchema = z
@@ -72,6 +74,8 @@ const configSchema = z
       .max(24 * 90)
       .default(168),
     minRevisionChars: z.number().int().positive().default(200),
+    // How many days back a dated page is searched for entries published late.
+    dateWindowDays: z.number().int().min(1).max(90).default(14),
   })
   .refine((config) => new Set(config.watch.map((watch) => watch.id)).size === config.watch.length, {
     error: "every watched product needs its own id",
