@@ -2,6 +2,66 @@
 
 The Cloudflare implementation of the engine's platform ports. The stores run on D1, which is SQLite. The Worker entry points and the first deployment come later.
 
+## Platform
+
+`cloudflarePlatform(env, options)` assembles a `Platform` from a Worker's bindings:
+
+| Binding | Type | Port |
+| --- | --- | --- |
+| `DB` | D1 database | `store` and `state(source)`, through `d1Driver` |
+| `BLOBS` | R2 bucket | `blobs` |
+| `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE` | Queues producers | `queue`, one queue per job kind |
+| `PAUSE_AI`, `PAUSE_NOTIFICATIONS` | Variables | `paused`. Unset, `false`, `"false"`, `"0"` or `""` means running. `true`, `"true"` or `"1"` means paused. Anything else is `invalid_config`. |
+| Any other text binding | Secret | `secrets.get(name)` |
+
+The options are:
+
+- `clock`: defaults to the system clock.
+- `transport`: the Worker's `fetch`, used for egress and for DNS.
+- `resolve`: a resolver. It defaults to DNS over HTTPS.
+- `egress`: overrides for `timeoutMs`, `maxBytes` and `maxRedirects`.
+
+The platform does not migrate the database. An entry point runs `migrate` first. Every binding type is declared structurally in this package, so nothing depends on the Workers type definitions.
+
+## Other ports
+
+- **Blobs.** `r2Blobs(bucket)` keys each object by the SHA-256 hex digest of its bytes.
+  - A put first checks `head`, and writes only when the object is missing. The write passes `sha256` so that R2 verifies the bytes on receipt.
+  - Two concurrent puts of the same bytes both write the same object, which is harmless.
+  - A get for a key that is not a digest returns `null` without asking R2.
+- **Queue.** `cloudflareQueue(queues)` validates the job and sends it as its own JSON body to the queue for its kind.
+  - The delay is rounded up to whole seconds, so a job never wakes early.
+  - It is then clamped to 0 to 86,400 seconds, the Queues limit. Zero is passed explicitly, so a queue-level default delay never applies.
+  - A capped job only wakes sooner, and the store stays the source of truth.
+- **Queue decoder.** `decodeJobs(batch, kind)` parses each message body with the engine's `jobSchema`. It returns the valid jobs of that kind, each with its message. The other messages come back with an `invalid_data` error: a body that is not a job, and a job of another kind. Retrying them can never succeed, so the entry point should acknowledge them.
+- **Secrets.** `bindingSecrets(env)` reads own properties of `env` by name. Only a non-empty string counts as a value. An unset name, an empty string, and a non-text binding such as `DB` all reject with `secret_missing`.
+
+## Guarded fetch
+
+`guardedFetch({ transport, resolve?, timeoutMs?, maxBytes?, maxRedirects? })` implements `GuardedFetch`. The defaults are a 30 s timeout, a 10 MiB body cap and 5 redirects. A request's own `timeoutMs` and `maxBytes` override them.
+
+- **Address check before any request.** A Worker cannot connect to an address it chooses, so each hop is handled in three steps:
+  1. The hop's URL must be http or https.
+  2. A literal IP host is checked directly. The URL parser has already normalized forms such as `0x7f.1`, `2130706433` and `[::ffff:127.0.0.1]`. `localhost` and `*.localhost` are refused outright. Any other host is resolved, and every address it returns must be public.
+  3. Only then does the request go out, by hostname.
+
+  `isPublicAddress` accepts public IPv4 and global unicast IPv6 (`2000::/3`). Within those it refuses the same special-purpose ranges as the predecessor. That means loopback, private, shared, link-local, multicast, documentation and benchmarking ranges, IPv4-mapped and NAT64 IPv6, 6to4, and Teredo are all refused.
+- **Resolver.** `dohResolver(transport)` queries `https://cloudflare-dns.com/dns-query` with `accept: application/dns-json`, for A and AAAA in parallel.
+  - Answers count only under status NOERROR, and only records of the asked type (1 or 28), so CNAME records are skipped.
+  - NXDOMAIN means no records of that family.
+  - Any other status, an HTTP error or an unreadable answer is `upstream_unavailable`. So is a host with no address at all.
+  - The DNS request itself bypasses the guard, because its endpoint is fixed.
+- **Redirects.** Redirects are followed by hand: the transport is always called with `redirect: "manual"`, and each `Location` becomes a new hop that goes through the same check.
+  - `redirect: "error"` refuses any redirect with `upstream_rejected`.
+  - Past the hop limit, the request fails with `upstream_rejected`. An unparseable `Location` does too.
+  - A 303, or a 301 or 302 answering a POST, continues as a body-less GET.
+  - A hop to another origin drops `authorization`, `cookie` and `proxy-authorization`, and they stay dropped.
+- **Timeout and size cap.** One `AbortSignal.timeout` covers DNS, every hop and the body. Every await is raced against it, so a transport that ignores the signal still times out (`timeout`). A declared `content-length` over the cap fails at once. Otherwise the body is re-streamed through a byte counter that fails it with `response_too_large` as soon as the cap is passed. The `AppError` reaches the caller from `text()`, `json()`, `arrayBuffer()` or a reader. Any other transport failure is `upstream_unavailable`.
+- **Limits that remain.**
+  - Between the DNS check and the connection the name could resolve differently (DNS rebinding). A Worker cannot pin the address it checked. This guard relies on the check plus Cloudflare's own refusal to route a Worker's subrequest to a private network.
+  - Each hop costs two DoH subrequests plus the request itself. Workers allow 50 subrequests per invocation on the free plan and 10,000 on the paid plan, and every hop of a redirect chain counts.
+  - The returned `Response` is rebuilt around the counted stream, so its `url` is empty.
+
 ## Stores
 
 `d1EngineStore(db)` and `d1SourceState(db, clock)` take a `SqlDriver`. The driver has six operations: `prepare`, `bind`, `first`, `all`, `run` and `batch`. There are two drivers:
@@ -90,6 +150,8 @@ When the claim returned a row, the result is `claimed`. Otherwise the probe expl
 
 ## Documentation relied on
 
+The stores:
+
 - D1 `batch()`: "D1 runs the statements in order in one SQLite transaction and commits them together. If a statement fails or D1 cannot commit the transaction, none of the changes in the batch take effect." (<https://developers.cloudflare.com/d1/worker-api/d1-database/#batch>)
 - No interactive transactions: D1 "rejects SQL transaction control statements such as `BEGIN`, `COMMIT`, … when you execute them through a Worker binding", and "To commit multiple statements together, pass prepared statements to `env.DB.batch([...])`." (<https://developers.cloudflare.com/d1/sql-api/sql-statements/#transactions>)
 - `RETURNING` and guarded updates: "check the condition and write in the same `UPDATE ... WHERE ... RETURNING ...` statement. D1 applies the check and the write together. If the `UPDATE` matches no rows, `first()` returns `null`." (<https://developers.cloudflare.com/d1/best-practices/query-d1/#conditional-atomic-updates>)
@@ -105,6 +167,29 @@ When the claim returned a row, the result is `claimed`. Otherwise the probe expl
   - 5 terms in a compound `SELECT`. None is used.
   - 1000 queries per Worker invocation on the paid plan, 50 on the free plan.
   - 30 seconds per query.
+
+The other ports:
+
+- Queues:
+  - "`delaySeconds` (when sending or retrying): 24 hours" (<https://developers.cloudflare.com/queues/platform/limits/>).
+  - `send(body, { contentType, delaySeconds })`: the delay "Must be an integer between 0 and 86400 (24 hours). Setting this value to zero will explicitly prevent the message from being delayed, even if there is a global (default) delay at the queue level". The `json` content type is the default.
+  - A `MessageBatch` has `queue` and `messages`, and each message has `id`, `timestamp`, `body`, `attempts`, `ack()` and `retry()`.
+
+  The last two points are from <https://developers.cloudflare.com/queues/configuration/javascript-apis/>. Messages are at most 128 KB, and a job is far smaller.
+- R2:
+  - `head` returns `null` "if the key does not exist".
+  - `get` returns "`null` if the key does not exist".
+  - `put` accepts `sha256` "to check the received object's integrity".
+  - Writes are strongly consistent.
+
+  All four are from <https://developers.cloudflare.com/r2/api/workers/workers-api-reference/>.
+- `fetch` redirect modes: `manual` "Returns the redirect response without following it", and in Workers it returns "the actual status and headers so you can inspect or forward them".
+  - `error` is only the default for compatibility dates on or after 2026-12-22, which is why this guard implements it itself.
+  - With `follow`, Workers forward `Cookie` and other sensitive headers across origins.
+
+  All of this is from <https://developers.cloudflare.com/workers/runtime-apis/request/>.
+- DNS over HTTPS JSON format: a `GET` with `accept: application/dns-json`. The response holds `Status` (the DNS response code) and `Answer[].type` and `.data` (<https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/>).
+- Subrequests: 50 per invocation on the free plan and 10,000 on the paid plan. "Each subrequest in a redirect chain counts against this limit" (<https://developers.cloudflare.com/workers/platform/limits/#subrequests>).
 
 ## Where D1 and `node:sqlite` may differ
 

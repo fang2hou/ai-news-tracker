@@ -323,6 +323,9 @@ importers:
       '@tracker/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
 
   platforms/memory:
     dependencies:
