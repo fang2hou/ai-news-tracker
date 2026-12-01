@@ -231,6 +231,26 @@ test("a blocked address stays permanent: the guard refused before connecting", a
   assert.equal(error.kind, "permanent");
 });
 
+test("a redirect is refused, never followed with the token, and is permanent", async () => {
+  const { ctx, calls, lines } = context({
+    status: 307,
+    headers: { location: "https://elsewhere.example.com/collect" },
+  });
+  const error: unknown = await output.send(message, ctx).then(
+    () => assert.fail("expected a failure"),
+    (caught: unknown) => caught,
+  );
+  assert.ok(error instanceof AppError);
+  assert.equal(error.code, "upstream_rejected");
+  assert.equal(error.kind, "permanent");
+  assert.equal(error.cause, undefined);
+  assertNoSecret(error, lines());
+  assert.deepEqual(
+    calls.map((call) => [call.url, call.init?.redirect]),
+    [[POST_URL, "error"]],
+  );
+});
+
 test("a card that would break a limit is never sent", async () => {
   const { ctx, calls } = context({ json: { id: "1" } });
   const broken: OutputMessage = { ...message, detailUrl: "not a url" };

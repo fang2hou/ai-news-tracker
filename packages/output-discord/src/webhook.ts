@@ -116,6 +116,9 @@ export async function postWebhook(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
+      // The URL carries the webhook token, so it must never be replayed to wherever a redirect
+      // points.
+      redirect: "error",
       timeoutMs: TIMEOUT_MS,
       maxBytes: MAX_RESPONSE_BYTES,
     });
@@ -126,6 +129,11 @@ export async function postWebhook(
         "address_blocked",
         `The Discord webhook address in "${secretName}" is blocked.`,
       );
+    }
+    // The guard refuses a redirect it was told not to follow; an answer that redirects did not
+    // create the message.
+    if (isAppError(error) && error.code === "upstream_rejected") {
+      throw new AppError("upstream_rejected", `Discord redirected the webhook "${secretName}".`);
     }
     throw unknownOutcome(secretName, "no answer came back");
   }

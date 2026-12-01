@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { releaseAt } from "./quiet.ts";
+import { quietOverlap, releaseAt } from "./quiet.ts";
 
 const at = (iso: string): number => Date.parse(iso);
 const iso = (epoch: number): string => new Date(epoch).toISOString();
@@ -108,6 +108,117 @@ test("around every clock change the release is in the future and outside the win
           releaseAt(release, quiet),
           release,
           `released into the window from ${iso(now)}`,
+        );
+      }
+    }
+  }
+});
+
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
+
+test("no quiet hours or an empty span overlap nothing", () => {
+  assert.equal(quietOverlap(0, 10 * HOUR, undefined), 0);
+  const from = at("2026-12-01T23:30:00+09:00");
+  assert.equal(quietOverlap(from, from, tokyoNight), 0);
+  assert.equal(quietOverlap(from, from - 1, tokyoNight), 0);
+});
+
+test("a span outside the window overlaps nothing; a span inside it overlaps itself", () => {
+  assert.equal(
+    quietOverlap(at("2026-12-01T07:00:00+09:00"), at("2026-12-01T23:00:00+09:00"), tokyoNight),
+    0,
+  );
+  const inside = [at("2026-12-01T23:10:00.250+09:00"), at("2026-12-02T06:59:59.999+09:00")];
+  assert.equal(
+    quietOverlap(inside[0] ?? 0, inside[1] ?? 0, tokyoNight),
+    (inside[1] ?? 0) - (inside[0] ?? 0),
+  );
+});
+
+test("partial overlaps at either end and whole nights in between", () => {
+  const evening = at("2026-12-01T22:00:00+09:00");
+  assert.equal(quietOverlap(evening, at("2026-12-02T01:00:00+09:00"), tokyoNight), 2 * HOUR);
+  assert.equal(quietOverlap(evening, at("2026-12-02T09:00:00+09:00"), tokyoNight), 8 * HOUR);
+  assert.equal(
+    quietOverlap(at("2026-12-02T05:30:00+09:00"), at("2026-12-02T09:00:00+09:00"), tokyoNight),
+    1.5 * HOUR,
+  );
+  assert.equal(quietOverlap(evening, evening + 3 * 24 * HOUR, tokyoNight), 3 * 8 * HOUR);
+});
+
+test("a window within one day overlaps once a day", () => {
+  const lunch = { start: "12:00", end: "13:30", timeZone: "Europe/Berlin" };
+  const from = at("2026-07-01T12:45:00+02:00");
+  assert.equal(quietOverlap(from, from + 2 * 24 * HOUR, lunch), (45 + 90 + 45) * MINUTE);
+  assert.equal(
+    quietOverlap(at("2026-07-01T09:00:00+02:00"), at("2026-07-01T12:00:00+02:00"), lunch),
+    0,
+  );
+});
+
+test("a spring-forward night is an hour shorter and a fall-back night an hour longer", () => {
+  const night = { start: "23:00", end: "07:00", timeZone: "America/New_York" };
+  const day = 24 * HOUR;
+  assert.equal(
+    quietOverlap(at("2026-03-07T12:00:00-05:00"), at("2026-03-07T12:00:00-05:00") + day, night),
+    7 * HOUR,
+  );
+  assert.equal(
+    quietOverlap(at("2026-10-31T12:00:00-04:00"), at("2026-10-31T12:00:00-04:00") + day, night),
+    9 * HOUR,
+  );
+});
+
+test("a window the fall-back clock enters twice counts both passes", () => {
+  const night = { start: "23:00", end: "01:30", timeZone: "America/New_York" };
+  assert.equal(
+    quietOverlap(at("2026-10-31T20:00:00-04:00"), at("2026-11-01T04:00:00-05:00"), night),
+    3 * HOUR,
+  );
+});
+
+// Inside, by releaseAt's own definition, for every minute of three days around each change.
+function bruteForce(
+  from: number,
+  minutesLong: number,
+  quiet: { start: string; end: string; timeZone: string },
+): number[] {
+  const prefix = [0];
+  for (let minute = 0; minute < minutesLong; minute += 1) {
+    const now = from + minute * MINUTE;
+    prefix.push((prefix.at(-1) ?? 0) + (releaseAt(now, quiet) > now ? MINUTE : 0));
+  }
+  return prefix;
+}
+
+test("around clock changes the overlap agrees with releaseAt, minute by minute", () => {
+  const cases = [
+    [{ start: "23:00", end: "02:30", timeZone: "America/New_York" }, ["2026-03-08", "2026-11-01"]],
+    [{ start: "01:15", end: "01:45", timeZone: "America/New_York" }, ["2026-03-08", "2026-11-01"]],
+    [
+      { start: "22:00", end: "06:00", timeZone: "Australia/Lord_Howe" },
+      ["2026-04-05", "2026-10-04"],
+    ],
+    [{ start: "02:00", end: "03:00", timeZone: "Europe/Berlin" }, ["2026-03-29", "2026-10-25"]],
+  ] as const;
+  let seed = 7;
+  const next = (bound: number): number => {
+    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return seed % bound;
+  };
+  for (const [quiet, days] of cases) {
+    for (const day of days) {
+      const from = at(`${day}T00:00:00Z`) - 36 * HOUR;
+      const span = 72 * 60;
+      const prefix = bruteForce(from, span, quiet);
+      for (let sample = 0; sample < 150; sample += 1) {
+        const a = next(span);
+        const b = a + next(span - a + 1);
+        assert.equal(
+          quietOverlap(from + a * MINUTE, from + b * MINUTE, quiet),
+          (prefix[b] ?? 0) - (prefix[a] ?? 0),
+          `${quiet.timeZone} ${quiet.start}-${quiet.end} from ${iso(from + a * MINUTE)} to ${iso(from + b * MINUTE)}`,
         );
       }
     }

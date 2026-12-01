@@ -239,8 +239,10 @@ export async function read(rt: Runtime, id: string): Promise<void> {
     return;
   }
   if (entry.status === "listed") {
-    // A read that stopped between listing the entry and planning it, delivered again.
-    await planDeliveries(rt, entry);
+    // Only a read written within the last lease can have stopped between listing the entry and
+    // planning it. An older entry is left alone, so a stray or replayed job never sends old news
+    // on a route added since.
+    if (now(rt) - entry.updatedAt < rt.timing.readLeaseMs) await planDeliveries(rt, entry);
     return;
   }
   const at = now(rt);

@@ -1,6 +1,5 @@
 import { deliveryId } from "../ids.ts";
 import type { Route } from "../output.ts";
-import { releaseAt } from "../quiet.ts";
 import type { Delivery, Entry, Tier } from "../records.ts";
 import { routeId, routesFor } from "../routing.ts";
 import { now } from "./runtime.ts";
@@ -19,28 +18,15 @@ async function planned(entry: Entry, tier: Tier, route: Route, at: number): Prom
     dryRun: route.dryRun ?? false,
     providerMessageId: null,
     lastErrorCode: null,
+    notBefore: null,
+    // Quiet hours are left to delivery: they hold the route and never count toward this life.
+    expiresAt: at + route.expiresAfterHours * HOUR,
     createdAt: at,
     updatedAt: at,
   };
-  if (tier < route.minTier) {
-    return {
-      ...common,
-      state: "skipped",
-      skippedReason: "below_tier",
-      notBefore: null,
-      expiresAt: at + route.expiresAfterHours * HOUR,
-    };
-  }
-  // Time held by quiet hours extends the delivery's life; time waiting behind a burst does not.
-  const release = releaseAt(at, route.quiet);
-  const notBefore = release > at ? release : null;
-  return {
-    ...common,
-    state: "pending",
-    skippedReason: null,
-    notBefore,
-    expiresAt: (notBefore ?? at) + route.expiresAfterHours * HOUR,
-  };
+  return tier < route.minTier
+    ? { ...common, state: "skipped", skippedReason: "below_tier" }
+    : { ...common, state: "pending", skippedReason: null };
 }
 
 /**
