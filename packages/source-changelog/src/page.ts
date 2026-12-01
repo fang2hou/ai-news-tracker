@@ -78,7 +78,12 @@ function bySurface(watch: PageWatch, releases: readonly Release[]): Map<string, 
   return groups;
 }
 
-function propose(ctx: PollContext<Facts>, watch: PageWatch, release: Release): Promise<void> {
+function propose(
+  ctx: PollContext<Facts>,
+  watch: PageWatch,
+  release: Release,
+  coldStart: boolean,
+): Promise<void> {
   return proposeRelease(
     ctx,
     {
@@ -95,6 +100,7 @@ function propose(ctx: PollContext<Facts>, watch: PageWatch, release: Release): P
         marker: release.marker,
       },
       notes: release.notes,
+      coldStart,
     },
     { product: watch.id },
   );
@@ -142,7 +148,7 @@ export async function pollPage(
 
   const parser = PARSERS[watch.parser];
   const marks: Record<string, Mark> = {};
-  const fresh: Release[] = [];
+  const fresh: { release: Release; cold: boolean }[] = [];
   const candidates: Release[] = [];
   const isFresh = (at: number): boolean => ctx.now() - at <= config.freshHours * HOUR_MS;
   for (const [surface, releases] of bySurface(watch, parser.parse(body))) {
@@ -151,7 +157,7 @@ export async function pollPage(
       windowDays: config.dateWindowDays,
     });
     marks[surface] = diff.next;
-    fresh.push(...diff.fresh);
+    fresh.push(...diff.fresh.map((release) => ({ release, cold: diff.cold })));
     candidates.push(
       ...diff.known.filter((release) =>
         release.publishedAt === null ? release === diff.atMark : isFresh(release.publishedAt),
@@ -159,7 +165,7 @@ export async function pollPage(
     );
   }
 
-  for (const release of fresh) await propose(ctx, watch, release);
+  for (const { release, cold } of fresh) await propose(ctx, watch, release, cold);
   let settled = true;
   for (const release of candidates) {
     settled = (await revise(ctx, config, watch, release)) && settled;
