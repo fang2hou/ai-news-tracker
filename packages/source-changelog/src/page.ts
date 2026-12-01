@@ -1,10 +1,10 @@
-import type { EntrySeed, PollContext } from "@tracker/engine";
+import type { PollContext } from "@tracker/engine";
 import { AppError, parse, sha256Hex } from "@tracker/kernel";
 import { z } from "zod";
 
 import type { ChangelogConfig, PageWatch } from "./config.ts";
+import { proposeRelease, reviseRelease } from "./entries.ts";
 import type { Facts } from "./facts.ts";
-import { factsSchema } from "./facts.ts";
 import { diffSurface, markSchema } from "./marks.ts";
 import type { Mark } from "./marks.ts";
 import { PARSERS } from "./parsers/index.ts";
@@ -28,16 +28,6 @@ type PageState = {
   readonly marks: Readonly<Record<string, Mark>>;
 };
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-export function normalizeNotes(notes: string): string {
-  return notes
-    .replace(/\r\n?/gu, "\n")
-    .replace(/[ \t]+(?=\n|$)/gu, "")
-    .trim();
-}
-
 /** Stable for the release and independent of its notes. */
 export function releaseKey(product: string, surface: string | null, marker: string): string {
   return ["page", product, ...(surface === null ? [] : [surface]), marker]
@@ -49,22 +39,6 @@ export function releaseKey(product: string, surface: string | null, marker: stri
 // label that already names its surface stands on its own.
 export function releaseTitle(watch: PageWatch, release: Release): string {
   return /^v?\d/u.test(release.label) ? `${watch.label} ${release.label}` : release.label;
-}
-
-// How many characters differ between two texts, as the span between their common prefix and
-// their common suffix.
-export function changedChars(before: string, after: string): number {
-  const shorter = Math.min(before.length, after.length);
-  let prefix = 0;
-  while (prefix < shorter && before[prefix] === after[prefix]) prefix++;
-  let suffix = 0;
-  while (
-    suffix < shorter - prefix &&
-    before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
-  ) {
-    suffix++;
-  }
-  return Math.max(before.length, after.length) - prefix - suffix;
 }
 
 function statusError(watch: PageWatch, status: number): AppError {
@@ -104,67 +78,45 @@ function bySurface(watch: PageWatch, releases: readonly Release[]): Map<string, 
   return groups;
 }
 
-interface Settings {
-  readonly config: ChangelogConfig;
-  readonly watch: PageWatch;
+function propose(ctx: PollContext<Facts>, watch: PageWatch, release: Release): Promise<void> {
+  return proposeRelease(
+    ctx,
+    {
+      key: releaseKey(watch.id, release.surface, release.marker),
+      url: watch.pageUrl,
+      title: releaseTitle(watch, release),
+      publishedAt: release.publishedAt,
+      tags: [watch.id],
+      identity: {
+        kind: "page",
+        product: watch.id,
+        surface: release.surface,
+        version: release.version,
+        marker: release.marker,
+      },
+      notes: release.notes,
+    },
+    { product: watch.id },
+  );
 }
 
-async function storeNotes(ctx: PollContext<Facts>, notes: string) {
-  const bytes = encoder.encode(notes);
-  return { notesRef: await ctx.blobs.put(bytes), notesHash: await sha256Hex(bytes) };
-}
-
-async function propose(ctx: PollContext<Facts>, { watch }: Settings, release: Release) {
-  const notes = normalizeNotes(release.notes);
-  const facts: Facts = {
-    kind: "page",
-    product: watch.id,
-    surface: release.surface,
-    version: release.version,
-    marker: release.marker,
-    ...(await storeNotes(ctx, notes)),
-    seenAt: ctx.now(),
-  };
-  const seed: EntrySeed<Facts> = {
-    key: releaseKey(watch.id, release.surface, release.marker),
-    url: watch.pageUrl,
-    title: releaseTitle(watch, release),
-    publishedAt: release.publishedAt,
-    tags: [watch.id],
-    facts,
-  };
-  const { created } = await ctx.entries.propose(seed);
-  if (created) ctx.log.info("changelog.proposed", { product: watch.id, key: seed.key });
-}
-
-// Returns false when the entry is being read and the revision has to wait for the next poll.
-async function reviseIfChanged(
+function revise(
   ctx: PollContext<Facts>,
-  { config, watch }: Settings,
+  config: ChangelogConfig,
+  watch: PageWatch,
   release: Release,
 ): Promise<boolean> {
-  const key = releaseKey(watch.id, release.surface, release.marker);
-  const entry = await ctx.entries.get(key);
-  if (entry === null) return true;
-  const known = parse(factsSchema, entry.facts, "changelog entry facts");
-  const releasedAt = entry.publishedAt ?? known.seenAt;
-  if (ctx.now() - releasedAt > config.freshHours * HOUR_MS) return true;
-  const notes = normalizeNotes(release.notes);
-  if ((await sha256Hex(notes)) === known.notesHash) return true;
-  const previous = await ctx.blobs.get(known.notesRef);
-  const changed = changedChars(previous === null ? "" : decoder.decode(previous), notes);
-  if (changed < config.minRevisionChars) return true;
-  const revised = await ctx.entries.revise(key, {
-    facts: { ...known, ...(await storeNotes(ctx, notes)), version: release.version },
-    title: releaseTitle(watch, release),
-    reason: "notes_changed",
-  });
-  ctx.log.info(revised ? "changelog.revised" : "changelog.revision_deferred", {
-    product: watch.id,
-    key,
-    changed,
-  });
-  return revised;
+  return reviseRelease(
+    ctx,
+    config,
+    {
+      key: releaseKey(watch.id, release.surface, release.marker),
+      title: releaseTitle(watch, release),
+      version: release.version,
+      notes: release.notes,
+    },
+    { product: watch.id },
+  );
 }
 
 /**
@@ -189,7 +141,6 @@ export async function pollPage(
   }
 
   const parser = PARSERS[watch.parser];
-  const settings = { config, watch };
   const marks: Record<string, Mark> = {};
   const fresh: Release[] = [];
   const candidates: Release[] = [];
@@ -208,10 +159,10 @@ export async function pollPage(
     );
   }
 
-  for (const release of fresh) await propose(ctx, settings, release);
+  for (const release of fresh) await propose(ctx, watch, release);
   let settled = true;
   for (const release of candidates) {
-    settled = (await reviseIfChanged(ctx, settings, release)) && settled;
+    settled = (await revise(ctx, config, watch, release)) && settled;
   }
   if (!settled) return;
 

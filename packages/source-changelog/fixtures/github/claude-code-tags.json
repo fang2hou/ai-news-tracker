@@ -1,0 +1,102 @@
+[
+  {
+    "name": "v2.1.333",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.333",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.333",
+    "commit": {
+      "sha": "372f63688832fd7c63129f63392856b076689b40",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/372f63688832fd7c63129f63392856b076689b40"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMzM"
+  },
+  {
+    "name": "v2.1.332",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.332",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.332",
+    "commit": {
+      "sha": "eb8e6d253d0dbee6e52fb0d5fdcb72c9396fe3e8",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/eb8e6d253d0dbee6e52fb0d5fdcb72c9396fe3e8"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMzI"
+  },
+  {
+    "name": "v2.1.331",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.331",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.331",
+    "commit": {
+      "sha": "bd07f2a121a9d16f2b00b209bbdf50c1bc46fb91",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/bd07f2a121a9d16f2b00b209bbdf50c1bc46fb91"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMzE"
+  },
+  {
+    "name": "v2.1.330",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.330",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.330",
+    "commit": {
+      "sha": "e791a1c41eee7504672a109fd6eb66b11566b8a1",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/e791a1c41eee7504672a109fd6eb66b11566b8a1"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMzA"
+  },
+  {
+    "name": "v2.1.329",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.329",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.329",
+    "commit": {
+      "sha": "f9e4d1e5753ccffcffdd832f047d72be000396a6",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/f9e4d1e5753ccffcffdd832f047d72be000396a6"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMjk"
+  },
+  {
+    "name": "v2.1.328",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.328",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.328",
+    "commit": {
+      "sha": "26fdd0013f7800348867d6c9c25143fcfd089ec6",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/26fdd0013f7800348867d6c9c25143fcfd089ec6"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMjg"
+  },
+  {
+    "name": "v2.1.327",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.327",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.327",
+    "commit": {
+      "sha": "9fa26078be418ec4b217334812e2a04cc63336ae",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/9fa26078be418ec4b217334812e2a04cc63336ae"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMjc"
+  },
+  {
+    "name": "v2.1.326",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.326",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.326",
+    "commit": {
+      "sha": "bc1e8a88cb447f43697e848d991efed6cac2a64c",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/bc1e8a88cb447f43697e848d991efed6cac2a64c"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMjY"
+  },
+  {
+    "name": "v2.1.325",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.325",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.325",
+    "commit": {
+      "sha": "715ff104ba2f38c7158fbb7dd831f5cc3f21e5c9",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/715ff104ba2f38c7158fbb7dd831f5cc3f21e5c9"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMjU"
+  },
+  {
+    "name": "v2.1.323",
+    "zipball_url": "https://api.github.com/repos/anthropics/claude-code/zipball/refs/tags/v2.1.323",
+    "tarball_url": "https://api.github.com/repos/anthropics/claude-code/tarball/refs/tags/v2.1.323",
+    "commit": {
+      "sha": "89eb88e3357be13ae7fcf8966144ad32f44def33",
+      "url": "https://api.github.com/repos/anthropics/claude-code/commits/89eb88e3357be13ae7fcf8966144ad32f44def33"
+    },
+    "node_id": "REF_kwDON91aY7JyZWZzL3RhZ3MvdjIuMS4zMjM"
+  }
+]
