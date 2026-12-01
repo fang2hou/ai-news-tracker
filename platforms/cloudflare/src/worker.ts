@@ -147,7 +147,8 @@ export function cloudflare<Env extends CloudflareEnv>(
     if (isolate.migrated) return isolate;
     try {
       const applied = await migrate(isolate.db, isolate.platform.clock);
-      if (applied.length > 0) isolate.log.info("worker.migrated", { applied });
+      // Once per isolate, so the logs show how often isolates start.
+      isolate.log.info("worker.ready", { applied });
       isolate.migrated = true;
       return isolate;
     } catch (error) {

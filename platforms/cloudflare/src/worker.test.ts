@@ -108,7 +108,7 @@ test("scheduled migrates once per isolate, then ticks", async () => {
   const bindings = env();
   await handlers.scheduled(controller, bindings);
   assert.deepEqual(bindings.POLL_QUEUE.sent, [{ kind: "poll", source: "alpha" }]);
-  assert.ok(events().includes("worker.migrated"));
+  assert.ok(events().includes("worker.ready"));
 
   await handlers.scheduled(controller, bindings);
   assert.equal(migrations(bindings.DB), 1);
@@ -131,7 +131,7 @@ test("a failed migration is logged at error level, fails the invocation, and run
   bindings.DB.failing = false;
   await handlers.scheduled(controller, bindings);
   assert.equal(bindings.POLL_QUEUE.sent.length, 1);
-  assert.equal(events().filter((event) => event === "worker.migrated").length, 1);
+  assert.equal(events().filter((event) => event === "worker.ready").length, 1);
 });
 
 test("queue handles each job, acknowledges what settled and what can never succeed", async () => {
