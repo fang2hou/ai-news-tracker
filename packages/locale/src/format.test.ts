@@ -4,7 +4,13 @@ import { test } from "node:test";
 import type { LocaleId } from "@tracker/engine";
 import { AppError } from "@tracker/kernel";
 
-import { formatCount, formatDateTime, formatRelativeTime } from "./format.ts";
+import {
+  formatClock,
+  formatCount,
+  formatDateTime,
+  formatDay,
+  formatRelativeTime,
+} from "./format.ts";
 
 const now = Date.UTC(2026, 2, 5, 6, 4, 0);
 const SECOND = 1_000;
@@ -93,4 +99,16 @@ test("counts are written in full below 10,000 and compact from there", () => {
       assert.equal(formatCount(id, value), expected[id], `${id} ${value}`);
     }
   }
+});
+
+test("a day reads in each locale's own form, in the named time zone", () => {
+  // 00:15 on December 1 in Tokyo is still November 30 in UTC.
+  const at = Date.UTC(2026, 10, 30, 15, 15);
+  assert.equal(formatDay("ja", at, "Asia/Tokyo"), "12月1日（火）");
+  assert.equal(formatDay("zh-CN", at, "Asia/Tokyo"), "12月1日 周二");
+  assert.equal(formatDay("en", at, "Asia/Tokyo"), "Tue, Dec 1");
+  assert.equal(formatDay("en", at, "UTC"), "Mon, Nov 30");
+  assert.equal(formatClock("ja", at, "Asia/Tokyo"), "00:15");
+  assert.equal(formatClock("en", Date.UTC(2026, 0, 1, 13, 5), "UTC"), "13:05");
+  assert.throws(() => formatDay("en", at, "Not/AZone"), { code: "invalid_data" });
 });

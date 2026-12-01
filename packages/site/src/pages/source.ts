@@ -97,16 +97,18 @@ export interface PageDeps {
   readonly logger: Logger | undefined;
 }
 
-/** What one render of a source's page gets: its own reads and nothing that writes. */
-export function sourcePageContext(deps: PageDeps, mounted: Mounted): SourcePageContext {
+/**
+ * What one render of a source's page or panel gets: its own reads and nothing that writes.
+ * `part` names what renders, for the log.
+ */
+export function sourcePageContext(deps: PageDeps, source: string, part: string): SourcePageContext {
   const { store } = deps;
-  const { source } = mounted;
   const ownEntryId = (key: string): Promise<string> => entryId(source, key);
   return Object.freeze({
     now: deps.now,
     locale: deps.locale,
     timeZone: deps.timeZone,
-    log: deps.logger?.child({ source, page: mounted.path }) ?? silent,
+    log: deps.logger?.child({ source, page: part }) ?? silent,
     state: readOnly(deps.state(source)),
     entries: Object.freeze({
       async get(key: string) {
@@ -127,7 +129,9 @@ export async function sourcePage(
   mounted: Mounted,
   url: URL,
 ): Promise<Html> {
-  const body = await mounted.page.render(sourcePageContext(deps, mounted), { url });
+  const body = await mounted.page.render(sourcePageContext(deps, mounted.source, mounted.path), {
+    url,
+  });
   const siteName = ctx.pack.label("site.name");
   const tagline = ctx.pack.label("site.tagline");
   return page(ctx, {

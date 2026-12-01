@@ -64,3 +64,51 @@ export function formatCount(id: LocaleId, value: number): string {
     value,
   );
 }
+
+function parts(id: LocaleId, time: Instant, timeZone: string, options: Intl.DateTimeFormatOptions) {
+  try {
+    const found: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+    for (const part of new Intl.DateTimeFormat(INTL_LOCALES[id], {
+      ...options,
+      timeZone,
+    }).formatToParts(time)) {
+      found[part.type] = part.value;
+    }
+    return found;
+  } catch (error) {
+    throw invalid("a date", error);
+  }
+}
+
+/**
+ * A calendar day in the named time zone, with its weekday: 12月1日（火）, 12月1日 周二,
+ * Tue, Dec 1. Japanese sets the weekday in full-width parentheses, which Intl does not.
+ */
+export function formatDay(id: LocaleId, time: Instant, timeZone: string): string {
+  if (id === "en") {
+    const { weekday, month, day } = parts(id, time, timeZone, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+    return `${weekday ?? ""}, ${month ?? ""} ${day ?? ""}`;
+  }
+  const { weekday, month, day } = parts(id, time, timeZone, {
+    weekday: "short",
+    month: "numeric",
+    day: "numeric",
+  });
+  return id === "ja"
+    ? `${month ?? ""}月${day ?? ""}日（${weekday ?? ""}）`
+    : `${month ?? ""}月${day ?? ""}日 ${weekday ?? ""}`;
+}
+
+/** The time of day on a 24-hour clock in the named time zone: 09:15. */
+export function formatClock(id: LocaleId, time: Instant, timeZone: string): string {
+  const { hour, minute } = parts(id, time, timeZone, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return `${hour ?? ""}:${minute ?? ""}`;
+}

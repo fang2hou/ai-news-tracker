@@ -1,4 +1,4 @@
-import { html, nothing } from "@tracker/ui";
+import { html, nothing, pillLink } from "@tracker/ui";
 import type { Html } from "@tracker/ui";
 
 import { page } from "../context.ts";
@@ -16,7 +16,7 @@ export function errorPage(ctx: PageContext, kind: "notFound" | "generic"): Html 
       <h1>${message}</h1>
       ${
         kind === "notFound"
-          ? html`<p><a class="button" href="/">${label("site.entry.back")}</a></p>`
+          ? html`<p>${pillLink("/", label("site.entry.back"), "outline")}</p>`
           : nothing
       }
     </div>`,

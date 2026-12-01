@@ -1,7 +1,7 @@
 import type { SiteMessages } from "./messages.ts";
 
 export const siteJa = {
-  "site.name": "AIニューストラッカー",
+  "site.name": "AI News Tracker",
   "site.tagline":
     "AI開発の実務に影響するアップデート情報、リリースノート、コミュニティの議論をまとめています。",
   "site.nav.timeline": "タイムライン",
@@ -9,8 +9,21 @@ export const siteJa = {
   "site.nav.label": "メインメニュー",
   "site.skipLink": "本文へスキップ",
   "site.timeline.empty": "まだ記事はありません。",
-  "site.timeline.loadMore": "過去の記事",
+  "site.timeline.loadMore": "以前の記事を見る",
   "site.timeline.newest": "最新の記事",
+  "site.timeline.filterLabel": "絞り込み",
+  "site.timeline.all": "すべて",
+  "site.timeline.today": "今日",
+  "site.timeline.yesterday": "昨日",
+  "site.timeline.hero": "今日の必読",
+  "site.timeline.readPoints": "要点を読む",
+  "site.timeline.openOriginal": "原文を開く",
+  "site.pulse.value": "勢い {value}",
+  "site.pulse.rising": "勢いは{first}から{latest}に上昇",
+  "site.pulse.steady": "勢いは横ばい（{first}から{latest}）",
+  "site.pulse.falling": "勢いは{first}から{latest}に低下",
+  "site.pulse.single": "勢いは{latest}（記録は1回分のみ）",
+  "site.pulse.empty": "勢いの推移はまだありません",
   "site.entry.back": "タイムラインに戻る",
   "site.entry.links": "情報源",
   "site.entry.summary": "AI解説",

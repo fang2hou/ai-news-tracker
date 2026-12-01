@@ -28,7 +28,7 @@ depends = ["format-check", "lint", "boundaries", "typecheck"]
 run = "node tooling/test.ts"
 
 [tasks.serve]
-description = "Serve the personal deployment's reader site locally, offline, from the saved fixtures"
+description = "Serve the personal deployment's reader site locally and offline, with the design's content in LOCALE (ja by default), or SEED=offline for the pipeline over the saved fixtures"
 run = "node deployments/personal/src/serve.ts"
 
 [tasks.fix]

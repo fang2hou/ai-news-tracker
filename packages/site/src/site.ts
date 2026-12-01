@@ -92,11 +92,18 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
   const timeZone = options.timeZone ?? "UTC";
   checkTimeZone(options.locale.id, timeZone);
   const copy = typedPack(options.locale);
-  const mounted = mountSourcePages(options.sources ?? [], options.locale.id);
+  const sources = options.sources ?? [];
+  const mounted = mountSourcePages(sources, options.locale.id);
   const hasPages = mounted.byPath.size > 0;
   const state = options.state;
-  if (hasPages && state === undefined) {
-    throw new AppError("invalid_config", "A source mounts a page, so the site needs `state`.");
+  if (
+    (hasPages || sources.some((one) => one.panels?.timeline !== undefined)) &&
+    state === undefined
+  ) {
+    throw new AppError(
+      "invalid_config",
+      "A source mounts a page or a panel, so the site needs `state`.",
+    );
   }
   const pageDeps: PageDeps | null =
     state === undefined
@@ -142,8 +149,18 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
       if (cursor !== undefined && (cursor === "" || cursor.length > CURSOR_LIMIT)) {
         throw new NotFound();
       }
+      const source = url.searchParams.get("source") ?? undefined;
+      if (source !== undefined && !sources.some((one) => one.id === source)) throw new NotFound();
+      const query = {
+        ...(cursor === undefined ? {} : { cursor }),
+        ...(source === undefined ? {} : { source }),
+      };
       try {
-        return await htmlResponse(await timelinePage(ctx, store, cursor), 200, CACHE.page);
+        return await htmlResponse(
+          await timelinePage(ctx, { store, sources, pageDeps }, query),
+          200,
+          CACHE.page,
+        );
       } catch (error) {
         // A cursor the store cannot read came from outside, not from a page we rendered.
         if (cursor !== undefined && isAppError(error) && error.code === "invalid_data") {

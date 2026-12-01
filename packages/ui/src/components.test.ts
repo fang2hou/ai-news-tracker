@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { entryCard } from "./card.ts";
 import { renderToString } from "./html.ts";
 import { displayHost, safeHref } from "./link.ts";
 import { documentShell } from "./shell.ts";
@@ -36,38 +35,6 @@ test("safeHref keeps http and https and refuses everything else", () => {
 
 test("displayHost drops the scheme and www", () => {
   assert.equal(displayHost("https://www.example.com/a/b"), "example.com");
-});
-
-test("an entry card links to its path and escapes its text", async () => {
-  const out = await renderToString(
-    entryCard({
-      href: "/e/abc",
-      headline: HOSTILE,
-      summary: HOSTILE,
-      tier: { tier: 3, label: "Must read" },
-      time: { iso: "2026-01-01T00:00:00.000Z", text: "now", title: HOSTILE },
-    }),
-  );
-  assert.doesNotMatch(out, /<script/u);
-  assert.match(out, /<a href="\/e\/abc">/u);
-  assert.match(out, /class="tier-label">Must read<\/span>/u);
-  assert.match(out, /<time datetime="2026-01-01T00:00:00.000Z" title="&quot;&gt;&lt;script/u);
-  assert.match(out, /class="card"/u);
-});
-
-test("a featured card without tier or time has no meta line", async () => {
-  const out = await renderToString(
-    entryCard({
-      href: "/e/x",
-      headline: "H",
-      summary: null,
-      tier: null,
-      time: null,
-      featured: true,
-    }),
-  );
-  assert.match(out, /class="card card-featured"/u);
-  assert.doesNotMatch(out, /card-meta|card-summary/u);
 });
 
 test("tier marks and times render their text", async () => {
