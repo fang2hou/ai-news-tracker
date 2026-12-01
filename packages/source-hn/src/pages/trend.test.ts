@@ -5,7 +5,7 @@ import { entryId } from "@tracker/engine";
 import type { Delivery, Entry, LocaleId, PageContext } from "@tracker/engine";
 import { manualClock, memorySourceState, memoryStore } from "@tracker/engine/memory";
 import { deliveryRow, entryRow, recordingLogger, testLocale } from "@tracker/engine/testing";
-import { formatDateTime } from "@tracker/locale";
+import { formatCount, formatDateTime } from "@tracker/locale";
 
 import { parseConfig } from "../config.ts";
 import { TREND_LABELS } from "../labels.ts";
@@ -21,6 +21,7 @@ const LOCALES: readonly LocaleId[] = ["en", "ja", "zh-CN"];
 const HOSTILE = `"><script>alert(1)</script><img src=x onerror=alert(2)>`;
 
 type Story = Board["stories"][number];
+type Left = Board["left"][number];
 type EntryState = Pick<Entry, "status" | "outcome" | "tier" | "listedAt">;
 
 interface Case {
@@ -262,8 +263,36 @@ function story(partial: Case["story"], rank: number): Story {
     comments: 40 + rank,
     heat: 61.6,
     level: "H1",
+    line: [40, 50, partial.heat ?? 61.6],
     relevance: "core",
     published: true,
+    ...partial,
+  };
+}
+
+// Published stories that left the board: only those on the timeline are listed.
+const LEFT: readonly {
+  readonly story: Partial<Left> & { readonly id: number };
+  readonly entry?: EntryState;
+}[] = [
+  { story: { id: 301, heat: 20.4, level: null, line: [70, 88.2, 52, 20.4] }, entry: LISTED_NOTIFY },
+  { story: { id: 302 }, entry: { status: "discarded", outcome: null, tier: null, listedAt: null } },
+  { story: { id: 303 } },
+  { story: { id: 304, title: HOSTILE, line: [29, 30, 31] }, entry: LISTED_TIMELINE },
+  { story: { id: 305, line: [] }, entry: LISTED_TIMELINE },
+];
+
+function left(partial: Partial<Left> & { readonly id: number }): Left {
+  return {
+    title: `Story ${partial.id}`,
+    url: `https://example.com/story/${partial.id}`,
+    discussionUrl: `https://news.ycombinator.com/item?id=${partial.id}`,
+    points: 300,
+    comments: 90,
+    heat: 31,
+    level: null,
+    line: [12],
+    proposedAt: NOW - 20 * 60 * MINUTE,
     ...partial,
   };
 }
@@ -282,10 +311,14 @@ async function seeded(
   const store = memoryStore();
   const board: Board | null =
     options.board === undefined
-      ? { at: NOW - 3 * MINUTE, stories: CASES.map((one, index) => story(one.story, index + 1)) }
+      ? {
+          at: NOW - 3 * MINUTE,
+          stories: CASES.map((one, index) => story(one.story, index + 1)),
+          left: LEFT.map((one) => left(one.story)),
+        }
       : options.board;
   if (board !== null) await state.put(META, BOARD_KEY, board);
-  for (const one of CASES) {
+  for (const one of [...CASES, ...LEFT]) {
     if (one.entry === undefined) continue;
     const key = String(one.story.id);
     const id = await entryId("hn", key);
@@ -298,7 +331,7 @@ async function seeded(
         readRevision: one.entry.status === "queued" ? 0 : 1,
       }),
     );
-    for (const delivery of one.deliveries ?? []) {
+    for (const delivery of "deliveries" in one ? (one.deliveries ?? []) : []) {
       const output = delivery.output ?? "news";
       await store.insertDelivery(
         deliveryRow({ entryId: id, output, route: `hn>${output}`, tier: 2, ...delivery }),
@@ -349,9 +382,9 @@ const text = (markup: string): string =>
     .replace(/\s+/gu, " ")
     .trim();
 
-// Each body row's cells by column label, as text, with the row's raw markup.
+// Each body row of the first table's cells by column label, as text, with the row's raw markup.
 function rows(markup: string): { readonly cells: Record<string, string>; readonly raw: string }[] {
-  const body = /<tbody>([\s\S]*)<\/tbody>/u.exec(markup)?.[1] ?? "";
+  const body = /<tbody>([\s\S]*?)<\/tbody>/u.exec(markup)?.[1] ?? "";
   return [...body.matchAll(/<tr>([\s\S]*?)<\/tr>/gu)].map((row) => {
     const raw = row[1] ?? "";
     const cells: Record<string, string> = {};
@@ -406,10 +439,10 @@ test("the trend page shows the score, level, counts and story links", async () =
   const { ctx } = await seeded("en");
   const found = rows(String((await page.render(ctx, { url: TREND_URL })).html));
   const [first, second, third, fourth] = found;
-  assert.equal(first?.cells["Heat"], "12");
-  assert.equal(second?.cells["Heat"], "62 H1");
-  assert.equal(third?.cells["Heat"], "62 H2");
-  assert.equal(fourth?.cells["Heat"], "62 H3");
+  assert.equal(first?.cells["Heat"], "12 Heat falling from 40 to 12");
+  assert.equal(second?.cells["Heat"], "62 H1 Heat rising from 40 to 62");
+  assert.equal(third?.cells["Heat"], "62 H2 Heat rising from 40 to 62");
+  assert.equal(fourth?.cells["Heat"], "62 H3 Heat rising from 40 to 62");
   assert.equal(first?.cells["Points"], "121");
   assert.equal(first?.cells["Comments"], "41");
   assert.equal(first?.cells["Story"], "Story 101Discussion");
@@ -429,6 +462,7 @@ test("a text post links its title to the discussion", async () => {
   const board: Board = {
     at: NOW,
     stories: [story({ id: 201, url: null, title: "Ask HN: something" }, 1)],
+    left: [],
   };
   const { ctx } = await seeded("en", { board });
   const [row] = rows(String((await page.render(ctx, { url: TREND_URL })).html));
@@ -478,20 +512,92 @@ for (const locale of LOCALES) {
 }
 
 test("an empty board shows the empty state under its time", async () => {
-  const { ctx } = await seeded("en", { board: { at: NOW, stories: [] } });
+  const { ctx } = await seeded("en", { board: { at: NOW, stories: [], left: [] } });
   const markup = String((await page.render(ctx, { url: TREND_URL })).html);
   assert.ok(markup.includes(`<p class="empty">${TREND_LABELS.en.empty}</p>`));
   assert.ok(markup.includes('class="page-meta"'));
   assert.ok(!markup.includes("<table"));
 });
 
-test("a render reads the board once, and only qualified stories' entries and notified entries' deliveries", async () => {
+test("a render reads the board once, qualified and departed stories' entries, and notified entries' deliveries", async () => {
   const { ctx, reads } = await seeded("en");
   await page.render(ctx, { url: TREND_URL });
   const qualified = CASES.filter((one) => one.story.published !== false).length;
   const notify = CASES.filter((one) => one.entry?.outcome === "notify").length;
-  assert.deepEqual(reads, { state: 1, entries: qualified, deliveries: notify });
-  assert.ok(reads.state + reads.entries + reads.deliveries <= 1 + 2 * CASES.length);
+  assert.deepEqual(reads, { state: 1, entries: qualified + LEFT.length, deliveries: notify });
+  assert.ok(reads.state + reads.entries + reads.deliveries <= 1 + 3 * CASES.length);
+});
+
+const fill = (template: string, first: number, latest: number): string =>
+  template.replace("{first}", String(first)).replace("{latest}", String(latest));
+
+// The heat line's markup and text alternative, by row.
+function lines(markup: string): { readonly label: string; readonly points: number }[] {
+  return [...markup.matchAll(/<span class="sparkline[^"]*"\s*>([\s\S]*?)<\/span>/gu)].map(
+    (match) => {
+      const inner = match[1] ?? "";
+      const label = /aria-label="([^"]*)"/u.exec(inner)?.[1] ?? text(inner);
+      const points =
+        /points="([^"]*)"/u.exec(inner)?.[1]?.split(" ").length ??
+        (inner.includes("<circle") ? 1 : 0);
+      return { label: text(label), points };
+    },
+  );
+}
+
+for (const locale of LOCALES) {
+  test(`each story's heat line is shown beside its heat, with its trend in words, in ${locale}`, async () => {
+    const labels = TREND_LABELS[locale];
+    const { ctx } = await seeded(locale);
+    const markup = String((await page.render(ctx, { url: TREND_URL })).html);
+    const board = rows(markup).slice(0, CASES.length);
+    assert.equal(board.length, CASES.length);
+    for (const row of board) assert.equal(lines(row.raw).length, 1);
+    assert.deepEqual(lines(board[0]?.raw ?? "")[0], {
+      label: fill(labels.line.falling, 40, 12),
+      points: 3,
+    });
+    assert.deepEqual(lines(board[1]?.raw ?? "")[0], {
+      label: fill(labels.line.rising, 40, 62),
+      points: 3,
+    });
+
+    // Below the board, the stories that left it and are on the timeline, each with its line.
+    const head = markup.indexOf(`<h2>${labels.left.title}</h2>`);
+    assert.ok(head > markup.indexOf("</table>"), "the list comes after the board");
+    assert.ok(markup.includes(labels.left.lede));
+    assert.ok(markup.includes(labels.left.caption));
+    const departed = rows(markup.slice(head));
+    assert.deepEqual(
+      departed.map((row) => /item\?id=(\d+)/u.exec(row.raw)?.[1]),
+      ["301", "304", "305"],
+    );
+    assert.deepEqual(
+      departed.map((row) => lines(row.raw)[0]),
+      [
+        { label: fill(labels.line.falling, 70, 20), points: 4 },
+        { label: fill(labels.line.steady, 29, 31), points: 3 },
+        { label: labels.line.empty, points: 0 },
+      ],
+    );
+    for (const row of departed) {
+      assert.equal(row.cells[labels.columns.timeline], labels.timeline.listed);
+      assert.ok(row.raw.includes('<a href="/e/'));
+    }
+    assert.equal(departed[0]?.cells[labels.columns.points], formatCount(locale, 300));
+  });
+}
+
+test("a story with one point on its line shows a dot, and no list appears when no departed story is on the timeline", async () => {
+  const board: Board = {
+    at: NOW,
+    stories: [story({ id: 401, line: [55] }, 1)],
+    left: [left({ id: 303 })],
+  };
+  const { ctx } = await seeded("en", { board });
+  const markup = String((await page.render(ctx, { url: TREND_URL })).html);
+  assert.deepEqual(lines(markup), [{ label: "Heat 55, one reading so far", points: 1 }]);
+  assert.ok(!markup.includes("<h2>"));
 });
 
 test("a board that fails its schema is an error, not a page", async () => {

@@ -8,6 +8,12 @@ import type { HnConfig } from "./config.ts";
 import type { Sample } from "./scoring.ts";
 
 const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
+
+// The display history keeps at most one point a slot, over at most the span: 192 points.
+export const LINE_SLOT_MS = 15 * MINUTE_MS;
+export const LINE_SPAN_MS = 48 * HOUR_MS;
+export const LINE_POINTS = LINE_SPAN_MS / LINE_SLOT_MS;
 
 // The partitions of the source's private state. README.md describes each and its bounds.
 export const TRACK = "track";
@@ -36,6 +42,10 @@ const sampleTuple = z.tuple([epochMs, z.int().positive().nullable(), count, coun
 
 const heatValue = z.number().min(0).max(100);
 
+// A point of the display history stored as `[at, heat, points]`. Scoring never reads it.
+const linePoint = z.tuple([epochMs, heatValue, count]);
+export type LinePoint = z.infer<typeof linePoint>;
+
 const verdictSchema = z.strictObject({
   label: z.enum(RELEVANCE),
   // The title screen named the link the maker's own announcement of a material release.
@@ -52,8 +62,9 @@ const storyFields = {
   publishedAt: epochMs,
   samples: z.array(sampleTuple),
   verdict: verdictSchema.nullable(),
-  // The heat of the newest sample, which ranks the stories followed off the board.
-  heat: heatValue.default(0),
+  // The display history, oldest first. Its newest heat also ranks the stories followed off the
+  // board.
+  line: z.array(linePoint).max(LINE_POINTS).default([]),
 };
 
 // A story being watched before it qualifies.
@@ -96,6 +107,8 @@ const boardStory = {
   comments: count,
   heat: heatValue,
   level: z.enum(HEAT_LEVELS).nullable(),
+  // The heats of the display history, oldest first.
+  line: z.array(heatValue).max(LINE_POINTS),
 };
 
 export const boardSchema = z.strictObject({
@@ -109,6 +122,8 @@ export const boardSchema = z.strictObject({
       published: z.boolean(),
     }),
   ),
+  // Published stories that have left the board, most recently proposed first.
+  left: z.array(z.strictObject({ ...boardStory, proposedAt: epochMs })),
 });
 export type Board = z.infer<typeof boardSchema>;
 
@@ -137,6 +152,25 @@ export function sampleCap(config: HnConfig): number {
     Math.max(sustained.consecutiveSamples, burst.consecutiveSamples) +
     1
   );
+}
+
+/**
+ * The display history with `point` added. The point replaces one in its own 15-minute slot, and
+ * the history keeps only points within 48 hours of it, so it never holds more than
+ * `LINE_POINTS`.
+ */
+export function extendLine(line: readonly LinePoint[], point: LinePoint): LinePoint[] {
+  const [at] = point;
+  const slot = Math.floor(at / LINE_SLOT_MS);
+  const kept = line.filter(
+    ([when]) => when > at - LINE_SPAN_MS && Math.floor(when / LINE_SLOT_MS) < slot,
+  );
+  return [...kept, point].slice(-LINE_POINTS);
+}
+
+/** The heat of the newest point of a display history, 0 when it has none. */
+export function lastHeat(row: { readonly line: readonly LinePoint[] }): number {
+  return row.line.at(-1)?.[1] ?? 0;
 }
 
 /** `samples` with `next` appended, cut to the cap and to the retention, oldest first. */

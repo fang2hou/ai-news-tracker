@@ -10,6 +10,7 @@ import {
   nothing,
   notice,
   pageHead,
+  sparkline,
   timeDisplay,
   toSafeHtml,
 } from "@tracker/ui";
@@ -24,10 +25,14 @@ import type { Board } from "../state.ts";
 const MINUTE = 60_000;
 
 // Entry lookups in flight at once. A render reads the board once, then at most one entry and
-// one delivery list per qualified story on it: at most 1 + 2 × `top` store reads.
+// one delivery list per qualified story on it, and one entry per story that left it: at most
+// 1 + 3 × `top` store reads.
 const LOOKUPS_IN_FLIGHT = 10;
+// A change of heat this small, from the first point of the line to the latest, reads as steady.
+const STEADY_HEAT = 5;
 
 type Story = Board["stories"][number];
+type Left = Board["left"][number];
 
 interface Row {
   readonly story: Story;
@@ -159,17 +164,29 @@ function timelineCell(labels: TrendLabels, entry: Entry | null): Html {
     : shown;
 }
 
-function storyCell(labels: TrendLabels, story: Story): Html {
+function storyCell(labels: TrendLabels, story: Story | Left): Html {
   const title = link(story.url ?? story.discussionUrl, story.title);
   return story.url === null
     ? title
     : html`${title}<span class="cell-note">${link(story.discussionUrl, labels.discussion)}</span>`;
 }
 
-function heatCell(story: Story): Html {
+// The current heat with its level, and the line of how it moved, on the 0 to 100 scale every
+// row shares.
+function heatCell(labels: TrendLabels, story: Story | Left): Html {
   const score = String(Math.round(story.heat));
-  if (story.level === null) return html`${score}`;
-  return html`${score} ${badge(story.level, story.level === "H1" ? "neutral" : "strong")}`;
+  const level =
+    story.level === null
+      ? nothing
+      : html` ${badge(story.level, story.level === "H1" ? "neutral" : "strong")}`;
+  const line = sparkline({
+    values: story.line,
+    text: labels.line,
+    format: (heat) => String(Math.round(heat)),
+    scale: { min: 0, max: 100 },
+    steadyWithin: STEADY_HEAT,
+  });
+  return html`${score}${level} ${line}`;
 }
 
 function cells(ctx: PageContext, labels: TrendLabels, row: Row): Record<TrendColumn, Html> {
@@ -180,7 +197,7 @@ function cells(ctx: PageContext, labels: TrendLabels, row: Row): Record<TrendCol
     story: storyCell(labels, story),
     points: html`${formatCount(ctx.locale.id, story.points)}`,
     comments: html`${formatCount(ctx.locale.id, story.comments)}`,
-    heat: heatCell(story),
+    heat: heatCell(labels, story),
     relevance: badge(labels.relevance[relevance], RELEVANCE_TONE[relevance]),
     qualified: story.published
       ? badge(labels.qualified.yes, "strong")
@@ -199,13 +216,50 @@ async function lookUp(ctx: PageContext, story: Story): Promise<Row> {
   return { story, entry, deliveries };
 }
 
-async function rowsOf(ctx: PageContext, board: Board): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (let at = 0; at < board.stories.length; at += LOOKUPS_IN_FLIGHT) {
-    const wave = board.stories.slice(at, at + LOOKUPS_IN_FLIGHT);
-    rows.push(...(await Promise.all(wave.map((story) => lookUp(ctx, story)))));
+async function inWaves<T, R>(items: readonly T[], each: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let at = 0; at < items.length; at += LOOKUPS_IN_FLIGHT) {
+    results.push(...(await Promise.all(items.slice(at, at + LOOKUPS_IN_FLIGHT).map(each))));
   }
-  return rows;
+  return results;
+}
+
+const LEFT_COLUMNS: readonly {
+  readonly key: "story" | "points" | "comments" | "heat" | "timeline";
+  readonly numeric?: boolean;
+  readonly lead?: boolean;
+}[] = [
+  { key: "story", lead: true },
+  { key: "points", numeric: true },
+  { key: "comments", numeric: true },
+  { key: "heat" },
+  { key: "timeline" },
+];
+
+// The stories that left the board and are on the timeline, each with its heat line.
+async function leftSection(ctx: PageContext, labels: TrendLabels, board: Board): Promise<Html> {
+  const found = await inWaves(board.left, async (story) => ({
+    story,
+    entry: await ctx.entries.get(String(story.id)),
+  }));
+  const listed = found.filter(({ entry }) => timeline(entry) === "listed");
+  if (listed.length === 0) return nothing;
+  const table = dataTable({
+    caption: labels.left.caption,
+    columns: LEFT_COLUMNS.map((column) => ({ ...column, label: labels.columns[column.key] })),
+    rows: listed.map(({ story, entry }) => ({
+      story: storyCell(labels, story),
+      points: html`${formatCount(ctx.locale.id, story.points)}`,
+      comments: html`${formatCount(ctx.locale.id, story.comments)}`,
+      heat: heatCell(labels, story),
+      timeline: timelineCell(labels, entry),
+    })),
+  });
+  return html`<div class="section-head">
+      <h2>${labels.left.title}</h2>
+      <p>${labels.left.lede}</p>
+    </div>
+    ${table}`;
 }
 
 async function renderTrend(ctx: PageContext, config: HnConfig): Promise<PageBody> {
@@ -221,7 +275,7 @@ async function renderTrend(ctx: PageContext, config: HnConfig): Promise<PageBody
     text: formatDateTime(ctx.locale.id, board.at, ctx.timeZone),
   });
   const stale = ctx.now() - board.at > 2 * config.pollEveryMinutes * MINUTE;
-  const rows = await rowsOf(ctx, board);
+  const rows = await inWaves(board.stories, (story) => lookUp(ctx, story));
   const table = dataTable({
     caption: labels.caption,
     columns: COLUMNS.map((column) => ({ ...column, label: labels.columns[column.key] })),
@@ -230,13 +284,15 @@ async function renderTrend(ctx: PageContext, config: HnConfig): Promise<PageBody
   const head = pageHead(labels.title, labels.lede, fill(labels.updated, "time", time));
   const markup = html`${head}
   ${stale ? notice(fill(labels.stale, "time", time), "warning") : nothing}
-  ${board.stories.length === 0 ? notice(labels.empty, "empty") : table}`;
+  ${board.stories.length === 0 ? notice(labels.empty, "empty") : table}
+  ${await leftSection(ctx, labels, board)}`;
   return { title: labels.title, html: await toSafeHtml(markup) };
 }
 
 /**
  * The trend board at `/s/hn/trend`: the latest completed poll's ranked stories, how hot each
- * is, and whether it qualified, reached the timeline and was planned for a notification.
+ * is and how its heat moved, and whether it qualified, reached the timeline and was planned for
+ * a notification; then the stories on the timeline that have left the board, with their lines.
  */
 export function trendPage(config: HnConfig): SourcePage {
   return {
