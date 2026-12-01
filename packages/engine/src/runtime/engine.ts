@@ -1,10 +1,11 @@
-import { consoleLogger } from "@tracker/kernel";
+import { AppError, consoleLogger } from "@tracker/kernel";
 
 import type { Deployment, Route } from "../output.ts";
 import type { Platform } from "../platform.ts";
 import { jobSchema } from "../records.ts";
 import type { Job } from "../records.ts";
 import { routeId } from "../routing.ts";
+import type { Llm } from "../source.ts";
 import { deliver } from "./deliver.ts";
 import { engineTiming } from "./options.ts";
 import type { EngineOptions } from "./options.ts";
@@ -26,6 +27,20 @@ export interface Engine {
   handle(job: Job): Promise<void>;
 }
 
+// The deployment's model client behind the platform's AI pause, which is read on every call.
+function pausable(llm: Llm, platform: Platform): Llm {
+  return {
+    object(request) {
+      if (platform.paused.ai) {
+        return Promise.reject(
+          new AppError("ai_paused", `AI is paused: no ${request.role} model call was made`),
+        );
+      }
+      return llm.object(request);
+    },
+  };
+}
+
 /**
  * The engine over one deployment and one platform. The deployment is checked once here, and
  * anything wrong with it throws `invalid_config` naming the problem.
@@ -38,12 +53,15 @@ export function createEngine(
   validateDeployment(deployment);
   const timing = engineTiming(options);
   const log = options.log ?? consoleLogger();
-  const llm = deployment.llm({
-    secrets: platform.secrets,
-    fetch: platform.fetch,
-    clock: platform.clock,
-    log: log.child({ part: "llm" }),
-  });
+  const llm = pausable(
+    deployment.llm({
+      secrets: platform.secrets,
+      fetch: platform.fetch,
+      clock: platform.clock,
+      log: log.child({ part: "llm" }),
+    }),
+    platform,
+  );
   const rt: Runtime = {
     deployment,
     platform,

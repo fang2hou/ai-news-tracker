@@ -26,5 +26,6 @@ test("an error takes its kind from its code and keeps cause and details", () => 
   assert.ok(isAppError(error));
   assert.ok(!isAppError(cause));
   assert.equal(new AppError("timeout", "slow").kind, "retryable");
+  assert.equal(new AppError("ai_paused", "paused").kind, "retryable");
   assert.equal(new AppError("not_found", "gone").kind, "permanent");
 });
