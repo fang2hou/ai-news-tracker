@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { documentSchema } from "./document.ts";
+import type { Document } from "./document.ts";
+import { quietHoursSchema, routeSchema } from "./output.ts";
+import {
+  deliverySchema,
+  entrySchema,
+  incidentSchema,
+  jobSchema,
+  pollScheduleSchema,
+  readingSchema,
+  slugSchema,
+  storedSchema,
+  verdictDraftSchema,
+  verdictSchema,
+} from "./records.ts";
+import type { Delivery, Entry, Reading, Verdict } from "./records.ts";
+
+const hash = (char: string): string => char.repeat(64);
+
+const document: Document = {
+  headline: "Codex 1.2 ships background tasks",
+  summary: "Tasks keep running after the terminal closes.",
+  blocks: [
+    { kind: "points", items: [{ text: "Tasks survive a closed terminal", label: "new" }] },
+    { kind: "discussion", summary: "Mixed", stances: [{ label: "For", text: "Saves time" }] },
+    { kind: "quote", text: "It just works." },
+  ],
+  links: { source: "https://example.com/release" },
+};
+
+const entry: Entry = {
+  id: hash("a"),
+  source: "changelog",
+  key: "codex@1.2.0",
+  url: "https://example.com/release",
+  title: "Codex 1.2.0",
+  publishedAt: null,
+  tags: ["codex"],
+  facts: { version: "1.2.0" },
+  revision: 1,
+  readRevision: 0,
+  status: "queued",
+  outcome: null,
+  tier: null,
+  readingId: null,
+  listedAt: null,
+  attempts: 0,
+  wakeAt: null,
+  firstSeenAt: 1,
+  updatedAt: 1,
+  version: 1,
+};
+
+const reading: Reading = {
+  id: hash("b"),
+  entryId: entry.id,
+  revision: 1,
+  inputHash: hash("c"),
+  promptHash: hash("d"),
+  model: "some-model",
+  document,
+  judgment: { relevance: 3 },
+  nothingReason: null,
+  evidenceRef: hash("e"),
+  usage: { inputTokens: 1200, outputTokens: 300 },
+  createdAt: 2,
+};
+
+const verdict: Verdict = {
+  entryId: entry.id,
+  seq: 1,
+  revision: 1,
+  readingId: reading.id,
+  rule: { id: "changelog", version: "r1:{}" },
+  inputs: { facts: { version: "1.2.0" }, tags: ["codex"], publishedAt: null, judgment: {} },
+  outcome: "notify",
+  tier: 2,
+  reasons: ["relevance.high", "release:major"],
+  createdAt: 3,
+};
+
+const delivery: Delivery = {
+  id: hash("f"),
+  entryId: entry.id,
+  output: "news",
+  route: "changelog>news",
+  tier: 2,
+  state: "pending",
+  skippedReason: null,
+  attempts: 0,
+  notBefore: null,
+  expiresAt: 10,
+  dryRun: false,
+  providerMessageId: null,
+  lastErrorCode: null,
+  createdAt: 3,
+  updatedAt: 3,
+};
+
+const rejects = (schema: { safeParse(value: unknown): { success: boolean } }, value: unknown) =>
+  assert.equal(schema.safeParse(value).success, false);
+
+test("valid rows round-trip unchanged", () => {
+  assert.deepEqual(documentSchema.parse(document), document);
+  assert.deepEqual(entrySchema.parse(entry), entry);
+  assert.deepEqual(readingSchema.parse(reading), reading);
+  assert.deepEqual(verdictSchema.parse(verdict), verdict);
+  assert.deepEqual(deliverySchema.parse(delivery), delivery);
+});
+
+test("an entry's tier goes with a notify outcome and nothing else", () => {
+  assert.ok(entrySchema.safeParse({ ...entry, outcome: "notify", tier: 3 }).success);
+  rejects(entrySchema, { ...entry, outcome: "notify", tier: null });
+  rejects(entrySchema, { ...entry, outcome: "timeline", tier: 1 });
+  rejects(entrySchema, { ...entry, tier: 4, outcome: "notify" });
+});
+
+test("an entry rejects broken identity, links and counters", () => {
+  rejects(entrySchema, { ...entry, id: "abc" });
+  rejects(entrySchema, { ...entry, source: "Change Log" });
+  rejects(entrySchema, { ...entry, url: "javascript:alert(1)" });
+  rejects(entrySchema, { ...entry, key: "" });
+  rejects(entrySchema, { ...entry, revision: 0 });
+  rejects(entrySchema, { ...entry, readRevision: 2 });
+  rejects(entrySchema, { ...entry, status: "published" });
+  rejects(entrySchema, { ...entry, facts: undefined });
+  rejects(entrySchema, { ...entry, publishedAt: 1.5 });
+});
+
+test("a reading has a document or a reason, never both or neither", () => {
+  const nothing = { ...reading, document: null, judgment: null, nothingReason: "deleted upstream" };
+  assert.deepEqual(readingSchema.parse(nothing), nothing);
+  rejects(readingSchema, { ...reading, document: null });
+  rejects(readingSchema, { ...reading, nothingReason: "but there is a document" });
+});
+
+test("a verdict needs a tier exactly when it notifies", () => {
+  rejects(verdictSchema, { ...verdict, tier: null });
+  rejects(verdictSchema, { ...verdict, outcome: "timeline" });
+  assert.ok(verdictSchema.safeParse({ ...verdict, outcome: "discard", tier: null }).success);
+  rejects(verdictSchema, { ...verdict, reasons: ["Not a code"] });
+  rejects(verdictSchema, { ...verdict, seq: 0 });
+});
+
+test("a verdict draft is checked the same way", () => {
+  assert.ok(verdictDraftSchema.safeParse({ outcome: "timeline", reasons: [] }).success);
+  assert.ok(verdictDraftSchema.safeParse({ outcome: "notify", tier: 1, reasons: ["a"] }).success);
+  rejects(verdictDraftSchema, { outcome: "notify", reasons: [] });
+  rejects(verdictDraftSchema, { outcome: "publish", reasons: [] });
+});
+
+test("a delivery carries a skip reason exactly when skipped", () => {
+  const skipped = { ...delivery, state: "skipped", skippedReason: "below_min_tier" };
+  assert.ok(deliverySchema.safeParse(skipped).success);
+  rejects(deliverySchema, { ...delivery, state: "skipped" });
+  rejects(deliverySchema, { ...delivery, skippedReason: "below_min_tier" });
+  rejects(deliverySchema, { ...delivery, state: "queued" });
+});
+
+test("a document keeps to the closed block vocabulary and to http links", () => {
+  rejects(documentSchema, { ...document, blocks: [{ kind: "table", rows: [] }] });
+  rejects(documentSchema, { ...document, blocks: [{ kind: "points", items: [] }] });
+  rejects(documentSchema, { ...document, links: { source: "ftp://example.com/x" } });
+  rejects(documentSchema, { ...document, links: {} });
+  rejects(documentSchema, { ...document, headline: "" });
+  rejects(documentSchema, { ...document, attribution: undefined });
+});
+
+test("jobs are one of the three kinds", () => {
+  assert.ok(jobSchema.safeParse({ kind: "poll", source: "hn" }).success);
+  assert.ok(jobSchema.safeParse({ kind: "read", entry: hash("a") }).success);
+  assert.ok(jobSchema.safeParse({ kind: "deliver", route: "hn>news" }).success);
+  rejects(jobSchema, { kind: "read", entry: "not-a-hash" });
+  rejects(jobSchema, { kind: "poll" });
+  rejects(jobSchema, { kind: "sweep" });
+});
+
+test("source state, schedule and incident rows", () => {
+  assert.ok(storedSchema.safeParse({ key: "", value: [1, { a: null }], version: 1 }).success);
+  rejects(storedSchema, { key: "k", value: 1, version: 0 });
+  assert.ok(
+    pollScheduleSchema.safeParse({
+      source: "hn",
+      nextPollAt: 5,
+      claimedUntil: null,
+      lastPolledAt: null,
+      consecutiveFailures: 0,
+    }).success,
+  );
+  const incident = {
+    source: "hn",
+    stage: "poll",
+    openedAt: 1,
+    lastFailedAt: 2,
+    failures: 2,
+    lastErrorCode: "timeout",
+    lastMessage: "upstream timed out",
+  };
+  assert.ok(incidentSchema.safeParse(incident).success);
+  rejects(incidentSchema, { ...incident, stage: "tick" });
+  rejects(incidentSchema, { ...incident, failures: 0 });
+});
+
+test("slugs are lowercase words joined by hyphens", () => {
+  for (const ok of ["hn", "source-2", "a"]) assert.ok(slugSchema.safeParse(ok).success);
+  for (const bad of ["", "HN", "2fast", "a_b", "a>b", "a".repeat(65)]) rejects(slugSchema, bad);
+});
+
+test("routes and quiet hours", () => {
+  const route = { from: "hn", to: "news", minTier: 2, expiresAfterHours: 6 };
+  assert.deepEqual(routeSchema.parse(route), route);
+  const full = {
+    ...route,
+    tags: ["ai"],
+    paceMinutes: 10,
+    quiet: { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" },
+    dryRun: true,
+  };
+  assert.deepEqual(routeSchema.parse(full), full);
+  rejects(routeSchema, { ...route, minTier: 0 });
+  rejects(routeSchema, { ...route, tags: [] });
+  rejects(routeSchema, { ...route, expiresAfterHours: 0 });
+  rejects(routeSchema, { from: "hn", to: "news", minTier: 2 });
+  rejects(quietHoursSchema, { start: "24:00", end: "07:00", timeZone: "Asia/Tokyo" });
+  rejects(quietHoursSchema, { start: "7:00", end: "08:00", timeZone: "Asia/Tokyo" });
+  rejects(quietHoursSchema, { start: "07:00", end: "07:00", timeZone: "Asia/Tokyo" });
+  rejects(quietHoursSchema, { start: "23:00", end: "07:00", timeZone: "Mars/Olympus" });
+});
