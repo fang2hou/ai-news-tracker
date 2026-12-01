@@ -19,7 +19,7 @@
         {
           "binding": "DB",
           "database_name": "ai-news-tracker-next-dev",
-          "database_id": "PLACEHOLDER-run-wrangler-d1-create-and-paste-the-database_id",
+          "database_id": "48a13b1e-943f-422c-b156-262577233a4a",
         },
       ],
       "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "ai-news-tracker-next-blobs-dev" }],
