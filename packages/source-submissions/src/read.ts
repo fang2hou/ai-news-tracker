@@ -185,7 +185,7 @@ export async function readSubmission(
   const judgment = judgmentOf(value);
   const [inputHash, evidenceRef] = await Promise.all([
     sha256Hex(prompt),
-    ctx.blobs.put(encoder.encode(prompt)),
+    ctx.blobs.put(new Uint8Array(encoder.encode(prompt))),
   ]);
   return {
     kind: "document",

@@ -9,9 +9,14 @@ const secretName = z
   .regex(/^[A-Z][A-Z0-9_]*$/u);
 
 const configSchema = z.strictObject({
-  // Who may submit. A passphrase deployment's form asks for the passphrase held in this secret;
-  // an identity deployment takes submissions only from requests the platform identified.
-  access: z.union([z.literal("identity"), z.strictObject({ passphraseSecret: secretName })]),
+  // Who may submit. A passphrase deployment's form asks for the passphrase held in
+  // `passphraseSecret`, and its MCP endpoint, which is there only with `mcpTokenSecret`, asks for
+  // the bearer token held in that secret. An identity deployment takes submissions, on the form
+  // and over MCP, only from requests the platform identified.
+  access: z.union([
+    z.literal("identity"),
+    z.strictObject({ passphraseSecret: secretName, mcpTokenSecret: secretName.exactOptional() }),
+  ]),
   // The importance a submission needs to be published and sent: the predecessor's
   // `push.submission.gate_min_importance`.
   minImportance: z.int().min(1).max(5).default(3),

@@ -1,6 +1,7 @@
 import type { Source } from "@tracker/engine";
 
 import { forceAction } from "./actions/force.ts";
+import { mcpAction, mcpEnabled } from "./actions/mcp.ts";
 import { submitAction } from "./actions/submit.ts";
 import { parseConfig } from "./config.ts";
 import type { SubmissionsOptions } from "./config.ts";
@@ -33,10 +34,15 @@ export function submissions(options: SubmissionsOptions): Source<Facts, Judgment
     decide: (input) => decideSubmission(config, input),
     explain: explainSubmission,
     pages: { "": submitPage(config) },
-    actions: { submit: submitAction(config), force: forceAction() },
+    actions: {
+      submit: submitAction(config),
+      force: forceAction(),
+      ...(mcpEnabled(config) ? { mcp: mcpAction(config) } : {}),
+    },
   };
 }
 
 export type { SubmissionsOptions } from "./config.ts";
+export { remember as rememberSubmission } from "./recent.ts";
 export type { Facts } from "./facts.ts";
 export type { Judgment } from "./judgment.ts";

@@ -382,3 +382,60 @@ test("every locale has every word the page uses", async () => {
     }
   }
 });
+
+const panel = (markup: string): string =>
+  markup.split(`<aside class="side-panel"`)[1]?.split("</aside>")[0] ?? "";
+const code = (markup: string): unknown =>
+  JSON.parse(
+    (panel(markup).split(`<code>`)[1]?.split(`</code>`)[0] ?? "")
+      .replaceAll("<wbr />", "")
+      .replaceAll("&quot;", `"`)
+      .replaceAll("&lt;", "<")
+      .replaceAll("&gt;", ">"),
+  );
+
+const tools = (markup: string): string[] =>
+  [...panel(markup).matchAll(/<dt>([a-z_]+)<\/dt><dd>([^<]+)<\/dd>/gu)].map(
+    (match) => `${match[1] ?? ""} ${match[2] ?? ""}`,
+  );
+
+test("the MCP panel shows the configuration for this site's endpoint and only the tools the reader can call", async () => {
+  const { context } = await setup(DESIGN);
+  const withToken: SubmissionsOptions = {
+    access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE", mcpTokenSecret: "SUBMISSIONS_MCP_TOKEN" },
+  };
+  const anonymous = await render(withToken, context());
+  assert.ok(
+    panel(anonymous).includes(`<h2 id="mcp-title" class="side-title">MCP から投稿する</h2>`),
+  );
+  assert.ok(
+    panel(anonymous).includes("エディタやエージェントから、会話の流れのまま投稿できます。"),
+  );
+  assert.deepEqual(code(anonymous), {
+    mcpServers: {
+      "ai-news-tracker": {
+        url: "https://news.example.com/s/submissions/mcp",
+        headers: { Authorization: "Bearer <token>" },
+      },
+    },
+  });
+  assert.match(
+    panel(anonymous),
+    /<button class="pill pill-copy" type="button" data-copy="mcp-config" data-done="コピーしました" aria-live="polite" hidden>設定をコピー<\/button>/u,
+  );
+  assert.deepEqual(tools(anonymous), [
+    "submit_item 記事を投稿する",
+    "list_submissions 自分の投稿を確認する",
+    "get_submission 審査の結果を見る",
+  ]);
+  assert.deepEqual(
+    tools(await render(withToken, context("ja", OWNER))).at(-1),
+    "force_publish 見送られた投稿を配信する",
+  );
+
+  const identity = await render({ access: "identity" }, context("ja", OWNER));
+  assert.deepEqual(code(identity), {
+    mcpServers: { "ai-news-tracker": { url: "https://news.example.com/s/submissions/mcp" } },
+  });
+  assert.ok(!(await render(PASSPHRASE, context())).includes("side-panel"));
+});

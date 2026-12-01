@@ -1,6 +1,7 @@
 export { ASSETS } from "./assets.ts";
 export { badge } from "./badge.ts";
 export { externalButton, pillLink } from "./button.ts";
+export { codeBlock, copyButton, nameList } from "./code.ts";
 export type { BadgeTone } from "./badge.ts";
 export { renderBlock } from "./blocks.ts";
 export type { BlockCopy } from "./blocks.ts";

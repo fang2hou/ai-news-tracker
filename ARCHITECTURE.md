@@ -142,6 +142,7 @@ export interface ActionContext {
   readonly entries: {
     propose(seed: EntrySeed<Facts>): Promise<{ readonly created: boolean; readonly entry: Entry<Facts> }>;
     get(key: string): Promise<Entry<Facts> | null>;
+    reading(key: string): Promise<Reading | null>;   // the entry's current reading, read only
     promote(key: string, by: Identity): Promise<boolean>;
   };
 }
