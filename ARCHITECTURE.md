@@ -1,0 +1,293 @@
+# Architecture
+
+Status: draft for discussion. Nothing here is built yet.
+
+AI News Tracker Next turns scattered signals (tool changelogs, GitHub projects, Hacker News, selected X accounts, reader submissions) into a judged feed: what happened, why it is worth an engineer's time, and where the original is. It publishes to a reader site and to notification channels.
+
+The predecessor, [AI News Tracker](https://github.com/fang2hou/ai-news-tracker), is a reference for tuned behavior and content only. Its structure is not carried over.
+
+## Design goals
+
+1. **A source is one folder.** Changing how Hacker News is collected, read or judged touches only `source-hn`.
+2. **Sources cannot interfere with each other.** Not in polling, not in analysis, not in delivery.
+3. **Every publishing decision is explainable and repeatable.** The rule, its version and its exact inputs are stored.
+4. **A deployment is a short file.** It picks a locale, a platform, sources, outputs and routes.
+5. **A second platform is one added folder.** Core code never names a platform.
+6. **No speculative machinery.** No plugin loader, workflow engine, admin UI or configuration database.
+
+## Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| Source | A module that watches one kind of upstream and owns everything specific to it |
+| Entry | One thing a reader can open: a release, a story, a post, a submission |
+| Reading | The model's reading of one entry revision: a document plus a judgment |
+| Document | The reader-facing content of a reading, in the deployment locale |
+| Verdict | The outcome of a source's rule over a reading: discard, timeline, or notify at a tier |
+| Output | A notification channel adapter (Discord, Slack) |
+| Route | One source feeding one output, with its own tier floor, pacing, quiet hours and expiry |
+| Delivery | One entry sent on one route to one output |
+| Platform | The infrastructure adapter: stores, queues, secrets, egress, entry points |
+| Deployment | The composition file that wires all of the above |
+
+## Flow
+
+```text
+cron tick ─► poll(source) ─► source.poll ──propose/revise──► Entry
+                              (private state)                  │
+                                                               ▼
+                                             read(entry) ─► source.read ─► Reading
+                                                               │
+                                                               ▼
+                                                        source.decide ─► Verdict
+                                                               │
+                                     ┌─────────────────────────┴───────────────┐
+                                     ▼                                         ▼
+                              reader site (timeline, entry)        deliver(route) ─► Output
+```
+
+The engine knows three steps: poll, read, deliver. Whatever a source does inside its own step (scoring, a relevance pre-check, several model calls) is invisible to the engine.
+
+## What a source owns
+
+A source owns its upstream client, what "new" means, its private observation state, its evidence, its prompt and response schema, its judgment, its decision rule, its configuration schema, and any page that only makes sense for it (the Hacker News trend board, the submission form).
+
+The engine owns entries, readings, verdicts, deliveries, scheduling, leases, retries and routing. It never branches on which source an entry came from.
+
+### Source contract
+
+```ts
+export interface Source<Facts, Judgment> {
+  readonly id: string;                         // "changelog", "hn", "x", "submissions"
+  readonly pollEveryMinutes: number | null;    // null: entries arrive by action, not by poll
+
+  // Observe upstream. Keeps private state in ctx.state and reports entries through
+  // ctx.entries.propose (new) and ctx.entries.revise (changed enough to read again).
+  poll?(ctx: PollContext<Facts>): Promise<void>;
+
+  // Read one entry revision: gather evidence, call the model, write the document.
+  read(ctx: ReadContext, entry: Entry<Facts>): Promise<ReadOutcome<Judgment>>;
+
+  // Pure. The engine stores its inputs, so any entry can be judged again offline.
+  decide(input: DecideInput<Facts, Judgment>): VerdictDraft;
+
+  // Optional pages and actions mounted on the reader site under /s/<id>/.
+  readonly pages?: Readonly<Record<string, Page>>;
+  readonly actions?: Readonly<Record<string, Action>>;
+}
+
+type ReadOutcome<Judgment> =
+  | { kind: "document"; document: Document; judgment: Judgment; promptHash: string; evidenceRef: BlobRef }
+  | { kind: "nothing"; reason: string };       // read succeeded, nothing worth publishing
+```
+
+Three ingestion shapes fit this one contract without special cases:
+
+| Shape | Example | How |
+| --- | --- | --- |
+| Page diff | Changelog pages | `poll` fetches the page, compares with marks in `ctx.state`, proposes one entry per new release |
+| Scheduled list | Hacker News, GitHub releases, X accounts | `poll` lists upstream, updates private tracking state, proposes entries when they qualify |
+| Reader action | Submissions | No `poll`; an `action` proposes the entry |
+
+Hacker News is the reason `poll` returns nothing and talks to `ctx` instead. A story is tracked and scored for hours before it qualifies, most tracked stories never become entries, and a published story is revised when its discussion grows. All of that is private to `source-hn`; the engine sees only `propose` and `revise`.
+
+### Entry facts
+
+An entry carries `facts`: a source-owned JSON value validated by the source's schema (a release's version and notes reference, a story's score at qualification). The engine stores it opaquely. There is no shared union of per-source shapes to extend when a source is added.
+
+An entry also carries `tags: string[]` set by the source from its configuration (the product name, the account). Routes may match on tags.
+
+## Data
+
+Two stores with different jobs.
+
+**Engine store.** Fixed tables that every deployment has, implemented once per platform and held to one contract test suite:
+
+| Table | Key | Notes |
+| --- | --- | --- |
+| `entries` | `hash(source, key)` | url, title, publishedAt, revision, tags, facts, status, current outcome, listedAt |
+| `readings` | `hash(entry, revision, inputHash, promptHash)` | document, judgment, model, usage, status; the key makes a replay free |
+| `verdicts` | append-only per entry | reading id, rule id and version, inputs, outcome, tier, reasons |
+| `deliveries` | `hash(entry, output)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id |
+| `schedule` | source id | next poll, poll slot claim, consecutive failures |
+| `incidents` | source and stage | open failures for the status page |
+
+**Source state.** One generic partitioned key-value store that sources use for private state:
+
+```ts
+interface SourceState {
+  get(partition: string, key: string): Promise<Stored | null>;
+  put(partition: string, key: string, value: Json, opts?: { expiresAt?: number; ifVersion?: number }): Promise<void>;
+  delete(partition: string, key: string): Promise<void>;
+  list(partition: string, range?: { from?: string; to?: string; limit?: number; reverse?: boolean }): Promise<Stored[]>;
+}
+```
+
+The engine namespaces it by source id. It is a partition key and a sort key by construction, so it maps to one SQL table or to a DynamoDB-style table equally well. This is what keeps "a source owns its state" from turning into "every source needs a storage adapter on every platform": a platform implements `SourceState` once, and no source ever writes SQL.
+
+**Blobs.** Content-addressed storage for pinned evidence and long notes.
+
+Deterministic ids make every write idempotent under at-least-once queues. The store is the source of truth; a queue message is only a wake-up, and the tick can rediscover any work whose message was lost.
+
+## Work and isolation
+
+Three job kinds, each on its own queue: `poll {source}`, `read {entry}`, `deliver {route}`.
+
+- **Polls are isolated per source.** Each poll runs as its own invocation with its own time and request budget. A failing secret, a slow upstream or an invalid configuration slice for one source cannot stop another.
+- **First readings go straight to the queue.** Re-readings (revisions) are marked due and released by the tick with a per-source cap, so a wave of Hacker News refreshes cannot hold back a new release.
+- **Leases, attempts and a sweep** recover work independently of queue retries.
+- An entry's status is `queued`, `reading`, `listed`, `discarded` or `failed`. Nothing else.
+
+## Verdicts
+
+`decide` returns `discard`, `timeline` or `notify` with a tier from 1 to 3 and a list of reasons. The engine stores it with the rule id, the rule version and the exact inputs.
+
+- An entry's outcome only moves up automatically: a later reading or a later rule may promote `timeline` to `notify`, never demote or unlist.
+- A promotion plans deliveries only on routes that have none for that entry.
+- Rules change often. Judging stored inputs again under a new rule is an explicit operator command with a time bound and a preview; it does not run by itself on deploy.
+
+## Delivery
+
+A route is `(source, optional tags) → output` with its own policy:
+
+```ts
+{ from: "hn", to: "news", minTier: 2, paceMinutes: 10, quiet: { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" }, expiresAfterHours: 6 }
+```
+
+- **Pacing is per route.** A burst on one route never delays another route, including another route to the same output.
+- **A deliver job names a route, not a delivery.** When the route's slot is free, the handler sends the highest tier first, then the oldest. Order never depends on queue arrival.
+- **Never twice.** A delivery is unique per entry and output. `sent` and `unknown` are final. An ambiguous send is never retried and blocks only its own route for one interval.
+- **Quiet hours hold; pacing does not extend life.** Time spent in quiet hours extends expiry. Time spent waiting behind a burst does not, so under a burst the oldest low-tier items expire as notifications and remain on the timeline.
+- **A route below its tier floor still records a `skipped` delivery with the reason**, so "why was this not sent" has an answer. A later promotion revives a skipped delivery.
+- **Dry run** follows the whole path, claim and pacing included, and stops only before the output call.
+
+## Document vocabulary
+
+Sources write documents from a small closed set of presentation blocks; outputs and the site render blocks and never look at the source.
+
+```ts
+interface Document {
+  headline: string;
+  summary: string;
+  blocks: Block[];                 // points | discussion | quote
+  links: { source: string; discussion?: string };
+  attribution?: string;            // a submitter, an author
+}
+```
+
+The set of sources is open. The set of blocks is closed on purpose: adding a block is a deliberate change to every renderer.
+
+Every link shown to a reader comes from a field the program owns. Model prose is cleaned of URLs and markup before it is stored.
+
+## Prompts and models
+
+- A prompt lives in its source. Text shared by more than one source (house style, locale writing rules, the editorial rubric) lives in one place and is included by reference.
+- A prompt's version is a hash of its system text and response schema, shared text included. Editing shared text therefore invalidates every reading that used it, without anyone remembering to bump a constant.
+- Sources ask for a model by role (`deep`, `fast`). The deployment maps roles to providers and fallbacks.
+
+## Locale
+
+One locale per deployment. It drives the site copy, output labels and the language the model writes in. Documents are stored in that one language; there is no translation stage and no per-language document.
+
+Code, logs, errors and repository documents are English. Reader-facing text comes only from a locale pack or from verbatim source content.
+
+## Reader site
+
+Server-rendered HTML from the same handler on every platform. No client framework and no separate read API.
+
+- Entry pages carry their own title and description, so a link pasted into a chat unfurls as the entry.
+- Pages work without JavaScript; small scripts are progressive.
+- Generic pages: timeline, entry, status. A source may mount its own pages, built from the shared `ui` components.
+
+## Failures
+
+A failing stage is recorded as an incident per source and stage and shown on the status page. Incidents never travel on a route. A deployment may name one maintainer output (a separate webhook or a direct message); an incident is announced there once when it opens and once when it clears.
+
+## Platforms and deployments
+
+A platform provides the engine store, source state, blobs, queues, secrets, guarded egress and the entry points. A deployment composes everything with explicit imports:
+
+```ts
+export default cloudflare({
+  locale: "zh-CN",
+  models: { deep: [/* targets */], fast: [/* targets */] },
+  sources: [
+    changelog({ watch: [page("claude-code", { /* urls */ }), github("openai/codex")] }),
+    hn({ top: 30 }),
+  ],
+  outputs: { news: discord({ webhook: secret("DISCORD_NEWS") }) },
+  routes: [
+    { from: "changelog", to: "news", minTier: 1 },
+    { from: "hn", to: "news", minTier: 2, paceMinutes: 10 },
+  ],
+  maintainer: discord({ webhook: secret("DISCORD_MAINTAINER") }),
+});
+```
+
+Thresholds and watch lists live in this file, validated per source at build time. Changing one is a commit and a deploy. Two runtime switches, pause AI and pause notifications, are platform variables.
+
+A downstream that runs on another platform adds `platforms/<name>` and `deployments/<name>` and edits nothing else. Root tooling discovers both by glob.
+
+## Repository layout
+
+```text
+packages/
+  kernel/               errors, ids, time, boundary parsing, text and link safety
+  engine/               vocabulary, contracts, tick/poll/read/deliver handlers, routing and pacing policy
+  llm/                  model client and provider adapters
+  locale/               packs: site copy, labels, writing rules
+  ui/                   server-rendered layout and components
+  site/                 timeline, entry and status pages; mounts source pages
+  source-changelog/     pages and GitHub projects
+  source-hn/
+  source-x/
+  source-submissions/
+  output-discord/
+  output-slack/
+platforms/
+  memory/               in-process platform for tests and local runs
+  cloudflare/
+deployments/
+  personal/
+```
+
+Every source package has the same files: `index.ts` (factory), `config.ts`, `poll.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, optional `pages/`, fixtures and a README.
+
+### Dependency rule
+
+| Package | May import |
+| --- | --- |
+| `kernel` | nothing |
+| `engine` | `kernel` |
+| `llm`, `locale`, `ui` | `kernel`, `engine` |
+| `source-*` | `kernel`, `engine`, `llm`, `locale`, `ui` |
+| `output-*` | `kernel`, `engine`, `locale` |
+| `site` | `kernel`, `engine`, `locale`, `ui` |
+| `platforms/*` | `kernel`, `engine` |
+| `deployments/*` | anything |
+
+A source never imports another source, an output, a platform or a deployment. Lint enforces the table per workspace package, and a fixture that breaks it must fail.
+
+## Testing
+
+The standard Node test runner, offline. Each package keeps its tests and fixtures beside its code, so changing one source runs one package's tests. The engine exports contract suites that every platform's stores must pass, and one end-to-end test runs the whole flow on the memory platform with a fake model and a fake output.
+
+## Build order
+
+1. Skeleton: tooling, `kernel`, `engine` contracts, memory platform, lint boundaries.
+2. First slice on the memory platform: one changelog page through read, verdict, dry-run delivery and the entry page.
+3. Cloudflare platform and the first personal deployment.
+4. The rest of the changelog family and GitHub projects.
+5. Hacker News, with its trend page.
+6. Timeline, status page and visual design.
+7. X accounts.
+8. Submissions.
+
+## Deliberately not built
+
+Translation and polish stages, per-language documents, a configuration database and its admin and drift tooling, a generic item state machine, clustering, budgets, update alerts, more than one storage adapter before a second platform exists, and Discord as an event source.
+
+## Open questions
+
+1. How selected X accounts are listed: the predecessor can read one known post but cannot list an account's posts.
+2. Whether an always-on event listener is ever needed; nothing in this design depends on one.
