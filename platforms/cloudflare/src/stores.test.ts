@@ -96,7 +96,33 @@ test("a state key keeps a NUL character and sorts by code point around it", asyn
 test("a timeline cursor that this store did not issue is invalid data", async () => {
   const db = nodeSqliteDriver();
   await migrate(db, manualClock(TEST_EPOCH));
-  await assert.rejects(d1EngineStore(db).listTimeline({ limit: 1, cursor: "nope" }), {
-    code: "invalid_data",
+  const store = d1EngineStore(db);
+  const id = "a".repeat(64);
+  const malformed = [
+    "",
+    "nope",
+    `${TEST_EPOCH}`,
+    `${TEST_EPOCH}:`,
+    `${TEST_EPOCH}:abc`,
+    `${TEST_EPOCH}:${id.toUpperCase()}`,
+    `${TEST_EPOCH}:${id}:extra`,
+    ` ${TEST_EPOCH}:${id}`,
+    `-1:${id}`,
+    `1.5:${id}`,
+    `1e3:${id}`,
+    `${"9".repeat(30)}:${id}`,
+    `${TEST_EPOCH}:${id}\n`,
+    "'; DROP TABLE entries; --",
+  ];
+  for (const cursor of malformed) {
+    await assert.rejects(
+      store.listTimeline({ limit: 1, cursor }),
+      { code: "invalid_data" },
+      cursor,
+    );
+  }
+  assert.deepStrictEqual(await store.listTimeline({ limit: 1, cursor: `${TEST_EPOCH}:${id}` }), {
+    entries: [],
+    cursor: null,
   });
 });
