@@ -40,3 +40,53 @@ test("fakeFetch rejects with a canned error or for an unknown URL, and records b
   fetch.on("https://example.com/down", { body: "back" });
   assert.equal(await (await fetch("https://example.com/down")).text(), "back");
 });
+
+test("fakeFetch follows a canned redirect and records each hop", async () => {
+  const fetch = fakeFetch({
+    "https://example.com/old": { status: 301, headers: { location: "/new" } },
+    "https://example.com/new": { status: 303, headers: { location: "https://cdn.example.net/x" } },
+    "https://cdn.example.net/x": { body: "moved" },
+  });
+  const init = {
+    method: "POST",
+    body: "{}",
+    headers: { Authorization: "Bearer t", cookie: "c", accept: "text/plain" },
+  };
+  assert.equal(await (await fetch("https://example.com/old", init)).text(), "moved");
+  assert.deepStrictEqual(fetch.calls, [
+    { url: "https://example.com/old", init },
+    {
+      url: "https://example.com/new",
+      init: {
+        method: "GET",
+        headers: { Authorization: "Bearer t", cookie: "c", accept: "text/plain" },
+      },
+    },
+    {
+      url: "https://cdn.example.net/x",
+      init: { method: "GET", headers: { accept: "text/plain" } },
+    },
+  ]);
+});
+
+test("fakeFetch keeps the method on 307 and 308 and returns a 3xx without a location", async () => {
+  const fetch = fakeFetch({
+    "https://example.com/a": { status: 307, headers: { location: "https://example.com/b" } },
+    "https://example.com/b": { status: 302 },
+  });
+  const response = await fetch("https://example.com/a", { method: "PUT", body: "x" });
+  assert.equal(response.status, 302);
+  assert.deepStrictEqual(fetch.calls[1]?.init, { method: "PUT", body: "x", headers: {} });
+});
+
+test("fakeFetch refuses a redirect with redirect error, and past the hop limit", async () => {
+  const fetch = fakeFetch({
+    "https://example.com/loop": { status: 302, headers: { location: "/loop" } },
+  });
+  await assert.rejects(fetch("https://example.com/loop", { redirect: "error" }), {
+    code: "upstream_rejected",
+  });
+  assert.equal(fetch.calls.length, 1);
+  await assert.rejects(fetch("https://example.com/loop"), { code: "upstream_rejected" });
+  assert.equal(fetch.calls.length, 1 + 6);
+});
