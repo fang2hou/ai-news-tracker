@@ -106,7 +106,7 @@ test("under a burst the oldest low-tier rows expire and stay on the timeline", a
   assert.equal(listed.size, 11);
 });
 
-test("quiet hours hold deliveries, release them in tier order and extend their life", async () => {
+test("quiet hours hold deliveries and release them in tier order, never counting toward their life", async () => {
   const source = testSource("alpha", { pollEveryMinutes: 1 });
   const news = testOutput();
   const quiet = { start: "23:00", end: "07:00", timeZone: "UTC" };
@@ -133,13 +133,15 @@ test("quiet hours hold deliveries, release them in tier order and extend their l
     source.publish(key).answer(key, notify(tier));
   }
   await h.minutes(1);
+  // Planned at 23:11 with two hours to live, held by the window until 07:00, sent then.
+  const planned = TEST_EPOCH - 49 * MINUTE;
   const release = TEST_EPOCH + 7 * HOUR;
   for (const key of ["low", "top", "mid"]) {
     const entry = await h.entry("alpha", key);
     const delivery = await h.store.getDelivery(await deliveryId(entry.id, "news"));
     assert.equal(delivery?.state, "pending", key);
-    assert.equal(delivery?.notBefore, release, key);
-    assert.equal(delivery?.expiresAt, release + 2 * HOUR, key);
+    assert.equal(delivery?.notBefore, null, key);
+    assert.equal(delivery?.expiresAt, planned + 2 * HOUR, key);
   }
 
   h.clock.set(release - MINUTE);
@@ -155,7 +157,10 @@ test("quiet hours hold deliveries, release them in tier order and extend their l
   ]);
 });
 
-test("rows planned before a quiet window are not sent inside it", async () => {
+function pacedQuiet(
+  paceMinutes: number,
+  start: number,
+): { h: Harness; source: TestSource; news: TestOutput } {
   const source = testSource("alpha", { pollEveryMinutes: 1 });
   const news = testOutput();
   const h = harness(
@@ -167,16 +172,23 @@ test("rows planned before a quiet window are not sent inside it", async () => {
           from: "alpha",
           to: "news",
           minTier: 1,
-          paceMinutes: 30,
+          paceMinutes,
           quiet: { start: "23:00", end: "07:00", timeZone: "UTC" },
-          expiresAfterHours: 12,
+          expiresAfterHours: 1,
         },
       ],
     },
-    { start: TEST_EPOCH - 70 * MINUTE },
+    { start },
   );
   source.publish("first").answer("first", notify(2));
   source.publish("second").answer("second", notify(1));
+  return { h, source, news };
+}
+
+test("a row planned before the window and held through it is sent after release", async () => {
+  // Planned at 22:50 with an hour to live, paced until 23:20, then held by the window: by 07:00
+  // it has lived ten minutes outside quiet hours.
+  const { h, news } = pacedQuiet(30, TEST_EPOCH - 70 * MINUTE);
   await h.tick();
   await h.drain();
   await h.minutes(8 * 60 + 15);
@@ -184,6 +196,20 @@ test("rows planned before a quiet window are not sent inside it", async () => {
     ["first", -70],
     ["second", 420],
   ]);
+});
+
+test("a row that had already used up its life before the window still expires", async () => {
+  // Planned at 21:00 with an hour to live and paced until midnight: by 07:00 it has lived two
+  // hours outside quiet hours.
+  const { h, news } = pacedQuiet(180, TEST_EPOCH - 3 * HOUR);
+  await h.tick();
+  await h.drain();
+  await h.minutes(10 * 60 + 15);
+  assert.deepEqual(sends(news), [["first", -180]]);
+  const second = await h.entry("alpha", "second");
+  const delivery = await h.store.getDelivery(await deliveryId(second.id, "news"));
+  assert.equal(delivery?.state, "expired");
+  assert.equal(delivery?.updatedAt, TEST_EPOCH + 7 * HOUR);
 });
 
 function twoRoutes(
