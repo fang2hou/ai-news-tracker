@@ -83,7 +83,7 @@ test("a page and its note are read in one deep call that writes the document and
   });
   const entry = submission(PAGE_URL, {
     note: "測定の数字が出ています",
-    submitter: { id: "sato@example.com", name: "佐藤" },
+    submitter: { id: "id-sato-0001", name: "佐藤" },
   });
   const outcome = await readSubmission(ctx, config, entry);
   assert.equal(outcome.kind, "document");

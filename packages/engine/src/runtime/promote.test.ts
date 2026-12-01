@@ -16,7 +16,7 @@ import {
 import type { Harness, TestOutput, TestSource } from "./harness.ts";
 import { PROMOTE_RULE, promotedBy } from "./promote.ts";
 
-const SATO: Identity = { id: "sato@example.com", name: "Sato" };
+const SATO: Identity = { id: "id-sato-0001", name: "Sato" };
 const SUZUKI: Identity = { id: "suzuki", name: "Suzuki" };
 
 interface Setup {
