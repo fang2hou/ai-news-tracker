@@ -247,6 +247,26 @@ test("a slow source never backs off sooner than its interval", async () => {
   assert.equal((await h.store.getSchedule("alpha"))?.nextPollAt, TEST_EPOCH + 2 * HOUR);
 });
 
+test("a poll's deadline is the end of its claim, however long its message waited", async () => {
+  const source = testSource("alpha");
+  const h = single(source);
+  await h.tick();
+  h.clock.advance(2 * MINUTE);
+  const deadlines: number[] = [];
+  const original = source.poll?.bind(source);
+  Object.assign(source, {
+    poll: async (ctx: PollContext<Facts>) => {
+      deadlines.push(ctx.deadline);
+    },
+  });
+  try {
+    await h.handle({ kind: "poll", source: "alpha" });
+  } finally {
+    Object.assign(source, { poll: original });
+  }
+  assert.deepEqual(deadlines, [TEST_EPOCH + 5 * MINUTE]);
+});
+
 test("a poll message without a held claim polls nothing", async () => {
   const source = testSource("alpha").publish("a1");
   const h = single(source);

@@ -130,7 +130,8 @@ export async function poll(rt: Runtime, sourceId: string): Promise<void> {
   }
   const intervalMs = source.pollEveryMinutes * MINUTE;
   const ctx: PollContext<Json> = {
-    ...sourceContext(rt, source, started + rt.timing.pollLeaseMs, log),
+    // Another tick may claim the slot once this claim ends, so the poll must be done by then.
+    ...sourceContext(rt, source, schedule.claimedUntil, log),
     entries: entries(rt, source, log),
   };
   try {
