@@ -102,6 +102,8 @@ pnpm exec wrangler d1 create ai-news-tracker-next-dev
 
 **Success looks like:** a "Successfully created DB" message, followed by a configuration snippet that holds a `database_id` (a UUID).
 
+Before committing, run `git config user.email`. If it is not the personal address this repository's commits use (the author of the latest commit on `main`, `git log -1 --format=%ae main`), stop and ask the owner: AGENTS.md forbids committing under any other identity.
+
 The id goes into `wrangler.jsonc`, at `env.dev.d1_databases[0].database_id`. Replace the value that starts with `PLACEHOLDER-` with it, and change nothing else (do not use `--update-config`). Then commit the change through a pull request:
 
 ```sh
@@ -138,7 +140,7 @@ No dead letter queue is configured. A message that fails three times is dropped,
 
 ### 6. ☁ OWNER CONFIRMS: set the secrets
 
-The owner runs these commands in their own terminal, or the agent runs them in a terminal where the owner types at the prompt. Wrangler asks for each value with hidden input. Never pass a value as an argument, through `echo`, or from a file.
+**The owner runs these five commands in their own interactive terminal**, from `deployments/personal` after `wrangler login` (step 2). The agent does not run them: an agent's shell is not interactive, and Wrangler might read an empty or wrong value from it without complaint. Wrangler asks for each value with hidden input, so no value ever reaches a command line, a file, shell history or a log.
 
 ```sh
 pnpm exec wrangler secret put COMMAND_CODE_API_KEY --env dev
@@ -148,9 +150,9 @@ pnpm exec wrangler secret put DISCORD_NEWS_WEBHOOK --env dev
 pnpm exec wrangler secret list --env dev
 ```
 
-**Success looks like:** each `put` reports success, and `secret list` shows the four names, without their values.
+**Success looks like:** each `put` reports success, and `secret list` shows the four names, without their values. The names do not prove the values are right. The real check is in step 10: no `secret_missing` in the logs after the deploy, and readings made by the Command Code models.
 
-The Worker does not exist yet. If Wrangler offers to create it so that it can hold the secret, answer yes. If it refuses instead, do step 8 first and then come back to this step. Until the secrets exist, reads and GitHub fail with `secret_missing`, and they recover on their own once the secrets are set.
+The Worker does not exist yet. If Wrangler offers to create it so that it can hold the secret, answer yes. If it refuses instead, do step 8 first and then have the owner come back to this step. Until the secrets exist, reads and GitHub fail with `secret_missing`, and they recover on their own once the secrets are set.
 
 ### 7. Bundle without deploying (local)
 
@@ -166,15 +168,6 @@ rm -rf dist
 
 ### 8. ☁ OWNER CONFIRMS: deploy
 
-In a second terminal, start a log capture first. Secret values are redacted by the Worker, but still never paste the raw capture anywhere without checking it.
-
-```sh
-cd deployments/personal
-pnpm exec wrangler tail --env dev --format json > ../../../tail-personal-dev.jsonl
-```
-
-The capture is written outside the repository. Then deploy:
-
 ```sh
 pnpm exec wrangler deploy --env dev
 ```
@@ -188,17 +181,30 @@ If the URL's subdomain is not `fang2hou`, stop and report. The site's canonical 
 
 Always pass `--env dev`. The top level has no bindings.
 
+Right after the deploy, start a log capture in a second terminal and leave it running through steps 9 and 10. The Worker redacts secret values, but still check the capture before pasting any of it anywhere. It is written outside the repository:
+
+```sh
+cd deployments/personal
+pnpm exec wrangler tail --env dev --format json > ../../../tail-personal-dev.jsonl
+```
+
 ### 9. Verify the deployment
 
-Give it five minutes, then check every item below. All of them are read-only. In the commands, `TAIL=../../../tail-personal-dev.jsonl` and `SITE=https://ai-news-tracker-next-dev.fang2hou.workers.dev`. The greps assume `wrangler tail --format json`, where each log line is a JSON string inside the event, so its quotes appear escaped (`\"`). If a count looks wrong, read the capture directly before reporting.
+Give it five minutes, then check every item below. All of them are read-only. In the commands, `TAIL=../../../tail-personal-dev.jsonl` and `SITE=https://ai-news-tracker-next-dev.fang2hou.workers.dev`. The greps assume `wrangler tail --format json`, which prints each event as indented JSON. Each log line is a JSON string inside the event, so its quotes appear escaped (`\"`). If a count looks wrong, read the capture directly before reporting.
 
 1. **The scheduled run.** Tail events whose `event` field is `scheduled` arrive about once a minute:
 
    ```sh
-   grep -c '"cron":"\* \* \* \* \*"' $TAIL
+   grep -c '"cron": *"\* \* \* \* \*"' $TAIL
    ```
 
-   The first invocation logs `worker.ready` with `"applied":["0001_…",…]`, the migrations it applied. Later isolates log `worker.ready` with `"applied":[]`. There is no `worker.migrate_failed` and no `worker.build_failed`:
+   The migrations ran: this lists every migration id (`0001_engine_store` and the later ones).
+
+   ```sh
+   pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command "SELECT id, datetime(applied_at / 1000, 'unixepoch') FROM tracker_migrations"
+   ```
+
+   Each isolate logs `worker.ready` once. The capture started after the deploy, so it may have missed the first one, which carried the applied ids. Later isolates log `"applied":[]`. There is no `worker.migrate_failed` and no `worker.build_failed`:
 
    ```sh
    grep -o '\\"event\\":\\"worker\.[a-z_.]*\\"' $TAIL | sort | uniq -c
@@ -267,7 +273,7 @@ When a command fails or a check does not match, stop and send the owner:
 
 1. The step number and the exact command.
 2. Its full output, with every secret value and webhook URL replaced by `[redacted]`. Account ids and resource ids may stay.
-3. The Worker log lines around the failure, from the tail capture: the events with `"level":"error"` or `"level":"warn"`, and any `exception` outcome. These come from `grep -E '\\"level\\":\\"(error|warn)\\"|"outcome":"exception"' $TAIL`. Check them for secrets before sending.
+3. The Worker log lines around the failure, from the tail capture: the events with `"level":"error"` or `"level":"warn"`, and any `exception` outcome. These come from `grep -E '\\"level\\":\\"(error|warn)\\"|"outcome": *"exception"' $TAIL`. Check them for secrets before sending.
 4. The output of `pnpm exec wrangler deployments list --env dev`, `git rev-parse HEAD` and `pnpm exec wrangler --version`.
 5. The current status page: `curl -s $SITE/status`.
 
