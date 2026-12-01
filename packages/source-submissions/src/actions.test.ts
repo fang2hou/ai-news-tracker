@@ -62,6 +62,7 @@ function fake(identity: Identity | null, secrets: Record<string, string> = {}): 
         return { created: true, entry };
       },
       get: async (key) => entries.get(key) ?? null,
+      reading: async () => null,
       async promote(key, by) {
         promoted.push({ key, by });
         return entries.has(key);

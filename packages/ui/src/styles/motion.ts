@@ -29,6 +29,10 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .field :is(input, textarea) { transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
   .post-form .pill-primary { transition: transform 80ms ease-out, background-color 80ms ease-out; }
   .post-form .pill-primary:active { transform: scale(0.98); }
+  .pill-copy { transition: transform 80ms ease-out, background-color 120ms ease-out; }
+  .pill-copy:active { transform: scale(0.98); }
+  .submit-page > .edge-title { animation: from-left 480ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .side-panel { animation: from-right 480ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms backwards; }
 
   .filter[aria-current="page"] { view-transition-name: filter-current; }
   @view-transition { navigation: auto; }

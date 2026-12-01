@@ -242,6 +242,12 @@ test("an action context holds the source's own state, the secrets, the locale an
   assert.equal(ctx.locale.id, "en");
   assert.deepEqual(ctx.identity, SATO);
   assert.equal(h.engine.actionContext("alpha", null).identity, null);
+  assert.equal(await ctx.entries.reading("missing"), null);
+  await entries(h).propose(seed("r1"));
+  assert.equal(await ctx.entries.reading("r1"), null);
+  await h.drain();
+  const read = await h.entry("alpha", "r1");
+  assert.equal((await ctx.entries.reading("r1"))?.id, read.readingId);
   await ctx.state.put("recent", "k", { n: 1 });
   assert.deepEqual((await h.platform.state("alpha").get("recent", "k"))?.value, { n: 1 });
   assert.equal(await h.platform.state("beta").get("recent", "k"), null);

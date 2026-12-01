@@ -1,5 +1,7 @@
-// The submission page: the form card, the criteria, the recent list with its status cards, and
-// the fields, score bars and bands they are built from.
+// The submission page: the form card, the criteria, the recent list with its status cards, the
+// fields, score bars and bands they are built from, and the side panel. The side panel runs on to
+// the right edge of the window through a box-shadow clipped to its right: unlike a box, a shadow
+// never makes the page wider, so nothing can scroll the page sideways.
 export const submit = `.submit-grid { display: grid; grid-template-columns: minmax(0, 720fr) minmax(0, 420fr); column-gap: 3.75rem; align-items: start; margin-top: 3.25rem; }
 .submit-main { min-width: 0; }
 
@@ -66,8 +68,22 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .score-band-bar { margin-left: auto; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
 .status-card .post-form { margin-top: 1rem; }
 
+.side-panel { position: relative; padding: 2.5rem 0 2.75rem 2.75rem; border-radius: 2.5rem 0 0 2.5rem; background: var(--ink); color: var(--white); box-shadow: 0 0 0 100vw var(--ink); clip-path: inset(0 -100vw 0 0 round 2.5rem 0 0 2.5rem); }
+.side-title { color: var(--gold-3); font-size: 1.375rem; font-weight: 800; line-height: 2.125rem; }
+.side-lede { margin-top: 0.625rem; font-size: 0.875rem; line-height: 1.625rem; }
+.code-block { margin: 1.5rem 0 0; padding: 1rem 1.25rem; overflow-x: auto; border-radius: 1rem; background: var(--ink-pressed); color: var(--gold-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; line-height: 1.4375rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-block code { padding: 0; border: 0; background: none; font: inherit; }
+.pill-copy { margin-top: 1rem; min-height: 2.25rem; padding: 0 1.5rem; border: 0; background: var(--gold-3); color: var(--ink); cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 700; }
+.pill-copy:hover, .pill-copy.copied { background: var(--gold-2); }
+.side-subtitle { margin-top: 2rem; color: var(--gold-3); font-size: 0.875rem; font-weight: 700; line-height: 1.5rem; }
+.name-list { margin: 0.875rem 0 0; }
+.name-list div { display: grid; grid-template-columns: 11.625rem minmax(0, 1fr); column-gap: 0.75rem; padding: 0.5rem 0; }
+.name-list dt { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; line-height: 1.5rem; }
+.name-list dd { margin: 0; color: var(--soft); font-size: 0.8125rem; line-height: 1.5rem; }
+
 @supports (corner-shape: squircle) {
   .form-card { corner-shape: squircle; border-radius: 2.625rem; }
+  .code-block { corner-shape: squircle; border-radius: 1.5rem; }
   .status-card { corner-shape: squircle; border-radius: 2.25rem; }
   .field input, .field textarea, .score-band { corner-shape: squircle; border-radius: 1.3125rem; }
 }
@@ -77,6 +93,9 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
   .form-card { padding: 1.5rem 1.25rem; border-radius: 1.5rem; }
   .form-card .post-form > .pill-primary { width: 100%; }
   .submit-section { margin-top: 2.25rem; }
+  .side-panel { margin-top: 2.25rem; padding: 1.75rem 1.5rem 2rem; border-radius: 1.75rem; }
+  .side-panel { box-shadow: none; clip-path: none; }
+  .name-list div { grid-template-columns: minmax(0, 1fr); padding: 0.375rem 0; }
   .recent-row { grid-template-columns: minmax(0, 1fr); row-gap: 0.625rem; }
   .status { justify-self: start; position: static; }
   .status-card { top: auto; left: 0; right: 0; width: auto; margin-top: 0.625rem; }

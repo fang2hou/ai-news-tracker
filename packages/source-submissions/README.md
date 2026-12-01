@@ -13,7 +13,7 @@ The options are validated when the source is built. An invalid configuration thr
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `access` | Required | `{ passphraseSecret }`: the form asks for the passphrase held in that secret, compared in constant time. `"identity"`: only requests the platform identified may submit. |
+| `access` | Required | `{ passphraseSecret, mcpTokenSecret? }`: the form asks for the passphrase held in `passphraseSecret`, compared in constant time, and the MCP endpoint exists only with `mcpTokenSecret`, whose value callers send as a bearer token. `"identity"`: only requests the platform identified may submit, on the form and over MCP. |
 | `minImportance` | 3 | The importance a submission needs to be published and sent: the predecessor's `push.submission.gate_min_importance`. |
 | `recentLimit` | 50 | How many submissions are remembered, newest first. |
 | `read` | `{ evidenceChars: 12000, pageBytes: 1048576, pageTimeoutMs: 10000 }` | The page one reading sends at most (the predecessor's gate excerpt), and the bounds of the fetch. |
@@ -40,6 +40,30 @@ From the predecessor's `publicPageTarget`, `canonicalPageUrl` and `canonicalItem
 - **X posts:** a post on `x.com` or `twitter.com` (any handle, casing or `mobile.`/`www.` host) is kept as `https://x.com/i/status/<id>`.
 
 The kept form is the entry's key and its `url`.
+
+### MCP
+
+The `mcp` action is a Model Context Protocol endpoint at `/s/submissions/mcp`, mounted on an identity deployment and on a passphrase deployment with `mcpTokenSecret` (`src/actions/mcp.ts`). It was written against the specification's own schema files for 2026-07-28 and 2025-11-25.
+
+- **Transport.** One JSON-RPC message per POST, answered with JSON. There are no sessions, streams or server requests: GET (the site), DELETE and any other method answer 405. The site's write boundary refuses another `Origin` with 403, as the specification requires, and anything but `application/json`.
+- **Who may call.**
+  - A passphrase deployment needs `Authorization: Bearer <token>` matching `mcpTokenSecret`, compared in constant time. An identity deployment needs an identified request.
+  - Anything else is 401 with `WWW-Authenticate: Bearer`, before the message is read. A token secret the platform does not hold refuses every caller and is logged.
+- **Both protocol eras, statelessly.**
+  - **2026-07-28 requests** carry `io.modelcontextprotocol/protocolVersion` and `clientCapabilities` in `params._meta`, and the `MCP-Protocol-Version`, `Mcp-Method` and, for a call, `Mcp-Name` headers. Headers that disagree with the body or are missing are 400 with -32020. Missing capabilities are 400 with -32602. A version this server lacks is 400 with -32022 and the supported list, and a method it lacks is 404 with -32601.
+  - **2026-07-28 methods** are `server/discover`, `tools/list` and `tools/call`. Every result has `resultType: "complete"` and the server info in `_meta`. Discovery and the tool list are cacheable for five minutes, privately, because the list depends on the caller.
+  - **2025-11-25, 2025-06-18 and 2025-03-26 clients** open with `initialize`, which echoes a supported version or offers 2025-11-25, and may then send `ping`, `tools/list` and `tools/call`.
+  - Notifications and client replies are 202.
+- **Tools.** An unknown tool is -32602. Arguments that are not an object are a protocol error. Anything the model can correct, such as a bad link, a long note or an unknown submission, is a result with `isError: true`.
+
+| Tool | Takes | Returns |
+| --- | --- | --- |
+| `submit_item` | `url`, `note?` | `url` (kept form), `created`, `status`, `page`. As the form: proposed and remembered, or the existing entry |
+| `list_submissions` | `limit?` (1 to 50, 20) | The newest, each with `url`, `title`, `status`, `submittedAt`, `submitter`, `importance`, `reason`, `entryUrl`, `page`. An identified caller gets only their own |
+| `get_submission` | `url` | The same, plus the `rubric` with each score and reason, and `minImportance` |
+| `force_publish` | `url` | Listed only for an identified caller. The engine's `promote`, then the same summary |
+
+`reason` is the card's reason code: a rubric dimension, `nothing`, `failed`, `passed` or `promoted`.
 
 ## Entries
 
@@ -167,6 +191,27 @@ The source mounts its index page at `/s/submissions/`, listed in the site naviga
 | `?error=url` | 公開されているページの URL を入力してください | 请输入可公开访问的网页链接 | Enter the URL of a public page |
 | `?error=passphrase` | 合言葉が違います | 投稿口令不正确 | Wrong passphrase |
 | `?error=unavailable` | いまは投稿を受け付けていません | 暂时无法投稿 | Submissions are closed for now |
+
+### The MCP panel
+
+When the endpoint is mounted, the page shows 「MCP から投稿する」 beside the form:
+
+- **The snippet.** The configuration for this site: `mcpServers["ai-news-tracker"].url` is `<origin>/s/submissions/mcp` on the origin the page was requested on. On a passphrase deployment it also has `headers.Authorization` with `Bearer <token>` as a placeholder, because the token is not shown.
+- **Copying.** 「設定をコピー」 copies the snippet. It needs the site script, which shows it; without the script it stays hidden and the snippet can still be selected.
+- **The tools.** The tools the reader can call, with `force_publish` only for an identified reader.
+- **Layout and motion.** The panel runs to the right edge of the window like the timeline's board, slides in from the right 80 ms after the gold heading slides in from the left (480 ms each), and becomes a card from 720 px down. The copy button shrinks while pressed and reads 「コピーしました」 for two seconds.
+
+| Text | ja | zh-CN | en |
+| --- | --- | --- | --- |
+| Title | MCP から投稿する | 通过 MCP 投稿 | Submit over MCP |
+| Line | エディタやエージェントから、会話の流れのまま投稿できます。 | 在编辑器或智能体里，不用离开对话就能投稿。 | Submit from your editor or agent without leaving the conversation. |
+| Copy | 設定をコピー | 复制配置 | Copy config |
+| Copied | コピーしました | 已复制 | Copied |
+| Tools | 使えるツール | 可用的工具 | Tools you can use |
+| `submit_item` | 記事を投稿する | 投稿文章 | Submit an article |
+| `list_submissions` | 自分の投稿を確認する | 查看自己的投稿 | Check your submissions |
+| `get_submission` | 審査の結果を見る | 查看审核结果 | See how one was judged |
+| `force_publish` | 見送られた投稿を配信する | 推送未收录的投稿 | Send a declined submission |
 
 ## State
 

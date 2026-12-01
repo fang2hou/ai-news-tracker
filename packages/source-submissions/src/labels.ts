@@ -1,6 +1,8 @@
 import type { RubricDimension } from "@tracker/editorial";
 import type { LocaleId } from "@tracker/engine";
 
+import type { McpTool } from "./actions/mcp.ts";
+
 // Reader-facing terms only this source uses. The record types make a missing locale or key a
 // type error.
 
@@ -98,6 +100,15 @@ export interface PageLabels {
   readonly bar: string;
   readonly force: string;
   readonly errors: Readonly<Record<FormErrorCode, string>>;
+  readonly mcp: {
+    readonly title: string;
+    readonly lede: string;
+    readonly copy: string;
+    // What the copy button reads for a moment after copying.
+    readonly copied: string;
+    readonly tools: string;
+    readonly toolText: Readonly<Record<McpTool, string>>;
+  };
 }
 
 // The submission page. The Japanese is the design's own (07 投稿); the other locales are written
@@ -141,6 +152,19 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
       passphrase: "合言葉が違います",
       unavailable: "いまは投稿を受け付けていません",
     },
+    mcp: {
+      title: "MCP から投稿する",
+      lede: "エディタやエージェントから、会話の流れのまま投稿できます。",
+      copy: "設定をコピー",
+      copied: "コピーしました",
+      tools: "使えるツール",
+      toolText: {
+        submit_item: "記事を投稿する",
+        list_submissions: "自分の投稿を確認する",
+        get_submission: "審査の結果を見る",
+        force_publish: "見送られた投稿を配信する",
+      },
+    },
   },
   "zh-CN": {
     nav: "投稿",
@@ -180,6 +204,19 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
       passphrase: "投稿口令不正确",
       unavailable: "暂时无法投稿",
     },
+    mcp: {
+      title: "通过 MCP 投稿",
+      lede: "在编辑器或智能体里，不用离开对话就能投稿。",
+      copy: "复制配置",
+      copied: "已复制",
+      tools: "可用的工具",
+      toolText: {
+        submit_item: "投稿文章",
+        list_submissions: "查看自己的投稿",
+        get_submission: "查看审核结果",
+        force_publish: "推送未收录的投稿",
+      },
+    },
   },
   en: {
     nav: "Submit",
@@ -218,6 +255,19 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
       url: "Enter the URL of a public page",
       passphrase: "Wrong passphrase",
       unavailable: "Submissions are closed for now",
+    },
+    mcp: {
+      title: "Submit over MCP",
+      lede: "Submit from your editor or agent without leaving the conversation.",
+      copy: "Copy config",
+      copied: "Copied",
+      tools: "Tools you can use",
+      toolText: {
+        submit_item: "Submit an article",
+        list_submissions: "Check your submissions",
+        get_submission: "See how one was judged",
+        force_publish: "Send a declined submission",
+      },
     },
   },
 };

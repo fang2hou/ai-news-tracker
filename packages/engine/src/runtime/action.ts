@@ -34,6 +34,11 @@ export function actionContext(
     entries: {
       propose: (seed) => proposeEntry(rt, source, log, seed),
       get: (key) => sourceEntry(rt, source, key),
+      async reading(key) {
+        const entry = await sourceEntry(rt, source, key);
+        if (entry === null || entry.readingId === null) return null;
+        return platform.store.getReading(entry.readingId);
+      },
       promote: (key, by) => promote(rt, source, key, by, log),
     },
   };

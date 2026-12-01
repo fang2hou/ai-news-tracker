@@ -98,6 +98,7 @@ function contexts(asked: { source: string; identity: Identity | null }[]) {
       entries: {
         propose: () => Promise.reject(new AppError("internal", "not here")),
         get: () => Promise.resolve(null),
+        reading: () => Promise.resolve(null),
         promote: () => Promise.resolve(false),
       },
     };

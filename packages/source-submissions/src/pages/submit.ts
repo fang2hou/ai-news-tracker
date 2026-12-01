@@ -1,9 +1,8 @@
-import { RUBRIC_DIMENSIONS, rubricImportance } from "@tracker/editorial";
+import { RUBRIC_DIMENSIONS } from "@tracker/editorial";
 import { entryPath } from "@tracker/engine";
-import type { Entry, PageContext, Reading, SourcePage } from "@tracker/engine";
+import type { PageContext, SourcePage } from "@tracker/engine";
 import { formatDateTime, formatRelativeTime } from "@tracker/locale";
 import {
-  displayHost,
   dotList,
   edgeTitle,
   hiddenField,
@@ -11,6 +10,9 @@ import {
   nothing,
   notice,
   postForm,
+  codeBlock,
+  copyButton,
+  nameList,
   scoreBand,
   scoreRow,
   statusCard,
@@ -22,80 +24,33 @@ import {
 import type { Html } from "@tracker/ui";
 
 import { rowAnchor } from "../actions/form.ts";
+import { callableTools, mcpEnabled } from "../actions/mcp.ts";
 import type { SubmissionsConfig } from "../config.ts";
-import { decideSubmission } from "../decide.ts";
-import { MAX_NOTE_CHARS, factsSchema } from "../facts.ts";
-import type { Facts } from "../facts.ts";
-import { judgmentSchema, scoresOf, weakestDimension } from "../judgment.ts";
-import type { Judgment } from "../judgment.ts";
+import { MAX_NOTE_CHARS } from "../facts.ts";
 import { DIMENSION_LABELS, PAGE_LABELS, PAGE_NAV, fill } from "../labels.ts";
-import type { CardReason, FormErrorCode, PageLabels, StatusCode } from "../labels.ts";
+import type { FormErrorCode, PageLabels, StatusCode } from "../labels.ts";
 import { submittedLink } from "../link.ts";
 import { recentSubmissions } from "../recent.ts";
+import { importanceOf, reasonOf, statusOf, submissionOf, titleOf } from "../view.ts";
+import type { Submission } from "../view.ts";
 
 // The newest submissions the page lists.
 const SHOWN = 10;
 const FORM_ERRORS: readonly FormErrorCode[] = ["url", "passphrase", "unavailable"];
 
-interface Row {
-  readonly entry: Entry;
-  readonly facts: Facts | null;
-  readonly reading: Reading | null;
-  readonly judgment: Judgment | null;
-}
-
-function statusOf(entry: Entry): StatusCode {
-  if (entry.listedAt !== null) return "published";
-  if (entry.outcome === null && (entry.status === "queued" || entry.status === "reading")) {
-    return "pending";
-  }
-  return "declined";
-}
-
-async function rowOf(ctx: PageContext, key: string): Promise<Row | null> {
-  const entry = await ctx.entries.get(key);
-  if (entry === null) return null;
-  const reading = await ctx.entries.reading(key);
-  const facts = factsSchema.safeParse(entry.facts);
-  const judgment =
-    reading === null || reading.document === null
-      ? null
-      : judgmentSchema.safeParse(reading.judgment);
-  return {
-    entry,
-    facts: facts.success ? facts.data : null,
-    reading,
-    judgment: judgment !== null && judgment.success ? judgment.data : null,
-  };
-}
-
 // The newest submissions, with the one the reader was sent back to first when it is older.
-async function rows(ctx: PageContext, focus: string | null): Promise<Row[]> {
+async function rows(ctx: PageContext, focus: string | null): Promise<Submission[]> {
   const keys = (await recentSubmissions(ctx.state, SHOWN)).map((row) => row.key);
   if (focus !== null && !keys.includes(focus)) keys.unshift(focus);
-  const found = await Promise.all(keys.map((key) => rowOf(ctx, key)));
-  return found.filter((row): row is Row => row !== null);
-}
-
-function reasonOf(config: SubmissionsConfig, row: Row, status: StatusCode): CardReason {
-  if (row.judgment === null) {
-    return row.reading === null || row.reading.nothingReason === null ? "failed" : "nothing";
-  }
-  if (status === "declined") return weakestDimension(row.judgment);
-  const decided = decideSubmission(config, {
-    facts: row.facts ?? { note: null, submitter: null },
-    tags: [],
-    publishedAt: null,
-    judgment: row.judgment,
-  });
-  return decided.outcome === "notify" ? "passed" : "promoted";
+  const found = await Promise.all(keys.map((key) => submissionOf(ctx.entries, key)));
+  return found.filter((row): row is Submission => row !== null);
 }
 
 function cardOf(
   ctx: PageContext,
   config: SubmissionsConfig,
   labels: PageLabels,
-  row: Row,
+  row: Submission,
   status: StatusCode,
 ): Html {
   if (status === "pending") return html`<p class="card-reason">${labels.pending}</p>`;
@@ -104,7 +59,7 @@ function cardOf(
   const forcible =
     status === "declined" && judgment !== null && ctx.identity !== null && row.reading !== null;
   return html`<p class="card-title">${labels.cardTitle[status]}</p>
-    <p class="card-reason">${labels.reasons[reasonOf(config, row, status)]}</p>
+    <p class="card-reason">${labels.reasons[reasonOf(config, row) ?? "failed"]}</p>
     ${
       judgment === null
         ? nothing
@@ -115,7 +70,7 @@ function cardOf(
             </dl>
             ${scoreBand(
               labels.importance,
-              fill(labels.importanceValue, { importance: rubricImportance(scoresOf(judgment)) }),
+              fill(labels.importanceValue, { importance: importanceOf(judgment) }),
               fill(labels.bar, { min: config.minImportance }),
             )}`
     }
@@ -126,18 +81,11 @@ function cardOf(
     }`;
 }
 
-function titleOf(row: Row): string {
-  const headline = row.reading?.document?.headline;
-  if (headline !== undefined) return headline;
-  const url = new URL(row.entry.url);
-  return `${displayHost(url.href)}${url.pathname === "/" ? "" : url.pathname}`;
-}
-
 function recentRow(
   ctx: PageContext,
   config: SubmissionsConfig,
   labels: PageLabels,
-  row: Row,
+  row: Submission,
   focus: string | null,
 ): Html {
   const status = statusOf(row.entry);
@@ -209,6 +157,31 @@ function form(
   </section>`;
 }
 
+// How an MCP client is pointed at this site: the endpoint on the origin the reader used, and on a
+// passphrase deployment the bearer token, which only its holder knows, as a placeholder.
+function mcpPanel(
+  ctx: PageContext,
+  config: SubmissionsConfig,
+  labels: PageLabels,
+  origin: string,
+): Html {
+  const server = {
+    url: `${origin}/s/submissions/mcp`,
+    ...(config.access === "identity" ? {} : { headers: { Authorization: "Bearer <token>" } }),
+  };
+  const snippet = JSON.stringify({ mcpServers: { "ai-news-tracker": server } }, null, 2);
+  return html`<aside class="side-panel" aria-labelledby="mcp-title">
+    <h2 id="mcp-title" class="side-title">${labels.mcp.title}</h2>
+    <p class="side-lede">${labels.mcp.lede}</p>
+    ${codeBlock("mcp-config", snippet)}
+    ${copyButton("mcp-config", labels.mcp.copy, labels.mcp.copied)}
+    <h3 class="side-subtitle">${labels.mcp.tools}</h3>
+    ${nameList(
+      callableTools(ctx.identity).map((name) => ({ name, text: labels.mcp.toolText[name] })),
+    )}
+  </aside>`;
+}
+
 /**
  * The submission page at `/s/submissions/`: the form, the criteria, and the newest submissions,
  * each with a status that opens its review card. A reader sent back by an action sees the
@@ -228,7 +201,8 @@ export function submitPage(config: SubmissionsConfig): SourcePage {
       const focus = error === null ? (submittedLink(asked)?.url ?? null) : null;
       const shown = await rows(ctx, focus);
       const canSubmit = config.access !== "identity" || ctx.identity !== null;
-      const markup = html`${edgeTitle(labels.title)}
+      const markup = html`<div class="submit-page">
+        ${edgeTitle(labels.title)}
         <div class="submit-grid">
           <div class="submit-main">
             ${canSubmit ? form(config, labels, error, error === null ? "" : asked) : nothing}
@@ -247,7 +221,9 @@ export function submitPage(config: SubmissionsConfig): SourcePage {
                   </section>`
             }
           </div>
-        </div>`;
+          ${mcpEnabled(config) ? mcpPanel(ctx, config, labels, request.url.origin) : nothing}
+        </div>
+      </div>`;
       return { title: labels.nav, html: await toSafeHtml(markup) };
     },
   };

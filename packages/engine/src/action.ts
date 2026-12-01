@@ -1,7 +1,7 @@
 import type { Json, Logger } from "@tracker/kernel";
 
 import type { LocalePack, Secrets, SourceState } from "./ports.ts";
-import type { Entry, EntrySeed, Identity } from "./records.ts";
+import type { Entry, EntrySeed, Identity, Reading } from "./records.ts";
 
 /**
  * A request a source accepts that changes something, served at `/s/<sourceId>/<actionName>` for
@@ -35,6 +35,8 @@ export interface ActionContext<Facts = Json> {
       seed: EntrySeed<Facts>,
     ): Promise<{ readonly created: boolean; readonly entry: Entry<Facts> }>;
     get(key: string): Promise<Entry<Facts> | null>;
+    // The entry's current reading, or null when it has none. Read only, as on a page.
+    reading(key: string): Promise<Reading | null>;
     /**
      * Publishes and notifies the entry whatever its verdict said: appends a verdict under the
      * engine's `engine.promote` rule naming `by`, lists the entry, and plans its deliveries as a
