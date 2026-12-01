@@ -11,6 +11,8 @@ export { notice, pageHead } from "./notice.ts";
 export { embedSafeHtml, toSafeHtml } from "./safe.ts";
 export { documentShell } from "./shell.ts";
 export type { NavItem, OpenGraph, ShellProps } from "./shell.ts";
+export { sparkline, sparklineLabel, trendOf } from "./sparkline.ts";
+export type { SparklineProps, SparklineText, Trend } from "./sparkline.ts";
 export { pageStylesheet, stylesheet } from "./styles.ts";
 export { dataTable } from "./table.ts";
 export type { TableColumn, TableProps } from "./table.ts";

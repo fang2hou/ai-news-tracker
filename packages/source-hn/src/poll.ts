@@ -21,7 +21,7 @@ import {
   scaleByActivity,
   scoreStory,
 } from "./scoring.ts";
-import type { Sampled, Sample } from "./scoring.ts";
+import type { Sampled, Sample, Scoring } from "./scoring.ts";
 import {
   BOARD_KEY,
   META,
@@ -30,7 +30,9 @@ import {
   TRACK,
   URLS,
   getRow,
+  extendLine,
   keepSamples,
+  lastHeat,
   publishedRowSchema,
   readRow,
   readingRowSchema,
@@ -40,7 +42,7 @@ import {
   trackRowSchema,
   urlRowSchema,
 } from "./state.ts";
-import type { Board, PublishedRow, Row, StoredVerdict, TrackRow } from "./state.ts";
+import type { Board, LinePoint, PublishedRow, Row, StoredVerdict, TrackRow } from "./state.ts";
 import { canonicalUrl } from "./text.ts";
 
 const MINUTE_MS = 60_000;
@@ -178,12 +180,14 @@ function followed(
   const candidates: { id: number; published: boolean; heat: number }[] = [];
   for (const [id, row] of published) {
     if (board.has(id) || !fresh(row.value)) continue;
-    candidates.push({ id, published: true, heat: row.value.heat });
+    candidates.push({ id, published: true, heat: lastHeat(row.value) });
   }
   for (const [id, row] of tracked) {
     if (board.has(id) || published.has(id)) continue;
     if (!fresh(row.value)) drop.push(id);
-    else if (!row.value.belowBoard) candidates.push({ id, published: false, heat: row.value.heat });
+    else if (!row.value.belowBoard) {
+      candidates.push({ id, published: false, heat: lastHeat(row.value) });
+    }
   }
   if (config.bulk === false) return { follow: [], drop };
   candidates.sort(
@@ -433,6 +437,41 @@ function observe(one: Seen, watched: Watched, config: HnConfig): Observed {
 
 const round = (heat: number): number => Math.round(heat * 10) / 10;
 
+const heats = (line: readonly LinePoint[]): number[] => line.map(([, heat]) => heat);
+
+// Published stories off the board, for the trend page's list of stories that left it: the most
+// recently proposed `top`, with what this poll wrote for them.
+function leftBoard(
+  config: HnConfig,
+  scoring: Scoring,
+  board: ReadonlyMap<number, number>,
+  published: ReadonlyMap<number, Row<PublishedRow>>,
+  written: ReadonlyMap<number, PublishedRow>,
+): Board["left"] {
+  const latest = new Map([...published].map(([id, row]) => [id, row.value]));
+  for (const [id, row] of written) latest.set(id, row);
+  return [...latest.values()]
+    .filter((row) => !board.has(row.id))
+    .toSorted((a, b) => b.proposedAt - a.proposedAt || b.id - a.id)
+    .slice(0, config.top)
+    .map((row) => {
+      const heat = lastHeat(row);
+      const [, , points = 0, comments = 0] = row.samples.at(-1) ?? [];
+      return {
+        id: row.id,
+        title: row.title,
+        url: row.url,
+        discussionUrl: discussionUrl(row.id),
+        points,
+        comments,
+        heat,
+        level: heatLevel(heat, scoring.heatLevels),
+        line: heats(row.line),
+        proposedAt: row.proposedAt,
+      };
+    });
+}
+
 /**
  * One poll of Hacker News. See README.md for the steps, the requests, the state they keep and
  * the rules they apply. The official list failing, or no board story being readable, fails the
@@ -498,6 +537,7 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
   let proposed = 0;
   let dropped = 0;
   const refreshable: Observed[] = [];
+  const written = new Map<number, PublishedRow>();
 
   // A story found only by the scan that the scan no longer returns has fallen below its floors,
   // aged past its window or off its page: it is no longer a candidate.
@@ -533,6 +573,13 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
     const relevance: Relevance | null = verdict?.label ?? null;
     const weight = relevanceWeight(relevance, config.relevance);
     const heat = heatOf(sampled.sample, scoring, weight);
+    // The display history gains a point with each new sample; scoring never reads it.
+    const before = watched.row?.value.line ?? [];
+    const newest = one.samples.at(-1);
+    const line =
+      one.appended && newest !== undefined
+        ? extendLine(before, [newest.at, round(heat), newest.points])
+        : before;
     const fields = {
       id: story.id,
       title: story.title,
@@ -540,7 +587,7 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
       publishedAt: story.publishedAt,
       samples: one.samples.map(toTuple),
       verdict,
-      heat: round(heat),
+      line,
     };
     let isPublished = watched.kind === "published";
 
@@ -552,6 +599,7 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
           ifVersion: watched.row.version,
           expiresAt: expiry(config, sampledAt),
         }));
+      if (one.appended && fresh) written.set(story.id, value);
       if (fresh) refreshable.push(one);
     } else {
       const belowBoard = probeOnly(one);
@@ -598,6 +646,7 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
           ifVersion: 0,
           expiresAt: expiry(config, sampledAt),
         });
+        written.set(story.id, value);
         await ctx.state.delete(TRACK, key);
         isPublished = true;
         if (created) proposed += 1;
@@ -634,6 +683,7 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
         comments: story.comments,
         heat,
         level: heatLevel(heat, scoring.heatLevels),
+        line: heats(line),
         relevance,
         published: isPublished,
       });
@@ -653,6 +703,7 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
     const value: Board = {
       at: sampledAt,
       stories: board.toSorted((a, b) => a.rank - b.rank),
+      left: leftBoard(config, scoring, ranks, published, written),
     };
     await ctx.state.put(META, BOARD_KEY, value);
   }

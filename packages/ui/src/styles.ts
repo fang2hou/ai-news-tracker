@@ -200,6 +200,12 @@ export const pageStylesheet = `
 .cell-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.375rem; justify-items: start; }
 .cell-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; }
 .cell-note { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
+.sparkline { display: inline-block; vertical-align: middle; color: var(--gold-ink); line-height: 0; }
+.sparkline svg { display: block; overflow: visible; }
+.sparkline-empty { color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
+.section-head { margin: 2.5rem 0 1rem; }
+.section-head h2 { font-size: 1.25rem; }
+.section-head p { margin-top: 0.375rem; color: var(--muted); }
 @media (max-width: 47.99rem) {
   .data-table-wrap { overflow: visible; background: none; border: 0; border-radius: 0; }
   .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }

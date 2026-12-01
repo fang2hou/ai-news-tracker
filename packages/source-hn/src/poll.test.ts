@@ -317,7 +317,7 @@ async function tracked(
     publishedAt,
     samples: [],
     verdict: null,
-    heat: extra.heat ?? 0,
+    line: extra.heat === undefined ? [] : [[publishedAt, extra.heat, 0]],
     belowBoard: extra.belowBoard ?? false,
   });
 }
@@ -716,7 +716,7 @@ test("the follow limit keeps published stories first, then the hottest, and drop
     publishedAt: posted,
     samples: [],
     verdict: null,
-    heat: 0,
+    line: [],
     proposedAt: START - MINUTE,
   });
   h.up.set(5, { publishedAt: posted });
@@ -851,7 +851,7 @@ test("polls over the recorded series propose each story at the poll its gate ope
       const row = await trackRow(h.state, sparse.id);
       const heat: number | undefined = poll.stories[String(sparse.id)]?.heat;
       assert.ok(heat !== undefined);
-      assert.ok(Math.abs((row?.heat ?? -1) - heat) < 0.05, `heat of 1006 at ${index}`);
+      assert.ok(Math.abs((row?.line.at(-1)?.[1] ?? -1) - heat) < 0.05, `heat of 1006 at ${index}`);
     }
   }
   assert.deepEqual(Object.fromEntries(proposedAt), { "1002": 1, "1001": 7, "1003": 12 });
@@ -1207,4 +1207,51 @@ test("the state stays bounded over many polls with a churning board", async () =
     assert.ok(row.samples.length <= sampleCap(h.config));
   }
   assert.deepEqual(await keys(h.state, META), [BOARD_KEY]);
+});
+
+test("each new sample adds to a story's display history, which follows it off the board and onto the board's list of stories that left it", async () => {
+  const h = harness({ top: 2, productReleases: false });
+  const posted = START - HOUR;
+  for (const id of [2, 3]) h.up.set(id);
+  h.up.state.board = [1, 2];
+  for (let poll = 0; poll < 4; poll++) {
+    h.up.set(1, { points: 40 + poll * 60, comments: 5 + poll * 30, publishedAt: posted });
+    await h.poll({ at: START + poll * STEP });
+  }
+  assert.equal(h.recording.proposals.length, 1);
+  const onBoard = await board(h.state);
+  const row = await publishedRow(h.state, 1);
+  // Four samples in the first two 15-minute slots: the latest of each slot is kept.
+  assert.deepEqual(
+    row?.line.map(([at, , points]) => [(at - START) / MINUTE, points]),
+    [
+      [10, 160],
+      [15, 220],
+    ],
+  );
+  assert.deepEqual(
+    onBoard?.stories.find((one) => one.id === 1)?.line,
+    row?.line.map(([, heat]) => heat),
+  );
+  const shown = onBoard?.stories.find((one) => one.id === 1)?.heat ?? -1;
+  assert.equal(Math.round(shown * 10) / 10, row?.line.at(-1)?.[1]);
+  assert.deepEqual(onBoard?.left, []);
+
+  // Off the board it is followed, and its line keeps growing while its numbers move.
+  h.up.state.board = [2, 3];
+  h.up.set(1, { points: 260, comments: 130, publishedAt: posted, updatedAt: START + 6 * STEP });
+  await h.poll({ at: START + 6 * STEP });
+  await h.poll({ at: START + 7 * STEP });
+  const departed = await board(h.state);
+  const [left] = departed?.left ?? [];
+  assert.equal(left?.id, 1);
+  assert.equal(left?.points, 260);
+  assert.equal(left?.proposedAt, START + 2 * STEP);
+  assert.deepEqual(
+    left?.line,
+    (await publishedRow(h.state, 1))?.line.map(([, heat]) => heat),
+  );
+  assert.equal(left?.line.length, 3);
+  // Unmoved numbers add no point.
+  assert.equal((await publishedRow(h.state, 1))?.line.at(-1)?.[0], START + 6 * STEP);
 });

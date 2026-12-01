@@ -1,4 +1,5 @@
 import type { LocaleId } from "@tracker/engine";
+import type { SparklineText } from "@tracker/ui";
 
 import type { Relevance } from "./config.ts";
 
@@ -65,6 +66,10 @@ export interface TrendLabels {
   // Why a delivery was skipped. A code not listed here is shown as it is.
   readonly skipReasons: Readonly<Record<SkipReason, string>>;
   readonly errorCode: string;
+  // The heat line's text alternative: `{first}` and `{latest}` are heat scores.
+  readonly line: SparklineText;
+  // The list of published stories that have left the front page.
+  readonly left: { readonly title: string; readonly lede: string; readonly caption: string };
 }
 
 // The trend page's text. The record type makes a missing locale or key a type error.
@@ -118,6 +123,18 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     },
     skipReasons: { below_tier: "below the route's minimum tier" },
     errorCode: "Error code",
+    line: {
+      rising: "Heat rising from {first} to {latest}",
+      steady: "Heat steady, from {first} to {latest}",
+      falling: "Heat falling from {first} to {latest}",
+      single: "Heat {latest}, one reading so far",
+      empty: "No heat history yet",
+    },
+    left: {
+      title: "Left the front page",
+      lede: "Stories on the timeline that have since left the front page, and how their heat moved.",
+      caption: "Timeline stories that have left the Hacker News front page",
+    },
   },
   ja: {
     nav: "HNトレンド",
@@ -164,6 +181,18 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     },
     skipReasons: { below_tier: "重要度がルートの基準に届かない" },
     errorCode: "エラーコード",
+    line: {
+      rising: "熱量は{first}から{latest}に上昇",
+      steady: "熱量は横ばい（{first}から{latest}）",
+      falling: "熱量は{first}から{latest}に低下",
+      single: "熱量は{latest}（記録はまだ1回分のみ）",
+      empty: "熱量の推移はまだありません",
+    },
+    left: {
+      title: "トップページから外れた記事",
+      lede: "タイムラインに掲載したあと、トップページから外れた記事と、その熱量の推移です。",
+      caption: "トップページから外れた掲載中の記事",
+    },
   },
   "zh-CN": {
     nav: "HN 热榜",
@@ -208,5 +237,17 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     },
     skipReasons: { below_tier: "重要程度低于该路由的推送门槛" },
     errorCode: "错误代码",
+    line: {
+      rising: "热度从 {first} 升至 {latest}",
+      steady: "热度基本持平，从 {first} 到 {latest}",
+      falling: "热度从 {first} 降至 {latest}",
+      single: "热度 {latest}，目前只有一次记录",
+      empty: "暂无热度变化记录",
+    },
+    left: {
+      title: "已离开首页的帖子",
+      lede: "已上时间线、随后离开首页的帖子，以及它们的热度变化。",
+      caption: "已离开 Hacker News 首页的时间线帖子",
+    },
   },
 };

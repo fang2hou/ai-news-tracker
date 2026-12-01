@@ -271,22 +271,24 @@ All rows live in `ctx.state`. The engine namespaces them by source. Every value 
 
 | Partition | Key | Value | Written by | Bound |
 | --- | --- | --- | --- | --- |
-| `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), the heat of the newest sample, `belowBoard` | Poll, with `ifVersion`, when the story gains a sample, a verdict or a place on the board | The board (`top`), at most `followLimit` followed stories, and the scan's candidates (at most 100). A story off the board past `gates.burst.maxAgeHours` (24 h), past the follow limit, or no longer returned by the scan is dropped, and a dead or deleted story at once. |
+| `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), the display history, `belowBoard` | Poll, with `ifVersion`, when the story gains a sample, a verdict or a place on the board | The board (`top`), at most `followLimit` followed stories, and the scan's candidates (at most 100). A story off the board past `gates.burst.maxAgeHours` (24 h), past the follow limit, or no longer returned by the scan is dropped, and a dead or deleted story at once. |
 | `published` | Story id, padded | As `track`, plus `proposedAt` | Poll, with `ifVersion`, when the story gains a sample | Stories proposed or sampled in the last `sampleRetentionHours` |
 | `reading` | `<padded id>:<6-digit revision>` | Revision, time, comment count seen, comment ids sent, summary, point texts, discussion summary | Read | One per reading. Expires an hour after the refresh age (25 h after the story was posted). |
 | `url` | SHA-256 of the canonical page address | The story that first claimed it | Poll, create-only (`ifVersion: 0`) | One per story with a link. Expires `sampleRetentionHours` after the story was posted. |
-| `meta` | `board` | The latest completed poll's ranked list: id, rank, title, links, points, comments, heat, level, relevance, published | Poll, only when the poll completes | One row, `top` entries |
+| `meta` | `board` | The latest completed poll's ranked list: id, rank, title, links, points, comments, heat, level, the heats of the display history, relevance, published. Then `left`: the most recently proposed published stories off the board, with the same fields and `proposedAt` | Poll, only when the poll completes | One row, at most `top` entries in each list |
 
 **Samples.** A sample is stored as the tuple `[at, rank, points, comments]`. A story keeps at most `3 × max(ceil(windowMinutes / pollEveryMinutes), velocity floor) + max(gate sample counts) + 1` samples: 25 with the defaults. That is everything the score of its newest sample and the one before it reads, with one to spare, so dropping older samples changes no score. Samples older than `sampleRetentionHours` are dropped too.
+
+**Display history.** Each `track` and `published` row carries `line`, the story's heat over time for readers, separate from the samples: tuples `[at, heat, points]`, where `at` is the sample's time and `heat` is the board heat at that sample, rounded to one decimal. A new sample adds a point; a point in the same 15-minute slot as the newest one replaces it, and points more than 48 hours older than the newest are dropped, so a line holds at most 192 points (about 5 KiB of JSON). A story is followed for at most a day, so a line holds about 96 points in practice. The newest point's heat also ranks the stories for the follow limit. Scoring never reads it. The board copies the heats of each story's line for the trend page.
 
 **Steady state.** In a 72-hour simulation with the default configuration, 12 or 24 new stories reached the board every hour (24 is more churn than the real front page), and every story stayed readable. The values below are the JSON sizes of the stored values:
 
 | Partition | Rows | Size |
 | --- | --- | --- |
-| `track` | ~160: the board, 100 followed, the scan's candidates | ~130 to 145 KiB (~850 B each) |
-| `published` | One per story proposed in the last 72 hours | ~1 KiB each |
+| `track` | ~150: the board, 100 followed, the scan's candidates | ~155 to 250 KiB (1 to 1.6 KiB each, a third of it the display history) |
+| `published` | One per story proposed in the last 72 hours | ~3 KiB each |
 | `url` | One per story seen in the last 72 hours: ~860 at 12 an hour, ~1,730 at 24 | ~20 B each, plus the 64-character key |
-| `meta` | 1 | ~7 KiB |
+| `meta` | 1 | ~25 KiB, most of it the board's lines |
 
 The `track` partition is bounded by the configuration, not by traffic: at most `top + followLimit + 100` rows. Reading rows add about 1 to 2 KiB per reading of a story under 25 hours old.
 
@@ -296,7 +298,9 @@ The `track` partition is bounded by the configuration, not by traffic: at most `
 
 The source mounts one page, `/s/hn/trend` (`src/pages/trend.ts`), listed in the site navigation. It answers one question: what is on the front page right now, how hot each story is, and what the tracker did with it.
 
-- **Rows.** One per ranked story of the latest completed poll's board (`meta/board`), in rank order: rank, the title linking to the story (or to its discussion for a text post) with a link to the discussion, points, comments, the heat score and level, and the relevance label.
+- **Rows.** One per ranked story of the latest completed poll's board (`meta/board`), in rank order: rank, the title linking to the story (or to its discussion for a text post) with a link to the discussion, points, comments, the heat score and level with the heat line, and the relevance label.
+- **Heat line.** A sparkline of the story's display history beside its heat (`sparkline` from `@tracker/ui`): inline SVG with no script, on a fixed 0 to 100 scale so rows compare, with a dot on the latest point. Its text alternative states the trend in words with the first and latest heat: rising, steady (a change of at most 5), or falling; one point and no point have their own sentences.
+- **Left the front page.** Below the board, the published stories that have left it and are on the timeline, from the board's `left` list, most recently proposed first: the title and links, points, comments, heat with its line, and the timeline link. The section is left out when there is none.
 - **Three statuses, kept apart.**
 
   | Column | Shows | From |
@@ -307,7 +311,7 @@ The source mounts one page, `/s/hn/trend` (`src/pages/trend.ts`), listed in the 
 
 - **Stale.** When the board is older than two poll intervals (`2 × pollEveryMinutes`), a notice says so with the board's time.
 - **Empty.** Before the first completed poll, the page says that the board appears after the first one.
-- **Reads.** One `get` of the board, then the entry of each qualified story and the deliveries of each entry whose outcome is `notify`, ten at a time: at most `1 + 2 × top` store reads. The page reads no samples.
+- **Reads.** One `get` of the board, then the entry of each qualified story, the deliveries of each entry whose outcome is `notify`, and the entry of each story that left the board, ten at a time: at most `1 + 3 × top` store reads. The page reads no samples.
 - **Text.** Every word comes from `TREND_LABELS` in `src/labels.ts`, a table over every locale. A skip reason the table does not know is shown as its code.
 - **Layout.** A table on wide screens, one card per story below 48rem (it fits 360 px). The site caches it like its other pages (60 seconds).
 
