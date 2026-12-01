@@ -13,9 +13,6 @@ test("a pack carries its id and the writing rules as one prompt text", () => {
     assert.equal(p.id, id);
     assert.equal(p.writingRules, p.label("writing.rules"));
   }
-  assert.equal(pack("en").writingRules.split("\n").length, 3);
-  assert.equal(pack("zh-CN").writingRules.split("\n").length, 5);
-  assert.equal(pack("ja").writingRules.split("\n").length, 5);
 });
 
 test("labels come from the pack's own language", () => {

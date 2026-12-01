@@ -15,20 +15,20 @@ const ago = (ms: number): number => now - ms;
 
 const relative: readonly (readonly [string, number, Record<LocaleId, string>])[] = [
   ["under a minute", ago(20 * SECOND), { "zh-CN": "现在", ja: "今", en: "now" }],
-  ["minutes", ago(5 * MINUTE), { "zh-CN": "5分钟前", ja: "5 分前", en: "5 minutes ago" }],
+  ["minutes", ago(5 * MINUTE), { "zh-CN": "5分钟前", ja: "5分前", en: "5 minutes ago" }],
   [
     "rounds down",
     ago(3 * HOUR + 59 * MINUTE),
-    { "zh-CN": "3小时前", ja: "3 時間前", en: "3 hours ago" },
+    { "zh-CN": "3小时前", ja: "3時間前", en: "3 hours ago" },
   ],
-  ["one hour", ago(HOUR), { "zh-CN": "1小时前", ja: "1 時間前", en: "1 hour ago" }],
-  ["days", ago(2 * DAY), { "zh-CN": "2天前", ja: "2 日前", en: "2 days ago" }],
-  ["months", ago(65 * DAY), { "zh-CN": "2个月前", ja: "2 か月前", en: "2 months ago" }],
-  ["years", ago(800 * DAY), { "zh-CN": "2年前", ja: "2 年前", en: "2 years ago" }],
+  ["one hour", ago(HOUR), { "zh-CN": "1小时前", ja: "1時間前", en: "1 hour ago" }],
+  ["days", ago(2 * DAY), { "zh-CN": "2天前", ja: "2日前", en: "2 days ago" }],
+  ["months", ago(65 * DAY), { "zh-CN": "2个月前", ja: "2か月前", en: "2 months ago" }],
+  ["years", ago(800 * DAY), { "zh-CN": "2年前", ja: "2年前", en: "2 years ago" }],
   [
     "the future",
     now + 2 * HOUR + 5 * SECOND,
-    { "zh-CN": "2小时后", ja: "2 時間後", en: "in 2 hours" },
+    { "zh-CN": "2小时后", ja: "2時間後", en: "in 2 hours" },
   ],
 ];
 
@@ -39,6 +39,25 @@ for (const [name, time, expected] of relative) {
     }
   });
 }
+
+test("Japanese relative time has no space between the number and the unit", () => {
+  const units: readonly (readonly [number, string, string])[] = [
+    [5 * MINUTE, "5分前", "5分後"],
+    [3 * HOUR, "3時間前", "3時間後"],
+    [2 * DAY, "2日前", "2日後"],
+    [65 * DAY, "2か月前", "2か月後"],
+    [800 * DAY, "2年前", "2年後"],
+  ];
+  for (const [span, past, future] of units) {
+    assert.equal(formatRelativeTime("ja", ago(span), now), past);
+    assert.equal(formatRelativeTime("ja", now + span, now), future);
+  }
+});
+
+test("zh-CN and en keep the spacing Intl produces", () => {
+  assert.equal(formatRelativeTime("zh-CN", now + 2 * DAY, now), "2天后");
+  assert.equal(formatRelativeTime("en", now + 2 * DAY, now), "in 2 days");
+});
 
 test("relative time accepts a Date and rejects an invalid one", () => {
   assert.equal(formatRelativeTime("en", new Date(ago(3 * HOUR)), new Date(now)), "3 hours ago");
