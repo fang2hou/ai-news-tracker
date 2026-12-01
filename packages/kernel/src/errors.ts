@@ -19,6 +19,7 @@ export const ERROR_KINDS = {
   rate_limited: "retryable",
   upstream_unavailable: "retryable",
   invalid_response: "retryable",
+  ai_paused: "retryable",
   outcome_unknown: "ambiguous",
 } as const satisfies Record<string, ErrorKind>;
 

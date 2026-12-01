@@ -86,3 +86,58 @@ export function releaseAt(now: number, quiet: QuietHours | undefined): number {
   const endWall = midnight + (endsTomorrow ? DAY : 0) + end * MINUTE;
   return instantOf(endWall, quiet.timeZone, now);
 }
+
+// No zone changes its offset twice within this, so a probe this far apart sees every change.
+const PROBE = 12 * 60 * MINUTE;
+
+// The first instant after `low` whose offset differs from the one at `low`; `high` has another.
+function offsetChange(low: number, high: number, timeZone: string): number {
+  const offset = offsetAt(low, timeZone);
+  let before = low;
+  let after = high;
+  while (after - before > 1) {
+    const middle = before + Math.floor((after - before) / 2);
+    if (offsetAt(middle, timeZone) === offset) before = middle;
+    else after = middle;
+  }
+  return after;
+}
+
+// How much of the wall-clock span [from, to) the window covers, on every day it touches.
+function wallOverlap(from: number, to: number, quiet: QuietHours): number {
+  const start = minutes(quiet.start) * MINUTE;
+  const end = minutes(quiet.end) * MINUTE;
+  const length = end > start ? end - start : DAY - start + end;
+  let total = 0;
+  for (let day = Math.floor(from / DAY) * DAY - DAY; day < to; day += DAY) {
+    const open = day + start;
+    total += Math.max(0, Math.min(open + length, to) - Math.max(open, from));
+  }
+  return total;
+}
+
+/**
+ * How much of [from, to) falls inside the quiet window, by the same wall clock as `releaseAt`.
+ * Between two clock changes an instant's wall clock is the instant plus a fixed offset, so the
+ * span is cut at every change and each piece is measured on the wall clock.
+ */
+export function quietOverlap(from: number, to: number, quiet: QuietHours | undefined): number {
+  if (quiet === undefined || to <= from) return 0;
+  let total = 0;
+  let pieceStart = from;
+  let offset = offsetAt(from, quiet.timeZone);
+  let probe = from;
+  while (probe < to) {
+    const next = Math.min(probe + PROBE, to);
+    if (offsetAt(next, quiet.timeZone) === offset) {
+      probe = next;
+      continue;
+    }
+    const change = offsetChange(probe, next, quiet.timeZone);
+    total += wallOverlap(pieceStart + offset, change + offset, quiet);
+    pieceStart = change;
+    offset = offsetAt(change, quiet.timeZone);
+    probe = change;
+  }
+  return total + wallOverlap(pieceStart + offset, to + offset, quiet);
+}

@@ -3,7 +3,7 @@ import type { Logger } from "@tracker/kernel";
 
 import type { Document } from "../document.ts";
 import type { Output, OutputMessage, Route } from "../output.ts";
-import { releaseAt } from "../quiet.ts";
+import { quietOverlap, releaseAt } from "../quiet.ts";
 import type { Delivery, Entry } from "../records.ts";
 import { entryUrl } from "../site.ts";
 import { recordFailure, recordSuccess } from "./incidents.ts";
@@ -81,7 +81,10 @@ async function sendOne(job: Delivering, row: Delivery): Promise<boolean> {
   // A deliver incident is the output's: every route to it shares one.
   const stage = { subject: route.to, stage: "deliver" } as const;
   const at = now(rt);
-  if (row.expiresAt <= at) return settle(job, { ...row, state: "expired", updatedAt: at });
+  // Time in quiet hours never counts toward a delivery's life; time behind a pace window does.
+  if (at - quietOverlap(row.createdAt, at, route.quiet) >= row.expiresAt) {
+    return settle(job, { ...row, state: "expired", updatedAt: at });
+  }
 
   const entry = await store.getEntry(row.entryId);
   const readingId = entry?.readingId ?? null;
@@ -176,7 +179,7 @@ export async function deliver(rt: Runtime, id: string): Promise<void> {
 
   const started = now(rt);
   await settleStale(job, started);
-  // Rows planned before a quiet window began wait it out like the ones planned inside it.
+  // Nothing goes out in a quiet window, wherever its rows were planned.
   if (releaseAt(started, route.quiet) > started) return;
 
   const paceMs = (route.paceMinutes ?? 0) * MINUTE;

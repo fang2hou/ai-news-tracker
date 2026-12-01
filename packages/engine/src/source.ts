@@ -34,6 +34,9 @@ export interface BaseContext {
   readonly blobs: BlobStore;
   readonly fetch: GuardedFetch;
   readonly secrets: Secrets;
+  // The deployment's model client. While the platform's AI pause is on, every call rejects with
+  // the retryable `AppError` `ai_paused` and no model is called. A poll should catch it, skip
+  // what needs the model and carry on; a read that meets it is put back until the pause ends.
   readonly llm: Llm;
 }
 

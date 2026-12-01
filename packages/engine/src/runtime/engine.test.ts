@@ -1,18 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isAppError } from "@tracker/kernel";
+import { AppError, isAppError } from "@tracker/kernel";
 
 import { deliveryId } from "../ids.ts";
 import type { Deployment, Output } from "../output.ts";
 import type { Job } from "../records.ts";
-import type { Source } from "../source.ts";
+import type { PollContext, ReadContext, Source } from "../source.ts";
 import { scriptedLlm } from "../testing/llm.ts";
 import { testLocale } from "../testing/locale.ts";
 import { TEST_EPOCH } from "../testing/rows.ts";
 import { createEngine } from "./engine.ts";
 import type { EngineOptions } from "./options.ts";
-import { MINUTE, harness, notify, testOutput, testPlatform, testSource } from "./harness.ts";
+import {
+  MINUTE,
+  harness,
+  judgmentSchema,
+  notify,
+  seed,
+  testOutput,
+  testPlatform,
+  testSource,
+} from "./harness.ts";
 import type { Facts, Harness, Judgment, TestOutput, TestSource } from "./harness.ts";
 
 function oneRoute(source: TestSource, news: TestOutput): Harness {
@@ -142,6 +151,80 @@ test("pausing AI leaves entries queued and pushes them back; resuming reads them
   await h.minutes(5);
   assert.equal(source.reads.length, 1);
   assert.equal((await h.entry("alpha", "a1")).status, "listed");
+});
+
+test("while AI is paused the model rejects every call, so a poll can skip it and carry on", async () => {
+  const source = testSource("alpha");
+  const h = oneRoute(source, testOutput());
+  const errors: unknown[] = [];
+  Object.assign(source, {
+    poll: async (ctx: PollContext<Facts>) => {
+      try {
+        await ctx.llm.object({ role: "fast", system: "s", prompt: "p", schema: judgmentSchema });
+      } catch (error) {
+        errors.push(error);
+      }
+      await ctx.entries.propose(seed("a1"));
+    },
+  });
+  h.platform.paused.ai = true;
+  await h.tick();
+  await h.drain();
+  assert.equal(errors.length, 1);
+  assert.ok(errors[0] instanceof AppError);
+  assert.equal(errors[0].code, "ai_paused");
+  assert.equal(errors[0].kind, "retryable");
+  assert.equal(h.llm.requests.length, 0);
+  assert.equal((await h.entry("alpha", "a1")).status, "queued");
+  assert.equal((await h.store.getSchedule("alpha"))?.consecutiveFailures, 0);
+  assert.deepEqual(await h.store.listOpenIncidents(), []);
+});
+
+test("a read the AI pause interrupts goes back without using an attempt or opening an incident", async () => {
+  const source = testSource("alpha").publish("a1").answer("a1", "llm");
+  const h = oneRoute(source, testOutput());
+  const read = source.read.bind(source);
+  Object.assign(source, {
+    read: (ctx: ReadContext, entry: Parameters<TestSource["read"]>[1]) => {
+      h.platform.paused.ai = true;
+      return read(ctx, entry);
+    },
+  });
+  await h.tick();
+  await h.drain();
+  const held = await h.entry("alpha", "a1");
+  assert.deepEqual(
+    [held.status, held.attempts, held.wakeAt],
+    ["queued", 0, TEST_EPOCH + 10 * MINUTE],
+  );
+  assert.equal(h.llm.requests.length, 0);
+  assert.deepEqual(await h.store.listOpenIncidents(), []);
+
+  Object.assign(source, { read });
+  h.platform.paused.ai = false;
+  h.llm.answer("fast", notify(1));
+  await h.minutes(10);
+  const listed = await h.entry("alpha", "a1");
+  assert.equal(listed.status, "listed");
+  assert.equal(h.llm.requests.length, 1);
+});
+
+test("a poll that lets the pause's error escape fails like any other poll", async () => {
+  const source = testSource("alpha");
+  const h = oneRoute(source, testOutput());
+  Object.assign(source, {
+    poll: async (ctx: PollContext<Facts>) => {
+      await ctx.llm.object({ role: "fast", system: "s", prompt: "p", schema: judgmentSchema });
+    },
+  });
+  h.platform.paused.ai = true;
+  await h.tick();
+  await h.drain();
+  assert.equal((await h.store.getSchedule("alpha"))?.consecutiveFailures, 1);
+  assert.deepEqual(
+    (await h.store.listOpenIncidents()).map((incident) => incident.lastErrorCode),
+    ["ai_paused"],
+  );
 });
 
 test("pausing notifications holds deliveries; resuming sends them", async () => {

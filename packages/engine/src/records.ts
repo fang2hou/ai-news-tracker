@@ -99,6 +99,8 @@ export interface Delivery {
   readonly skippedReason: string | null;
   readonly attempts: number;
   readonly notBefore: number | null;
+  // When the row expires if no quiet hours intervene: at time `t` it has expired once `t` minus
+  // the quiet time since `createdAt` has reached this.
   readonly expiresAt: number;
   readonly dryRun: boolean;
   readonly providerMessageId: string | null;

@@ -103,6 +103,20 @@ async function fail(job: Read, error: unknown): Promise<void> {
   const { rt, claimed, log } = job;
   const failure = asAppError(error);
   const at = now(rt);
+  if (failure.code === "ai_paused") {
+    // The pause began mid-read. The entry goes back as the check before a claim would put it,
+    // without using up an attempt or recording a failure: pausing is not breaking.
+    log.info("engine.read.paused");
+    await finish(job, {
+      ...claimed,
+      status: "queued",
+      attempts: Math.max(0, claimed.attempts - 1),
+      wakeAt: at + AI_PAUSE_MS,
+      updatedAt: at,
+      version: claimed.version + 1,
+    });
+    return;
+  }
   const retry = failure.kind === "retryable" && claimed.attempts < rt.timing.readAttempts;
   const next: Entry = retry
     ? {
@@ -225,8 +239,10 @@ export async function read(rt: Runtime, id: string): Promise<void> {
     return;
   }
   if (entry.status === "listed") {
-    // A read that stopped between listing the entry and planning it, delivered again.
-    await planDeliveries(rt, entry);
+    // Only a read written within the last lease can have stopped between listing the entry and
+    // planning it. An older entry is left alone, so a stray or replayed job never sends old news
+    // on a route added since.
+    if (now(rt) - entry.updatedAt < rt.timing.readLeaseMs) await planDeliveries(rt, entry);
     return;
   }
   const at = now(rt);
