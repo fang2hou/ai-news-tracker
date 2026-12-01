@@ -5,6 +5,8 @@ import { externalButton, pillLink } from "./button.ts";
 import { renderToString } from "./html.ts";
 import { bellIcon, externalLinkIcon, trendingUpIcon } from "./icons.ts";
 import { originMark } from "./origin.ts";
+import { stylesheet } from "./styles.ts";
+import { motion } from "./styles/motion.ts";
 import { signal } from "./tier.ts";
 
 const HOSTILE = `"><script>alert(1)</script>`;
@@ -66,4 +68,26 @@ test("the icons are decorative inline SVG in the text colour", async () => {
     assert.match(out, /stroke="currentColor"/u);
     assert.match(out, /aria-hidden="true"/u);
   }
+});
+
+test("every motion plays only without a reduced-motion preference, and rests in its final state", () => {
+  const open = "@media (prefers-reduced-motion: no-preference) {";
+  const start = motion.indexOf(open);
+  const end = motion.indexOf("\n}\n", start);
+  assert.ok(start >= 0 && end > start);
+  const guarded = motion.slice(start, end);
+  const outside = stylesheet.replace(guarded, "");
+  assert.deepEqual(
+    [...outside.matchAll(/(?:^|[;{\s])(animation|transition)(?:-[a-z-]+)?:\s*([^;}]*)/gmu)]
+      .map((match) => `${match[1] ?? ""}: ${match[2]?.trim() ?? ""}`)
+      .filter(
+        (rule) => !/^animation: none$/u.test(rule) && !/^animation: (200ms|ease-out)$/u.test(rule),
+      ),
+    [],
+  );
+  for (const name of guarded.matchAll(/animation: ([a-z-]+) /gu)) {
+    if (name[1] === "none") continue;
+    assert.match(motion, new RegExp(`@keyframes ${name[1] ?? ""} \\{ from \\{[^}]+\\} \\}`, "u"));
+  }
+  assert.match(guarded, /@view-transition \{ navigation: auto; \}/u);
 });

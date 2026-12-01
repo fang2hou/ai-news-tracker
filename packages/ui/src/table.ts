@@ -8,6 +8,8 @@ export interface TableColumn<Key extends string> {
   readonly numeric?: boolean;
   // The column that heads each card on narrow screens.
   readonly lead?: boolean;
+  // Centred on wide screens, for short states.
+  readonly center?: boolean;
 }
 
 export interface TableProps<Key extends string> {
@@ -18,7 +20,11 @@ export interface TableProps<Key extends string> {
 }
 
 function classes(column: TableColumn<string>): string {
-  return [column.numeric === true ? "num" : "", column.lead === true ? "lead" : ""]
+  return [
+    column.numeric === true ? "num" : "",
+    column.lead === true ? "lead" : "",
+    column.center === true ? "center" : "",
+  ]
     .filter((name) => name !== "")
     .join(" ");
 }

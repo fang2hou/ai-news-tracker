@@ -162,7 +162,7 @@ test("without a tiered entry today, the hero is the newest tier-3 entry of the l
   await seed(stale, { key: "two-recent", tier: 2, listedAt: tokyo(1, 20) });
   const { body } = await get(site(stale), "/");
   assert.equal(heroHeadline(body), null);
-  assert.doesNotMatch(body, /class="hero|class="lead/u);
+  assert.doesNotMatch(body, /class="hero|class="top/u);
   assert.deepEqual(rowHeadlines(body), ["Headline two-recent", "Headline three-old"]);
 });
 
@@ -324,14 +324,14 @@ test("the first panel that renders sits beside the hero; with none, the hero tak
     ],
   });
   const { body } = await get(withPanel, "/");
-  assert.match(body, /<section class="lead">/u);
+  assert.match(body, /<section class="top">/u);
   assert.match(body, /<h2 id="board-title" class="board-title">Watched &quot;&gt;&lt;script&gt;/u);
   assert.match(body, /<ul class="figure-list"> ?<li>1\.0<\/li> ?<\/ul>/u);
   assert.doesNotMatch(body, /Second/u);
 
   const without = await get(site(store), "/");
   assert.doesNotMatch(without.body, /class="board/u);
-  assert.match(without.body, /<section class="lead">/u);
+  assert.match(without.body, /<section class="top">/u);
 
   const second = memoryStore();
   await seed(second, { key: "x", listedAt: tokyo(1, 1) });
@@ -339,7 +339,7 @@ test("the first panel that renders sits beside the hero; with none, the hero tak
     site(second, { sources: [source("alpha", "A", panelOf("P", "1"))] }),
     "/",
   );
-  assert.match(panelOnly.body, /<section class="lead lead-panel">/u);
+  assert.match(panelOnly.body, /<section class="top top-panel">/u);
 });
 
 test("a site whose source fills a panel needs a state reader", () => {
@@ -374,7 +374,7 @@ test("hostile text and addresses in an entry are neutralized on the timeline", a
     origin: { name: HOSTILE, icon: null },
   });
   const { body } = await get(site(store), "/");
-  assert.doesNotMatch(body, /<script|<img src=x|<b>/u);
+  assert.doesNotMatch(body, /<script(?! src="\/assets\/site\.)|<img src=x|<b>/u);
   assert.match(body, /&quot;&gt;&lt;script&gt;alert\(1\)&lt;\/script&gt;/u);
 });
 

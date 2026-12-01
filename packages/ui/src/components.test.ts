@@ -63,6 +63,7 @@ function shell(overrides: Partial<ShellProps> = {}): ShellProps {
     openGraph: null,
     noindex: false,
     stylesheet: "/assets/site.abc.css",
+    script: "/assets/site.def.js",
     siteName: "Tracker",
     skipLink: "Skip to content",
     nav: {
@@ -88,10 +89,11 @@ test("the shell sets language, landmarks, skip link, stylesheet and current page
   assert.doesNotMatch(out, /<footer/u);
   assert.match(out, /<img\s+class="brand-mark"\s+src="\/assets\/app\/icon-180.png"\s+alt=""/u);
   assert.match(out, /<link rel="stylesheet" href="\/assets\/site\.abc\.css" \/>/u);
+  assert.match(out, /<script src="\/assets\/site\.def\.js" defer><\/script>/u);
   assert.match(out, /<link rel="canonical" href="https:\/\/news\.example\.org\/" \/>/u);
   assert.match(out, /<a href="\/" aria-current="page"\s*>Timeline<\/a/u);
   assert.match(out, /<a href="\/status"\s*>Status<\/a/u);
-  assert.doesNotMatch(out, /<script|style="|robots|og:/u);
+  assert.doesNotMatch(out, /<script(?! src="\/assets\/site\.)|style="|robots|og:/u);
 });
 
 test("the shell writes escaped Open Graph tags and noindex when asked", async () => {
@@ -114,7 +116,10 @@ test("the shell writes escaped Open Graph tags and noindex when asked", async ()
       }),
     ),
   );
-  assert.doesNotMatch(out, /<script|rel="canonical"|article:modified_time/u);
+  assert.doesNotMatch(
+    out,
+    /<script(?! src="\/assets\/site\.)|rel="canonical"|article:modified_time/u,
+  );
   assert.match(out, /<title>&quot;&gt;&lt;script&gt;/u);
   assert.match(out, /<meta property="og:title" content="&quot;&gt;&lt;script&gt;/u);
   assert.match(out, /<meta property="og:url" content="https:\/\/news\.example\.org\/e\/1" \/>/u);

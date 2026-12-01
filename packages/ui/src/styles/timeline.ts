@@ -1,7 +1,7 @@
 // The timeline: the hero and the panel beside it, the filters, the day groups and their rows.
-export const timeline = `.lead { display: grid; grid-template-columns: minmax(0, 780fr) minmax(0, 372fr); gap: 3rem; margin-top: 1.25rem; }
-.lead-panel { grid-template-columns: minmax(0, 1fr); }
-.lead:not(:has(.board)) { grid-template-columns: minmax(0, 1fr); }
+export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 780fr) minmax(0, 372fr); gap: 3rem; margin-top: 1.25rem; }
+.top-panel { grid-template-columns: minmax(0, 1fr); }
+.top:not(:has(.board)) { grid-template-columns: minmax(0, 1fr); }
 .hero { position: relative; min-height: 24.5rem; padding: 2.5rem 7.5rem 1.75rem 0; border-radius: 0 999px 999px 0; background: var(--gold-4); }
 .hero::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 100vw; background: var(--gold-4); }
 .hero-date { color: var(--deep); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
@@ -16,7 +16,7 @@ export const timeline = `.lead { display: grid; grid-template-columns: minmax(0,
 
 .board { position: relative; padding: 2.25rem 0 2.25rem 2.75rem; border-radius: 2.5rem 0 0 2.5rem; background: var(--ink); color: var(--white); }
 .board::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; background: var(--ink); }
-.lead-panel .board { padding-right: 2.75rem; }
+.top-panel .board { padding-right: 2.75rem; }
 .board-title { color: var(--gold-3); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
 .board .figure-list { display: grid; margin: 1.5rem 0 0; padding: 0; list-style: none; }
 .board .figure-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 1rem; align-items: start; padding: 0.75rem 0; border-top: 1px solid var(--board-rule); }
@@ -36,9 +36,11 @@ export const timeline = `.lead { display: grid; grid-template-columns: minmax(0,
 .day + .day { margin-top: 1.375rem; }
 .day-title { font-size: 1.375rem; font-weight: 800; line-height: 2.125rem; }
 .rows { margin: 0.375rem 0 0; padding: 0; list-style: none; }
-.row { position: relative; display: grid; grid-template-columns: 4.75rem 6.25rem minmax(0, 1fr) 10.375rem 10.625rem; align-items: center; padding: 1.375rem 0; }
+.row { position: relative; isolation: isolate; display: grid; grid-template-columns: 4.75rem 6.25rem minmax(0, 1fr) 10.375rem 10.625rem; align-items: center; padding: 1.375rem 0; }
 .row::after { content: ""; position: absolute; left: 11rem; right: 0; bottom: 0; height: 1px; background: var(--wash); }
-.row:hover { background: linear-gradient(90deg, transparent 10.25rem, var(--gold-1) 10.25rem); }
+.row::before { content: ""; position: absolute; z-index: -1; inset: 0 -0.75rem 0 10.25rem; border-radius: 0.875rem; background: var(--gold-1); opacity: 0; }
+.row:hover::before { opacity: 1; }
+.row:hover .spark-end { transform: scale(1.75); }
 .row-time { color: var(--soft); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
 .row-text { min-width: 0; padding-right: 1.75rem; }
 .row-title { font-size: 1.1875rem; font-weight: 700; line-height: 1.78125rem; }
@@ -60,7 +62,7 @@ export const timeline = `.lead { display: grid; grid-template-columns: minmax(0,
 .empty { padding: 4rem 0; color: var(--muted); }
 
 @media (max-width: 720px) {
-  .lead { display: block; margin-top: 0; }
+  .top { display: block; margin-top: 0; }
   .hero { min-height: 0; padding: 1.75rem 1.25rem 2.25rem 0; border-radius: 0 4.5rem 4.5rem 0; }
   .hero-date { font-size: 0.8125rem; line-height: 1.375rem; }
   .hero-kicker { margin-top: 0.625rem; font-size: 0.9375rem; }
@@ -84,7 +86,7 @@ export const timeline = `.lead { display: grid; grid-template-columns: minmax(0,
   .rows { margin-top: 1.25rem; }
   .row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tier time" "text text" "origin metric"; padding: 0 0 0.875rem; margin-bottom: 0.875rem; }
   .row::after { left: 0; }
-  .row:hover { background: none; }
+  .row::before { content: none; }
   .row-time { grid-area: time; font-size: 0.8125rem; text-align: right; }
   .row-tier { grid-area: tier; }
   .row-text { grid-area: text; margin-top: 0.625rem; padding-right: 0; }

@@ -257,7 +257,7 @@ test("hostile explain rows, origins and figures are escaped", async () => {
   const { body } = await why(store, id, NOON, {
     sources: [source(() => [{ label: HOSTILE, value: HOSTILE }])],
   });
-  assert.doesNotMatch(body, /<script|<img src=x/u);
+  assert.doesNotMatch(body, /<script(?! src="\/assets\/site\.)|<img src=x/u);
   assert.match(body, /<dt>&quot;&gt;&lt;script&gt;/u);
 });
 

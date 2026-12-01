@@ -345,7 +345,7 @@ export async function timelinePage(
   const lead =
     heroItem === undefined && panel === null
       ? nothing
-      : html`<section class="${heroItem === undefined ? "lead lead-panel" : "lead"}">
+      : html`<section class="${heroItem === undefined ? "top top-panel" : "top"}">
           ${heroItem === undefined ? nothing : hero(ctx, heroItem)}
           ${panel === null ? nothing : board(panel)}
         </section>`;
