@@ -58,6 +58,9 @@ The engine owns entries, readings, verdicts, deliveries, scheduling, leases, ret
 export interface Source<Facts, Judgment> {
   readonly id: string;                         // "changelog", "hn", "x", "submissions"
   readonly pollEveryMinutes: number | null;    // null: entries arrive by action, not by poll
+  readonly facts: z.ZodType<Facts>;            // schema of the source-owned payload on an entry
+  readonly judgment: z.ZodType<Judgment>;
+  readonly rule: { id: string; version: string };
 
   // Observe upstream. Keeps private state in ctx.state and reports entries through
   // ctx.entries.propose (new) and ctx.entries.revise (changed enough to read again).
@@ -68,16 +71,16 @@ export interface Source<Facts, Judgment> {
 
   // Pure. The engine stores its inputs, so any entry can be judged again offline.
   decide(input: DecideInput<Facts, Judgment>): VerdictDraft;
-
-  // Optional pages and actions mounted on the reader site under /s/<id>/.
-  readonly pages?: Readonly<Record<string, Page>>;
-  readonly actions?: Readonly<Record<string, Action>>;
 }
 
 type ReadOutcome<Judgment> =
-  | { kind: "document"; document: Document; judgment: Judgment; promptHash: string; evidenceRef: BlobRef }
-  | { kind: "nothing"; reason: string };       // read succeeded, nothing worth publishing
+  | { kind: "document"; document: Document; judgment: Judgment; inputHash: string; promptHash: string;
+      model: string; evidenceRef: string | null; usage: Usage | null }
+  // The read succeeded and found nothing worth publishing.
+  | { kind: "nothing"; reason: string; inputHash: string; promptHash: string; model: string; usage: Usage | null };
 ```
+
+A source may later mount its own pages and actions on the reader site. That part of the contract is added with the first source that needs one.
 
 Three ingestion shapes fit this one contract without special cases:
 
@@ -104,9 +107,9 @@ Two stores with different jobs.
 | Table | Key | Notes |
 | --- | --- | --- |
 | `entries` | `hash(source, key)` | url, title, publishedAt, revision, tags, facts, status, current outcome, listedAt |
-| `readings` | `hash(entry, revision, inputHash, promptHash)` | document, judgment, model, usage, status; the key makes a replay free |
+| `readings` | `hash(entry, revision, inputHash, promptHash)` | document or the reason there is none, judgment, model, usage; the first reading stored under a key is kept, so a replay is free |
 | `verdicts` | append-only per entry | reading id, rule id and version, inputs, outcome, tier, reasons |
-| `deliveries` | `hash(entry, output)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id |
+| `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id |
 | `schedule` | source id | next poll, poll slot claim, consecutive failures |
 | `incidents` | source and stage | open failures for the status page |
 
@@ -115,7 +118,7 @@ Two stores with different jobs.
 ```ts
 interface SourceState {
   get(partition: string, key: string): Promise<Stored | null>;
-  put(partition: string, key: string, value: Json, opts?: { expiresAt?: number; ifVersion?: number }): Promise<void>;
+  put(partition: string, key: string, value: Json, opts?: { expiresAt?: number; ifVersion?: number }): Promise<boolean>;
   delete(partition: string, key: string): Promise<void>;
   list(partition: string, range?: { from?: string; to?: string; limit?: number; reverse?: boolean }): Promise<Stored[]>;
 }
@@ -138,7 +141,7 @@ Three job kinds, each on its own queue: `poll {source}`, `read {entry}`, `delive
 
 ## Verdicts
 
-`decide` returns `discard`, `timeline` or `notify` with a tier from 1 to 3 and a list of reasons. The engine stores it with the rule id, the rule version and the exact inputs.
+`decide` returns `discard`, `timeline` or `notify` with a tier from 1 to 3, where 3 is the most important, and a list of reasons. The engine stores it with the rule id, the rule version and the exact inputs.
 
 - An entry's outcome only moves up automatically: a later reading or a later rule may promote `timeline` to `notify`, never demote or unlist.
 - A promotion plans deliveries only on routes that have none for that entry.
@@ -215,8 +218,8 @@ export default cloudflare({
   ],
   outputs: { news: discord({ webhook: secret("DISCORD_NEWS") }) },
   routes: [
-    { from: "changelog", to: "news", minTier: 1 },
-    { from: "hn", to: "news", minTier: 2, paceMinutes: 10 },
+    { from: "changelog", to: "news", minTier: 1, expiresAfterHours: 168 },
+    { from: "hn", to: "news", minTier: 2, paceMinutes: 10, expiresAfterHours: 6 },
   ],
   maintainer: discord({ webhook: secret("DISCORD_MAINTAINER") }),
 });
@@ -268,7 +271,7 @@ A source never imports another source, an output, a platform or a deployment. Li
 
 ## Testing
 
-The standard Node test runner, offline. Each package keeps its tests and fixtures beside its code, so changing one source runs one package's tests. The engine exports contract suites that every platform's stores must pass, and one end-to-end test runs the whole flow on the memory platform with a fake model and a fake output.
+The standard Node test runner, offline. Each package keeps its tests and fixtures beside its code, so changing one source runs one package's tests. The engine ships in-memory reference implementations of its ports (`@tracker/engine/memory`) and the contract suites every platform's stores must pass (`@tracker/engine/testing`), so a source, an output or the site can be tested without a platform. The memory platform is a thin wrapper over the reference implementations. One end-to-end test, in a deployment package, runs the whole flow on the memory platform with a fake model and a fake output.
 
 ## Build order
 
