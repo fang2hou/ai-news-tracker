@@ -13,7 +13,7 @@ import {
 } from "@tracker/engine/testing";
 import { AppError, sha256Hex } from "@tracker/kernel";
 import { pack } from "@tracker/locale";
-import { fontFaces, stylesheet } from "@tracker/ui";
+import { fontFaces, script, stylesheet } from "@tracker/ui";
 
 import { CONTENT_SECURITY_POLICY } from "./headers.ts";
 import { createSite } from "./site.ts";
@@ -212,7 +212,11 @@ test("hostile document text is escaped on the timeline and the entry page", asyn
   const handler = site({ store });
   for (const path of ["/", `/e/${id}`]) {
     const { body } = await get(handler, path);
-    assert.doesNotMatch(body, /<script|<img src=x|onerror=alert\(2\)>/u, path);
+    assert.doesNotMatch(
+      body,
+      /<script(?! src="\/assets\/site\.)|<img src=x|onerror=alert\(2\)>/u,
+      path,
+    );
     assert.match(body, /&quot;&gt;&lt;script&gt;alert\(1\)&lt;\/script&gt;/u, path);
   }
 });
@@ -279,7 +283,7 @@ test("unknown paths, unknown entries and unlisted entries are 404 pages", async 
     assertSecure(response);
     assert.match(body, /<h1>This item couldn’t be found\.<\/h1>/u, path);
     assert.match(body, /<meta name="robots" content="noindex" \/>/u, path);
-    assert.doesNotMatch(body, /<script|rel="canonical"/u, path);
+    assert.doesNotMatch(body, /<script(?! src="\/assets\/site\.)|rel="canonical"/u, path);
   }
 });
 
@@ -345,7 +349,7 @@ test("the status page lists incidents by subject and stage with their code only"
     { at: TEST_EPOCH, code: "rate_limited", message: SECRET },
   );
   const { body } = await get(site({ store, timeZone: "Asia/Tokyo" }), "/status");
-  assert.doesNotMatch(body, /10\.0\.0\.7|sk-live|<script|status-ok/u);
+  assert.doesNotMatch(body, /10\.0\.0\.7|sk-live|<script(?! src="\/assets\/site\.)|status-ok/u);
   const subjects = [...body.matchAll(/<li class="incident-source">\s*<h2>([^<]+)<\/h2>/gu)].map(
     (m) => m[1],
   );
@@ -448,11 +452,33 @@ test("every response carries the security headers and no page has inline script 
     const { response, body } = await get(handler, path);
     assertSecure(response);
     assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
-    assert.doesNotMatch(body, /<script|<style|style="|\son[a-z]+=/u, path);
+    assert.doesNotMatch(
+      body,
+      /<script(?! src="\/assets\/site\.)|<style|style="|\son[a-z]+=/u,
+      path,
+    );
   }
   assert.match(CONTENT_SECURITY_POLICY, /default-src 'none'/u);
-  assert.doesNotMatch(CONTENT_SECURITY_POLICY, /unsafe-inline|script-src/u);
+  assert.match(CONTENT_SECURITY_POLICY, /script-src 'self'; style-src 'self'/u);
+  assert.doesNotMatch(CONTENT_SECURITY_POLICY, /unsafe-|data:|https?:/u);
   assert.match(CONTENT_SECURITY_POLICY, /frame-ancestors 'none'/u);
+});
+
+test("the one script is served under its content hash, and every page loads it deferred", async () => {
+  const handler = site();
+  const { body } = await get(handler, "/");
+  const src = /<script src="([^"]+)" defer><\/script>/u.exec(body)?.[1] ?? assert.fail("no script");
+  assert.equal(src, `/assets/site.${(await sha256Hex(script)).slice(0, 16)}.js`);
+  const served = await get(handler, src);
+  assert.equal(served.response.status, 200);
+  assert.equal(served.response.headers.get("content-type"), "text/javascript; charset=utf-8");
+  assert.equal(served.response.headers.get("cache-control"), "public, max-age=31536000, immutable");
+  assertSecure(served.response);
+  assert.equal(served.body, script);
+  const stale = await get(handler, "/assets/site.0000000000000000.js");
+  assert.equal(stale.response.headers.get("cache-control"), "public, max-age=60");
+  assert.equal((await get(handler, "/assets/site.js")).response.status, 404);
+  assert.match(script, /prefers-reduced-motion: reduce/u);
 });
 
 test("HEAD answers without a body and other methods are refused", async () => {

@@ -15,6 +15,7 @@ export interface PageContext {
   readonly pack: Pack;
   readonly origin: string;
   readonly stylesheet: string;
+  readonly script: string;
   readonly now: number;
   readonly timeZone: string;
   // Source pages that asked for a place in the navigation, after the timeline.
@@ -85,6 +86,7 @@ export function page(ctx: PageContext, props: PageProps): Html {
           },
     noindex: props.path === null,
     stylesheet: ctx.stylesheet,
+    script: ctx.script,
     siteName: ctx.pack.label("site.name"),
     skipLink: ctx.pack.label("site.skipLink"),
     nav: { label: ctx.pack.label("site.nav.label"), items },

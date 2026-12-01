@@ -3,7 +3,7 @@ import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import type { Clock, Logger } from "@tracker/kernel";
 import { formatDateTime } from "@tracker/locale";
 import type { Pack } from "@tracker/locale";
-import { fontFaces, renderToString, stylesheet } from "@tracker/ui";
+import { fontFaces, renderToString, script, stylesheet } from "@tracker/ui";
 import type { Html } from "@tracker/ui";
 
 import type { PageContext } from "./context.ts";
@@ -38,6 +38,7 @@ export interface SiteOptions {
 
 const ENTRY_PATH = /^\/e\/([0-9a-f]{64})$/u;
 const STYLESHEET_PATH = /^\/assets\/site\.[0-9a-f]{16}\.css$/u;
+const SCRIPT_PATH = /^\/assets\/site\.[0-9a-f]{16}\.js$/u;
 const CURSOR_LIMIT = 512;
 const HTML_TYPE = "text/html; charset=utf-8";
 
@@ -86,7 +87,7 @@ function withSecurity(response: Response, head: boolean): Response {
 
 /**
  * The reader site as one web-standard handler: server-rendered HTML for the timeline, entry
- * pages, the status page and the pages sources mount, plus the stylesheet. Every response
+ * pages, the status page and the pages sources mount, plus the stylesheet and the script. Every response
  * carries the security headers.
  */
 export function createSite(options: SiteOptions): (request: Request) => Promise<Response> {
@@ -121,12 +122,14 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
         };
   const css = `${fontFaces(options.locale.id)}${stylesheet}`;
   const stylesheetPath = sha256Hex(css).then((hash) => `/assets/site.${hash.slice(0, 16)}.css`);
+  const scriptPath = sha256Hex(script).then((hash) => `/assets/site.${hash.slice(0, 16)}.js`);
 
   async function context(): Promise<PageContext> {
     return {
       pack: copy,
       origin,
       stylesheet: await stylesheetPath,
+      script: await scriptPath,
       now: clock.now(),
       timeZone,
       sourceNav: mounted.nav,
@@ -142,6 +145,15 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
       return new Response(css, {
         headers: {
           "content-type": "text/css; charset=utf-8",
+          "cache-control": current ? CACHE.asset : CACHE.staleAsset,
+        },
+      });
+    }
+    if (SCRIPT_PATH.test(pathname)) {
+      const current = pathname === (await scriptPath);
+      return new Response(script, {
+        headers: {
+          "content-type": "text/javascript; charset=utf-8",
           "cache-control": current ? CACHE.asset : CACHE.staleAsset,
         },
       });

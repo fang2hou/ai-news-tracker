@@ -136,6 +136,7 @@ test("the reasons panel shows the tier, the source's rows, and a sent notificati
     "Sent at: 11:02",
   ]);
   assert.match(body, /<h2 id="why-title">Why this was selected<\/h2>/u);
+  assert.match(body, /<a href="\/" aria-current="page" >Timeline<\/a/u);
   assert.match(body, /<dd><svg class="icon icon-bell"/u);
   assert.match(body, /<span class="edge-figure latin">2\.4\.0<\/span>/u);
 });
@@ -257,7 +258,7 @@ test("hostile explain rows, origins and figures are escaped", async () => {
   const { body } = await why(store, id, NOON, {
     sources: [source(() => [{ label: HOSTILE, value: HOSTILE }])],
   });
-  assert.doesNotMatch(body, /<script|<img src=x/u);
+  assert.doesNotMatch(body, /<script(?! src="\/assets\/site\.)|<img src=x/u);
   assert.match(body, /<dt>&quot;&gt;&lt;script&gt;/u);
 });
 

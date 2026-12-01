@@ -20,3 +20,18 @@ export function notice(message: Html | string, kind: "warning" | "empty"): Html 
     ? html`<p class="empty">${message}</p>`
     : html`<p class="notice" role="status">${message}</p>`;
 }
+
+/**
+ * A page's title on the gold shape anchored to the left edge, with an optional icon before it
+ * and a line under it.
+ */
+export function edgeTitle(
+  title: string,
+  line: Html | string | null = null,
+  icon: Html = nothing,
+): Html {
+  return html`<div class="edge-title on-gold">
+    <h1>${icon}<span>${title}</span></h1>
+    ${line === null ? nothing : html`<p>${line}</p>`}
+  </div>`;
+}

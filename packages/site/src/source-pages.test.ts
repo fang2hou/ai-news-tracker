@@ -101,7 +101,7 @@ test("a source page is served at /s/<source>/<page> inside the shared layout", a
   assert.ok(body.includes(`<title>Alpha trend · AI News Tracker</title>`));
   assert.ok(body.includes(`<link rel="canonical" href="${ORIGIN}/s/alpha/trend" />`));
   assert.ok(body.includes(`<main id="main" tabindex="-1"><p class="probe">alpha body</p></main>`));
-  assert.doesNotMatch(body, /<script|<style|style="|\son[a-z]+=/u);
+  assert.doesNotMatch(body, /<script(?! src="\/assets\/site\.)|<style|style="|\son[a-z]+=/u);
 
   const quiet = await get(site(), "/s/alpha/quiet");
   assert.equal(quiet.response.status, 200);

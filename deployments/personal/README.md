@@ -368,11 +368,12 @@ The first deployment (changelog only) is verified above. This section deploys th
 
 - **One more source.** `hn({ pollEveryMinutes: 5, top: 30 })` polls every five minutes on the existing poll queue. One poll makes four requests: the official top list from `hacker-news.firebaseio.com`, then three requests to the search API on `hn.algolia.com` (the front page, the stories it follows after they leave the front page, and the product-release scan). It also makes at most one `fast` model call, the title screen. When the search API fails or lags, up to 30 official requests replace it. A story that qualifies is read like a release: one story request, one page, at most 60 comment requests and one `deep` call.
 - **One more route.** `hn>news` takes tier 1 and up, sends 10 minutes apart, holds during quiet hours (23:00–07:00 Tokyo) and expires after 6 hours. It is in **dry run**. It paces apart from `changelog>news`, so a burst of stories never delays a release.
-- **The site.**
-  - `/s/hn/trend` is added: the front page with each story's heat and heat line, and below it the stories that left the front page.
-  - The navigation gains `HN 热榜`.
-  - The stylesheet gains the page styles, so its hashed name changes.
-  - The timeline, entry and status pages otherwise render as before.
+- **The site.** This deploy also ships the redesigned reader site.
+  - `/s/hn/trend` is added: the front page with each story's momentum line, then the stories that left the front page.
+  - The navigation is 时间线 and 热榜. The status page keeps `/status` but is no longer in the navigation.
+  - The timeline gains the hero (今日必读), the watched-tools panel, day groups and filters. The entry page gains the reasons panel.
+  - The Worker serves `public/` as static assets: the source icons, the app icon and the Outfit font files. A Simplified Chinese site names no M PLUS 1p file.
+  - The pages load one deferred script, `/assets/site.<hash>.js`. The Content Security Policy gains `script-src 'self'` and nothing else.
 - **Unchanged.**
   - No binding, secret, queue, cron or migration is added. The source keeps its state in the existing `source_state` table.
   - Both APIs are public and take no key.
@@ -458,6 +459,20 @@ jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == 
    - `meta`: one row of about 25 KB.
    - `url`: one row per story seen in the last 72 hours.
    - `published` and `reading`: a few rows per story proposed.
+
+8. **The reader site.** These need a browser and the deployed Worker; nothing here writes.
+   - **Assets are served.** Each of these prints `200` and its content type, and `nosniff`:
+
+     ```sh
+     for path in /assets/icons/ycombinator.svg /assets/icons/claude.svg /assets/app/icon-64.png /assets/fonts/outfit/outfit-latin-wght-normal.woff2; do curl -s -o /dev/null -D - "$SITE$path" | grep -iE '^HTTP|^content-type|^x-content-type-options'; done
+     curl -s -o /dev/null -w '%{http_code}\n' $SITE/_headers
+     ```
+
+     The last command prints `404`: `_headers` is configuration, not an asset. A font's response carries `cache-control: public, max-age=31536000, immutable`; an icon's carries `max-age=86400`.
+   - **The pages render.** Each of `/`, `/?source=hn`, `/?source=changelog`, `/s/hn/trend`, `/s/hn/trend?all=1`, `/status` and one entry page (`/e/<id>` from the timeline) prints `200`, with `curl -s -o /dev/null -w '%{http_code}\n' "$SITE<path>"`. The timeline shows a hero once any entry with a tier is listed today or a tier-3 entry in the last 24 hours, and the watched-tools panel once a watched tool has shipped a versioned release since the deploy (the panel's state starts empty).
+   - **Icons and fonts load.** Open the timeline and the trend page in Chrome, at full width and at 390 px wide (DevTools device toolbar). Every origin shows its icon on a white tile; an origin without an icon shows the plain tile, never a broken image. In DevTools › Network, filtered to Font, only `outfit-*.woff2` loads, from the Worker's own origin, and nothing loads from another host.
+   - **No Content Security Policy violations.** With the DevTools console open, load each page above and scroll to the bottom. The console shows no `Refused to …` message. The Network panel shows the stylesheet and the script loading from `/assets/site.<hash>.css` and `.js` with status `200`.
+   - **Motion and reduced motion.** On the timeline the gold hero slides in from the left and the dark panel from the right, once. Lines below the fold draw when they scroll into view. With DevTools › Rendering › Emulate CSS `prefers-reduced-motion: reduce`, a reload shows every line and shape in place with no motion.
 
 Stop the tail when the checks are done, report the results, and delete the capture.
 

@@ -5,7 +5,7 @@ import { entryId } from "@tracker/engine";
 import type { Delivery, Entry, LocaleId, PageContext } from "@tracker/engine";
 import { manualClock, memorySourceState, memoryStore } from "@tracker/engine/memory";
 import { deliveryRow, entryRow, recordingLogger, testLocale } from "@tracker/engine/testing";
-import { formatCount, formatDateTime } from "@tracker/locale";
+import { formatCount, formatDateTime, formatRelativeTime } from "@tracker/locale";
 
 import { parseConfig } from "../config.ts";
 import { TREND_LABELS } from "../labels.ts";
@@ -246,7 +246,7 @@ const CASES: readonly Case[] = [
       level: null,
     },
     expect: (l) => ({
-      qualified: l.qualified.no,
+      qualified: l.qualified.unrelated,
       timeline: l.timeline.none,
       notification: l.notification.none,
     }),
@@ -369,7 +369,8 @@ async function seeded(
 }
 
 const page = trendPage(parseConfig({}));
-const TREND_URL = new URL("https://news.example.com/s/hn/trend");
+const TREND_URL = new URL("https://news.example.com/s/hn/trend?all=1");
+const FIRST_EIGHT = new URL("https://news.example.com/s/hn/trend");
 
 const text = (markup: string): string =>
   markup
@@ -402,10 +403,18 @@ for (const locale of LOCALES) {
     const body = await page.render(ctx, { url: TREND_URL });
     assert.equal(body.title, labels.title);
     const markup = String(body.html);
-    assert.ok(markup.includes(`<h1>${labels.title}</h1>`));
-    assert.ok(markup.includes(labels.lede));
-    const shown = formatDateTime(locale, NOW - 3 * MINUTE, TIME_ZONE);
-    assert.ok(text(markup).includes(text(labels.updated.replace("{time}", shown))));
+    assert.match(
+      markup,
+      new RegExp(
+        `<h1><svg\\s+class="icon icon-trending-up"[^]*?</svg>\\s*<span>${labels.title}</span></h1>`,
+        "u",
+      ),
+    );
+    const shown = formatRelativeTime(locale, NOW - 3 * MINUTE, NOW);
+    const updated = labels.updated
+      .replace("{count}", String(CASES.length))
+      .replace("{time}", shown);
+    assert.ok(text(markup).includes(text(updated)), updated);
     assert.ok(!markup.includes('class="notice"'), "a fresh board is not stale");
     for (const column of Object.values(labels.columns)) {
       assert.ok(markup.includes(`<th scope="col"`) && markup.includes(`>${column}</th>`), column);
@@ -422,12 +431,6 @@ for (const locale of LOCALES) {
       assert.equal(cells[labels.columns.qualified], expected.qualified, `qualified ${id}`);
       assert.equal(cells[labels.columns.timeline], expected.timeline, `timeline ${id}`);
       assert.equal(cells[labels.columns.notification], expected.notification, `notified ${id}`);
-      const relevance = labels.relevance[one.story.relevance ?? "unjudged"];
-      assert.equal(
-        cells[labels.columns.relevance],
-        one.story.relevance === undefined ? labels.relevance.core : relevance,
-        `relevance ${id}`,
-      );
       const listed = expected.timeline === labels.timeline.listed;
       const entryLink = `<a href="/e/${await entryId("hn", String(id))}">`;
       assert.equal(row.raw.includes(entryLink), listed, `entry link ${id}`);
@@ -435,17 +438,18 @@ for (const locale of LOCALES) {
   });
 }
 
-test("the trend page shows the score, level, counts and story links", async () => {
+test("the trend page shows each story's line and heat, its counts, and its links", async () => {
   const { ctx } = await seeded("en");
   const found = rows(String((await page.render(ctx, { url: TREND_URL })).html));
-  const [first, second, third, fourth] = found;
-  assert.equal(first?.cells["Heat"], "12 Heat falling from 40 to 12");
-  assert.equal(second?.cells["Heat"], "62 H1 Heat rising from 40 to 62");
-  assert.equal(third?.cells["Heat"], "62 H2 Heat rising from 40 to 62");
-  assert.equal(fourth?.cells["Heat"], "62 H3 Heat rising from 40 to 62");
-  assert.equal(first?.cells["Points"], "121");
-  assert.equal(first?.cells["Comments"], "41");
-  assert.equal(first?.cells["Story"], "Story 101Discussion");
+  const [first, second] = found;
+  assert.equal(first?.cells["Momentum"], "Momentum falling from 40 to 12 12");
+  assert.equal(second?.cells["Momentum"], "Momentum rising from 40 to 62 62");
+  assert.match(first?.raw ?? "", /class="sparkline sparkline-quiet"/u);
+  assert.match(second?.raw ?? "", /class="sparkline sparkline-normal"/u);
+  assert.equal(first?.cells["Story"], "Story 101121 points · 41 comments");
+  assert.match(first?.raw ?? "", /<span class="story-title"/u);
+  assert.match(second?.raw ?? "", /<span class="story-title story-warm"/u);
+  assert.match(first?.raw ?? "", /<span class="rank">1<\/span>/u);
   assert.ok(
     first?.raw.includes(
       `<a href="https://example.com/story/101" rel="noopener noreferrer">Story 101</a>`,
@@ -453,9 +457,23 @@ test("the trend page shows the score, level, counts and story links", async () =
   );
   assert.ok(
     first?.raw.includes(
-      `<a href="https://news.ycombinator.com/item?id=101" rel="noopener noreferrer">Discussion</a>`,
+      `<a href="https://news.ycombinator.com/item?id=101" rel="noopener noreferrer">41</a>`,
     ),
   );
+});
+
+test("the board shows eight stories and a link to the rest, and every story with ?all", async () => {
+  const { ctx } = await seeded("ja");
+  const markup = String((await page.render(ctx, { url: FIRST_EIGHT })).html);
+  assert.equal(rows(markup).length, 8);
+  assert.ok(
+    markup.includes(
+      `<a class="pill pill-outline" href="/s/hn/trend?all=1">残り ${String(CASES.length - 8)} 件を見る</a>`,
+    ),
+  );
+  const all = String((await page.render(ctx, { url: TREND_URL })).html);
+  assert.equal(rows(all).length, CASES.length);
+  assert.ok(!all.includes("pill-outline"));
 });
 
 test("a text post links its title to the discussion", async () => {
@@ -466,7 +484,7 @@ test("a text post links its title to the discussion", async () => {
   };
   const { ctx } = await seeded("en", { board });
   const [row] = rows(String((await page.render(ctx, { url: TREND_URL })).html));
-  assert.equal(row?.cells["Story"], "Ask HN: something");
+  assert.equal(row?.cells["Story"], "Ask HN: something121 points · 41 comments");
   assert.ok(row?.raw.includes(`<a href="https://news.ycombinator.com/item?id=201"`));
 });
 
@@ -515,7 +533,7 @@ test("an empty board shows the empty state under its time", async () => {
   const { ctx } = await seeded("en", { board: { at: NOW, stories: [], left: [] } });
   const markup = String((await page.render(ctx, { url: TREND_URL })).html);
   assert.ok(markup.includes(`<p class="empty">${TREND_LABELS.en.empty}</p>`));
-  assert.ok(markup.includes('class="page-meta"'));
+  assert.ok(markup.includes('class="edge-title on-gold"'));
   assert.ok(!markup.includes("<table"));
 });
 
@@ -523,9 +541,8 @@ test("a render reads the board once, qualified and departed stories' entries, an
   const { ctx, reads } = await seeded("en");
   await page.render(ctx, { url: TREND_URL });
   const qualified = CASES.filter((one) => one.story.published !== false).length;
-  const notify = CASES.filter((one) => one.entry?.outcome === "notify").length;
+  const notify = [...CASES, ...LEFT].filter((one) => one.entry?.outcome === "notify").length;
   assert.deepEqual(reads, { state: 1, entries: qualified + LEFT.length, deliveries: notify });
-  assert.ok(reads.state + reads.entries + reads.deliveries <= 1 + 3 * CASES.length);
 });
 
 const fill = (template: string, first: number, latest: number): string =>
@@ -563,9 +580,8 @@ for (const locale of LOCALES) {
     });
 
     // Below the board, the stories that left it and are on the timeline, each with its line.
-    const head = markup.indexOf(`<h2>${labels.left.title}</h2>`);
+    const head = markup.indexOf(`<h2 id="left-title">${labels.left.title}</h2>`);
     assert.ok(head > markup.indexOf("</table>"), "the list comes after the board");
-    assert.ok(markup.includes(labels.left.lede));
     assert.ok(markup.includes(labels.left.caption));
     const departed = rows(markup.slice(head));
     assert.deepEqual(
@@ -584,7 +600,9 @@ for (const locale of LOCALES) {
       assert.equal(row.cells[labels.columns.timeline], labels.timeline.listed);
       assert.ok(row.raw.includes('<a href="/e/'));
     }
-    assert.equal(departed[0]?.cells[labels.columns.points], formatCount(locale, 300));
+    assert.ok(departed[0]?.cells[labels.columns.story]?.includes(formatCount(locale, 300)));
+    assert.equal(departed[0]?.cells[labels.columns.qualified], "—");
+    for (const row of departed.slice(0, 2)) assert.match(row.raw, /sparkline-quiet/u);
   });
 }
 
@@ -596,8 +614,8 @@ test("a story with one point on its line shows a dot, and no list appears when n
   };
   const { ctx } = await seeded("en", { board });
   const markup = String((await page.render(ctx, { url: TREND_URL })).html);
-  assert.deepEqual(lines(markup), [{ label: "Heat 55, one reading so far", points: 1 }]);
-  assert.ok(!markup.includes("<h2>"));
+  assert.deepEqual(lines(markup), [{ label: "Momentum 55, one reading so far", points: 1 }]);
+  assert.ok(!markup.includes("<h2"));
 });
 
 test("a board that fails its schema is an error, not a page", async () => {

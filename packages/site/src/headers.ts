@@ -1,6 +1,8 @@
-// No script runs on any page, and styles come only from the hashed stylesheet.
+// Scripts and styles come only from the site's own hashed files: no inline script, style
+// element or style attribute.
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
+  "script-src 'self'",
   "style-src 'self'",
   "img-src 'self'",
   "font-src 'self'",

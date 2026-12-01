@@ -1,22 +1,24 @@
 import { entryPath } from "@tracker/engine";
 import type { Delivery, Entry, PageBody, PageContext, SourcePage } from "@tracker/engine";
 import { parse } from "@tracker/kernel";
-import { formatCount, formatDateTime } from "@tracker/locale";
+import { formatCount, formatDateTime, formatRelativeTime } from "@tracker/locale";
 import {
   badge,
   dataTable,
+  edgeTitle,
   html,
   link,
   nothing,
   notice,
-  pageHead,
+  pillLink,
   sparkline,
   timeDisplay,
   toSafeHtml,
+  trendingUpIcon,
 } from "@tracker/ui";
 import type { BadgeTone, Html } from "@tracker/ui";
 
-import type { HnConfig, Relevance } from "../config.ts";
+import type { HnConfig } from "../config.ts";
 import { SKIP_REASONS, TREND_LABELS } from "../labels.ts";
 import type { NotificationState, TimelineState, TrendColumn, TrendLabels } from "../labels.ts";
 import { BOARD_KEY, META, boardSchema } from "../state.ts";
@@ -25,17 +27,21 @@ import type { Board } from "../state.ts";
 const MINUTE = 60_000;
 
 // Entry lookups in flight at once. A render reads the board once, then at most one entry and
-// one delivery list per qualified story on it, and one entry per story that left it: at most
-// 1 + 3 × `top` store reads.
+// one delivery list per qualified story on it and per story that left it.
 const LOOKUPS_IN_FLIGHT = 10;
 // A change of heat this small, from the first point of the line to the latest, reads as steady.
 const STEADY_HEAT = 5;
+// The board shows this many stories until the reader asks for the rest.
+const SHOWN = 8;
+// Heat from which a story's title is set bold and its line drawn in gold, and in the strong gold.
+const WARM = 60;
+const HOT = 80;
 
 type Story = Board["stories"][number];
 type Left = Board["left"][number];
 
-interface Row {
-  readonly story: Story;
+interface Row<S extends Story | Left = Story> {
+  readonly story: S;
   readonly entry: Entry | null;
   readonly deliveries: readonly Delivery[];
 }
@@ -44,16 +50,14 @@ const COLUMNS: readonly {
   readonly key: TrendColumn;
   readonly numeric?: boolean;
   readonly lead?: boolean;
+  readonly center?: boolean;
 }[] = [
   { key: "rank", numeric: true },
   { key: "story", lead: true },
-  { key: "points", numeric: true },
-  { key: "comments", numeric: true },
   { key: "heat" },
-  { key: "relevance" },
-  { key: "qualified" },
-  { key: "timeline" },
-  { key: "notification" },
+  { key: "qualified", center: true },
+  { key: "timeline", center: true },
+  { key: "notification", center: true },
 ];
 
 // `template` with `{name}` replaced by markup, so the markup can sit where each locale puts it.
@@ -99,32 +103,26 @@ function notification(delivery: Delivery): NotificationState {
   }
 }
 
+// `strong` is a state the story reached, `neutral` one it is in, `muted` a plain dash or word.
 const NOTIFICATION_TONE: Readonly<Record<NotificationState, BadgeTone>> = {
   none: "muted",
   pending: "neutral",
   sending: "neutral",
-  dryRun: "muted",
+  dryRun: "neutral",
   posted: "strong",
   accepted: "neutral",
   unknown: "alert",
   failed: "alert",
-  expired: "muted",
-  skipped: "muted",
+  expired: "neutral",
+  skipped: "neutral",
 };
 
 const TIMELINE_TONE: Readonly<Record<TimelineState, BadgeTone>> = {
   listed: "strong",
   reading: "neutral",
-  discarded: "muted",
+  discarded: "neutral",
   failed: "alert",
   none: "muted",
-};
-
-const RELEVANCE_TONE: Readonly<Record<Relevance | "unjudged", BadgeTone>> = {
-  core: "strong",
-  adjacent: "neutral",
-  unrelated: "muted",
-  unjudged: "muted",
 };
 
 function skipReason(labels: TrendLabels, reason: string | null): string {
@@ -164,51 +162,64 @@ function timelineCell(labels: TrendLabels, entry: Entry | null): Html {
     : shown;
 }
 
-function storyCell(labels: TrendLabels, story: Story | Left): Html {
+function storyCell(ctx: PageContext, labels: TrendLabels, story: Story | Left): Html {
   const title = link(story.url ?? story.discussionUrl, story.title);
-  return story.url === null
-    ? title
-    : html`${title}<span class="cell-note">${link(story.discussionUrl, labels.discussion)}</span>`;
+  // Every locale names the points before the comments.
+  const [before = "", rest = ""] = labels.storyMeta.split("{points}");
+  const [between = "", after = ""] = rest.split("{comments}");
+  const comments = formatCount(ctx.locale.id, story.comments);
+  return html`<span class="${story.heat >= WARM ? "story-title story-warm" : "story-title"}"
+      >${title}</span
+    ><span class="cell-note"
+      >${before}${formatCount(ctx.locale.id, story.points)}${between}${link(
+        story.discussionUrl,
+        comments,
+      )}${after}</span
+    >`;
 }
 
-// The current heat with its level, and the line of how it moved, on the 0 to 100 scale every
-// row shares.
-function heatCell(labels: TrendLabels, story: Story | Left): Html {
-  const score = String(Math.round(story.heat));
-  const level =
-    story.level === null
-      ? nothing
-      : html` ${badge(story.level, story.level === "H1" ? "neutral" : "strong")}`;
+// The line of how the heat moved, on the 0 to 100 scale every row shares, then the current heat.
+function heatCell(labels: TrendLabels, story: Story | Left, quiet: boolean): Html {
   const line = sparkline({
     values: story.line,
     text: labels.line,
     format: (heat) => String(Math.round(heat)),
     scale: { min: 0, max: 100 },
     steadyWithin: STEADY_HEAT,
+    width: 150,
+    height: 40,
+    tone: quiet || story.heat < WARM ? "quiet" : story.heat >= HOT ? "strong" : "normal",
   });
-  return html`${score}${level} ${line}`;
+  return html`<span class="heat"
+    >${line}<span class="heat-value">${String(Math.round(story.heat))}</span></span
+  >`;
+}
+
+function qualifiedCell(labels: TrendLabels, story: Story): Html {
+  if (story.published) return badge(labels.qualified.yes, "strong");
+  return story.relevance === "unrelated"
+    ? badge(labels.qualified.unrelated, "muted")
+    : badge(labels.qualified.no, "neutral");
 }
 
 function cells(ctx: PageContext, labels: TrendLabels, row: Row): Record<TrendColumn, Html> {
   const { story, entry, deliveries } = row;
-  const relevance = story.relevance ?? "unjudged";
   return {
-    rank: html`${String(story.rank)}`,
-    story: storyCell(labels, story),
-    points: html`${formatCount(ctx.locale.id, story.points)}`,
-    comments: html`${formatCount(ctx.locale.id, story.comments)}`,
-    heat: heatCell(labels, story),
-    relevance: badge(labels.relevance[relevance], RELEVANCE_TONE[relevance]),
-    qualified: story.published
-      ? badge(labels.qualified.yes, "strong")
-      : badge(labels.qualified.no, "muted"),
+    rank: html`<span class="rank">${String(story.rank)}</span>`,
+    story: storyCell(ctx, labels, story),
+    heat: heatCell(labels, story, false),
+    qualified: qualifiedCell(labels, story),
     timeline: timelineCell(labels, entry),
     notification: notificationCell(labels, deliveries),
   };
 }
 
-async function lookUp(ctx: PageContext, story: Story): Promise<Row> {
-  if (!story.published) return { story, entry: null, deliveries: [] };
+async function lookUp<S extends Story | Left>(
+  ctx: PageContext,
+  story: S,
+  published: boolean,
+): Promise<Row<S>> {
+  if (!published) return { story, entry: null, deliveries: [] };
   const key = String(story.id);
   const entry = await ctx.entries.get(key);
   // Deliveries are planned only for an entry whose outcome is notify.
@@ -224,49 +235,45 @@ async function inWaves<T, R>(items: readonly T[], each: (item: T) => Promise<R>)
   return results;
 }
 
-const LEFT_COLUMNS: readonly {
-  readonly key: "story" | "points" | "comments" | "heat" | "timeline";
-  readonly numeric?: boolean;
-  readonly lead?: boolean;
-}[] = [
-  { key: "story", lead: true },
-  { key: "points", numeric: true },
-  { key: "comments", numeric: true },
-  { key: "heat" },
-  { key: "timeline" },
-];
+const DASH = "—";
 
-// The stories that left the board and are on the timeline, each with its heat line.
+// The stories that left the board and are on the timeline, each with its heat line, drawn grey.
 async function leftSection(ctx: PageContext, labels: TrendLabels, board: Board): Promise<Html> {
-  const found = await inWaves(board.left, async (story) => ({
-    story,
-    entry: await ctx.entries.get(String(story.id)),
-  }));
+  const found = await inWaves(board.left, (story) => lookUp(ctx, story, true));
   const listed = found.filter(({ entry }) => timeline(entry) === "listed");
   if (listed.length === 0) return nothing;
   const table = dataTable({
     caption: labels.left.caption,
-    columns: LEFT_COLUMNS.map((column) => ({ ...column, label: labels.columns[column.key] })),
-    rows: listed.map(({ story, entry }) => ({
-      story: storyCell(labels, story),
-      points: html`${formatCount(ctx.locale.id, story.points)}`,
-      comments: html`${formatCount(ctx.locale.id, story.comments)}`,
-      heat: heatCell(labels, story),
+    columns: COLUMNS.map((column) => ({ ...column, label: labels.columns[column.key] })),
+    rows: listed.map(({ story, entry, deliveries }) => ({
+      rank: nothing,
+      story: storyCell(ctx, labels, story),
+      heat: heatCell(labels, story, true),
+      qualified: badge(DASH, "muted"),
       timeline: timelineCell(labels, entry),
+      notification: notificationCell(labels, deliveries),
     })),
   });
-  return html`<div class="section-head">
-      <h2>${labels.left.title}</h2>
-      <p>${labels.left.lede}</p>
-    </div>
-    ${table}`;
+  return html`<section class="board-left" aria-labelledby="left-title">
+    <h2 id="left-title">${labels.left.title}</h2>
+    ${table}
+  </section>`;
 }
 
-async function renderTrend(ctx: PageContext, config: HnConfig): Promise<PageBody> {
+function updatedLine(ctx: PageContext, labels: TrendLabels, board: Board): Html {
+  const time = timeDisplay({
+    iso: new Date(board.at).toISOString(),
+    text: formatRelativeTime(ctx.locale.id, board.at, ctx.now()),
+    title: formatDateTime(ctx.locale.id, board.at, ctx.timeZone),
+  });
+  return fill(labels.updated.replace("{count}", String(board.stories.length)), "time", time);
+}
+
+async function renderTrend(ctx: PageContext, config: HnConfig, url: URL): Promise<PageBody> {
   const labels = TREND_LABELS[ctx.locale.id];
   const stored = await ctx.state.get(META, BOARD_KEY);
   if (stored === null) {
-    const empty = html`${pageHead(labels.title, labels.lede)}${notice(labels.empty, "empty")}`;
+    const empty = html`${edgeTitle(labels.title, null, trendingUpIcon)}${notice(labels.empty, "empty")}`;
     return { title: labels.title, html: await toSafeHtml(empty) };
   }
   const board = parse(boardSchema, stored.value, "hn board");
@@ -275,24 +282,36 @@ async function renderTrend(ctx: PageContext, config: HnConfig): Promise<PageBody
     text: formatDateTime(ctx.locale.id, board.at, ctx.timeZone),
   });
   const stale = ctx.now() - board.at > 2 * config.pollEveryMinutes * MINUTE;
-  const rows = await inWaves(board.stories, (story) => lookUp(ctx, story));
+  const all = url.searchParams.has("all");
+  const shown = all ? board.stories : board.stories.slice(0, SHOWN);
+  const rows = await inWaves(shown, (story) => lookUp(ctx, story, story.published));
   const table = dataTable({
     caption: labels.caption,
     columns: COLUMNS.map((column) => ({ ...column, label: labels.columns[column.key] })),
     rows: rows.map((row) => cells(ctx, labels, row)),
   });
-  const head = pageHead(labels.title, labels.lede, fill(labels.updated, "time", time));
-  const markup = html`${head}
+  const rest = board.stories.length - shown.length;
+  const more =
+    rest > 0
+      ? html`<p class="board-more">
+          ${pillLink(
+            `${url.pathname}?all=1`,
+            labels.showAll.replace("{count}", String(rest)),
+            "outline",
+          )}
+        </p>`
+      : nothing;
+  const markup = html`${edgeTitle(labels.title, updatedLine(ctx, labels, board), trendingUpIcon)}
   ${stale ? notice(fill(labels.stale, "time", time), "warning") : nothing}
-  ${board.stories.length === 0 ? notice(labels.empty, "empty") : table}
+  ${board.stories.length === 0 ? notice(labels.empty, "empty") : html`${table}${more}`}
   ${await leftSection(ctx, labels, board)}`;
   return { title: labels.title, html: await toSafeHtml(markup) };
 }
 
 /**
- * The trend board at `/s/hn/trend`: the latest completed poll's ranked stories, how hot each
- * is and how its heat moved, and whether it qualified, reached the timeline and was planned for
- * a notification; then the stories on the timeline that have left the board, with their lines.
+ * The trend board at `/s/hn/trend`: the latest completed poll's ranked stories, the first eight
+ * unless `?all` asks for every one, how each one's heat moved, and whether it reached the bar,
+ * the timeline and a notification; then the stories on the timeline that have left the board.
  */
 export function trendPage(config: HnConfig): SourcePage {
   return {
@@ -301,6 +320,6 @@ export function trendPage(config: HnConfig): SourcePage {
       ja: TREND_LABELS.ja.nav,
       "zh-CN": TREND_LABELS["zh-CN"].nav,
     },
-    render: (ctx) => renderTrend(ctx, config),
+    render: (ctx, request) => renderTrend(ctx, config, request.url),
   };
 }

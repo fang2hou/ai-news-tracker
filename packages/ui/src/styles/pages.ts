@@ -1,4 +1,4 @@
-// Page styles not yet redrawn to the design.
+// The page head, the status page and the error page.
 export const pages = `
 .page-head { margin-bottom: 2rem; }
 .page-head h1 { font-size: clamp(2.25rem, 6vw, 3.5rem); font-weight: 600; letter-spacing: -0.02em; }
@@ -18,39 +18,4 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .error-page { max-width: 40rem; padding: 2rem 0; }
 .error-page h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); }
 .error-page p { margin-top: 1.5rem; }
-
-.page-meta { margin-top: 0.5rem; color: var(--muted); font-size: 0.9375rem; }
-.notice { margin-bottom: 1.5rem; padding: 1rem 1.25rem; background: var(--highlight); border: 1px solid var(--highlight-line); border-left: 4px solid var(--gold); border-radius: 12px; }
-
-.badge { display: inline-block; padding: 0 0.625rem; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font-size: 0.8125rem; font-weight: 500; line-height: 1.75; white-space: nowrap; }
-.badge-strong { background: var(--highlight); border-color: var(--highlight-line); color: var(--gold-ink); }
-.badge-muted { background: transparent; color: var(--muted); }
-.badge-alert { background: #fbeee9; border-color: #e7c3b6; color: #8a2f17; }
-
-.data-table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.data-table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.5; }
-.data-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.data-table th, .data-table td { padding: 0.875rem 1rem; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
-.data-table thead th { border-top: 0; color: var(--muted); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
-.data-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.data-table td.lead { min-width: 16rem; font-weight: 500; }
-.data-table td.lead a { color: var(--ink); text-decoration: none; }
-.data-table td.lead a:hover { color: var(--gold-ink); text-decoration: underline; }
-.cell-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.375rem; justify-items: start; }
-.cell-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; }
-.cell-note { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
-.section-head { margin: 2.5rem 0 1rem; }
-.section-head h2 { font-size: 1.25rem; }
-.section-head p { margin-top: 0.375rem; color: var(--muted); }
-@media (max-width: 47.99rem) {
-  .data-table-wrap { overflow: visible; background: none; border: 0; border-radius: 0; }
-  .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }
-  .data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .data-table tr { margin-bottom: 1rem; padding: 0.75rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
-  .data-table td, .data-table td.num { position: relative; padding: 0.375rem 0 0.375rem 7.25rem; border-top: 0; text-align: left; white-space: normal; }
-  .data-table td::before { content: attr(data-label); position: absolute; left: 0; top: 0.5rem; width: 6.5rem; color: var(--muted); font-size: 0.8125rem; font-weight: 500; line-height: 1.5; }
-  .data-table td.lead { min-width: 0; margin-bottom: 0.375rem; padding: 0.25rem 0 0.625rem; border-bottom: 1px solid var(--line); font-size: 1.0625rem; }
-  .data-table td.lead::before { content: none; }
-  .data-table .badge { max-width: 100%; white-space: normal; border-radius: 0.75rem; }
-}
 `;

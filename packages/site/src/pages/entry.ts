@@ -212,7 +212,8 @@ export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Ht
     title: `${document.headline} · ${label("site.name")}`,
     description,
     path: entryPath(entry.id),
-    section: null,
+    // An entry is read from the timeline, so the timeline stays the current place.
+    section: "/",
     openGraph: {
       type: "article",
       title: document.headline,

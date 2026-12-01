@@ -33,7 +33,11 @@ test("the local run's demo shows a hero, the panel and every kind of row, in eve
     for (const path of [entry, "/s/hn/trend", "/status", "/?source=hn", "/?source=changelog"]) {
       const found = await page(site, path);
       assert.equal(found.status, 200, `${locale} ${path}`);
-      assert.doesNotMatch(found.html, /<script(?! src="\/assets\/)|style="/u, `${locale} ${path}`);
+      assert.doesNotMatch(
+        found.html,
+        /<script(?! src="\/assets\/site\.)|style="|熱度|熱量/u,
+        `${locale} ${path}`,
+      );
     }
   }
 });

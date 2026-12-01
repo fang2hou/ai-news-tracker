@@ -287,7 +287,7 @@ test("Hacker News in the personal composition: a hot story qualifies, is read wi
   run.hackerNews.board = run.hackerNews.board.filter((one) => one !== hot);
   await run.minutes(10);
   const after = await run.page("/s/hn/trend");
-  const left = after.html.indexOf("<h2>已离开首页的帖子</h2>");
+  const left = after.html.indexOf(`<h2 id="left-title">已离开首页的话题</h2>`);
   assert.ok(left > 0);
   assert.ok(after.html.slice(left).includes(`coding agent ${hot}`));
   assert.equal(sparklines(after.html.slice(left)).length, 1);
