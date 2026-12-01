@@ -2,6 +2,7 @@ import type { Clock, Logger } from "@tracker/kernel";
 import type { z } from "zod";
 
 import type { Document } from "./document.ts";
+import type { SourcePage } from "./page.ts";
 import type { BlobStore, GuardedFetch, LocalePack, Secrets, SourceState } from "./ports.ts";
 import type { Entry, EntrySeed, RuleRef, Usage, VerdictDraft } from "./records.ts";
 
@@ -95,4 +96,6 @@ export interface Source<Facts, Judgment> {
   read(ctx: ReadContext, entry: Entry<Facts>): Promise<ReadOutcome<Judgment>>;
   // Pure. The engine stores its input, so any entry can be judged again offline.
   decide(input: DecideInput<Facts, Judgment>): VerdictDraft;
+  // Pages this source mounts on the reader site, by name: served at /s/<id>/<name>.
+  readonly pages?: Readonly<Record<string, SourcePage>>;
 }

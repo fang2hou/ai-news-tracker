@@ -1,0 +1,37 @@
+import type { Logger } from "@tracker/kernel";
+
+import type { LocaleId, LocalePack, SourceState } from "./ports.ts";
+import type { Delivery, Entry } from "./records.ts";
+
+/** Markup that is safe to put into a page as it is. Produced only by `@tracker/ui`. */
+export type SafeHtml = string & { readonly __safeHtml: true };
+
+/** A page a source mounts on the reader site, served at `/s/<sourceId>/<pageName>`. */
+export interface SourcePage {
+  // Label in the site navigation, per locale. Omit to leave the page out of the navigation.
+  readonly nav?: Readonly<Record<LocaleId, string>>;
+  render(ctx: PageContext, request: { readonly url: URL }): Promise<PageBody>;
+}
+
+export interface PageBody {
+  readonly title: string;
+  readonly html: SafeHtml;
+}
+
+/**
+ * What a page render gets. It reads and never writes: no model, no fetch, no secrets and no
+ * blobs, and only the reading half of the source's own state.
+ */
+export interface PageContext {
+  now(): number;
+  readonly locale: LocalePack;
+  readonly timeZone: string;
+  readonly log: Logger;
+  // Read-only view of this source's private state: get and list only.
+  readonly state: Pick<SourceState, "get" | "list">;
+  // Read-only view of this source's entries and their deliveries.
+  readonly entries: {
+    get(key: string): Promise<Entry | null>;
+    deliveries(key: string): Promise<readonly Delivery[]>;
+  };
+}

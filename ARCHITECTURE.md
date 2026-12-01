@@ -80,7 +80,37 @@ type ReadOutcome<Judgment> =
   | { kind: "nothing"; reason: string; inputHash: string; promptHash: string; model: string; usage: Usage | null };
 ```
 
-A source may later mount its own pages and actions on the reader site. That part of the contract is added with the first source that needs one.
+A source may mount its own pages on the reader site (Hacker News mounts its trend board). Actions are added with the first source that needs one.
+
+```ts
+// on Source
+readonly pages?: Readonly<Record<string, SourcePage>>;   // served at /s/<sourceId>/<pageName>
+
+export type SafeHtml = string & { readonly __safeHtml: true };   // produced only by @tracker/ui
+
+export interface SourcePage {
+  // Label in the site navigation, per locale. Omit to leave the page out of the navigation.
+  readonly nav?: Readonly<Record<LocaleId, string>>;
+  render(ctx: PageContext, request: { readonly url: URL }): Promise<PageBody>;
+}
+export interface PageBody { readonly title: string; readonly html: SafeHtml }
+
+export interface PageContext {
+  now(): number;
+  readonly locale: LocalePack;
+  readonly timeZone: string;
+  readonly log: Logger;
+  // Read-only view of this source's private state: get and list only.
+  readonly state: Pick<SourceState, "get" | "list">;
+  // Read-only view of this source's entries and their deliveries.
+  readonly entries: {
+    get(key: string): Promise<Entry | null>;
+    deliveries(key: string): Promise<readonly Delivery[]>;
+  };
+}
+```
+
+A page render never writes anything. It gets no model, no fetch, no secrets and no blobs. It builds its markup from `@tracker/ui`'s components, and `toSafeHtml` from `@tracker/ui` is the one function that makes `SafeHtml`. The site serves each page inside the shared layout with the same headers and caching as its own pages, and lists the pages that declare `nav` in its navigation.
 
 Three ingestion shapes fit this one contract without special cases:
 

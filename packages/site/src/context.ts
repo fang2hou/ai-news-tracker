@@ -17,6 +17,8 @@ export interface PageContext {
   readonly stylesheet: string;
   readonly now: number;
   readonly timeZone: string;
+  // Source pages that asked for a place in the navigation, between the timeline and the status.
+  readonly sourceNav: readonly { readonly href: string; readonly label: string }[];
 }
 
 export function absoluteTime(ctx: PageContext, at: number): TimeText {
@@ -47,7 +49,9 @@ export function canonical(ctx: PageContext, path: string): string {
   return new URL(path, ctx.origin).href;
 }
 
-export type Section = "timeline" | "status" | null;
+// The navigation item the page belongs to, by its path: "/", "/status", a source page's path,
+// or null for none.
+export type Section = string | null;
 
 export interface PageProps {
   readonly title: string;
@@ -60,11 +64,11 @@ export interface PageProps {
 }
 
 export function page(ctx: PageContext, props: PageProps): Html {
-  const label = (key: "site.nav.timeline" | "site.nav.status"): string => ctx.pack.label(key);
   const items: NavItem[] = [
-    { href: "/", label: label("site.nav.timeline"), current: props.section === "timeline" },
-    { href: "/status", label: label("site.nav.status"), current: props.section === "status" },
-  ];
+    { href: "/", label: ctx.pack.label("site.nav.timeline") },
+    ...ctx.sourceNav,
+    { href: "/status", label: ctx.pack.label("site.nav.status") },
+  ].map((item) => ({ ...item, current: props.section === item.href }));
   const url = props.path === null ? null : canonical(ctx, props.path);
   return documentShell({
     lang: ctx.pack.id,

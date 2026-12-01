@@ -1,3 +1,4 @@
+import { entryPath } from "@tracker/engine";
 import type { EngineStore, Entry, Reading } from "@tracker/engine";
 import { entryCard, html, nothing } from "@tracker/ui";
 import type { Html } from "@tracker/ui";
@@ -6,10 +7,6 @@ import { page, relativeTime, tierLabel } from "../context.ts";
 import type { PageContext } from "../context.ts";
 
 export const PAGE_SIZE = 20;
-
-export function entryPath(id: string): string {
-  return `/e/${id}`;
-}
 
 function timelinePath(cursor: string | undefined): string {
   return cursor === undefined ? "/" : `/?cursor=${encodeURIComponent(cursor)}`;
@@ -70,7 +67,7 @@ export async function timelinePage(
     title: first ? siteName : `${label("site.nav.timeline")} · ${siteName}`,
     description: tagline,
     path: timelinePath(cursor),
-    section: "timeline",
+    section: "/",
     openGraph: { type: "website", title: siteName, description: tagline },
     main: html`<div class="page-head">
         <h1>${label("site.nav.timeline")}</h1>
