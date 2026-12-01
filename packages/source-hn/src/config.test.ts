@@ -16,7 +16,8 @@ test("hn({}) is a working source with the predecessor's defaults", () => {
   assert.deepEqual(parseConfig({}), {
     pollEveryMinutes: 5,
     top: 30,
-    trackLimit: 60,
+    followLimit: 100,
+    bulk: { maxStaleMinutes: 20 },
     fetchConcurrency: 6,
     windowMinutes: 30,
     sampleRetentionHours: 72,
@@ -43,8 +44,6 @@ test("hn({}) is a working source with the predecessor's defaults", () => {
       blockUnrelated: true,
     },
     productReleases: {
-      scanDepth: 150,
-      scanPerPoll: 10,
       minPoints: 40,
       minComments: 10,
       maxAgeHours: 12,
@@ -90,9 +89,15 @@ test("an invalid configuration fails at startup with invalid_config", () => {
     { relevance: { coreWeight: 0.5 } },
     { top: 0 },
     { push: { borderlineMinHeatLevel: "H4" } },
-    { productReleases: { scanPerPoll: 50 } },
+    { productReleases: { scanPerPoll: 10 } },
+    { followLimit: 101 },
+    { bulk: { maxStaleMinutes: 0 } },
+    { bulk: true },
     { profile: { topics: [] } },
     { unknownOption: true },
+    // The rotation over stories off the board and the scan's window are gone, with their options.
+    { trackLimit: 60 },
+    { productReleases: { scanDepth: 150 } },
   ];
   for (const options of invalid) {
     assert.throws(

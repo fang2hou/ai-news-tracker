@@ -1,0 +1,294 @@
+{
+  "exhaustive": {
+    "nbHits": true,
+    "typo": true
+  },
+  "exhaustiveNbHits": true,
+  "exhaustiveTypo": true,
+  "hits": [
+    {
+      "created_at_i": 1796041487,
+      "num_comments": 441,
+      "objectID": "50698903",
+      "points": 895,
+      "title": "Recorded story 50698903",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50698903"
+    },
+    {
+      "created_at_i": 1796079332,
+      "num_comments": 343,
+      "objectID": "50707834",
+      "points": 685,
+      "title": "Recorded story 50707834",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50707834"
+    },
+    {
+      "created_at_i": 1796066122,
+      "num_comments": 231,
+      "objectID": "50704546",
+      "points": 526,
+      "title": "Recorded story 50704546",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50704546"
+    },
+    {
+      "created_at_i": 1796045752,
+      "num_comments": 1036,
+      "objectID": "50699609",
+      "points": 518,
+      "title": "Recorded story 50699609",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50699609"
+    },
+    {
+      "created_at_i": 1796068081,
+      "num_comments": 190,
+      "objectID": "50705136",
+      "points": 488,
+      "title": "Recorded story 50705136",
+      "updated_at": "2026-12-01T11:41:30Z",
+      "url": "https://example.com/recorded/50705136"
+    },
+    {
+      "created_at_i": 1796079506,
+      "num_comments": 310,
+      "objectID": "50707866",
+      "points": 456,
+      "title": "Recorded story 50707866",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50707866"
+    },
+    {
+      "created_at_i": 1796057117,
+      "num_comments": 56,
+      "objectID": "50702171",
+      "points": 322,
+      "title": "Recorded story 50702171",
+      "updated_at": "2026-12-01T11:41:30Z",
+      "url": "https://example.com/recorded/50702171"
+    },
+    {
+      "created_at_i": 1796073964,
+      "num_comments": 126,
+      "objectID": "50706614",
+      "points": 282,
+      "title": "Recorded story 50706614",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50706614"
+    },
+    {
+      "created_at_i": 1796079642,
+      "num_comments": 136,
+      "objectID": "50707904",
+      "points": 276,
+      "title": "Recorded story 50707904",
+      "updated_at": "2026-12-01T11:37:45Z",
+      "url": "https://example.com/recorded/50707904"
+    },
+    {
+      "created_at_i": 1796064546,
+      "num_comments": 404,
+      "objectID": "50704063",
+      "points": 264,
+      "title": "Recorded story 50704063",
+      "updated_at": "2026-12-01T11:41:30Z",
+      "url": "https://example.com/recorded/50704063"
+    },
+    {
+      "created_at_i": 1796074033,
+      "num_comments": 219,
+      "objectID": "50706635",
+      "points": 258,
+      "title": "Recorded story 50706635",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50706635"
+    },
+    {
+      "created_at_i": 1796083271,
+      "num_comments": 61,
+      "objectID": "50708657",
+      "points": 256,
+      "title": "Recorded story 50708657",
+      "updated_at": "2026-12-01T11:41:30Z",
+      "url": "https://example.com/recorded/50708657"
+    },
+    {
+      "created_at_i": 1796062305,
+      "num_comments": 185,
+      "objectID": "50703563",
+      "points": 227,
+      "title": "Recorded story 50703563",
+      "updated_at": "2026-12-01T11:30:50Z",
+      "url": "https://example.com/recorded/50703563"
+    },
+    {
+      "created_at_i": 1796115107,
+      "num_comments": 77,
+      "objectID": "50712416",
+      "points": 214,
+      "title": "Recorded story 50712416",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50712416"
+    },
+    {
+      "created_at_i": 1796064997,
+      "num_comments": 149,
+      "objectID": "50704184",
+      "points": 199,
+      "title": "Recorded story 50704184",
+      "updated_at": "2026-12-01T11:40:59Z",
+      "url": "https://example.com/recorded/50704184"
+    },
+    {
+      "created_at_i": 1796077639,
+      "num_comments": 79,
+      "objectID": "50707490",
+      "points": 197,
+      "title": "Recorded story 50707490",
+      "updated_at": "2026-12-01T11:40:30Z",
+      "url": "https://example.com/recorded/50707490"
+    },
+    {
+      "created_at_i": 1796086251,
+      "num_comments": 106,
+      "objectID": "50709211",
+      "points": 191,
+      "title": "Recorded story 50709211",
+      "updated_at": "2026-12-01T11:40:30Z",
+      "url": "https://example.com/recorded/50709211"
+    },
+    {
+      "created_at_i": 1796094538,
+      "num_comments": 41,
+      "objectID": "50710269",
+      "points": 182,
+      "title": "Recorded story 50710269",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50710269"
+    },
+    {
+      "created_at_i": 1796066294,
+      "num_comments": 79,
+      "objectID": "50704595",
+      "points": 169,
+      "title": "Recorded story 50704595",
+      "updated_at": "2026-12-01T11:37:45Z",
+      "url": "https://example.com/recorded/50704595"
+    },
+    {
+      "created_at_i": 1796088871,
+      "num_comments": 24,
+      "objectID": "50709585",
+      "points": 144,
+      "title": "Recorded story 50709585",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50709585"
+    },
+    {
+      "created_at_i": 1795945816,
+      "num_comments": 19,
+      "objectID": "50686422",
+      "points": 124,
+      "title": "Recorded story 50686422",
+      "updated_at": "2026-12-01T11:34:59Z",
+      "url": "https://example.com/recorded/50686422"
+    },
+    {
+      "created_at_i": 1796113080,
+      "num_comments": 101,
+      "objectID": "50712143",
+      "points": 120,
+      "title": "Recorded story 50712143",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50712143"
+    },
+    {
+      "created_at_i": 1796114794,
+      "num_comments": 44,
+      "objectID": "50712373",
+      "points": 100,
+      "title": "Recorded story 50712373",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50712373"
+    },
+    {
+      "created_at_i": 1796084871,
+      "num_comments": 29,
+      "objectID": "50708988",
+      "points": 100,
+      "title": "Recorded story 50708988",
+      "updated_at": "2026-12-01T11:35:29Z",
+      "url": "https://example.com/recorded/50708988"
+    },
+    {
+      "created_at_i": 1796093129,
+      "num_comments": 31,
+      "objectID": "50710127",
+      "points": 59,
+      "title": "Recorded story 50710127",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50710127"
+    },
+    {
+      "created_at_i": 1795910596,
+      "num_comments": 29,
+      "objectID": "50683523",
+      "points": 52,
+      "title": "Recorded story 50683523",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50683523"
+    },
+    {
+      "created_at_i": 1795920425,
+      "num_comments": 0,
+      "objectID": "50684523",
+      "points": 24,
+      "title": "Recorded story 50684523",
+      "updated_at": "2026-12-01T11:37:45Z",
+      "url": "https://example.com/recorded/50684523"
+    },
+    {
+      "created_at_i": 1795926622,
+      "num_comments": 25,
+      "objectID": "50685007",
+      "points": 18,
+      "title": "Recorded story 50685007",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50685007"
+    },
+    {
+      "created_at_i": 1796109021,
+      "num_comments": 3,
+      "objectID": "50711706",
+      "points": 17,
+      "title": "Recorded story 50711706",
+      "updated_at": "2026-12-01T11:40:30Z",
+      "url": "https://example.com/recorded/50711706"
+    },
+    {
+      "created_at_i": 1795961450,
+      "num_comments": 1,
+      "objectID": "50688056",
+      "points": 13,
+      "title": "Recorded story 50688056",
+      "updated_at": "2026-12-01T11:40:30Z",
+      "url": "https://example.com/recorded/50688056"
+    }
+  ],
+  "hitsPerPage": 100,
+  "nbHits": 30,
+  "nbPages": 1,
+  "page": 0,
+  "params": "tags=front_page&hitsPerPage=100&attributesToRetrieve=title%2Curl%2Cpoints%2Cnum_comments%2Ccreated_at_i%2Cupdated_at&attributesToHighlight=%5B%5D&advancedSyntax=true&analyticsTags=backend",
+  "processingTimeMS": 1,
+  "processingTimingsMS": {
+    "_request": {
+      "roundTrip": 18
+    },
+    "total": 1
+  },
+  "query": "",
+  "serverTimeMS": 2
+}

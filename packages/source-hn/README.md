@@ -1,13 +1,13 @@
 # @tracker/source-hn
 
-The Hacker News source. It samples the front page, tracks how stories move, decides which ones deserve a reading, reads the story and its discussion, and judges whether it is worth an engineer's time.
+The Hacker News source. It samples the front page, follows how stories move on it and after they leave it, decides which ones deserve a reading, reads the story and its discussion, and judges whether it is worth an engineer's time.
 
 ```ts
 hn({}); // every option has the predecessor's default
 hn({ top: 30, productReleases: false, push: { minImportance: 3 } }); // override only what you need
 ```
 
-The engine sees two calls. `ctx.entries.propose` fires when a story qualifies, and `ctx.entries.revise` fires when a published story deserves a fresh reading. Everything else lives in this package and in its private state: the samples, the title screen's verdicts, the rotation, and the ranked board.
+The engine sees two calls. `ctx.entries.propose` fires when a story qualifies, and `ctx.entries.revise` fires when a published story deserves a fresh reading. Everything else lives in this package and in its private state: the samples, the title screen's verdicts, and the ranked board.
 
 The options are validated when the source is built. An invalid configuration throws `invalid_config` at startup, and unknown keys are rejected.
 
@@ -17,8 +17,9 @@ The options are validated when the source is built. An invalid configuration thr
 | --- | --- | --- |
 | `pollEveryMinutes` | 5 | Poll cadence. |
 | `top` | 30 | Board size: how many front-page stories are ranked and sampled each poll. |
-| `trackLimit` | 60 | Stories read per poll, board included. The slots the board leaves go to tracked stories off the board, in rotation. |
-| `fetchConcurrency` | 6 | Requests in flight at once, in a poll and in a reading. |
+| `followLimit` | 100 | Stories that left the board and are still followed, at most 100 (one page of the search API). See [Following](#following). |
+| `bulk` | `{ maxStaleMinutes: 20 }` | Read the board, the followed stories and the scan from the [search API](#reading-hacker-news). A board story whose search data is older than `maxStaleMinutes` is read from the official API. Set it to `false` to read the board from the official API alone: then nothing is followed off the board and the scan does not run. |
+| `fetchConcurrency` | 6 | Official API requests in flight at once, in a poll's fallback and in a reading. |
 | `windowMinutes` | 30 | The span velocities are measured over. |
 | `sampleRetentionHours` | 72 | The oldest sample kept, and the expiry of every row the poll writes. |
 | `activity` | `{ baselineVpPerHour: 24, minFactor: 0.5, maxFactor: 1.5, minSamples: 10 }` | The board activity factor (see [Scoring](#scoring)). |
@@ -29,34 +30,61 @@ The options are validated when the source is built. An invalid configuration thr
 | `gates.sustained` | `{ consecutiveSamples: 6, maxRank: 10, minPoints: 225, maxAgeHours: 24 }` | G3. |
 | `reference` | `{ vpPerHour: 60, vcPerHour: 40, climbPerWindow: 10, accPerHour: 40, points: 300 }` | The rates each feature is normalized against. |
 | `relevance` | `{ coreWeight: 1.25, unrelatedWeight: 0.6, maxBatch: 10, timeoutMs: 60000, blockUnrelated: true }` | The title screen and its effect on heat and gates. |
-| `productReleases` | `{ scanDepth: 150, scanPerPoll: 10, minPoints: 40, minComments: 10, maxAgeHours: 12 }` | The first-party product-release scan and gate. Set it to `false` to turn it off. |
+| `productReleases` | `{ minPoints: 40, minComments: 10, maxAgeHours: 12 }` | The first-party product-release scan and gate. The scan asks the search API for every story at these floors. Set it to `false` to turn both off. |
 | `refresh` | `{ minNewComments: 20, maxAgeHours: 24, intervalMinutes: 180 }` | When a published story is read again. |
 | `push` | `{ minImportance: 2, borderlineImportance: 3, borderlineMinHeatLevel: "H1" }` | The `decide` thresholds. |
 | `read` | `{ evidenceChars: 36000, maxComments: 16, commentRequests: 60, pageBytes: 1048576, pageTimeoutMs: 10000 }` | The evidence bounds for one reading. |
 | `profile` | Topics: AI engineering, coding agents, model releases, developer tools. Products: Codex, Claude, GLM, Antigravity. | What the readers follow. Both prompts include these lists. |
 
+## Reading Hacker News
+
+The source reads two APIs, both public and without a key, through `ctx.fetch`:
+
+- **The official API** (`hacker-news.firebaseio.com`): the ranked list of the front page, and one request per story.
+- **The search API** (`hn.algolia.com`): many stories in one request, each with its points, comments and `updated_at`, the time the search index last updated its numbers. Its numbers trail the official ones by a few minutes and a few points, and its front page is not in rank order, so the ranks always come from the official list.
+
+| Request | Asks for | When |
+| --- | --- | --- |
+| 1. List | `topstories.json` | Every poll. If it fails, the poll fails. |
+| 2. Front page | `search?tags=front_page` | Every poll. |
+| 3. Followed | `search?tags=story,(story_<id>,…)` with the followed stories off the board, at most 100 | When any story is followed. |
+| 4. Scan | `search_by_date?tags=story&numericFilters=points>=<minPoints>,num_comments>=<minComments>,created_at_i>=<now − maxAgeHours>` | When `productReleases` is on. |
+
+Requests 2 to 4 run together and ask only for the fields the poll reads (`attributesToRetrieve`, no highlighting): about 8 KiB for the front page and 30 bytes a story more for the others. The `>=` filters are inclusive, checked against a live story at the floor. The scan returns at most 100 stories, newest first; a full page is logged as `hn.scan_truncated`.
+
+**Fallback.** A board story missing from every search response, or whose `updated_at` is more than `bulk.maxStaleMinutes` old, is read from the official API. When the front-page request fails, times out or does not parse, the whole board is. The followed stories are not read when request 3 fails, and the scan does not run when request 4 fails; neither is read story by story. The poll still succeeds. At most `top` official story requests are made in a poll, `fetchConcurrency` at a time.
+
+**Samples.** A story read from the search API is sampled at its `updated_at` (at most the poll's time); one read from the official API is sampled at the poll's time. The rank in a sample is the story's board rank at the poll, or null off the board. When the time a story's numbers are from is no later than its newest sample, nothing is appended: the search index has nothing new, or a fallback sample is already newer.
+
+## Following
+
+A story that has been on the board keeps being followed after it leaves it, through request 3, and so does a published story:
+
+- **Age.** A story off the board is followed while it is at most `gates.burst.maxAgeHours` (24) old by the poll's clock. Past that, its tracking row is dropped before the poll asks for it. A published row is kept, and is no longer followed.
+- **Limit.** Of the stories that may be followed, published ones come first, then the hottest by the heat of their newest sample, up to `followLimit`. A tracked story past the limit is dropped.
+- **Scoring.** A followed story off the board is sampled with a null rank and scored as a story off the board always was: its velocities are measured over the window behind the sample, G1 and G2 can open, and G3 cannot, because its run needs ranked samples.
+
+A story the scan found and that was never on the board is not followed: the scan finds it again each poll while it meets the scan's floors. When the scan runs and no longer returns it, its row is dropped.
+
 ## A poll
 
-1. **List.** Read `topstories.json`. If the list fails, the poll fails. The first `top` ids are the board, ranked 1 to `top`.
-2. **Rotation.** List up to `trackLimit` tracked stories in story-id order, starting after the stored cursor and wrapping to the lowest id. The board comes first, and each tracked story off the board takes one of the `trackLimit - top` free slots. A tracked story already on the board takes its turn without a slot. The rotation stops at the first story with no slot left, so that story goes first next time, and every tracked story is read within `ceil(tracked / free slots)` polls.
-3. **Scan.** When `productReleases` is on, add the next window of `scanPerPoll` positions below the board, down to `scanDepth`. The window rotates with the poll's time slot, so the whole band is covered every `ceil((scanDepth - top) / scanPerPoll)` polls. A story found this way is watched only if it has a link, is at most `maxAgeHours` old, and has at least `minPoints` points and `minComments` comments. It is skipped if another story already claimed its page's canonical address.
-4. **Read.** Fetch every story, `fetchConcurrency` at a time.
-   - A story that fails to load is skipped. If every board and rotation story fails, the poll fails, just as when the list fails.
-   - A dead, deleted or missing story is dropped from tracking.
-5. **Sample.** Append `[time, rank, points, comments]` to each story's row (rank is null off the board), then compute its features and the board's activity factor.
+1. **List.** Read `topstories.json`. The first `top` ids are the board, ranked 1 to `top`.
+2. **Rows.** List the `track` and `published` rows. Choose the followed stories (see [Following](#following)).
+3. **Read.** Make requests 2 to 4 together, then the official fallback requests. If no board story could be read at all, the poll fails, just as when the list fails. A dead, deleted or missing story the official API reports is dropped from tracking.
+4. **Scan.** A scan candidate that is neither on the board nor published nor followed is watched only if it has a link, is at most `maxAgeHours` old, and has at least `minPoints` points and `minComments` comments. It is skipped if another story already claimed its page's canonical address.
+5. **Sample.** Append `[time, rank, points, comments]` to each story's row when its numbers are newer (see [Samples](#reading-hacker-news)), then compute the features of its newest sample and the board's activity factor.
 6. **Screen.** Make one `fast` model call for the tracked stories with no verdict under the current title-screen prompt. See [The title screen](#the-title-screen).
-7. **Score.** Score each tracked story (see [Scoring](#scoring)), then apply the first rule that matches:
+7. **Score.** Score each tracked story read this poll (see [Scoring](#scoring)), whether or not it gained a sample, then apply the first rule that matches:
    - The story qualifies: it is proposed and its row moves to `published`.
-   - It is off the board and older than `gates.burst.maxAgeHours`: it is dropped.
-   - Otherwise its row is written back.
+   - Otherwise its row is written back when it gained a sample, a verdict, or a place on the board.
 8. **Refresh.** Test every published story read this poll against the refresh rule (see [Refresh](#refresh)).
-9. **Finish.** Write the rotation cursor and the ranked board.
+9. **Finish.** Write the ranked board, and log one `hn.polled` line (see [Requests](#requests)).
 
 ### Deadline
 
-The poll stops starting work at `ctx.deadline`, which is the end of the engine's poll claim. It checks before each wave of reads, before each story it observes, before each row it writes, and before each refresh. The title screen's timeout leaves 30 seconds before the deadline for the writes that follow.
+The poll stops starting work at `ctx.deadline`, which is the end of the engine's poll claim. It checks before each wave of fallback reads, before each story it observes, before each row it writes, and before each refresh. The title screen's timeout leaves 30 seconds before the deadline for the writes that follow.
 
-Each row is written alone, so whatever a cut-short poll wrote is consistent. A cut-short poll does not write the board. It moves the cursor only past rotation stories whose turn finished, along with every turn before them, so the next poll starts with the first story the cut poll did not finish.
+Each row is written alone, so whatever a cut-short poll wrote is consistent. A cut-short poll does not write the board, and the next poll reads everything again.
 
 ### Proposals
 
@@ -85,7 +113,7 @@ Each sample's features are measured over the scoring window behind it:
 | `acc` | Change in `vp` per hour since the earliest measured velocity in the window |
 | `points` | Total points |
 
-The window is at most `windowMinutes` long, but it always keeps at least three samples (or `gates.burst.consecutiveSamples`, if larger), so a story sampled sparsely off the board still measures a velocity. A story's first sample has no velocity.
+The window is at most `windowMinutes` long, but it always keeps at least three samples (or `gates.burst.consecutiveSamples`, if larger), so a story sampled sparsely still measures a velocity. A story's first sample has no velocity.
 
 The heat runs from 0 to 100:
 
@@ -94,6 +122,24 @@ The heat runs from 0 to 100:
 3. Multiply by the relevance weight, then cap at 100.
 
 The level is H1, H2 or H3 at `heatLevels`, and null below H1.
+
+### Uneven samples
+
+Samples from the search API are not one poll interval apart: they are as far apart as the index's updates, and the newest can be minutes older than the poll. The scoring was checked for this:
+
+| What | Across uneven samples |
+| --- | --- |
+| `vp`, `vc` | Measured over the real time between the window's first sample and the newest one. |
+| `acc` | The change in `vp` over the real time since the earliest measured velocity in the window. |
+| `climb`, `points` | Unaffected. |
+| The window | Anchored on the newest sample's own time, not the poll's. |
+| `ageH` | The age at the newest sample. The age rule for following uses the poll's clock instead, so a story whose numbers stopped moving still ages out. |
+| G1, G3 | Count samples in a row, not minutes. A skipped sample stretches a run in time, so a gate opens no earlier than with one sample a poll. G3's run stops at the first sample off the board. |
+| Velocity floor, `sampleCap` | Count samples. A poll appends at most one sample a story, so the cap still covers three windows. |
+| A story whose numbers stopped moving | No sample is appended, so its features stay those of its newest sample and are scored again each poll at the poll's activity, instead of decaying toward zero. |
+| After a fallback | A fallback sample is stamped at the poll's time and the search data that follows is a few points behind the official numbers, so the next `vp` can be slightly low or negative for one window. The normalization clamps it at 0. |
+
+`scoring.test.ts` checks one uneven series against hand-computed numbers.
 
 ### Activity
 
@@ -124,11 +170,11 @@ While `blockUnrelated` is on, an `unrelated` story has no gates, and neither has
 | G3 sustained | `consecutiveSamples` samples in a row ranked at most `maxRank`, at least `minPoints`, at most `maxAgeHours` old |
 | Product release | A `core` story that the title screen nominated as the maker's own announcement of a major product or material capability, with a link off Hacker News, at most `productReleases.maxAgeHours` old, with at least `productReleases.minPoints` points and `productReleases.minComments` comments, and whose page no other story has claimed |
 
-A story seen only below the board (found by the scan and never on the board since) has no ordinary gates. It can qualify only as a product release.
+A story seen only below the board (found by the scan and never on the board since) has no ordinary gates. It can qualify only as a product release. A story followed after leaving the board has the ordinary gates.
 
 ## The title screen
 
-Each poll sends at most `relevance.maxBatch` unjudged tracked stories to the `fast` model, in poll order (board, rotation, scan), as one call. When the board alone would fill the batch, the last slot goes to the first story seen only below the board. A poll with no unjudged story makes no call.
+Each poll sends at most `relevance.maxBatch` unjudged tracked stories to the `fast` model, in poll order (board, followed, scan), as one call. When the board alone would fill the batch, the last slot goes to the first story seen only below the board. A poll with no unjudged story makes no call.
 
 The call is bounded by `relevance.timeoutMs` and by the time left before the poll's deadline, minus 30 seconds.
 
@@ -140,7 +186,7 @@ The prompt is the predecessor's title screen as of its pull requests 91 to 93, i
 
 ## Refresh
 
-A published story is revised (`reason: "discussion_grew"`) when all of these hold at a poll that reads it, on the board or in the scan:
+A published story is revised (`reason: "discussion_grew"`) when all of these hold at a poll that reads it, on the board or followed, whether or not its numbers moved:
 
 - it is at most `refresh.maxAgeHours` old;
 - its last reading is at least `refresh.intervalMinutes` old;
@@ -225,25 +271,24 @@ All rows live in `ctx.state`. The engine namespaces them by source. Every value 
 
 | Partition | Key | Value | Written by | Bound |
 | --- | --- | --- | --- | --- |
-| `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), `belowBoard` | Poll, with `ifVersion` | Stories seen in the last `gates.burst.maxAgeHours` (24 h) plus one rotation cycle. A story off the board past that age is dropped on its turn, and a dead or deleted story at once. |
-| `published` | Story id, padded | As `track`, plus `proposedAt` | Poll, with `ifVersion` | Stories proposed or sampled in the last `sampleRetentionHours` |
+| `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), the heat of the newest sample, `belowBoard` | Poll, with `ifVersion`, when the story gains a sample, a verdict or a place on the board | The board (`top`), at most `followLimit` followed stories, and the scan's candidates (at most 100). A story off the board past `gates.burst.maxAgeHours` (24 h), past the follow limit, or no longer returned by the scan is dropped, and a dead or deleted story at once. |
+| `published` | Story id, padded | As `track`, plus `proposedAt` | Poll, with `ifVersion`, when the story gains a sample | Stories proposed or sampled in the last `sampleRetentionHours` |
 | `reading` | `<padded id>:<6-digit revision>` | Revision, time, comment count seen, comment ids sent, summary, point texts, discussion summary | Read | One per reading. Expires an hour after the refresh age (25 h after the story was posted). |
 | `url` | SHA-256 of the canonical page address | The story that first claimed it | Poll, create-only (`ifVersion: 0`) | One per story with a link. Expires `sampleRetentionHours` after the story was posted. |
-| `meta` | `cursor` | Where the rotation resumes | Poll | One row |
 | `meta` | `board` | The latest completed poll's ranked list: id, rank, title, links, points, comments, heat, level, relevance, published | Poll, only when the poll completes | One row, `top` entries |
 
 **Samples.** A sample is stored as the tuple `[at, rank, points, comments]`. A story keeps at most `3 × max(ceil(windowMinutes / pollEveryMinutes), velocity floor) + max(gate sample counts) + 1` samples: 25 with the defaults. That is everything the score of its newest sample and the one before it reads, with one to spare, so dropping older samples changes no score. Samples older than `sampleRetentionHours` are dropped too.
 
-**Steady state.** In a 48-hour simulation with the default configuration, 24 new stories reached the board every hour, which is more churn than the real front page. The state held:
+**Steady state.** In a 72-hour simulation with the default configuration, 12 or 24 new stories reached the board every hour (24 is more churn than the real front page), and every story stayed readable. The values below are the JSON sizes of the stored values:
 
 | Partition | Rows | Size |
 | --- | --- | --- |
-| `track` | ~550 | ~460 KiB (~870 B each) |
-| `published` | ~110 | ~80 KiB |
-| `url` | ~1,150 | ~80 KiB |
-| `meta` | 2 | ~10 KiB |
+| `track` | ~160: the board, 100 followed, the scan's candidates | ~130 to 145 KiB (~850 B each) |
+| `published` | One per story proposed in the last 72 hours | ~1 KiB each |
+| `url` | One per story seen in the last 72 hours: ~860 at 12 an hour, ~1,730 at 24 | ~20 B each, plus the 64-character key |
+| `meta` | 1 | ~7 KiB |
 
-Reading rows add about 1 to 2 KiB per reading of a story under 25 hours old. Real traffic should land at about half of this.
+The `track` partition is bounded by the configuration, not by traffic: at most `top + followLimit + 100` rows. Reading rows add about 1 to 2 KiB per reading of a story under 25 hours old.
 
 **The trend page** reads `meta/board` only (see [The trend page](#the-trend-page)).
 
@@ -268,13 +313,32 @@ The source mounts one page, `/s/hn/trend` (`src/pages/trend.ts`), listed in the 
 
 ## Requests
 
-These counts come from the defaults, not from measured traffic.
+**One poll** makes, with the defaults:
 
-**One poll** makes about 1 + `trackLimit` + `scanPerPoll` = 71 Hacker News requests, plus at most one model call. It also makes about 150 to 250 state operations: a get and a put per story read, address claims for new stories, and one list each for the rotation and the published stories.
+| | Hacker News requests | State operations |
+| --- | --- | --- |
+| Normal | 4: the list, the front page, the followed stories, the scan | 2 lists, a put for each story whose numbers moved (up to about 30 + 100 + the scan's candidates), a get and a put for each new story's address, a list for each published story read (the refresh rule), and the board's put: about 50 to 250 |
+| Front page down | 4 + `top` | As above |
+| `bulk: false` | 1 + `top` | As above, without followed stories |
+
+Each request through the platform's guarded fetch may cost more subrequests than one (the Cloudflare platform resolves the host first). The poll also makes at most one model call.
 
 **One reading** makes 1 story request, at most 1 page request, and at most `read.commentRequests` (60) comment requests, plus one model call.
 
-On a platform that caps subrequests per invocation, lower `trackLimit`, `productReleases.scanPerPoll` and `read.commentRequests` to fit.
+**The poll log line.** Each completed or cut-short poll logs one `hn.polled` line with:
+
+| Field | Meaning |
+| --- | --- |
+| `board`, `proposed`, `revised`, `dropped`, `cutShort` | The poll's summary |
+| `activity`, `observed` | The activity factor, and how many stories were scored |
+| `bulkHits` | Stories whose numbers came from the search API |
+| `followed`, `followedRead` | Stories followed off the board, and how many of them request 3 returned |
+| `fallbackRequests` | Official story requests made: at most `top` |
+| `oldestBulkAgeSeconds` | Seconds since the oldest search data used was updated, or null when none was used |
+
+A failed search request also logs `hn.bulk_failed` with the request (`front_page`, `by_id` or `scan`) and its error code.
+
+On a platform that caps subrequests per invocation, `bulk: false` costs the most requests; lower `top` and `read.commentRequests` to fit.
 
 ## Fixtures
 
@@ -282,6 +346,7 @@ On a platform that caps subrequests per invocation, lower `trackLimit`, `product
   - `scoring.test.ts` replays the series through this package's scoring, from capped samples, and requires the same numbers.
   - `poll.test.ts` runs it through real polls and requires the same proposals and board heats.
 - **`fixtures/api/`.** Hacker News API answers in the shapes recorded from the live API on 2026-12-01 (story, text post, job, dead and deleted story, comment, dead and deleted comment, top stories), with the text replaced.
+- **`fixtures/algolia/`.** The three search API answers exactly as the poll requests them, recorded together with the official list (`topstories.json`) on 2026-12-01 at 11:42:14 UTC, with titles and links replaced and every id, number and time kept. The front page held 30 stories, 29 of the official top 30 (board rank 29 was missing, and was in the scan's answer); the by-id answer returned all 25 stories asked for (positions 31 to 55); the scan returned 14 stories at 40 points and 10 comments in the last 12 hours, 4 of them below the board. `poll.test.ts` runs a poll on them.
 
 The tests also carry the predecessor's checks:
 - **`editorial-check`:**
@@ -290,6 +355,6 @@ The tests also carry the predecessor's checks:
   - the PR 91 product-release cases;
   - the PR 92 frontier-lab and security contrasts;
   - the product-release scan scenario, with a rank-149 launch qualifying at 52 points and 28 comments.
-- **`hn-tracking-check`:** the rotation windows, the failed poll, and dead, deleted and unreadable stories.
+- **`hn-tracking-check`:** the failed poll, and dead, deleted and unreadable stories. The rotation it also checked is gone: stories off the board are followed through the search API instead.
 - **`hn-refresh-check`:** the comment threshold, the age limit, and the interval.
 - **`hn-deep-check`:** the outcomes of six stories.
