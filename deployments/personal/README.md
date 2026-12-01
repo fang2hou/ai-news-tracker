@@ -38,7 +38,7 @@ This runbook is written for an agent working from a fresh clone, with no other c
 
 **☁ OWNER CONFIRMS** marks a step that creates, changes or deletes something in the Cloudflare account. Before running it, show the owner the exact command and wait for a yes. Every other step is local or read-only.
 
-The route stays in dry run for this whole runbook: nothing is ever posted to a news channel. Taking the route out of dry run is a separate step that the owner decides on later. It is not part of this runbook.
+The route stays in dry run for this whole runbook: nothing is ever posted to a news channel. Taking the route out of dry run is a separate decision for the owner, described in [Taking the route out of dry run](#taking-the-route-out-of-dry-run).
 
 Run every command from `deployments/personal` unless the step says otherwise. Wrangler is pinned in this package, so always call it as `pnpm exec wrangler`, never as a global `wrangler` or `npx wrangler`.
 
@@ -48,7 +48,7 @@ Ask the owner for these before step 1:
 
 - **The Cloudflare account.** It must be the account on the **Workers Paid** plan whose `workers.dev` subdomain is `fang2hou`. The free plan does not fit this deployment: it allows 10 ms of CPU per cron run or request, 50 subrequests and 50 D1 queries per invocation, and 5 cron triggers per account. Parsing the ChatGPT page and a model read need more.
 - **Two Discord channels, each with a webhook.** One is the maintainer channel, which receives incident notices: these are real posts, not dry runs. The other is the news channel, a test channel for now: a dry-run route never posts to it. Neither may be one of the predecessor's channels.
-- **The values of the four secrets** below. The owner types or pastes each value in step 6. The agent never sees a value, and never writes one into a file, a command line, an environment file, shell history or a log.
+- **The values of the four secrets** below. The owner types or pastes each value in step 8. The agent never sees a value, and never writes one into a file, a command line, an environment file, shell history or a log.
 
   | Secret | What it is |
   | --- | --- |
@@ -102,6 +102,8 @@ pnpm exec wrangler d1 create ai-news-tracker-next-dev
 
 **Success looks like:** a "Successfully created DB" message, followed by a configuration snippet that holds a `database_id` (a UUID).
 
+The pinned Wrangler then asks "Would you like Wrangler to add it on your behalf?", even without `--update-config`. Answer `n`: the id goes into `wrangler.jsonc` by hand, below.
+
 Before committing, run `git config user.email`. If it is not the personal address this repository's commits use (the author of the latest commit on `main`, `git log -1 --format=%ae main`), stop and ask the owner: AGENTS.md forbids committing under any other identity.
 
 The id goes into `wrangler.jsonc`, at `env.dev.d1_databases[0].database_id`. Replace the value that starts with `PLACEHOLDER-` with it, and change nothing else (do not use `--update-config`). Then commit the change through a pull request:
@@ -126,6 +128,8 @@ pnpm exec wrangler r2 bucket create ai-news-tracker-next-blobs-dev
 
 **Success looks like:** a message that the bucket `ai-news-tracker-next-blobs-dev` was created.
 
+Wrangler then asks "Would you like Wrangler to add it on your behalf?". Answer `n`: `wrangler.jsonc` already names the bucket.
+
 ### 5. ☁ OWNER CONFIRMS: create the three queues
 
 ```sh
@@ -134,27 +138,11 @@ pnpm exec wrangler queues create ai-news-tracker-next-read-dev
 pnpm exec wrangler queues create ai-news-tracker-next-deliver-dev
 ```
 
-**Success looks like:** a "Created queue" message for each one. `pnpm exec wrangler queues list` then shows all three.
+**Success looks like:** a "Created queue" message for each one. `pnpm exec wrangler queues list` then shows all three. `queues create` asks nothing.
 
 No dead letter queue is configured. A message that fails three times is dropped, and the next tick finds that work again in the database.
 
-### 6. ☁ OWNER CONFIRMS: set the secrets
-
-**The owner runs these five commands in their own interactive terminal**, from `deployments/personal` after `wrangler login` (step 2). The agent does not run them: an agent's shell is not interactive, and Wrangler might read an empty or wrong value from it without complaint. Wrangler asks for each value with hidden input, so no value ever reaches a command line, a file, shell history or a log.
-
-```sh
-pnpm exec wrangler secret put COMMAND_CODE_API_KEY --env dev
-pnpm exec wrangler secret put GITHUB_TOKEN --env dev
-pnpm exec wrangler secret put DISCORD_MAINTAINER_WEBHOOK --env dev
-pnpm exec wrangler secret put DISCORD_NEWS_WEBHOOK --env dev
-pnpm exec wrangler secret list --env dev
-```
-
-**Success looks like:** each `put` reports success, and `secret list` shows the four names, without their values. The names do not prove the values are right. The real check is in step 10: no `secret_missing` in the logs after the deploy, and readings made by the Command Code models.
-
-The Worker does not exist yet. If Wrangler offers to create it so that it can hold the secret, answer yes. If it refuses instead, do step 8 first and then have the owner come back to this step. Until the secrets exist, reads and GitHub fail with `secret_missing`, and they recover on their own once the secrets are set.
-
-### 7. Bundle without deploying (local)
+### 6. Bundle without deploying (local)
 
 ```sh
 pnpm exec wrangler deploy --env dev --dry-run --outdir dist
@@ -166,22 +154,44 @@ rm -rf dist
 - The binding table lists `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE`, `DB`, `BLOBS`, `PAUSE_AI` and `PAUSE_NOTIFICATIONS`.
 - The command ends with `--dry-run: exiting now.`
 
-### 8. ☁ OWNER CONFIRMS: deploy
+### 7. ☁ OWNER CONFIRMS: deploy
 
 ```sh
 pnpm exec wrangler deploy --env dev
 ```
 
 **Success looks like:**
-- The output lists the same bindings as step 7.
+- The output lists the same bindings as step 6.
 - It prints the URL `https://ai-news-tracker-next-dev.fang2hou.workers.dev`.
-- It shows the schedule `* * * * *`, the three queue consumers, and a version id. Note the version id.
+- It shows the schedule `* * * * *`, the three queue consumers, and a version id. Step 8 creates newer versions, so the version to record comes at the end of step 8.
 
 If the URL's subdomain is not `fang2hou`, stop and report. The site's canonical links come from `SITE_ORIGIN` in `src/composition.ts`, and changing it is the owner's decision.
 
 Always pass `--env dev`. The top level has no bindings.
 
-Right after the deploy, start a log capture in a second terminal and leave it running through steps 9 and 10. The Worker redacts secret values, but still check the capture before pasting any of it anywhere. It is written outside the repository:
+Go on to step 8 straight away. Until the secrets exist, reads and GitHub fail with `secret_missing`, and incidents may open on the status page. They clear on their own once the secrets are set.
+
+### 8. ☁ OWNER CONFIRMS: set the secrets
+
+**The owner runs these five commands in their own interactive terminal**, from `deployments/personal` after `wrangler login` (step 2). The agent does not run them: an agent's shell is not interactive, and Wrangler might read an empty or wrong value from it without complaint. Wrangler asks for each value with hidden input, so no value ever reaches a command line, a file, shell history or a log.
+
+```sh
+pnpm exec wrangler secret put COMMAND_CODE_API_KEY --env dev
+pnpm exec wrangler secret put GITHUB_TOKEN --env dev
+pnpm exec wrangler secret put DISCORD_MAINTAINER_WEBHOOK --env dev
+pnpm exec wrangler secret put DISCORD_NEWS_WEBHOOK --env dev
+pnpm exec wrangler secret list --env dev
+```
+
+**Success looks like:** each `put` reports success, and `secret list` shows the four names, without their values. The names do not prove the values are right. The real check is in step 10: no `secret_missing` in the capture started below, and readings made by the Command Code models.
+
+The Worker exists since step 7, so Wrangler does not offer to create a placeholder. Each `secret put` creates a new Worker version. Record the version that is now live: the latest one shown by
+
+```sh
+pnpm exec wrangler deployments list --env dev
+```
+
+Now start a log capture in a second terminal and leave it running through steps 9 and 10. It starts after the secrets, so it holds none of the `secret_missing` failures from before step 8. The Worker redacts secret values, but still check the capture before pasting any of it anywhere. It is written outside the repository:
 
 ```sh
 cd deployments/personal
@@ -190,12 +200,14 @@ pnpm exec wrangler tail --env dev --format json > ../../../tail-personal-dev.jso
 
 ### 9. Verify the deployment
 
-Give it five minutes, then check every item below. All of them are read-only. In the commands, `TAIL=../../../tail-personal-dev.jsonl` and `SITE=https://ai-news-tracker-next-dev.fang2hou.workers.dev`. The greps assume `wrangler tail --format json`, which prints each event as indented JSON. Each log line is a JSON string inside the event, so its quotes appear escaped (`\"`). If a count looks wrong, read the capture directly before reporting.
+A new cron trigger can take ten to fifteen minutes to start firing; on the first deployment it took about nine. No `scheduled` event in the first minutes is normal. Give it fifteen minutes, then check every item below. All of them are read-only. In the commands, `TAIL=../../../tail-personal-dev.jsonl` and `SITE=https://ai-news-tracker-next-dev.fang2hou.workers.dev`.
 
-1. **The scheduled run.** Tail events whose `event` field is `scheduled` arrive about once a minute:
+The capture is `wrangler tail --format json` output: one indented JSON object per invocation, with `outcome`, `logs` (each with a `message` array whose first item is the Worker's log line, itself a JSON string), and an `event` that holds `cron` for a scheduled run, `queue` and `batchSize` for a queue batch, or `request` for a fetch. The `jq` commands read these objects; the `grep` commands search the raw text, where a log line's quotes appear escaped (`\"`). The `jq` commands need `jq` on the path (`jq --version`; `brew install jq` if it is missing). If `jq` reports a parse error at the end of the file, the last event was still being written: run it again. If a count looks wrong, read the capture directly before reporting.
+
+1. **The scheduled run.** Scheduled events arrive about once a minute. This counts one per invocation:
 
    ```sh
-   grep -c '"cron": *"\* \* \* \* \*"' $TAIL
+   jq -n '[inputs | select(.event.cron? == "* * * * *")] | length' $TAIL
    ```
 
    The migrations ran: this lists every migration id (`0001_engine_store` and the later ones).
@@ -253,17 +265,23 @@ These behaviors could not be verified offline. Record the result of each check i
 | The planner uses the partial indexes | `d1 execute … --command "EXPLAIN QUERY PLAN SELECT id FROM deliveries WHERE route = 'changelog>news' AND state = 'pending' ORDER BY tier DESC, created_at, id LIMIT 1"`, and the same for `SELECT id FROM entries WHERE source = 'changelog' AND wake_at IS NOT NULL AND wake_at <= 0 ORDER BY wake_at, id LIMIT 10` | `USING INDEX deliveries_route_pending`, then `USING INDEX entries_due` |
 | D1 queries per invocation | `grep -ci 'too many\|D1_ERROR' $TAIL` | `0` |
 | Keys containing NUL survive D1's binding | No current source writes such a key, so nothing can exercise it yet | Record it as open |
-| Secrets are found by name (`Object.hasOwn(env, name)`) | `grep -c secret_missing $TAIL` after step 6, and `d1 execute … --command "SELECT model FROM readings LIMIT 5"` | `0`, and models named `commandcode/…` or `commandcode-anthropic/…` |
+| Secrets are found by name (`Object.hasOwn(env, name)`) | `grep -c secret_missing $TAIL` (the capture starts after step 8), and `d1 execute … --command "SELECT model FROM readings LIMIT 5"` | `0`, and models named `commandcode/…` or `commandcode-anthropic/…` |
 | Every text binding is redacted in logs | `grep -c 'discord.com/api/webhooks\|github_pat_\|ghp_' $TAIL` | `0` |
-| One `env` per isolate | Over ten minutes, compare `grep -c worker.ready $TAIL` with the number of invocations (`grep -c '"outcome"' $TAIL`) | Far fewer `worker.ready` lines than invocations |
+| One `env` per isolate | Per queue, compare the batches with the batches that logged `worker.ready` (the command below the table). Do not compare `worker.ready` with all invocations: fetches and cron runs land on other isolates than queue batches. | For each queue, far fewer `worker.ready` than batches, because consecutive batches reuse an isolate |
 | Queue names reach `batch.queue` as configured | `grep -c worker.queue.unknown $TAIL` | `0` |
 | Log lines are searchable by field | In the dashboard, open Workers & Pages, then `ai-news-tracker-next-dev`, then Logs, and filter on the field `event` = `worker.ready` | Report whether the field filter works, or only a text search does |
 | CPU fits the ChatGPT page poll and a read | `grep -c exceededCpu $TAIL` | `0` |
 | A compressed page under the 16 MiB cap, and timeouts during a body read | `grep -c 'response_too_large\|"timeout"' $TAIL` | `0`. A non-zero count goes in the report with its source. |
 | The model answers through Command Code | `grep -c llm.target_failed $TAIL` and the readings query above | `0`, or only on the first target |
 | GitHub with the token, within its rate limit | `d1 execute … --command "SELECT key, status FROM entries WHERE key LIKE 'github/%'"` and `grep -c rate_limited $TAIL` | Three `listed` entries, and `0` |
-| The maintainer channel receives a real notice | Only when an incident has been open 30 minutes or failed three times. Check the channel if step 9.5 showed an incident. | One card per incident, and one recovery card when it clears |
+| The maintainer channel receives a real notice | Only when an incident has been open 30 minutes or failed three times. Check the channel if step 9.5 showed an incident. Otherwise the owner may choose to raise one on purpose: see [Rehearsing a maintainer notice](#rehearsing-a-maintainer-notice). | One card per incident, and one recovery card when it clears |
 | Consumer batches | In `$TAIL`, the poll and read queue events | One message per batch |
+
+The per-queue `worker.ready` count prints one line per queue:
+
+```sh
+jq -rn '[inputs | select(.event.queue? != null) | {queue: .event.queue, ready: any(.logs[]?.message[]? | strings | fromjson? | .event?; . == "worker.ready")}] | group_by(.queue)[] | "\(.[0].queue): \(length) batches, \(map(select(.ready)) | length) worker.ready"' $TAIL
+```
 
 Stop the tail with Ctrl-C when the checks are done. Delete the capture file once the report is written.
 
@@ -277,11 +295,67 @@ When a command fails or a check does not match, stop and send the owner:
 4. The output of `pnpm exec wrangler deployments list --env dev`, `git rev-parse HEAD` and `pnpm exec wrangler --version`.
 5. The current status page: `curl -s $SITE/status`.
 
+## Rehearsing a maintainer notice
+
+**☁ OWNER CONFIRMS**, and only if the owner chooses to: it changes a secret in the Cloudflare account and makes the changelog source fail on purpose for about an hour. It settles the one check a healthy deployment cannot: that a real incident reaches the maintainer channel, and that its recovery follows.
+
+It works by giving `GITHUB_TOKEN` a value GitHub refuses. The next changelog poll then fails with `unauthorized`, while the pages are still polled and nothing else changes: the repositories' known tags stay as they were, so no release is lost or announced twice. Restoring the token ends it.
+
+The owner runs the `secret put` commands in their own interactive terminal, as in step 8, and needs the real GitHub token at hand for the restore.
+
+1. Note the time, then set an invalid token. At the hidden prompt, type a value such as `invalid`:
+
+   ```sh
+   pnpm exec wrangler secret put GITHUB_TOKEN --env dev
+   ```
+
+2. Wait for the next changelog poll, at most 30 minutes. It fails, and an incident opens:
+
+   ```sh
+   pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command "SELECT subject, stage, failures, last_error_code, datetime(opened_at / 1000, 'unixepoch') AS opened_utc, announced_at FROM incidents"
+   ```
+
+   It shows one row: `changelog`, `poll`, `unauthorized`, and `announced_at` empty. The status page lists the changelog source as failing at the poll stage with `unauthorized`, and `curl -s $SITE/status | grep -c 所有来源运行正常` prints `0`. The maintainer channel is still quiet.
+
+3. Thirty minutes after the incident opened, the next tick announces it. The maintainer channel receives one red card marked 🚨, titled "Polling the source changelog is failing", with the number of failures, the time it opened and the code `unauthorized`. `announced_at` is now set.
+
+4. Restore the real token straight away, before the next poll:
+
+   ```sh
+   pnpm exec wrangler secret put GITHUB_TOKEN --env dev
+   ```
+
+   A failed poll backs off: the next one runs 60 minutes after the first failure, so there are about 30 minutes between the card and that poll. If the token is restored later, that poll fails too, the next one waits the full 60 minutes again, and the rehearsal just takes longer. The card is never sent twice for one incident.
+
+5. The next poll succeeds. The incident row is gone, the status page prints `所有来源运行正常` again, and the maintainer channel receives one green card marked ✅, titled "Polling the source changelog has recovered", with how many times it failed and when it recovered. Releases the repositories published in the meantime are proposed by that poll as usual.
+
+In all, it takes 60 to 90 minutes from step 1. Each `secret put` creates a new Worker version: after step 5, the live version is the latest one in `pnpm exec wrangler deployments list --env dev`. If something else goes wrong, restore the token first, then report as in [Reporting a failure](#reporting-a-failure).
+
+## Taking the route out of dry run
+
+Taking the route out of dry run is **the owner's decision**, and nothing in this runbook makes it. Once out of dry run, the route posts to the news channel. That channel must still be the test channel named in step 0, and `DISCORD_NEWS_WEBHOOK` must point at it (step 8).
+
+1. **The composition change, through a pull request.** In `src/composition.ts`, remove `dryRun: true` from the `changelog` → `news` route. The offline end-to-end test and `src/wrangler.test.ts` hold the route to dry run, so change what they expect with it. Run `mise run check` and `mise run test`, open the pull request, wait for CI, and merge it only with the owner's agreement, as in step 3. Then `git switch main && git pull`.
+2. **☁ OWNER CONFIRMS: deploy**, exactly as in step 7: `pnpm exec wrangler deploy --env dev`. No secret changes.
+3. **What to expect.**
+   - Only deliveries planned after the deploy are posted. A delivery keeps the dry-run flag it was planned with, and an entry reaches an output at most once, so nothing already sent as a dry run is posted again, and rows still `pending` from before the deploy finish as dry runs.
+   - A new release is posted once a page or repository publishes one, which may take days. Posts are at least 10 minutes apart. Between 23:00 and 07:00 Tokyo time (14:00–22:00 UTC) they wait until 07:00. A delivery that cannot be sent within 168 hours of being planned, not counting quiet hours, expires.
+   - A fresh deployment, or a product or repository newly added to the composition, announces its newest release once, on its first poll, when that release is dated and less than 168 hours old (an older one goes on the timeline only). That is intended: it is the cold start, as in the first deployment.
+4. **Verify.** The news channel shows a card in Simplified Chinese for each new release. Each has one `deliveries` row with `dry_run` 0, state `sent` and a `provider_message_id`:
+
+   ```sh
+   pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command \
+     "SELECT e.title, d.state, d.dry_run, d.tier, d.provider_message_id, d.last_error_code, datetime(d.updated_at / 1000, 'unixepoch') AS at_utc FROM deliveries d JOIN entries e ON e.id = d.entry_id WHERE d.dry_run = 0 ORDER BY d.updated_at DESC LIMIT 20"
+   ```
+
+   A row in `failed`, or a `last_error_code`, goes in a report with the status page: a failing send opens a `news` incident at the deliver stage, which the maintainer channel announces as in [Rehearsing a maintainer notice](#rehearsing-a-maintainer-notice).
+5. **Returning to dry run.** Put `dryRun: true` back, and the tests with it, through a pull request, and deploy again (**☁ OWNER CONFIRMS**). Deliveries planned after that deploy are dry runs. A delivery already planned for real keeps its flag: to stop those as well, pause notifications as in [Rolling back and deleting](#rolling-back-and-deleting).
+
 ## Rolling back and deleting
 
 Every action in this section is **☁ OWNER CONFIRMS**.
 
-- **Pause.** Set `PAUSE_AI` (no model calls) or `PAUSE_NOTIFICATIONS` (no sends) to `"true"` under `env.dev.vars` in `wrangler.jsonc`, merge the change through a pull request, and deploy (step 8). Polling and the site keep running.
+- **Pause.** Set `PAUSE_AI` (no model calls) or `PAUSE_NOTIFICATIONS` (no sends) to `"true"` under `env.dev.vars` in `wrangler.jsonc`, merge the change through a pull request, and deploy (step 7). Polling and the site keep running.
 - **Stop the schedule.** Set `env.dev.triggers.crons` to `[]`, merge it, and deploy. Commenting the key out does not remove a cron.
 - **Roll back the code.** `pnpm exec wrangler deployments list --env dev` lists the versions. `pnpm exec wrangler rollback <version-id> --env dev` returns to one of them, or without an id to the previous one.
   - Migrations are never rolled back. A version older than the database's newest migration refuses to run ("The database has migrations this code does not know", `invalid_config`), so every invocation fails.
@@ -324,6 +398,10 @@ The cron belongs to this Worker alone. `src/wrangler.test.ts` fails if any of th
   - The migrations applied on D1's SQLite, and the site and the status page rendered.
   - A scheduled tick polled the three pages through the guarded fetch and DNS over HTTPS, and proposed their releases through the poll queue.
   - Reads and GitHub recorded `secret_missing` incidents, because no secrets were set.
+- **On Cloudflare:** on 2026-12-01, this runbook deployed commit `7b21b793acf909051fd2c4b2c20abde8dd47ef44` (#37) to the `dev` environment, changelog source only, route in dry run. The live version after the secrets is `bd42e9ba-ae11-49ea-b6e2-7bb11d1ff693`. In that run:
+  - Every step 9 item passed. The cron fired every minute after about nine minutes. All three migrations were recorded. Jobs ran on all three queues. The site, an entry page and the status page answered 200, with seven entries on the timeline. Five dry-run delivery rows advanced one per ten minutes, and nothing was posted to the news channel. No incident opened.
+  - Every step 10 row passed except the two below. The dashboard's structured field filter (`event` = `worker.ready`) returned exactly the `worker.ready` records, so log lines are searchable by field. The largest CPU time in 45 invocations was 956 ms, every reading was made by the first model target, and GitHub was not rate limited.
+  - Still open: keys containing NUL, because no source writes one, and a real maintainer notice, because no failure occurred. [Rehearsing a maintainer notice](#rehearsing-a-maintainer-notice) can settle the second.
 
 ## Wrangler configuration, as checked
 
