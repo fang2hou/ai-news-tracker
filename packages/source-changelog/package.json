@@ -1,0 +1,14 @@
+{
+  "name": "@tracker/source-changelog",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tracker/engine": "workspace:*",
+    "@tracker/kernel": "workspace:*",
+    "zod": "catalog:"
+  }
+}
