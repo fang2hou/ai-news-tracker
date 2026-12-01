@@ -12,9 +12,9 @@ import type {
   Delivery,
   Entry,
   Incident,
+  IncidentKey,
   PollSchedule,
   Reading,
-  Stage,
   Verdict,
 } from "../records.ts";
 import type { DeliveryClaim, EngineStore } from "../store.ts";
@@ -41,8 +41,8 @@ function copy<T>(value: T): T {
   return structuredClone(value);
 }
 
-function incidentKey(key: { readonly source: string; readonly stage: Stage }): string {
-  return JSON.stringify([key.source, key.stage]);
+function incidentKey(key: IncidentKey): string {
+  return JSON.stringify([key.subject, key.stage]);
 }
 
 /**
@@ -278,7 +278,7 @@ export function memoryStore(): EngineStore {
       const incident = parse(
         incidentSchema,
         {
-          source: key.source,
+          subject: key.subject,
           stage: key.stage,
           openedAt: open?.openedAt ?? failure.at,
           lastFailedAt: failure.at,
@@ -312,7 +312,7 @@ export function memoryStore(): EngineStore {
       const open = [...incidents.values()].toSorted(
         (a, b) =>
           a.openedAt - b.openedAt ||
-          (a.source < b.source ? -1 : a.source > b.source ? 1 : 0) ||
+          (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0) ||
           (a.stage < b.stage ? -1 : a.stage > b.stage ? 1 : 0),
       );
       return copy(open);

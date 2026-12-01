@@ -121,7 +121,7 @@ async function fail(job: Read, error: unknown): Promise<void> {
       };
   log.warn("engine.read.failed", { code: failure.code, attempts: claimed.attempts, retry });
   await finish(job, next);
-  await recordFailure(rt, { source: job.source.id, stage: "read" }, failure);
+  await recordFailure(rt, { subject: job.source.id, stage: "read" }, failure);
 }
 
 async function settleDocument(job: Read, reading: Reading, facts: Json): Promise<void> {
@@ -174,7 +174,7 @@ async function settleDocument(job: Read, reading: Reading, facts: Json): Promise
     version: claimed.version + 1,
   };
   if (!(await finish(job, next))) return;
-  await recordSuccess(rt, { source: source.id, stage: "read" });
+  await recordSuccess(rt, { subject: source.id, stage: "read" });
   await planDeliveries(rt, next);
 }
 
@@ -212,7 +212,7 @@ async function settleNothing(job: Read, reading: Reading): Promise<void> {
         }
       : { ...claimed, ...released, status: "listed" };
   if (!(await finish(job, next))) return;
-  await recordSuccess(rt, { source: source.id, stage: "read" });
+  await recordSuccess(rt, { subject: source.id, stage: "read" });
   await planDeliveries(rt, next);
 }
 

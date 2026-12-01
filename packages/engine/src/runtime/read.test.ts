@@ -209,7 +209,7 @@ test("retryable read failures back off and end as failed after the read attempts
   const incidents = await h.store.listOpenIncidents();
   assert.deepEqual(
     incidents.map((incident) => [
-      incident.source,
+      incident.subject,
       incident.stage,
       incident.failures,
       incident.lastErrorCode,

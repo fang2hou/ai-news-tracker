@@ -2,9 +2,9 @@ import type {
   Delivery,
   Entry,
   Incident,
+  IncidentKey,
   PollSchedule,
   Reading,
-  Stage,
   Verdict,
 } from "./records.ts";
 
@@ -189,7 +189,7 @@ export interface EngineStore {
   getSchedule(source: string): Promise<PollSchedule | null>;
 
   /**
-   * Records a failure for (source, stage): one write. When no incident is open it opens one
+   * Records a failure for (subject, stage): one write. When no incident is open it opens one
    * with `openedAt = failure.at`, `failures = 1` and `announcedAt = null` and returns
    * `opened: true`. Otherwise it adds 1 to `failures`, leaves `announcedAt` as it is and returns
    * `opened: false`. Either way it sets `lastFailedAt`, `lastErrorCode` and `lastMessage` and
@@ -197,28 +197,31 @@ export interface EngineStore {
    * `opened: true`.
    */
   recordFailure(
-    key: { readonly source: string; readonly stage: Stage },
+    key: IncidentKey,
     failure: { readonly at: number; readonly code: string; readonly message: string },
   ): Promise<{ readonly incident: Incident; readonly opened: boolean }>;
 
   /**
-   * Records a success for (source, stage): one write. Removes the open incident and returns
+   * Records a success for (subject, stage): one write. Removes the open incident and returns
    * it, or returns null when none was open. Of concurrent successes at most one gets the
    * incident.
    */
-  recordSuccess(key: { readonly source: string; readonly stage: Stage }): Promise<Incident | null>;
+  recordSuccess(key: IncidentKey): Promise<Incident | null>;
 
   /**
-   * Marks the open incident for (source, stage) as announced, so that it is announced once: one
+   * Marks the open incident for (subject, stage) as announced, so that it is announced once: one
    * conditional write. Sets `announcedAt = mark.at` only when an incident is open, its
    * `openedAt` equals `mark.openedAt` (it is the same incident, not a later one) and its
    * `announcedAt` is null. Returns whether it wrote. Of concurrent marks at most one wins.
    */
   markIncidentAnnounced(
-    key: { readonly source: string; readonly stage: Stage },
+    key: IncidentKey,
     mark: { readonly openedAt: number; readonly at: number },
   ): Promise<boolean>;
 
-  /** All open incidents, ordered by `openedAt` ascending. There are at most 3 per source. */
+  /**
+   * All open incidents, ordered by `openedAt`, then `subject`, then `stage`, ascending. There is
+   * at most one per subject and stage, so a deployment has a few per source and per output.
+   */
   listOpenIncidents(): Promise<readonly Incident[]>;
 }

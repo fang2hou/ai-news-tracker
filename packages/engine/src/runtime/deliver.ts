@@ -52,7 +52,7 @@ async function settleStale(job: Delivering, at: number): Promise<void> {
     job.log.warn("engine.deliver.lease_expired", { delivery: row.id });
     await recordFailure(
       rt,
-      { source: route.from, stage: "deliver" },
+      { subject: route.to, stage: "deliver" },
       new AppError("outcome_unknown", `A send on ${id} did not settle within its lease`),
     );
   }
@@ -78,7 +78,8 @@ function message(job: Delivering, entry: Entry, document: Document, row: Deliver
 async function sendOne(job: Delivering, row: Delivery): Promise<boolean> {
   const { rt, route } = job;
   const { store } = rt.platform;
-  const stage = { source: route.from, stage: "deliver" } as const;
+  // A deliver incident is the output's: every route to it shares one.
+  const stage = { subject: route.to, stage: "deliver" } as const;
   const at = now(rt);
   if (row.expiresAt <= at) return settle(job, { ...row, state: "expired", updatedAt: at });
 
@@ -101,16 +102,15 @@ async function sendOne(job: Delivering, row: Delivery): Promise<boolean> {
     return settled;
   }
 
+  // A dry run never calls the output, so it says nothing about the output's health.
   if (row.dryRun) {
-    const settled = await settle(job, {
+    return settle(job, {
       ...row,
       state: "sent",
       providerMessageId: null,
       lastErrorCode: null,
       updatedAt: at,
     });
-    if (settled) await recordSuccess(rt, stage);
-    return settled;
   }
 
   let providerMessageId: string | null;

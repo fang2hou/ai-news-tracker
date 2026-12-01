@@ -1,13 +1,22 @@
 import type { Output } from "../output.ts";
-import type { Incident, Stage } from "../records.ts";
+import type { Incident, IncidentKey, Stage } from "../records.ts";
 import { asAppError, now, outputContext } from "./runtime.ts";
 import type { Runtime } from "./runtime.ts";
 
 const ANNOUNCE_AFTER_FAILURES = 3;
 const ANNOUNCE_AFTER_MS = 30 * 60_000;
 
-type IncidentKey = { readonly source: string; readonly stage: Stage };
 type Notice = Parameters<NonNullable<Output["notice"]>>[0];
+
+const ACTIVITY: Readonly<Record<Stage, (subject: string) => string>> = {
+  poll: (subject) => `Polling the source ${subject}`,
+  read: (subject) => `Reading entries of the source ${subject}`,
+  deliver: (subject) => `Delivering to the output ${subject}`,
+};
+
+function activity(incident: Incident): string {
+  return ACTIVITY[incident.stage](incident.subject);
+}
 
 function iso(at: number): string {
   return new Date(at).toISOString();
@@ -18,7 +27,7 @@ function iso(at: number): string {
 function problem(incident: Incident): Notice {
   return {
     severity: "problem",
-    title: `${incident.source} ${incident.stage} is failing`,
+    title: `${activity(incident)} is failing`,
     body: [
       `${incident.failures} consecutive failures since ${iso(incident.openedAt)}.`,
       `Last error: ${incident.lastErrorCode} at ${iso(incident.lastFailedAt)}.`,
@@ -29,7 +38,7 @@ function problem(incident: Incident): Notice {
 function recovered(incident: Incident, at: number): Notice {
   return {
     severity: "recovered",
-    title: `${incident.source} ${incident.stage} recovered`,
+    title: `${activity(incident)} has recovered`,
     body: `It failed ${incident.failures} times from ${iso(incident.openedAt)} and recovered at ${iso(at)}.`,
   };
 }
@@ -59,7 +68,7 @@ export async function announceIfDue(rt: Runtime, incident: Incident): Promise<vo
   const due =
     incident.failures >= ANNOUNCE_AFTER_FAILURES || at - incident.openedAt >= ANNOUNCE_AFTER_MS;
   if (!due) return;
-  const key = { source: incident.source, stage: incident.stage };
+  const key = { subject: incident.subject, stage: incident.stage };
   if (!(await rt.platform.store.markIncidentAnnounced(key, { openedAt: incident.openedAt, at }))) {
     return;
   }
@@ -84,11 +93,17 @@ export async function recordSuccess(rt: Runtime, key: IncidentKey): Promise<void
   }
 }
 
+function known(rt: Runtime, key: IncidentKey): boolean {
+  return key.stage === "deliver"
+    ? Object.hasOwn(rt.deployment.outputs, key.subject)
+    : rt.sources.has(key.subject);
+}
+
 // The tick's check, for an incident that stays open without failing again.
 export async function announceOpenIncidents(rt: Runtime): Promise<void> {
   if (rt.deployment.maintainer === undefined) return;
   for (const incident of await rt.platform.store.listOpenIncidents()) {
-    // A source removed from the deployment never recovers; it is not announced.
-    if (rt.sources.has(incident.source)) await announceIfDue(rt, incident);
+    // A source or output removed from the deployment never recovers; it is not announced.
+    if (known(rt, incident)) await announceIfDue(rt, incident);
   }
 }

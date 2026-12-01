@@ -47,7 +47,7 @@ test("an incident is announced once at three failures and its recovery once", as
   assert.equal(maintainer.notices.length, 1);
   const [problem] = maintainer.notices;
   assert.equal(problem?.severity, "problem");
-  assert.equal(problem?.title, "alpha poll is failing");
+  assert.equal(problem?.title, "Polling the source alpha is failing");
   assert.match(problem?.body ?? "", /^3 consecutive failures since 2026-01-01T00:00:00\.000Z\./u);
   assert.match(problem?.body ?? "", /Last error: upstream_unavailable/u);
   assert.doesNotMatch(problem?.body ?? "", /down/u);
@@ -63,8 +63,8 @@ test("an incident is announced once at three failures and its recovery once", as
   assert.deepEqual(
     maintainer.notices.map((notice) => [notice.severity, notice.title]),
     [
-      ["problem", "alpha poll is failing"],
-      ["recovered", "alpha poll recovered"],
+      ["problem", "Polling the source alpha is failing"],
+      ["recovered", "Polling the source alpha has recovered"],
     ],
   );
   assert.deepEqual(await h.store.listOpenIncidents(), []);
@@ -86,7 +86,7 @@ test("an incident open thirty minutes is announced by the tick without another f
   await h.minutes(1);
   assert.deepEqual(
     maintainer.notices.map((notice) => [notice.title, notice.at - TEST_EPOCH]),
-    [["alpha read is failing", 30 * MINUTE]],
+    [["Reading entries of the source alpha is failing", 30 * MINUTE]],
   );
   await h.minutes(30);
   assert.equal(maintainer.notices.length, 1);
@@ -154,20 +154,93 @@ test("without a maintainer, incidents are recorded and nothing is announced", as
   assert.equal(news.notices.length, 0);
 });
 
-test("a delivery failure is an incident of the route's source", async () => {
-  const setup = withMaintainer(60);
-  const { h, source, news, maintainer } = setup;
+test("a delivery failure is an incident of the output, shared by every route to it", async () => {
+  const alpha = testSource("alpha", { pollEveryMinutes: 60 });
+  const beta = testSource("beta", { pollEveryMinutes: 60 });
+  const news = testOutput("news");
   news.always = new AppError("upstream_rejected", "400");
-  for (let i = 0; i < 3; i += 1) source.publish(`a${i}`).answer(`a${i}`, notify(1));
+  const maintainer = testOutput("maintainer");
+  const h = harness({
+    sources: [alpha, beta],
+    outputs: { news },
+    routes: [
+      { from: "alpha", to: "news", minTier: 1, expiresAfterHours: 6 },
+      { from: "beta", to: "news", minTier: 1, expiresAfterHours: 6 },
+    ],
+    maintainer,
+  });
+  alpha.publish("a1").answer("a1", notify(1));
+  beta.publish("b1").answer("b1", notify(1));
+  beta.publish("b2").answer("b2", notify(1));
   await h.tick();
   await h.drain();
-  const [incident] = await h.store.listOpenIncidents();
   assert.deepEqual(
-    [incident?.source, incident?.stage, incident?.failures],
-    ["alpha", "deliver", 3],
+    (await h.store.listOpenIncidents()).map((incident) => [
+      incident.subject,
+      incident.stage,
+      incident.failures,
+    ]),
+    [["news", "deliver", 3]],
   );
   assert.deepEqual(
     maintainer.notices.map((notice) => notice.title),
-    ["alpha deliver is failing"],
+    ["Delivering to the output news is failing"],
+  );
+});
+
+test("a healthy output cannot clear a broken output's incident", async () => {
+  const source = testSource("alpha", { pollEveryMinutes: 1 });
+  const broken = testOutput("broken");
+  broken.always = new AppError("upstream_unavailable", "503");
+  const healthy = testOutput("healthy");
+  const maintainer = testOutput("maintainer");
+  const h = harness({
+    sources: [source],
+    outputs: { broken, healthy },
+    routes: [
+      { from: "alpha", to: "broken", minTier: 1, expiresAfterHours: 6 },
+      { from: "alpha", to: "healthy", minTier: 1, expiresAfterHours: 6 },
+    ],
+    maintainer,
+  });
+  for (let minute = 0; minute < 5; minute += 1) {
+    source.publish(`a${minute}`).answer(`a${minute}`, notify(1));
+    await h.tick();
+    await h.drain();
+    h.clock.advance(MINUTE);
+  }
+  assert.equal(healthy.received.length, 5);
+  const [incident] = await h.store.listOpenIncidents();
+  assert.equal(incident?.subject, "broken");
+  assert.ok((incident?.failures ?? 0) >= 5);
+  assert.deepEqual(
+    maintainer.notices.map((notice) => notice.title),
+    ["Delivering to the output broken is failing"],
+  );
+});
+
+test("a dry run neither clears nor opens an output's incident", async () => {
+  const live = testSource("live", { pollEveryMinutes: 60 });
+  const rehearsal = testSource("rehearsal", { pollEveryMinutes: 60 });
+  const news = testOutput("news");
+  news.always = new AppError("upstream_rejected", "400");
+  const h = harness({
+    sources: [live, rehearsal],
+    outputs: { news },
+    routes: [
+      { from: "live", to: "news", minTier: 1, expiresAfterHours: 6 },
+      { from: "rehearsal", to: "news", minTier: 1, expiresAfterHours: 6, dryRun: true },
+    ],
+  });
+  live.publish("l1").answer("l1", notify(1));
+  await h.tick();
+  await h.drain();
+  rehearsal.publish("r1").answer("r1", notify(1));
+  await h.minutes(60);
+  const r1 = await h.entry("rehearsal", "r1");
+  assert.equal((await h.store.listDeliveries(r1.id))[0]?.state, "sent");
+  assert.deepEqual(
+    (await h.store.listOpenIncidents()).map((incident) => [incident.subject, incident.failures]),
+    [["news", 1]],
   );
 });

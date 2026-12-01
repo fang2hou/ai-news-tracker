@@ -56,6 +56,7 @@ export type {
   EntrySeed,
   EntryStatus,
   Incident,
+  IncidentKey,
   Job,
   Outcome,
   PollSchedule,

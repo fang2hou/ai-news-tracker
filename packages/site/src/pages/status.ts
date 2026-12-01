@@ -29,21 +29,23 @@ function incidentRow(ctx: PageContext, incident: Incident): Html {
   </li>`;
 }
 
+// An incident names what is broken: a source for polling and analysis, an output for delivery.
+// The stage label under each name says which.
 export async function statusPage(ctx: PageContext, store: EngineStore): Promise<Html> {
   const incidents = await store.listOpenIncidents();
-  const bySource = Map.groupBy(incidents, (incident) => incident.source);
-  const sources = [...bySource.keys()].toSorted();
+  const bySubject = Map.groupBy(incidents, (incident) => incident.subject);
+  const subjects = [...bySubject.keys()].toSorted();
   const label = ctx.pack.label.bind(ctx.pack);
   const body =
-    sources.length === 0
+    subjects.length === 0
       ? html`<p class="status-ok">${label("site.status.allHealthy")}</p>`
       : html`<ul class="incidents">
-          ${sources.map((source) => {
-            const rows = (bySource.get(source) ?? []).toSorted(
+          ${subjects.map((subject) => {
+            const rows = (bySubject.get(subject) ?? []).toSorted(
               (a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage),
             );
             return html`<li class="incident-source">
-              <h2>${source}</h2>
+              <h2>${subject}</h2>
               <ul>
                 ${rows.map((incident) => incidentRow(ctx, incident))}
               </ul>

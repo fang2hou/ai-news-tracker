@@ -115,4 +115,13 @@ export const MIGRATIONS: readonly Migration[] = [
     id: "0002_incident_announcements",
     statements: ["ALTER TABLE incidents ADD COLUMN announced_at INTEGER"],
   },
+  {
+    id: "0003_incident_subjects",
+    statements: [
+      // Delivery incidents were keyed by source and are now keyed by output: one left open under
+      // a source id would never clear.
+      "DELETE FROM incidents WHERE stage = 'deliver'",
+      "ALTER TABLE incidents RENAME COLUMN source TO subject",
+    ],
+  },
 ];

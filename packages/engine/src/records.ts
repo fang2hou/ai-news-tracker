@@ -128,9 +128,15 @@ export interface PollSchedule {
 
 export type Stage = Job["kind"];
 
-export interface Incident {
-  readonly source: string;
+// What is broken: the source a poll or a read failed for, or the output a delivery failed on.
+// A deliver incident is the output's, so every route to it shares one and a healthy output
+// cannot clear a broken one's.
+export interface IncidentKey {
+  readonly subject: string;
   readonly stage: Stage;
+}
+
+export interface Incident extends IncidentKey {
   readonly openedAt: number;
   readonly lastFailedAt: number;
   readonly failures: number;
@@ -291,7 +297,7 @@ export const pollScheduleSchema = z.object({
 }) satisfies z.ZodType<PollSchedule>;
 
 export const incidentSchema = z.object({
-  source: slugSchema,
+  subject: slugSchema,
   stage: stageSchema,
   openedAt: epochMs,
   lastFailedAt: epochMs,
