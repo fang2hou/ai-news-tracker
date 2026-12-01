@@ -96,8 +96,9 @@ interface BulkReads extends Reads {
   readonly hits: number;
   // Stories off the board the by-id request returned.
   readonly followedRead: number;
-  // Seconds since the oldest search data used was updated.
+  // Seconds since the oldest search data used was updated, over every story and over the board.
   readonly oldestAgeSeconds: number | null;
+  readonly oldestBoardAgeSeconds: number | null;
   // The stories the scan returned, or null when it did not run or failed.
   readonly scanned: ReadonlySet<number> | null;
 }
@@ -340,7 +341,10 @@ async function readAll(
   if (!fromBulk && fallback.failed > 0 && fallback.failed === fallback.fallback) {
     throw fallback.lastFailure;
   }
-  const oldest = Math.max(-1, ...seen.map((one) => sampledAt - one.at));
+  const age = (stories: readonly Seen[]): number | null => {
+    const oldest = Math.max(-1, ...stories.map((one) => sampledAt - one.at));
+    return oldest < 0 ? null : Math.round(oldest / 1000);
+  };
   return {
     seen: [...fallback.seen, ...seen].toSorted(
       (a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || Number(a.probe) - Number(b.probe),
@@ -350,7 +354,8 @@ async function readAll(
     cutShort: fallback.cutShort,
     hits: seen.length,
     followedRead,
-    oldestAgeSeconds: oldest < 0 ? null : Math.round(oldest / 1000),
+    oldestAgeSeconds: age(seen),
+    oldestBoardAgeSeconds: age(seen.filter((one) => one.rank !== null)),
     scanned: scan === null ? null : new Set(scan.keys()),
   };
 }
@@ -755,6 +760,7 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
     followedRead: reads.followedRead,
     fallbackRequests: reads.fallback,
     oldestBulkAgeSeconds: reads.oldestAgeSeconds,
+    oldestBoardAgeSeconds: reads.oldestBoardAgeSeconds,
     requests: counts.requests,
     stateOperations: counts.state,
     entryOperations: counts.entries,

@@ -388,10 +388,10 @@ Wait 30 minutes, which is six Hacker News polls, then check each item below. All
 - `SITE=https://ai-news-tracker-next-dev.fang2hou.workers.dev`
 - `d1 execute … --command` stands for `pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command`.
 
-Each poll writes one `hn.polled` log line. This command prints one row per poll with the poll's time, then `board`, `bulkHits`, `followed`, `followedRead`, `fallbackRequests`, `oldestBulkAgeSeconds`, `requests`, `stateOperations` and `entryOperations`:
+Each poll writes one `hn.polled` log line. This command prints one row per poll with the poll's time, then `board`, `bulkHits`, `followed`, `followedRead`, `fallbackRequests`, `oldestBoardAgeSeconds`, `oldestBulkAgeSeconds`, `requests`, `stateOperations` and `entryOperations`:
 
 ```sh
-jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == "hn.polled")][] | [.time, .board, .bulkHits, .followed, .followedRead, .fallbackRequests, .oldestBulkAgeSeconds, .requests, .stateOperations, .entryOperations] | @tsv' $TAIL
+jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == "hn.polled")][] | [.time, .board, .bulkHits, .followed, .followedRead, .fallbackRequests, .oldestBoardAgeSeconds, .oldestBulkAgeSeconds, .requests, .stateOperations, .entryOperations] | @tsv' $TAIL
 ```
 
 1. **The polls run.** The command above prints about one row every five minutes, each with `board` 30. This prints `0`, meaning no poll failed and nothing logged an error:
@@ -402,8 +402,8 @@ jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == 
 
 2. **The trend page fills.**
    - `curl -s -o /dev/null -w '%{http_code}\n' $SITE/s/hn/trend` prints `200`.
-   - `curl -s $SITE/s/hn/trend | grep -o '<tr>' | wc -l` prints about 30, one row per story on the board.
-   - `curl -s $SITE/s/hn/trend | grep -c 'role="img"'` counts the heat lines. Before a story has a history, its cell shows `暂无热度变化记录`. After the first hour, the lines show how each story's heat moved.
+   - `curl -s $SITE/s/hn/trend | grep -o '<td data-label="排名"' | wc -l` prints `30`: one rank cell per story on the board. The rank column is only in the board's table.
+   - `curl -s $SITE/s/hn/trend | grep -o 'role="img"' | wc -l` counts the heat lines: at least `30`, one per board story, plus one per story in the section below the board. A story's first poll already gives it one point, so a story new to the board shows a dot with the sentence `热度 …，目前只有一次记录` (in the image's label); `暂无热度变化记录` appears only for a story with no point at all, which a healthy poll does not leave. After the first hour, the lines show how each story's heat moved.
    - The page's "首页快照时间" is within the last ten minutes, and it shows no stale-board notice.
    - Once a published story leaves the front page, the page gains the section `已离开首页的帖子` below the board.
 3. **The title-screen calls succeed.**
@@ -417,11 +417,12 @@ jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == 
      ```
 
 4. **The search data age and the fallback count**, from the columns of the `hn.polled` rows:
+   - `oldestBoardAgeSeconds` is how far the search index trails the front page. It stays below `1200` (the 20-minute `maxStaleMinutes`), because a staler board story is read from the official API instead. Values near 1200 mean the index runs close to the fallback threshold.
    - `fallbackRequests` is `0` in most polls. A few means the search index lagged more than 20 minutes for those board stories. `30` means the front-page request failed, and `grep -o 'hn.bulk_failed[^}]*' $TAIL` names the request and its code.
    - A poll whose `followedRead` is below `followed` lost some followed stories from the search index, or its by-id request failed. That is harmless and needs no action.
-   - `oldestBulkAgeSeconds` covers the followed stories too. Their data is as old as their last change, so hours are normal there. On the front page the search index lags a few minutes.
+   - `oldestBulkAgeSeconds` covers the followed stories too. Their data is as old as their last change, so hours are normal there, and it says nothing about lag.
 
-   Report the median and the largest value of `fallbackRequests` and `oldestBulkAgeSeconds`.
+   Report the median and the largest value of `oldestBoardAgeSeconds` and `fallbackRequests`.
 5. **Requests and store operations per poll, against the per-invocation limits.** Each poll runs as its own queue invocation. On the Workers Paid plan, an invocation may make 10,000 subrequests and 1,000 D1 queries (see [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and the platform README).
    - **Subrequests.** `requests` is every request the poll made. Each one through the guarded fetch costs about three subrequests: two DNS-over-HTTPS lookups and the request itself, plus three for every redirect. Expect `requests` 4, or at most 34 with a full fallback, which is at most about 100 subrequests.
    - **D1 queries.** `stateOperations` is one D1 query each, and `entryOperations` a few each. The engine adds a handful per job to claim the poll and record its schedule. Expect about 50 to 250 state operations, and `entryOperations` near 0, except when a story qualifies or is revised.

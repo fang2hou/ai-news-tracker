@@ -399,6 +399,7 @@ test("a normal poll makes four requests: the list, the front page, the followed 
   assert.equal(line["followedRead"], 5);
   assert.equal(line["fallbackRequests"], 0);
   assert.equal(line["oldestBulkAgeSeconds"], 0);
+  assert.equal(line["oldestBoardAgeSeconds"], 0);
   // Two lists, an address claim for each of the 5 stories new on the board, a put for each of
   // the 35 stories sampled, and the board: no store read per story.
   assert.equal(line["requests"], 4);
@@ -501,10 +502,15 @@ test("on the recorded responses, a poll reads the board, the followed stories an
   assert.equal(line["fallbackRequests"], 0);
   assert.equal(line["followedRead"], followed.length);
   assert.equal(line["bulkHits"], used.length);
-  assert.equal(
-    line["oldestBulkAgeSeconds"],
-    Math.max(...used.map((id) => Math.round((recordedAt - (updated.get(id) ?? 0)) / 1000))),
-  );
+  const oldest = (ids: readonly number[]) =>
+    Math.max(...ids.map((id) => Math.round((recordedAt - (updated.get(id) ?? 0)) / 1000)));
+  assert.equal(line["oldestBulkAgeSeconds"], oldest(used));
+  // The board's data is minutes old; the followed stories' is as old as their last change.
+  assert.equal(line["oldestBoardAgeSeconds"], oldest(top.slice(0, 30)));
+  const onBoard = line["oldestBoardAgeSeconds"];
+  const all = line["oldestBulkAgeSeconds"];
+  assert.ok(typeof onBoard === "number" && typeof all === "number");
+  assert.ok(onBoard < 20 * 60 && all > onBoard);
 });
 
 test("a sample is stamped with the story's update time, and nothing is appended until that time moves", async () => {
