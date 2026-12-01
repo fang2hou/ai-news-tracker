@@ -285,6 +285,15 @@ importers:
         specifier: workspace:*
         version: link:../locale
 
+  platforms/cloudflare:
+    dependencies:
+      '@tracker/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@tracker/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+
   platforms/memory:
     dependencies:
       '@tracker/engine':
