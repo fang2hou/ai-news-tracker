@@ -15,7 +15,7 @@ export interface Release {
 /**
  * How releases on a page are told apart in time, which decides what "new" means:
  * - `version`: by stable version number, so a re-ordered page or an edited label changes nothing.
- * - `date`: by release date, with the anchors already seen on the newest date.
+ * - `date`: by release date, with the anchors seen in a trailing window of recent dates.
  * - `position`: by order on the page, newest first.
  */
 export type Ordering = "version" | "date" | "position";

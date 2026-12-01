@@ -195,7 +195,10 @@ export async function pollPage(
   const candidates: Release[] = [];
   const isFresh = (at: number): boolean => ctx.now() - at <= config.freshHours * HOUR_MS;
   for (const [surface, releases] of bySurface(watch, parser.parse(body))) {
-    const diff = diffSurface(parser.ordering, releases, state?.marks[surface] ?? null);
+    const diff = diffSurface(parser.ordering, releases, state?.marks[surface] ?? null, {
+      now: ctx.now(),
+      windowDays: config.dateWindowDays,
+    });
     marks[surface] = diff.next;
     fresh.push(...diff.fresh);
     candidates.push(

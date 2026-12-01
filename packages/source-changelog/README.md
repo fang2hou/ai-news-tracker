@@ -25,6 +25,7 @@ changelog({
   pollEveryMinutes: 30, // default
   freshHours: 168, // default: how long after its date a release is news
   minRevisionChars: 200, // default: how much of a known release's notes must change to read it again
+  dateWindowDays: 14, // default: how far back a dated page is searched for entries published late
 });
 ```
 
@@ -35,20 +36,28 @@ The options are validated when the source is built; an invalid configuration thr
 | `parser` | Pages | Releases are | Ordered by |
 | --- | --- | --- | --- |
 | `markdown` (default) | Claude Code, Antigravity (their `.md` twins) | A `##`–`######` heading or a whole bold line that starts with a version, dated by a "November 30, 2026" line within its first five lines. A `##` heading without a version names a surface and ends the previous release's notes. | Stable version (`x.y` or `x.y.z`) |
-| `openai` | ChatGPT and Codex (HTML) | Each `<li id=… data-product=…>`, dated by its `<time>`, titled by its `<h3>`; notes are its `<article>` as Markdown | Date, then anchor id |
+| `openai` | ChatGPT and Codex (HTML) | Each `<li id=… data-product=…>`, dated by its `<time>`, titled by its `<h3>`; notes are its `<article>` as Markdown | Date, with the anchors seen in a trailing window |
 | `generic` | Anything else | A heading or bold line of any level that starts with a version, or failing that a `2026-11-30 Product 1.2.3` line; HTML is read as Markdown first | Position on the page |
 
 `surfaces` limits a page to the named `##` surfaces; empty follows every surface. A watched surface that disappears from the page, or a page with no releases at all (a maintenance page), fails that page with `invalid_response` and leaves its state alone.
 
 ## How "new" is decided
 
-Each product surface keeps one **high-water mark** in source state, not a set of known releases:
+Each product surface keeps a small record in source state, never the full list of releases it has seen.
 
-- `version`: the highest stable version seen. A release is new when its version is above it. A re-ordered page or an edited label (`v2.1.332 (notes updated)`) changes nothing, and prereleases never move the mark.
-- `date`: the newest date seen and the anchors seen on that date. A release is new when it is dated later, or on that date with an unseen anchor.
-- `position`: the newest release's label. Releases above it on the page are new. If the marked release has left the page, only the newest is offered.
+- **`version`:** a high-water mark, the highest stable version seen. A release is new when its version is above it. A re-ordered page or an edited label (`v2.1.332 (notes updated)`) changes nothing, and prereleases never move the mark.
+- **`position`:** a high-water mark, the newest release's label. Releases above it on the page are new. If the marked release has left the page, only the newest is offered.
+- **`date`:** a trailing window rather than a high-water mark, because vendors publish dated notes a day or two late and a release tracker must not silently miss one. The record holds:
+  - the cold-start cutoff: the newest date on the page at the first poll;
+  - every anchor seen with a date inside the last `dateWindowDays` days (default 14), with its date.
 
-A release that drops off the page and comes back is below the mark, so it is never new again, and the state does not grow with the page.
+  An entry is new when its date is on or after both the cutoff and the window's start and its anchor has not been seen, wherever it sits on the page. An entry dated before the window or before the cutoff is never announced.
+
+  On each poll, anchors older than the window are dropped from state, and at most 500 are kept, newest first. An anchor dropped by that cap is proposed again if it is still on the page, and proposing a release that already has an entry changes nothing.
+
+  An entry's identity is its anchor, so a changed title or changed notes never make it new again. A notes change can still revise it (see below).
+
+A release that drops off the page and comes back is below the mark, or its anchor is still in the window, or it is dated before the window. In every case it is never new again, and the state does not grow with the page.
 
 - **Cold start** (no mark for a surface): the mark is recorded and only the newest release is proposed, and only when the page dates it. If that release is already old, `decide` puts it on the timeline. An undated newest release could be years old, so it is not proposed.
 - **Unchanged page:** the stored page hash covers the body, the parser and the surfaces. When it matches, nothing is parsed. Changing `surfaces` therefore re-reads the page, and a newly watched surface starts cold.

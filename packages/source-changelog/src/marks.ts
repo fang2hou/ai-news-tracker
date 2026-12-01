@@ -3,27 +3,45 @@ import { z } from "zod";
 
 import type { Ordering, Release } from "./parsers/index.ts";
 
+const DAY_MS = 86_400_000;
+// Far above what a vendor publishes in a window; past it the oldest anchors go first. A dropped
+// anchor that is still on the page is proposed again, and proposing a release that already has
+// an entry changes nothing.
+export const MAX_SEEN_ANCHORS = 500;
+
+export type SeenAnchor = {
+  readonly marker: string;
+  readonly day: number;
+};
+
 /**
- * The high-water mark of one product surface: the newest release already accounted for. A
- * release is new only when it lies above the mark, so a release that drops off the page and
- * comes back is never new again, and the state stays the same size however long the page grows.
+ * What one product surface has already accounted for. On a versioned or ordered page it is a
+ * high-water mark: a release is new only when it lies above it. A dated page keeps a trailing
+ * window instead, because vendors publish dated notes a day or two late: every anchor seen with
+ * a date inside the window, and the cutoff the first poll set.
  */
 export type Mark =
   | { readonly kind: "version"; readonly version: string }
-  // A date alone cannot tell apart two entries of the same day, so the anchors seen on the
-  // newest date are kept with it.
-  | { readonly kind: "date"; readonly day: number; readonly markers: readonly string[] }
+  | { readonly kind: "date"; readonly since: number; readonly seen: readonly SeenAnchor[] }
   | { readonly kind: "position"; readonly marker: string };
+
+const day = z.number().int().nonnegative();
 
 export const markSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("version"), version: z.string().min(1) }),
   z.object({
     kind: z.literal("date"),
-    day: z.number().int().nonnegative(),
-    markers: z.array(z.string().min(1)),
+    since: day,
+    seen: z.array(z.object({ marker: z.string().min(1), day })).max(MAX_SEEN_ANCHORS),
   }),
   z.object({ kind: z.literal("position"), marker: z.string().min(1) }),
 ]) satisfies z.ZodType<Mark>;
+
+export interface DiffOptions {
+  readonly now: number;
+  // How many days back a dated page is searched for entries published late.
+  readonly windowDays: number;
+}
 
 export interface SurfaceDiff {
   // Releases above the previous mark, oldest first.
@@ -77,37 +95,52 @@ function byVersion(releases: readonly Release[], previous: Mark | null): Surface
   };
 }
 
-function byDate(releases: readonly Release[], previous: Mark | null): SurfaceDiff {
-  const dated = releases.filter(
-    (release): release is Release & { readonly publishedAt: number } =>
-      release.publishedAt !== null,
-  );
+type Dated = Release & { readonly publishedAt: number };
+
+function byDate(
+  releases: readonly Release[],
+  previous: Mark | null,
+  { now, windowDays }: DiffOptions,
+): SurfaceDiff {
+  const dated = releases.filter((release): release is Dated => release.publishedAt !== null);
   const newestDay = Math.max(...dated.map((release) => release.publishedAt));
   const newest = dated.find((release) => release.publishedAt === newestDay);
   if (newest === undefined) {
     throw new AppError("invalid_response", "The page lists no dated release");
   }
-  const onDay = (day: number): string[] =>
-    dated.filter((release) => release.publishedAt === day).map((release) => release.marker);
+  const windowStart = Math.floor(now / DAY_MS) * DAY_MS - windowDays * DAY_MS;
+  const window = (since: number, seen: readonly SeenAnchor[]): Extract<Mark, { kind: "date" }> => {
+    const kept = new Map<string, number>();
+    for (const anchor of seen) {
+      if (anchor.day >= windowStart && !kept.has(anchor.marker))
+        kept.set(anchor.marker, anchor.day);
+    }
+    const anchors = [...kept]
+      .map(([marker, at]) => ({ marker, day: at }))
+      .toSorted((a, b) => b.day - a.day)
+      .slice(0, MAX_SEEN_ANCHORS);
+    return { kind: "date", since, seen: anchors };
+  };
+  const onPage = dated.map((release) => ({ marker: release.marker, day: release.publishedAt }));
+  // A first look announces only the newest entry, and nothing dated before it ever after.
   if (previous?.kind !== "date") {
-    return {
-      fresh: coldStart(newest),
-      known: [],
-      atMark: null,
-      next: { kind: "date", day: newestDay, markers: onDay(newestDay) },
-    };
+    return { fresh: coldStart(newest), known: [], atMark: null, next: window(newestDay, onPage) };
   }
-  const seen = new Set(previous.markers);
-  const above = (release: Release & { readonly publishedAt: number }): boolean =>
-    release.publishedAt > previous.day ||
-    (release.publishedAt === previous.day && !seen.has(release.marker));
-  const day = Math.max(previous.day, newestDay);
-  const markers = new Set([...(day === previous.day ? previous.markers : []), ...onDay(day)]);
+  const floor = Math.max(previous.since, windowStart);
+  const seen = new Set(previous.seen.map((anchor) => anchor.marker));
+  const isNew = (release: Dated): boolean =>
+    release.publishedAt >= floor && !seen.has(release.marker);
   return {
-    fresh: dated.filter(above).toReversed(),
-    known: dated.filter((release) => !above(release)),
+    fresh: dated
+      .filter(isNew)
+      .toReversed()
+      .toSorted((a, b) => a.publishedAt - b.publishedAt),
+    known: dated.filter((release) => !isNew(release)),
     atMark: null,
-    next: { kind: "date", day, markers: [...markers] },
+    next: window(previous.since, [
+      ...onPage.filter((anchor) => anchor.day >= floor),
+      ...previous.seen,
+    ]),
   };
 }
 
@@ -133,7 +166,10 @@ function byPosition(releases: readonly Release[], previous: Mark | null): Surfac
 }
 
 const DIFFS: Readonly<
-  Record<Ordering, (releases: readonly Release[], previous: Mark | null) => SurfaceDiff>
+  Record<
+    Ordering,
+    (releases: readonly Release[], previous: Mark | null, options: DiffOptions) => SurfaceDiff
+  >
 > = { version: byVersion, date: byDate, position: byPosition };
 
 /** What is new on one product surface since `previous`, and the mark to store after it. */
@@ -141,6 +177,7 @@ export function diffSurface(
   ordering: Ordering,
   releases: readonly Release[],
   previous: Mark | null,
+  options: DiffOptions,
 ): SurfaceDiff {
-  return DIFFS[ordering](releases, previous);
+  return DIFFS[ordering](releases, previous, options);
 }
