@@ -23,6 +23,8 @@ const RELATIVE_UNITS = [
   ["minute", 60],
 ] as const;
 
+const JA_DIGIT_SPACE = /(?<=\d)\s+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu;
+
 /** Elapsed time from `time` to `now`, rounded toward zero: "3 hours ago", or "now" under a minute. */
 export function formatRelativeTime(id: LocaleId, time: Instant, now: Instant): string {
   const seconds = Math.trunc((toMillis(time) - toMillis(now)) / 1_000);
@@ -30,10 +32,12 @@ export function formatRelativeTime(id: LocaleId, time: Instant, now: Instant): s
   const intl = INTL_LOCALES[id];
   for (const [unit, size] of RELATIVE_UNITS) {
     if (Math.abs(seconds) >= size) {
-      return new Intl.RelativeTimeFormat(intl, { numeric: "always" }).format(
+      const text = new Intl.RelativeTimeFormat(intl, { numeric: "always" }).format(
         Math.trunc(seconds / size),
         unit,
       );
+      // ICU spaces a digit from the unit in Japanese ("3 時間前"); Japanese is set without it.
+      return id === "ja" ? text.replace(JA_DIGIT_SPACE, "") : text;
     }
   }
   return new Intl.RelativeTimeFormat(intl, { numeric: "auto" }).format(0, "second");
