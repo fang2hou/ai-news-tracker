@@ -1,0 +1,9 @@
+{
+  "by": "example_commenter",
+  "id": 50709120,
+  "kids": [50709463, 50710727, 50712272],
+  "parent": 50707834,
+  "text": "So it&#x27;s an algorithm <i>for quantum computers</i> that breaks a much bigger version of some preferred schemes. As far as &quot;breaks&quot; goes:<p><pre><code>  key size: 2^40\n  rounds: 12\n</code></pre>",
+  "time": 1796085694,
+  "type": "comment"
+}

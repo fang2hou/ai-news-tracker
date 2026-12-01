@@ -361,6 +361,18 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
 
+  packages/source-hn:
+    dependencies:
+      '@tracker/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@tracker/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+
   packages/ui:
     dependencies:
       '@tracker/engine':
