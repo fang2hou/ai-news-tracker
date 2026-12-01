@@ -48,7 +48,7 @@ A platform may not import `@tracker/site`, so the deployment passes the site's f
 
 A successful run is remembered as a flag, not as a shared promise, for the reason above. Two invocations racing in a new isolate both run `migrate`, which is safe to run concurrently, and after a success each further run costs nothing. A failure logs `worker.migrate_failed` at error level with its code and fails the invocation: `scheduled` rejects (the cron run shows as failed), `queue` throws before acknowledging anything (the whole batch is retried), and `fetch` answers 503 with `retry-after: 60` and no body.
 
-**Logs.** The engine, the sources, the outputs and the site log through the kernel's `consoleLogger`: one JSON object per line on the Worker's console, which Workers Logs indexes by field. The redactor is seeded with the value of every text binding in `env`. Those are the secrets and the switches, and the switches are shorter than the redactor's minimum, so every secret value is removed from every line wherever it appears, as well as every field whose key looks sensitive.
+**Logs.** The engine, the sources, the outputs and the site log through the kernel's `consoleLogger`: one JSON object per line on the Worker's console, which `wrangler tail` and Workers Logs show as the message. The redactor is seeded with the value of every text binding in `env`. Those are the secrets and the switches, and the switches are shorter than the redactor's minimum, so every secret value is removed from every line wherever it appears, as well as every field whose key looks sensitive.
 
 ## Other ports
 
@@ -240,4 +240,4 @@ The tests run on Node, so these points depend on workerd and are checked on the 
 - **One `env` per isolate.** The entry points cache per `env` object. If the runtime handed each invocation a new `env`, every invocation would build again and run the two migration queries again: still correct, only slower. Check on the first deployment that `worker.migrated` appears once per isolate, not on every invocation.
 - **Queue names.** `batch.queue` is assumed to be the queue's name as configured in `wrangler.jsonc`.
 - **Text bindings.** The redactor finds secret values with `Object.values(env)`, which assumes workerd's `env` holds each text binding as an own enumerable property. Check on the first deployment that a log line carrying a secret shows `[redacted]`.
-- **Log lines.** Workers Logs is expected to parse each JSON line into fields.
+- **Log fields.** Workers Logs documents field extraction for objects passed to `console.log`, not for a JSON string. Check on the first deployment whether the lines are searchable by field. If they are not, `write` can log the parsed object instead.
