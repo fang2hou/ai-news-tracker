@@ -1,0 +1,164 @@
+import type { EngineStore, LocaleId } from "@tracker/engine";
+import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
+import type { Clock, Logger } from "@tracker/kernel";
+import { formatDateTime, pack } from "@tracker/locale";
+import { renderToString, stylesheet } from "@tracker/ui";
+import type { Html } from "@tracker/ui";
+
+import type { PageContext } from "./context.ts";
+import { CACHE, SECURITY_HEADERS } from "./headers.ts";
+import { entryPage, findListed } from "./pages/entry.ts";
+import { errorPage } from "./pages/error.ts";
+import { statusPage } from "./pages/status.ts";
+import { timelinePage } from "./pages/timeline.ts";
+
+export interface SiteOptions {
+  readonly store: EngineStore;
+  readonly locale: LocaleId;
+  // Where the site is served, such as `https://news.example.org`. Canonical and Open Graph
+  // URLs are built from it.
+  readonly siteOrigin: string;
+  readonly clock: Clock;
+  // The IANA zone that absolute times are shown in.
+  readonly timeZone?: string;
+  readonly logger?: Logger;
+}
+
+const ENTRY_PATH = /^\/e\/([0-9a-f]{64})$/u;
+const STYLESHEET_PATH = /^\/assets\/site\.[0-9a-f]{16}\.css$/u;
+const CURSOR_LIMIT = 512;
+const HTML_TYPE = "text/html; charset=utf-8";
+
+// A last resort that needs no rendering, for when even the error page fails.
+const BARE_FAILURE = "<!doctype html><title>Error</title><h1>Error</h1>";
+
+class NotFound extends Error {}
+
+function originOf(value: string): string {
+  const url = URL.parse(value);
+  if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
+    throw new AppError("invalid_config", "siteOrigin must be an http or https origin.");
+  }
+  return url.origin;
+}
+
+function checkTimeZone(locale: LocaleId, timeZone: string): void {
+  try {
+    formatDateTime(locale, 0, timeZone);
+  } catch (error) {
+    throw new AppError("invalid_config", `Unknown time zone "${timeZone}".`, { cause: error });
+  }
+}
+
+async function htmlResponse(markup: Html, status: number, cache: string): Promise<Response> {
+  return new Response(await renderToString(markup), {
+    status,
+    headers: { "content-type": HTML_TYPE, "cache-control": cache },
+  });
+}
+
+function withSecurity(response: Response, head: boolean): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+  return new Response(head ? null : response.body, { status: response.status, headers });
+}
+
+/**
+ * The reader site as one web-standard handler: server-rendered HTML for the timeline, entry
+ * pages and the status page, plus the stylesheet. Every response carries the security headers.
+ */
+export function createSite(options: SiteOptions): (request: Request) => Promise<Response> {
+  const { store, clock, logger } = options;
+  const origin = originOf(options.siteOrigin);
+  const timeZone = options.timeZone ?? "UTC";
+  checkTimeZone(options.locale, timeZone);
+  const copy = pack(options.locale);
+  const stylesheetPath = sha256Hex(stylesheet).then(
+    (hash) => `/assets/site.${hash.slice(0, 16)}.css`,
+  );
+
+  async function context(): Promise<PageContext> {
+    return { pack: copy, origin, stylesheet: await stylesheetPath, now: clock.now(), timeZone };
+  }
+
+  async function route(url: URL): Promise<Response> {
+    const { pathname } = url;
+    if (STYLESHEET_PATH.test(pathname)) {
+      // A page cached before a deploy still names the previous hash. It gets the current
+      // stylesheet, cached only briefly, instead of rendering unstyled.
+      const current = pathname === (await stylesheetPath);
+      return new Response(stylesheet, {
+        headers: {
+          "content-type": "text/css; charset=utf-8",
+          "cache-control": current ? CACHE.asset : CACHE.staleAsset,
+        },
+      });
+    }
+    const ctx = await context();
+    if (pathname === "/") {
+      const cursor = url.searchParams.get("cursor") ?? undefined;
+      if (cursor !== undefined && (cursor === "" || cursor.length > CURSOR_LIMIT)) {
+        throw new NotFound();
+      }
+      try {
+        return await htmlResponse(await timelinePage(ctx, store, cursor), 200, CACHE.page);
+      } catch (error) {
+        // A cursor the store cannot read came from outside, not from a page we rendered.
+        if (cursor !== undefined && isAppError(error) && error.code === "invalid_data") {
+          throw new NotFound();
+        }
+        throw error;
+      }
+    }
+    if (pathname === "/status") {
+      return htmlResponse(await statusPage(ctx, store), 200, CACHE.page);
+    }
+    const id = ENTRY_PATH.exec(pathname)?.[1];
+    if (id !== undefined) {
+      const listed = await findListed(store, id);
+      if (listed === null) throw new NotFound();
+      return htmlResponse(entryPage(ctx, listed), 200, CACHE.page);
+    }
+    throw new NotFound();
+  }
+
+  async function failure(error: unknown, url: URL): Promise<Response> {
+    if (error instanceof NotFound) {
+      return htmlResponse(errorPage(await context(), "notFound"), 404, CACHE.notFound);
+    }
+    logger?.error("site.request_failed", {
+      path: url.pathname,
+      code: isAppError(error) ? error.code : "unexpected",
+      message: error instanceof Error ? error.message : String(error),
+    });
+    try {
+      return await htmlResponse(errorPage(await context(), "generic"), 500, CACHE.failure);
+    } catch {
+      return new Response(BARE_FAILURE, {
+        status: 500,
+        headers: { "content-type": HTML_TYPE, "cache-control": CACHE.failure },
+      });
+    }
+  }
+
+  return async (request) => {
+    const head = request.method === "HEAD";
+    if (request.method !== "GET" && !head) {
+      return withSecurity(
+        new Response(null, {
+          status: 405,
+          headers: { allow: "GET, HEAD", "cache-control": CACHE.failure },
+        }),
+        false,
+      );
+    }
+    const url = new URL(request.url);
+    let response: Response;
+    try {
+      response = await route(url);
+    } catch (error) {
+      response = await failure(error, url);
+    }
+    return withSecurity(response, head);
+  };
+}

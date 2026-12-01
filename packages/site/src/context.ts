@@ -1,0 +1,90 @@
+import type { Tier } from "@tracker/engine";
+import { formatDateTime, formatRelativeTime } from "@tracker/locale";
+import type { Pack } from "@tracker/locale";
+import type { BlockCopy, Html, NavItem, OpenGraph, TierLabel, TimeText } from "@tracker/ui";
+import { documentShell } from "@tracker/ui";
+
+const OG_LOCALES: Readonly<Record<Pack["id"], string>> = {
+  "zh-CN": "zh_CN",
+  ja: "ja_JP",
+  en: "en_US",
+};
+
+/** What every page needs: copy, time formatting and the shared shell. */
+export interface PageContext {
+  readonly pack: Pack;
+  readonly origin: string;
+  readonly stylesheet: string;
+  readonly now: number;
+  readonly timeZone: string;
+}
+
+export function absoluteTime(ctx: PageContext, at: number): TimeText {
+  return { iso: new Date(at).toISOString(), text: formatDateTime(ctx.pack.id, at, ctx.timeZone) };
+}
+
+export function relativeTime(ctx: PageContext, at: number): TimeText {
+  return {
+    iso: new Date(at).toISOString(),
+    text: formatRelativeTime(ctx.pack.id, at, ctx.now),
+    title: formatDateTime(ctx.pack.id, at, ctx.timeZone),
+  };
+}
+
+export function tierLabel(ctx: PageContext, tier: Tier | null): TierLabel | null {
+  return tier === null ? null : { tier, label: ctx.pack.label(`site.tier.${tier}`) };
+}
+
+export function blockCopy(ctx: PageContext): BlockCopy {
+  return {
+    points: ctx.pack.label("site.entry.points"),
+    discussion: ctx.pack.label("site.entry.discussion"),
+    quote: ctx.pack.label("site.entry.quote"),
+  };
+}
+
+export function canonical(ctx: PageContext, path: string): string {
+  return new URL(path, ctx.origin).href;
+}
+
+export type Section = "timeline" | "status" | null;
+
+export interface PageProps {
+  readonly title: string;
+  readonly description: string;
+  // A path on this site, or null for pages that are not worth indexing.
+  readonly path: string | null;
+  readonly section: Section;
+  readonly openGraph?: Omit<OpenGraph, "url" | "siteName" | "locale">;
+  readonly main: Html;
+}
+
+export function page(ctx: PageContext, props: PageProps): Html {
+  const label = (key: "site.nav.timeline" | "site.nav.status"): string => ctx.pack.label(key);
+  const items: NavItem[] = [
+    { href: "/", label: label("site.nav.timeline"), current: props.section === "timeline" },
+    { href: "/status", label: label("site.nav.status"), current: props.section === "status" },
+  ];
+  const url = props.path === null ? null : canonical(ctx, props.path);
+  return documentShell({
+    lang: ctx.pack.id,
+    title: props.title,
+    description: props.description,
+    canonical: url,
+    openGraph:
+      props.openGraph === undefined || url === null
+        ? null
+        : {
+            ...props.openGraph,
+            url,
+            siteName: ctx.pack.label("site.name"),
+            locale: OG_LOCALES[ctx.pack.id],
+          },
+    noindex: props.path === null,
+    stylesheet: ctx.stylesheet,
+    siteName: ctx.pack.label("site.name"),
+    skipLink: ctx.pack.label("site.skipLink"),
+    nav: { label: ctx.pack.label("site.nav.label"), items },
+    main: props.main,
+  });
+}
