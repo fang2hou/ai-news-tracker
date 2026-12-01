@@ -1,0 +1,81 @@
+{
+  "code": 200,
+  "status": {
+    "type": "status",
+    "url": "https://x.com/toolsmith/status/1900000000000000003",
+    "id": "1900000000000000003",
+    "text": "2/ The agent now runs the test suite before it opens a pull request, and reviewers stopped reverting its changes. https://x.com/lab/status/1900000000000000001",
+    "raw_text": {
+      "text": "2/ The agent now runs the test suite before it opens a pull request.",
+      "facets": []
+    },
+    "author": { "screen_name": "toolsmith", "name": "Tool Smith", "id": "100" },
+    "replies": 4,
+    "reposts": 12,
+    "likes": 120,
+    "created_timestamp": 1764556800,
+    "views": 4000,
+    "lang": "en",
+    "replying_to": { "screen_name": "toolsmith", "status": "1900000000000000002" },
+    "reposted_by": null,
+    "provider": "twitter",
+    "quote": {
+      "type": "status",
+      "url": "https://x.com/lab/status/1900000000000000001",
+      "id": "1900000000000000001",
+      "text": "We are releasing an open agent harness for code review, with the evaluation we ran on 1,200 real pull requests.",
+      "author": { "screen_name": "lab", "name": "Lab", "id": "200" },
+      "likes": 900,
+      "reposted_by": null
+    }
+  },
+  "thread": [
+    {
+      "type": "status",
+      "id": "1900000000000000002",
+      "text": "1/ We moved our review bot to the open harness last month. Notes below.",
+      "author": { "screen_name": "toolsmith", "name": "Tool Smith", "id": "100" },
+      "likes": 80
+    },
+    {
+      "type": "status",
+      "id": "1900000000000000003",
+      "text": "2/ The agent now runs the test suite before it opens a pull request, and reviewers stopped reverting its changes. https://x.com/lab/status/1900000000000000001",
+      "author": { "screen_name": "toolsmith", "name": "Tool Smith", "id": "100" },
+      "likes": 120
+    },
+    {
+      "type": "status",
+      "id": "1900000000000000004",
+      "text": "3/ Review cost went down by a third; latency went from hours to minutes.",
+      "author": { "screen_name": "ToolSmith", "name": "Tool Smith", "id": "100" },
+      "likes": 60
+    }
+  ],
+  "replies": [
+    {
+      "type": "status",
+      "id": "1900000000000000010",
+      "text": "Did escaped defects change, or only latency?",
+      "author": { "screen_name": "reviewer", "name": "Reviewer", "id": "300" },
+      "likes": 40
+    },
+    {
+      "type": "status",
+      "id": "1900000000000000011",
+      "text": "Same result here with a smaller repo.",
+      "author": { "screen_name": "maintainer", "name": "Maintainer", "id": "400" },
+      "likes": 55
+    },
+    {
+      "type": "status",
+      "id": "1900000000000000012",
+      "text": "Thanks all.",
+      "author": { "screen_name": "toolsmith", "name": "Tool Smith", "id": "100" },
+      "likes": 90
+    },
+    { "type": "tombstone" }
+  ],
+  "author": null,
+  "cursor": null
+}

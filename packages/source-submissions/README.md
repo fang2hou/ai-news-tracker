@@ -1,0 +1,123 @@
+# @tracker/source-submissions
+
+Reader submissions: a reader sends a link and an optional note, the engine reads the page and judges it on the editorial rubric with a reason for each score, and a declined submission can be published anyway by someone the platform identified.
+
+```ts
+submissions({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } }); // the form asks for a passphrase
+submissions({ access: "identity", minImportance: 4 }); // identified requests only
+```
+
+The options are validated when the source is built. An invalid configuration throws `invalid_config` at startup, and unknown keys are rejected.
+
+## Options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `access` | Required | `{ passphraseSecret }`: the form asks for the passphrase held in that secret, compared in constant time. `"identity"`: only requests the platform identified may submit. |
+| `minImportance` | 3 | The importance a submission needs to be published and sent: the predecessor's `push.submission.gate_min_importance`. |
+| `recentLimit` | 50 | How many submissions are remembered, newest first. |
+| `read` | `{ evidenceChars: 12000, pageBytes: 1048576, pageTimeoutMs: 10000 }` | The page one reading sends at most (the predecessor's gate excerpt), and the bounds of the fetch. |
+| `profile` | Topics: AI engineering, coding agents, model releases, developer tools. Products: Codex, Claude, GLM, Antigravity. | What the readers follow, from `@tracker/editorial`. The prompt includes these lists. |
+
+## Actions
+
+The source has no poll. Entries arrive through its actions, behind the site's write boundary (same-origin form posts only). Both take `application/x-www-form-urlencoded` and answer with a 303 back to the page, so a reload never posts again.
+
+| Action | Takes | Does |
+| --- | --- | --- |
+| `submit` | `url`, `note` (optional, at most 4,000 characters), `passphrase` on a passphrase deployment | Checks who may submit, keeps the link in its one form (below) and proposes it. A new link is also remembered in the recent list. The page comes back with `?url=` and the row's anchor. A wrong or missing passphrase comes back with `?error=passphrase`, a link that is not a public page with `?error=url`, and a passphrase the platform does not hold, or a missing identity on an identity deployment, with `?error=unavailable`. Each of these keeps the URL that was typed. |
+| `force` | `url` | Needs an identity: without one it answers 403 and changes nothing. With one, it asks the engine to `promote` the entry (see ARCHITECTURE.md) and comes back to the page showing it. |
+
+Neither fetches the link or calls a model: the engine reads the entry on its normal path.
+
+### The link
+
+From the predecessor's `publicPageTarget`, `canonicalPageUrl` and `canonicalItemUrl`:
+
+- **Taken:** a credential-free `http` or `https` address on its default port, at most 2,048 characters, whose host is a dotted name.
+- **Refused:** an address literal, a numeric top-level label, a name reserved for local use (`localhost`, `local`, `internal`, `home.arpa`, `test`, `invalid`, `example`), whitespace, backslashes and control characters. The guarded fetch checks where the name resolves when the page is read.
+- **Kept form:** no fragment, no `utm_*` parameters, the parameters sorted, the host in lower case. Two spellings of one page are one entry.
+- **X posts:** a post on `x.com` or `twitter.com` (any handle, casing or `mobile.`/`www.` host) is kept as `https://x.com/i/status/<id>`.
+
+The kept form is the entry's key and its `url`.
+
+## Entries
+
+| Field | Value |
+| --- | --- |
+| `key`, `url` | The kept link |
+| `title` | The kept link. The reader site shows the document's headline instead once there is one. |
+| `publishedAt` | None |
+| `tags` | None |
+| `facts` | `note`, and `submitter` (the platform's identity, or null). Only the name is ever shown. |
+| `origin` | The link's host name, with the generic icon |
+| `figure` | None |
+
+## Reading
+
+1. **The piece.**
+   - **An X post** is read through FxTwitter's public API (`api.fxtwitter.com/2/conversation/<id>`, 15 seconds, 4 MiB, no redirects), as the predecessor's `x.ts` did. The text is the quoted or reposted original, the post, the author's thread around it (at most 15 posts, 7 before it), and the three most liked replies by others. Posts are cut to 2,000 characters, thread posts to 250, replies to 400. The title is `@handle: ` and the first line of the main post. The pages the posts link to are not read.
+   - **Any other page** is fetched through `ctx.fetch` with `read.pageTimeoutMs` and `read.pageBytes`, and only `text/html`, `application/xhtml+xml`, `text/plain` and `text/markdown` are read. The text of its `<article>` is used, or else its `<main>` or `<body>` (the kernel's `pageText`), cut to `read.evidenceChars`, with the page's `<title>`.
+   - **Unreadable.** A page that cannot be read (a blocked or private address, a timeout, an error status, another type, no text, a post that is gone) is logged, and the reading falls back to the note.
+2. **Nothing to read.** With neither a piece nor a note, the outcome is `nothing` (`nothing_to_read`), with no model call.
+3. **One `deep` call** writes:
+   - the headline (null when the title is already in the deployment's language);
+   - the summary;
+   - up to six points with optional implications;
+   - the rubric, each of `fit`, `impact`, `substance` and `evidence` with a score from 0 to 3 and one short sentence in the deployment's language saying why.
+
+   The schema caps every length. The prompt is the predecessor's submission gate and its deep analysis of a submission, in one call, with the shared rubric from `@tracker/editorial`.
+4. **The document** is always written, whatever the scores, so a submission the rule declines still has one to publish if someone promotes it:
+   - **Headline:** the model's, else the page's title, else the link's host and path.
+   - **Body:** the summary and one `points` block.
+   - **Links and attribution:** `links.source` is the kept link, and `attribution` is the submitter's name when there is one.
+
+**Cleaning.** All model text goes through the kernel's `cleanModelText`. A point that cleans to nothing is dropped. A summary, every point, or any of the four reasons cleaning to nothing is a model slip: the reading fails with the retryable `invalid_response`.
+
+**Quotes** are not asked for, so none are checked.
+
+**Hashes.** The `inputHash` is the SHA-256 of the user prompt, which holds all of the evidence. The user prompt is also pinned as a blob, and that blob is the `evidenceRef`. A golden test pins the prompt hash.
+
+Model errors, including `ai_paused`, pass through, and the engine puts the reading back.
+
+## Deciding
+
+`decide` is pure. It derives the importance from the scores with `@tracker/editorial` and applies the predecessor's gate. The rule is `submissions.gate`, versioned by `minImportance`.
+
+| Outcome | When | Reasons |
+| --- | --- | --- |
+| `discard` | `fit` is 0 (unrelated) | `importance.<n>`, `gate.unrelated`, `weakest.<dimension>` |
+| `discard` | The importance is below `minImportance` | `importance.<n>`, `gate.below_floor`, `weakest.<dimension>` |
+| `notify` | Otherwise | `importance.<n>`, `gate.passed` |
+
+- **Tier.** Importance 4 or 5 gives tier 3, 3 gives tier 2, and anything lower gives tier 1, as the predecessor mapped it.
+- **Weakest dimension.** `weakest.<dimension>` names the lowest score, the earlier dimension (`fit`, `impact`, `substance`, `evidence`) on a tie. The review card explains a declined submission by it.
+
+## Presentation
+
+- **Origin and figure:** the link's host name with the generic tile, and no figure.
+- **Filter label** (`title`): 投稿, 投稿, Submissions.
+- **Why it was selected** (`explain`): the editorial score, then each dimension with its score and the reading's reason, from `src/labels.ts`.
+
+| Row | ja | zh-CN | en |
+| --- | --- | --- | --- |
+| Editorial score | 内容の評価 | 内容评分 | Editorial score |
+| Score value | `{importance} / 5` | `{importance} / 5` | `{importance} / 5` |
+| `fit` | テーマとの関連 | 主题相关度 | Topic fit |
+| `impact` | 開発への影響 | 对开发的影响 | Impact on development |
+| `substance` | 内容の濃さ | 内容深度 | Substance |
+| `evidence` | 根拠の確かさ | 依据可靠性 | Evidence |
+| Dimension value | `{score} / 3・{why}` | `{score} / 3 · {why}` | `{score} / 3 · {why}` |
+
+## State
+
+| Partition | Key | Value | Bound |
+| --- | --- | --- | --- |
+| `recent` | The time counted down from far in the future, then the entry id's first 16 characters, so key order is newest first | The kept link and the time it was submitted | `recentLimit` rows. Each new submission removes the rows past it. |
+
+A link submitted again is not remembered again.
+
+## Fixtures
+
+- `fixtures/page.html.txt` is a blog-style page written for these tests, with a header, navigation, an article and a footer. The `.txt` extension keeps the formatter away from it.
+- `fixtures/x-conversation.json` is FxTwitter's conversation answer in the shape recorded on 2026-12-01, with every account, id and text replaced: a post that quotes another, a three-post thread by its author, and replies (one of them by the author, one a tombstone).

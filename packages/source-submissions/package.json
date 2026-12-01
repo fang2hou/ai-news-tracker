@@ -1,0 +1,17 @@
+{
+  "name": "@tracker/source-submissions",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tracker/editorial": "workspace:*",
+    "@tracker/engine": "workspace:*",
+    "@tracker/kernel": "workspace:*",
+    "@tracker/locale": "workspace:*",
+    "@tracker/ui": "workspace:*",
+    "zod": "catalog:"
+  }
+}
