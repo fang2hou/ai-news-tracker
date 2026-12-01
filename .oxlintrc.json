@@ -1,0 +1,257 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error",
+    "typeAware": true
+  },
+  "rules": {
+    "eqeqeq": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "no-console": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "import/no-cycle": "error",
+    "import/no-default-export": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["@tracker/**"],
+            "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+          },
+          {
+            "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+            "message": "A relative import may not reach into another workspace package."
+          }
+        ]
+      }
+    ],
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        "allowForKnownSafeCalls": [
+          {
+            "from": "package",
+            "package": "node:test",
+            "name": ["test", "it", "describe", "suite"]
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "tooling/**"],
+      "rules": {
+        "typescript/no-unsafe-type-assertion": "off"
+      }
+    },
+    {
+      "files": ["**/packages/kernel/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@tracker/**"],
+                "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+              },
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/engine/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@tracker/**", "!@tracker/kernel", "!@tracker/kernel/**"],
+                "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+              },
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/llm/**", "**/packages/locale/**", "**/packages/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tracker/**",
+                  "!@tracker/kernel",
+                  "!@tracker/kernel/**",
+                  "!@tracker/engine",
+                  "!@tracker/engine/**"
+                ],
+                "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+              },
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/source-*/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tracker/**",
+                  "!@tracker/kernel",
+                  "!@tracker/kernel/**",
+                  "!@tracker/engine",
+                  "!@tracker/engine/**",
+                  "!@tracker/llm",
+                  "!@tracker/llm/**",
+                  "!@tracker/locale",
+                  "!@tracker/locale/**",
+                  "!@tracker/ui",
+                  "!@tracker/ui/**"
+                ],
+                "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+              },
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/output-*/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tracker/**",
+                  "!@tracker/kernel",
+                  "!@tracker/kernel/**",
+                  "!@tracker/engine",
+                  "!@tracker/engine/**",
+                  "!@tracker/locale",
+                  "!@tracker/locale/**"
+                ],
+                "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+              },
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/packages/site/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tracker/**",
+                  "!@tracker/kernel",
+                  "!@tracker/kernel/**",
+                  "!@tracker/engine",
+                  "!@tracker/engine/**",
+                  "!@tracker/locale",
+                  "!@tracker/locale/**",
+                  "!@tracker/ui",
+                  "!@tracker/ui/**"
+                ],
+                "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+              },
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/platforms/*/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tracker/**",
+                  "!@tracker/kernel",
+                  "!@tracker/kernel/**",
+                  "!@tracker/engine",
+                  "!@tracker/engine/**"
+                ],
+                "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+              },
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/deployments/*/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
