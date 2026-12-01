@@ -36,7 +36,7 @@ test("a source whose poll throws does not stop a healthy source in the same tick
   const schedule = await h.store.getSchedule("broken");
   assert.equal(schedule?.consecutiveFailures, 2);
   assert.deepEqual(
-    (await h.store.listOpenIncidents()).map((incident) => [incident.source, incident.stage]),
+    (await h.store.listOpenIncidents()).map((incident) => [incident.subject, incident.stage]),
     [["broken", "poll"]],
   );
 });

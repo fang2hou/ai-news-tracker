@@ -40,6 +40,27 @@ test("migrate applies every migration once and records it with the injected time
   );
 });
 
+test("0003 keys incidents by subject and drops delivery incidents keyed by source", async () => {
+  const db = nodeSqliteDriver();
+  const before = MIGRATIONS.filter((migration) => migration.id < "0003");
+  assert.equal(before.length, 2);
+  await migrate(db, clock, before);
+  const insert = `INSERT INTO incidents
+    (source, stage, opened_at, last_failed_at, failures, last_error_code, last_message)
+    VALUES (?1, ?2, 1, 1, 1, 'timeout', '')`;
+  for (const stage of ["poll", "read", "deliver"]) {
+    await db.prepare(insert).bind("alpha", stage).run();
+  }
+  assert.deepStrictEqual(await migrate(db, clock), ["0003_incident_subjects"]);
+  assert.deepStrictEqual(
+    await db.prepare("SELECT subject, stage FROM incidents ORDER BY stage").all(),
+    [
+      { subject: "alpha", stage: "poll" },
+      { subject: "alpha", stage: "read" },
+    ],
+  );
+});
+
 test("migrate applies only what is new, in order", async () => {
   const db = nodeSqliteDriver();
   const first = [{ id: "a", statements: ["CREATE TABLE one (x INTEGER) STRICT"] }];

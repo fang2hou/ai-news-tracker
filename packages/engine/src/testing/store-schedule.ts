@@ -7,7 +7,7 @@ import type { StoreTest } from "./concurrency.ts";
 import { TEST_EPOCH as T } from "./rows.ts";
 
 const LEASE = 60_000;
-const READ = { source: "alpha", stage: "read" } as const;
+const READ = { subject: "alpha", stage: "read" } as const;
 
 export function scheduleContract(it: StoreTest): void {
   describe("poll schedule", () => {
@@ -113,7 +113,7 @@ export function scheduleContract(it: StoreTest): void {
     it("opens an incident on the first failure and counts repeats", async (store) => {
       const first = await store.recordFailure(READ, { at: T, code: "timeout", message: "slow" });
       const opened: Incident = {
-        source: "alpha",
+        subject: "alpha",
         stage: "read",
         openedAt: T,
         lastFailedAt: T,
@@ -148,31 +148,51 @@ export function scheduleContract(it: StoreTest): void {
       assert.equal(again.incident.openedAt, T + 9);
     });
 
-    it("keeps each source and stage apart and lists by openedAt", async (store) => {
+    it("keeps each subject and stage apart and lists by openedAt", async (store) => {
       await store.recordFailure(
-        { source: "beta", stage: "poll" },
+        { subject: "beta", stage: "poll" },
         { at: T + 2, code: "timeout", message: "" },
       );
       await store.recordFailure(READ, { at: T + 3, code: "timeout", message: "" });
       await store.recordFailure(
-        { source: "alpha", stage: "poll" },
+        { subject: "alpha", stage: "poll" },
         { at: T + 1, code: "timeout", message: "" },
       );
       await store.recordFailure(
-        { source: "alpha", stage: "deliver" },
+        { subject: "alpha", stage: "deliver" },
         { at: T + 4, code: "timeout", message: "" },
       );
       assert.equal(
-        (await store.recordSuccess({ source: "alpha", stage: "deliver" }))?.stage,
+        (await store.recordSuccess({ subject: "alpha", stage: "deliver" }))?.stage,
         "deliver",
       );
       const open = await store.listOpenIncidents();
       assert.deepStrictEqual(
-        open.map((incident) => [incident.source, incident.stage]),
+        open.map((incident) => [incident.subject, incident.stage]),
         [
           ["alpha", "poll"],
           ["beta", "poll"],
           ["alpha", "read"],
+        ],
+      );
+    });
+
+    it("breaks ties in openedAt by subject, then stage", async (store) => {
+      for (const key of [
+        { subject: "news", stage: "deliver" },
+        { subject: "beta", stage: "poll" },
+        { subject: "alpha", stage: "read" },
+        { subject: "alpha", stage: "deliver" },
+      ] as const) {
+        await store.recordFailure(key, { at: T, code: "timeout", message: "" });
+      }
+      assert.deepStrictEqual(
+        (await store.listOpenIncidents()).map((incident) => [incident.subject, incident.stage]),
+        [
+          ["alpha", "deliver"],
+          ["alpha", "read"],
+          ["beta", "poll"],
+          ["news", "deliver"],
         ],
       );
     });
@@ -208,7 +228,7 @@ export function scheduleContract(it: StoreTest): void {
       assert.equal(await store.markIncidentAnnounced(READ, { openedAt: T, at: T }), false);
       assert.deepStrictEqual(await store.listOpenIncidents(), []);
       await store.recordFailure(READ, { at: T, code: "timeout", message: "" });
-      const poll = { source: "alpha", stage: "poll" } as const;
+      const poll = { subject: "alpha", stage: "poll" } as const;
       assert.equal(await store.markIncidentAnnounced(poll, { openedAt: T, at: T + 1 }), false);
       assert.equal(await store.markIncidentAnnounced(READ, { openedAt: T - 1, at: T + 1 }), false);
       assert.deepStrictEqual(

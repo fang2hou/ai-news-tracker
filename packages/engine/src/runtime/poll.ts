@@ -144,9 +144,9 @@ export async function poll(rt: Runtime, sourceId: string): Promise<void> {
       nextPollAt: at + pollBackoff(intervalMs, failures),
     });
     log.warn("engine.poll.failed", { failures });
-    await recordFailure(rt, { source: source.id, stage: "poll" }, error);
+    await recordFailure(rt, { subject: source.id, stage: "poll" }, error);
     return;
   }
   await store.recordPoll(source.id, { ok: true, at: now(rt), nextPollAt: started + intervalMs });
-  await recordSuccess(rt, { source: source.id, stage: "poll" });
+  await recordSuccess(rt, { subject: source.id, stage: "poll" });
 }

@@ -386,27 +386,27 @@ test("the status page says all is healthy when nothing is open", async () => {
   assert.match(body, /<a href="\/status" aria-current="page"/u);
 });
 
-test("the status page lists incidents by source and stage with their code only", async () => {
+test("the status page lists incidents by subject and stage with their code only", async () => {
   const store = memoryStore();
   const failure = { code: "timeout", message: `${SECRET} ${HOSTILE}` };
   await store.recordFailure(
-    { source: "beta", stage: "read" },
+    { subject: "beta", stage: "read" },
     { at: TEST_EPOCH + HOUR, ...failure },
   );
   await store.recordFailure(
-    { source: "beta", stage: "poll" },
+    { subject: "beta", stage: "poll" },
     { at: TEST_EPOCH + 2 * HOUR, ...failure },
   );
   await store.recordFailure(
-    { source: "alpha", stage: "deliver" },
+    { subject: "alerts", stage: "deliver" },
     { at: TEST_EPOCH, code: "rate_limited", message: SECRET },
   );
   const { body } = await get(site({ store, timeZone: "Asia/Tokyo" }), "/status");
   assert.doesNotMatch(body, /10\.0\.0\.7|sk-live|<script|status-ok/u);
-  const sources = [...body.matchAll(/<li class="incident-source">\s*<h2>([^<]+)<\/h2>/gu)].map(
+  const subjects = [...body.matchAll(/<li class="incident-source">\s*<h2>([^<]+)<\/h2>/gu)].map(
     (m) => m[1],
   );
-  assert.deepEqual(sources, ["alpha", "beta"]);
+  assert.deepEqual(subjects, ["alerts", "beta"]);
   const stages = [...body.matchAll(/<span class="incident-stage">([^<]+)<\/span>/gu)].map(
     (m) => m[1],
   );
@@ -428,7 +428,7 @@ test("every page renders in each locale with its copy and language", async () =>
     const store = memoryStore();
     const id = await seed(store, { key: "l", tier: 1, document: fullDocument });
     await store.recordFailure(
-      { source: "alpha", stage: "poll" },
+      { subject: "alpha", stage: "poll" },
       { at: TEST_EPOCH, code: "timeout", message: "m" },
     );
     const handler = site({ store, locale: copy });

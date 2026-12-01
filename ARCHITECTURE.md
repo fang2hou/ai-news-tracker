@@ -111,7 +111,7 @@ Two stores with different jobs.
 | `verdicts` | append-only per entry | reading id, rule id and version, inputs, outcome, tier, reasons |
 | `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id |
 | `schedule` | source id | next poll, poll slot claim, consecutive failures |
-| `incidents` | source and stage | open failures for the status page |
+| `incidents` | subject and stage | open failures for the status page; the subject is the source for polling and reading, the output for delivery |
 
 **Source state.** One generic partitioned key-value store that sources use for private state:
 
@@ -204,7 +204,7 @@ Server-rendered HTML from the same handler on every platform. No client framewor
 
 ## Failures
 
-A failing stage is recorded as an incident per source and stage and shown on the status page. Incidents never travel on a route. A deployment may name one maintainer output (a separate webhook or a direct message); an incident is announced there once, when it reaches three consecutive failures or has been open thirty minutes, and its recovery is announced once, only if the problem was.
+A failing stage is recorded as an incident per subject and stage and shown on the status page. The subject is what is broken: the source when polling or reading fails, the output when delivery fails. Every route to one output shares its delivery incident, so a healthy output never clears a broken one's, and a dry run, which never calls its output, neither opens nor clears one. Incidents never travel on a route. A deployment may name one maintainer output (a separate webhook or a direct message); an incident is announced there once, when it reaches three consecutive failures or has been open thirty minutes, and its recovery is announced once, only if the problem was.
 
 ## Platforms and deployments
 

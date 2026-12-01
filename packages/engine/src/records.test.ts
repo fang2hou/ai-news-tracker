@@ -191,7 +191,7 @@ test("source state, schedule and incident rows", () => {
     }).success,
   );
   const incident = {
-    source: "hn",
+    subject: "hn",
     stage: "poll",
     openedAt: 1,
     lastFailedAt: 2,
@@ -205,6 +205,7 @@ test("source state, schedule and incident rows", () => {
   rejects(incidentSchema, { ...incident, stage: "tick" });
   rejects(incidentSchema, { ...incident, failures: 0 });
   rejects(incidentSchema, { ...incident, announcedAt: undefined });
+  rejects(incidentSchema, { ...incident, subject: "News" });
 });
 
 test("slugs are lowercase words joined by hyphens", () => {

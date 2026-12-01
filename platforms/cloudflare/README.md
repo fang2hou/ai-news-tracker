@@ -97,7 +97,7 @@ Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the 
 | `verdicts` | `(entry_id, seq)` | `rule_id`, `rule_version`. `inputs` and `reasons` are JSON. |
 | `deliveries` | `id` | One column per field. `dry_run` is 0 or 1. |
 | `schedule` | `source` | `next_poll_at`, `claimed_until`, `last_polled_at`, `consecutive_failures`. |
-| `incidents` | `(source, stage)` | One row per open incident. |
+| `incidents` | `(subject, stage)` | One row per open incident. The subject is a source id for `poll` and `read`, an output key for `deliver`. |
 | `source_state` | `(source, partition, key)` | `value` (JSON), `version`, `expires_at`. |
 | `tracker_migrations` | `id` | `applied_at`. |
 
@@ -111,7 +111,7 @@ Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the 
 | `deliveries_route_pending (route, tier DESC, created_at, id) WHERE state = 'pending'` | The next pending row in `claimNextDelivery` |
 | Primary keys | Every key lookup and insert. Also `listVerdicts` (`entry_id` prefix) and `source_state` get and list (`(source, partition)` prefix, then key range). |
 
-`listOpenIncidents` scans `incidents`. That table holds at most three rows per source.
+`listOpenIncidents` scans `incidents`. That table holds at most two rows per source and one per output.
 
 Expired `source_state` rows are filtered out by every statement and stay in the table until a put replaces them. Nothing purges them yet.
 
@@ -132,7 +132,7 @@ D1 has no interactive transactions. Every method below is either one statement o
 | `recordPoll` | One upsert. `consecutive_failures` is reset or incremented in place. |
 | `recordFailure` | One upsert with `RETURNING *`. A new incident is inserted with `failures = 1`, and every later failure adds 1. So `opened` is `failures === 1` in the returned row. That row is either the inserted row or the updated row, never both. |
 | `recordSuccess` | `DELETE … RETURNING *`. Only the call that deleted the row gets it back. |
-| `markIncidentAnnounced` | `UPDATE … SET announced_at WHERE source = ? AND stage = ? AND opened_at = ? AND announced_at IS NULL RETURNING source`. A returned row means this call marked it. `recordFailure`'s upsert never writes `announced_at`, so a repeat failure keeps the mark. |
+| `markIncidentAnnounced` | `UPDATE … SET announced_at WHERE subject = ? AND stage = ? AND opened_at = ? AND announced_at IS NULL RETURNING subject`. A returned row means this call marked it. `recordFailure`'s upsert never writes `announced_at`, so a repeat failure keeps the mark. |
 | `SourceState.put` | Three statements, chosen by `ifVersion`. Without it: an upsert whose `version` becomes 1 when the stored row has expired and `version + 1` otherwise, incremented in place. With `ifVersion: 0`: an insert whose `ON CONFLICT DO UPDATE` applies only when the stored row has expired. With `ifVersion > 0`: `UPDATE … WHERE version = ? AND` the row is live. It never inserts. All three use `RETURNING version`. |
 
 ### `claimNextDelivery`

@@ -206,7 +206,7 @@ function toIncident(row: SqlRow): Incident {
   return parse(
     incidentSchema,
     {
-      source: row["source"],
+      subject: row["subject"],
       stage: row["stage"],
       openedAt: row["opened_at"],
       lastFailedAt: row["last_failed_at"],
@@ -305,9 +305,9 @@ const RECORD_POLL = `INSERT INTO schedule
 // An incident opens with failures = 1 and every later failure adds 1, so the returned row was
 // inserted, not updated, exactly when its failures is 1.
 const RECORD_FAILURE = `INSERT INTO incidents
-  (source, stage, opened_at, last_failed_at, failures, last_error_code, last_message)
+  (subject, stage, opened_at, last_failed_at, failures, last_error_code, last_message)
   VALUES (?1, ?2, ?3, ?3, 1, ?4, ?5)
-  ON CONFLICT (source, stage) DO UPDATE SET
+  ON CONFLICT (subject, stage) DO UPDATE SET
     failures = incidents.failures + 1, last_failed_at = ?3, last_error_code = ?4,
     last_message = ?5
   RETURNING *`;
@@ -481,7 +481,7 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
     async recordFailure(key, failure) {
       const row = await one(
         RECORD_FAILURE,
-        key.source,
+        key.subject,
         key.stage,
         failure.at,
         failure.code,
@@ -494,8 +494,8 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
 
     async recordSuccess(key) {
       const row = await one(
-        "DELETE FROM incidents WHERE source = ?1 AND stage = ?2 RETURNING *",
-        key.source,
+        "DELETE FROM incidents WHERE subject = ?1 AND stage = ?2 RETURNING *",
+        key.subject,
         key.stage,
       );
       return row === null ? null : toIncident(row);
@@ -504,9 +504,9 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
     async markIncidentAnnounced(key, mark) {
       const row = await one(
         `UPDATE incidents SET announced_at = ?4
-          WHERE source = ?1 AND stage = ?2 AND opened_at = ?3 AND announced_at IS NULL
-          RETURNING source`,
-        key.source,
+          WHERE subject = ?1 AND stage = ?2 AND opened_at = ?3 AND announced_at IS NULL
+          RETURNING subject`,
+        key.subject,
         key.stage,
         mark.openedAt,
         mark.at,
@@ -515,7 +515,7 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
     },
 
     async listOpenIncidents() {
-      return (await many("SELECT * FROM incidents ORDER BY opened_at, source, stage")).map(
+      return (await many("SELECT * FROM incidents ORDER BY opened_at, subject, stage")).map(
         toIncident,
       );
     },
