@@ -1,0 +1,27 @@
+[tools]
+node = "26"
+pnpm = "12"
+
+[env]
+_.path = ["node_modules/.bin"]
+
+[tasks.format-check]
+run = "oxfmt --check"
+
+[tasks.lint]
+run = "oxlint --ignore-pattern 'tooling/boundary-fixtures/**'"
+
+[tasks.boundaries]
+run = "node tooling/boundaries.ts"
+
+[tasks.typecheck]
+run = ["tsc --project tsconfig.json", "pnpm --recursive exec tsc --project tsconfig.json"]
+
+[tasks.check]
+depends = ["format-check", "lint", "boundaries", "typecheck"]
+
+[tasks.test]
+run = "node tooling/test.ts"
+
+[tasks.fix]
+run = ["oxlint --fix --ignore-pattern 'tooling/boundary-fixtures/**'", "oxfmt"]
