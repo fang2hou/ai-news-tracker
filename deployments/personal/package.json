@@ -1,0 +1,28 @@
+{
+  "name": "@tracker/deployment-personal",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck:worker": "tsc --project tsconfig.worker.json"
+  },
+  "dependencies": {
+    "@tracker/engine": "workspace:*",
+    "@tracker/kernel": "workspace:*",
+    "@tracker/llm": "workspace:*",
+    "@tracker/locale": "workspace:*",
+    "@tracker/output-discord": "workspace:*",
+    "@tracker/platform-cloudflare": "workspace:*",
+    "@tracker/platform-memory": "workspace:*",
+    "@tracker/site": "workspace:*",
+    "@tracker/source-changelog": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

@@ -34,7 +34,9 @@ export function changedChars(before: string, after: string): number {
 }
 
 async function storeNotes(ctx: PollContext<Facts>, notes: string) {
-  const bytes = encoder.encode(notes);
+  // Copied so the bytes sit on an `ArrayBuffer` under the Workers types too, whose `encode` is
+  // typed over any `ArrayBufferLike`.
+  const bytes = new Uint8Array(encoder.encode(notes));
   return { notesRef: await ctx.blobs.put(bytes), notesHash: await sha256Hex(bytes) };
 }
 

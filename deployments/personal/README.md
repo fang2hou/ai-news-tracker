@@ -1,0 +1,344 @@
+# @tracker/deployment-personal
+
+The owner's personal deployment: Simplified Chinese, on Cloudflare, with the changelog source only for now. It runs beside the predecessor ([fang2hou/ai-news-tracker](https://github.com/fang2hou/ai-news-tracker)) and shares no Worker, database, bucket, queue or cron with it.
+
+| File | Holds |
+| --- | --- |
+| `src/composition.ts` | The deployment: locale, site origin, model targets, watch list, thresholds, outputs and the route. The Worker, the offline test and the local run all use it; only the model, the platform and the secrets differ. |
+| `src/worker.ts` | The Worker module: `cloudflare(composition(), { site: createSite })`. Typechecked against the official Workers types (`tsconfig.worker.json`). |
+| `wrangler.jsonc` | The `dev` environment: the Worker, its cron, the D1 database, the R2 bucket and three queues. |
+| `src/offline.ts`, `fixtures/` | The composition with saved pages, saved GitHub answers, an offline model and made-up secrets. |
+| `src/e2e.test.ts` | The whole path on the memory platform: a new release through a dry-run send, an unchanged page, an edited release, and a failing page with its maintainer notices. |
+| `src/wrangler.test.ts` | Holds `wrangler.jsonc` to the entry points' queue-name rule and to names that differ from the predecessor's. |
+| `src/serve.ts` | `mise run serve`: the reader site, locally and offline. |
+
+## What it carries from the predecessor
+
+These values come from the predecessor's `tools/local/seed.ts` and the configuration defaults it relies on (`packages/contracts/src/config.ts`):
+
+| Setting | Value | Predecessor |
+| --- | --- | --- |
+| Pages | Claude Code (`code.claude.com/docs/en/changelog`, fetched as `.md`); ChatGPT & Codex (`learn.chatgpt.com/docs/changelog`, `openai` parser); Antigravity (`antigravity.google/docs/changelog`, fetched as `.md`, surfaces Antigravity App and Antigravity CLI) | `web_watchlist` |
+| Repositories | `can1357/oh-my-pi`, `stablyai/orca`, `earendil-works/pi`: GitHub Releases, falling back to tags and the changelog file | `watchlist`, strategy `release_first` |
+| Poll interval | 30 minutes, for pages and repositories alike | Pages every 30 minutes, repositories every 10 |
+| Freshness | 168 hours | `delivery.expiry_hours.changelog` |
+| Revision threshold | 200 characters | `changelog.min_revision_diff_chars` |
+| Route | Tier 1 and up, 10 minutes apart, quiet 23:00–07:00 Asia/Tokyo, expires after 168 hours, **dry run** | `min_tier: 1`, `delivery.min_interval_minutes`, `delivery.quiet_hours`, `expiry_hours.changelog` |
+| Models, both roles | `commandcode` `deepseek/deepseek-v4.1-flash`, then `commandcode-anthropic` `claude-haiku-5-5` | The `commandcode` seed profile |
+
+The owner still has to decide three things:
+
+- The repository labels. They default to the repository names (`oh-my-pi`, `orca`, `pi`), which appear in titles.
+- The poll interval. Pages and repositories share one interval here.
+- The model settings. The predecessor's `effort` and `max_output_tokens` have no field in the new model targets. Its other seed profiles (`hyper`, `openrouter`, `bedrock`) are not carried over, and there is no `bedrock` provider.
+
+## First deployment runbook
+
+This runbook is written for an agent working from a fresh clone, with no other context. Follow the steps in order, and after each command compare the result with **Success looks like**. If they differ, stop and report (see [Reporting a failure](#reporting-a-failure)).
+
+**☁ OWNER CONFIRMS** marks a step that creates, changes or deletes something in the Cloudflare account. Before running it, show the owner the exact command and wait for a yes. Every other step is local or read-only.
+
+The route stays in dry run for this whole runbook: nothing is ever posted to a news channel. Taking the route out of dry run is a separate step that the owner decides on later. It is not part of this runbook.
+
+Run every command from `deployments/personal` unless the step says otherwise. Wrangler is pinned in this package, so always call it as `pnpm exec wrangler`, never as a global `wrangler` or `npx wrangler`.
+
+### 0. What the owner provides
+
+Ask the owner for these before step 1:
+
+- **The Cloudflare account.** It must be the account on the **Workers Paid** plan whose `workers.dev` subdomain is `fang2hou`. The free plan does not fit this deployment: it allows 10 ms of CPU per cron run or request, 50 subrequests and 50 D1 queries per invocation, and 5 cron triggers per account. Parsing the ChatGPT page and a model read need more.
+- **Two Discord channels, each with a webhook.** One is the maintainer channel, which receives incident notices: these are real posts, not dry runs. The other is the news channel, a test channel for now: a dry-run route never posts to it. Neither may be one of the predecessor's channels.
+- **The values of the four secrets** below. The owner types or pastes each value in step 6. The agent never sees a value, and never writes one into a file, a command line, an environment file, shell history or a log.
+
+  | Secret | What it is |
+  | --- | --- |
+  | `COMMAND_CODE_API_KEY` | The Command Code API key. Both model targets use it. Without it, every read fails with `secret_missing`. |
+  | `GITHUB_TOKEN` | A GitHub token with public read access only. A fine-grained token with no permissions is enough. Without it, every repository fails the poll with `secret_missing`. |
+  | `DISCORD_MAINTAINER_WEBHOOK` | The maintainer channel's webhook URL. |
+  | `DISCORD_NEWS_WEBHOOK` | The news (test) channel's webhook URL. The dry-run route never reads it. It is set now so that the later switch needs no new secret. |
+
+### 1. Check the toolchain and the repository (local)
+
+From the repository root:
+
+```sh
+git switch main && git pull
+mise install
+pnpm install --frozen-lockfile
+mise run check
+mise run test
+```
+
+**Success looks like:**
+- `mise install` ends without errors.
+- `node --version` prints `v26.x`, and `pnpm --version` prints `12.x`.
+- `pnpm install` reports no changes to the lockfile.
+- `mise run check` ends with `Finished` and no `ERROR`.
+- `mise run test` prints `Tests passed in N of N packages`.
+
+Optionally, `mise run serve` serves the reader site offline at <http://127.0.0.1:8787/>. Stop it with Ctrl-C.
+
+### 2. Authenticate Wrangler (local, then read-only)
+
+```sh
+cd deployments/personal
+pnpm exec wrangler --version
+pnpm exec wrangler login
+pnpm exec wrangler whoami
+```
+
+**Success looks like:**
+- `--version` prints `4.164.0`.
+- `login` opens a browser, where the owner approves access.
+- `whoami` prints the owner's email and lists the account.
+
+Show the account name and id to the owner, and continue only once they confirm it is the right one. If `whoami` lists several accounts, run `export CLOUDFLARE_ACCOUNT_ID=<the confirmed account id>` in this shell before every later step. The id is not a secret, but do not commit it.
+
+### 3. ☁ OWNER CONFIRMS: create the D1 database
+
+```sh
+pnpm exec wrangler d1 create ai-news-tracker-next-dev
+```
+
+**Success looks like:** a "Successfully created DB" message, followed by a configuration snippet that holds a `database_id` (a UUID).
+
+The id goes into `wrangler.jsonc`, at `env.dev.d1_databases[0].database_id`. Replace the value that starts with `PLACEHOLDER-` with it, and change nothing else (do not use `--update-config`). Then commit the change through a pull request:
+
+```sh
+git switch -c chore/personal-dev-database-id
+git add deployments/personal/wrangler.jsonc
+git commit -m "chore(deployment-personal): set the dev database id"
+git push -u origin HEAD
+gh pr create --fill
+```
+
+Wait for the CI check to pass. Merge only with the owner's agreement, using `gh pr merge --squash --author-email "$(git config user.email)"`. Then run `git switch main && git pull`. Every later step runs on that `main`.
+
+You do not create the tables. The Worker creates them on its first invocation (see the platform README).
+
+### 4. ☁ OWNER CONFIRMS: create the R2 bucket
+
+```sh
+pnpm exec wrangler r2 bucket create ai-news-tracker-next-blobs-dev
+```
+
+**Success looks like:** a message that the bucket `ai-news-tracker-next-blobs-dev` was created.
+
+### 5. ☁ OWNER CONFIRMS: create the three queues
+
+```sh
+pnpm exec wrangler queues create ai-news-tracker-next-poll-dev
+pnpm exec wrangler queues create ai-news-tracker-next-read-dev
+pnpm exec wrangler queues create ai-news-tracker-next-deliver-dev
+```
+
+**Success looks like:** a "Created queue" message for each one. `pnpm exec wrangler queues list` then shows all three.
+
+No dead letter queue is configured. A message that fails three times is dropped, and the next tick finds that work again in the database.
+
+### 6. ☁ OWNER CONFIRMS: set the secrets
+
+The owner runs these commands in their own terminal, or the agent runs them in a terminal where the owner types at the prompt. Wrangler asks for each value with hidden input. Never pass a value as an argument, through `echo`, or from a file.
+
+```sh
+pnpm exec wrangler secret put COMMAND_CODE_API_KEY --env dev
+pnpm exec wrangler secret put GITHUB_TOKEN --env dev
+pnpm exec wrangler secret put DISCORD_MAINTAINER_WEBHOOK --env dev
+pnpm exec wrangler secret put DISCORD_NEWS_WEBHOOK --env dev
+pnpm exec wrangler secret list --env dev
+```
+
+**Success looks like:** each `put` reports success, and `secret list` shows the four names, without their values.
+
+The Worker does not exist yet. If Wrangler offers to create it so that it can hold the secret, answer yes. If it refuses instead, do step 8 first and then come back to this step. Until the secrets exist, reads and GitHub fail with `secret_missing`, and they recover on their own once the secrets are set.
+
+### 7. Bundle without deploying (local)
+
+```sh
+pnpm exec wrangler deploy --env dev --dry-run --outdir dist
+rm -rf dist
+```
+
+**Success looks like:**
+- `Total Upload` is around 2 MiB, or 0.4 MiB gzipped.
+- The binding table lists `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE`, `DB`, `BLOBS`, `PAUSE_AI` and `PAUSE_NOTIFICATIONS`.
+- The command ends with `--dry-run: exiting now.`
+
+### 8. ☁ OWNER CONFIRMS: deploy
+
+In a second terminal, start a log capture first. Secret values are redacted by the Worker, but still never paste the raw capture anywhere without checking it.
+
+```sh
+cd deployments/personal
+pnpm exec wrangler tail --env dev --format json > ../../../tail-personal-dev.jsonl
+```
+
+The capture is written outside the repository. Then deploy:
+
+```sh
+pnpm exec wrangler deploy --env dev
+```
+
+**Success looks like:**
+- The output lists the same bindings as step 7.
+- It prints the URL `https://ai-news-tracker-next-dev.fang2hou.workers.dev`.
+- It shows the schedule `* * * * *`, the three queue consumers, and a version id. Note the version id.
+
+If the URL's subdomain is not `fang2hou`, stop and report. The site's canonical links come from `SITE_ORIGIN` in `src/composition.ts`, and changing it is the owner's decision.
+
+Always pass `--env dev`. The top level has no bindings.
+
+### 9. Verify the deployment
+
+Give it five minutes, then check every item below. All of them are read-only. In the commands, `TAIL=../../../tail-personal-dev.jsonl` and `SITE=https://ai-news-tracker-next-dev.fang2hou.workers.dev`. The greps assume `wrangler tail --format json`, where each log line is a JSON string inside the event, so its quotes appear escaped (`\"`). If a count looks wrong, read the capture directly before reporting.
+
+1. **The scheduled run.** Tail events whose `event` field is `scheduled` arrive about once a minute:
+
+   ```sh
+   grep -c '"cron":"\* \* \* \* \*"' $TAIL
+   ```
+
+   The first invocation logs `worker.ready` with `"applied":["0001_…",…]`, the migrations it applied. Later isolates log `worker.ready` with `"applied":[]`. There is no `worker.migrate_failed` and no `worker.build_failed`:
+
+   ```sh
+   grep -o '\\"event\\":\\"worker\.[a-z_.]*\\"' $TAIL | sort | uniq -c
+   ```
+
+2. **A queue job.** Events from the queues `ai-news-tracker-next-poll-dev` and `ai-news-tracker-next-read-dev` appear. The first poll logs `changelog.polled` and `engine.entry.proposed`, and there is no `worker.queue.unknown`:
+
+   ```sh
+   grep -o '\\"event\\":\\"\(changelog\|engine\)\.[a-z_.]*\\"' $TAIL | sort | uniq -c
+   ```
+
+3. **The site pages.** Each of these prints `200`:
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' $SITE/
+   curl -s -o /dev/null -w '%{http_code}\n' $SITE/status
+   curl -s -o /dev/null -w '%{http_code}\n' "$SITE$(curl -s $SITE/ | grep -o '/e/[0-9a-f]\{64\}' | head -1)"
+   ```
+
+   After the first reads, the timeline lists the newest release of each page and repository: about seven entries. Their Chinese summaries come from the model.
+
+4. **A dry-run delivery row.**
+
+   ```sh
+   pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command \
+     "SELECT e.title, d.route, d.state, d.dry_run, d.tier, datetime(d.updated_at / 1000, 'unixepoch') AS at_utc FROM deliveries d JOIN entries e ON e.id = d.entry_id ORDER BY d.updated_at DESC LIMIT 20"
+   ```
+
+   Each fresh release has exactly one row, with route `changelog>news`, `dry_run` 1, and state `pending` or `sent`. Sends are 10 minutes apart, so five rows take about 50 minutes to all reach `sent`. Between 23:00 and 07:00 Tokyo time (14:00–22:00 UTC) the rows stay `pending` until 07:00. Nothing appears in the news channel.
+
+5. **The status page.** `curl -s $SITE/status | grep -c 所有来源运行正常` prints `1` once every source is healthy. If it prints `0`, the page lists each failing source with its stage and error code. Report it, together with:
+
+   ```sh
+   pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command "SELECT * FROM incidents"
+   ```
+
+### 10. Checks that only a real deployment can settle
+
+These behaviors could not be verified offline. Record the result of each check in the report. `d1 execute … --command` stands for `pnpm exec wrangler d1 execute ai-news-tracker-next-dev --env dev --remote --command`.
+
+| Behavior | Check | Expected |
+| --- | --- | --- |
+| D1 supports `STRICT`, `RETURNING`, upserts with `WHERE`, and partial indexes | The first `worker.ready` lists the applied migrations. `d1 execute … --command "SELECT id FROM tracker_migrations"` | Every migration id, and no `worker.migrate_failed` |
+| `claimNextDelivery` reads `UPDATE … RETURNING` rows from a batch | The dry-run rows in step 9.4 | They reach `sent`. Rows stuck in `pending` after `not_before`, outside quiet hours, mean the claim fails. |
+| Integers stay integers | `d1 execute … --command "SELECT typeof(published_at), typeof(listed_at), typeof(first_seen_at) FROM entries LIMIT 3"` | `integer` (or `null` for an undated release) |
+| The planner uses the partial indexes | `d1 execute … --command "EXPLAIN QUERY PLAN SELECT id FROM deliveries WHERE route = 'changelog>news' AND state = 'pending' ORDER BY tier DESC, created_at, id LIMIT 1"`, and the same for `SELECT id FROM entries WHERE source = 'changelog' AND wake_at IS NOT NULL AND wake_at <= 0 ORDER BY wake_at, id LIMIT 10` | `USING INDEX deliveries_route_pending`, then `USING INDEX entries_due` |
+| D1 queries per invocation | `grep -ci 'too many\|D1_ERROR' $TAIL` | `0` |
+| Keys containing NUL survive D1's binding | No current source writes such a key, so nothing can exercise it yet | Record it as open |
+| Secrets are found by name (`Object.hasOwn(env, name)`) | `grep -c secret_missing $TAIL` after step 6, and `d1 execute … --command "SELECT model FROM readings LIMIT 5"` | `0`, and models named `commandcode/…` or `commandcode-anthropic/…` |
+| Every text binding is redacted in logs | `grep -c 'discord.com/api/webhooks\|github_pat_\|ghp_' $TAIL` | `0` |
+| One `env` per isolate | Over ten minutes, compare `grep -c worker.ready $TAIL` with the number of invocations (`grep -c '"outcome"' $TAIL`) | Far fewer `worker.ready` lines than invocations |
+| Queue names reach `batch.queue` as configured | `grep -c worker.queue.unknown $TAIL` | `0` |
+| Log lines are searchable by field | In the dashboard, open Workers & Pages, then `ai-news-tracker-next-dev`, then Logs, and filter on the field `event` = `worker.ready` | Report whether the field filter works, or only a text search does |
+| CPU fits the ChatGPT page poll and a read | `grep -c exceededCpu $TAIL` | `0` |
+| A compressed page under the 16 MiB cap, and timeouts during a body read | `grep -c 'response_too_large\|"timeout"' $TAIL` | `0`. A non-zero count goes in the report with its source. |
+| The model answers through Command Code | `grep -c llm.target_failed $TAIL` and the readings query above | `0`, or only on the first target |
+| GitHub with the token, within its rate limit | `d1 execute … --command "SELECT key, status FROM entries WHERE key LIKE 'github/%'"` and `grep -c rate_limited $TAIL` | Three `listed` entries, and `0` |
+| The maintainer channel receives a real notice | Only when an incident has been open 30 minutes or failed three times. Check the channel if step 9.5 showed an incident. | One card per incident, and one recovery card when it clears |
+| Consumer batches | In `$TAIL`, the poll and read queue events | One message per batch |
+
+Stop the tail with Ctrl-C when the checks are done. Delete the capture file once the report is written.
+
+## Reporting a failure
+
+When a command fails or a check does not match, stop and send the owner:
+
+1. The step number and the exact command.
+2. Its full output, with every secret value and webhook URL replaced by `[redacted]`. Account ids and resource ids may stay.
+3. The Worker log lines around the failure, from the tail capture: the events with `"level":"error"` or `"level":"warn"`, and any `exception` outcome. These come from `grep -E '\\"level\\":\\"(error|warn)\\"|"outcome":"exception"' $TAIL`. Check them for secrets before sending.
+4. The output of `pnpm exec wrangler deployments list --env dev`, `git rev-parse HEAD` and `pnpm exec wrangler --version`.
+5. The current status page: `curl -s $SITE/status`.
+
+## Rolling back and deleting
+
+Every action in this section is **☁ OWNER CONFIRMS**.
+
+- **Pause.** Set `PAUSE_AI` (no model calls) or `PAUSE_NOTIFICATIONS` (no sends) to `"true"` under `env.dev.vars` in `wrangler.jsonc`, merge the change through a pull request, and deploy (step 8). Polling and the site keep running.
+- **Stop the schedule.** Set `env.dev.triggers.crons` to `[]`, merge it, and deploy. Commenting the key out does not remove a cron.
+- **Roll back the code.** `pnpm exec wrangler deployments list --env dev` lists the versions. `pnpm exec wrangler rollback <version-id> --env dev` returns to one of them, or without an id to the previous one.
+  - Migrations are never rolled back. A version older than the database's newest migration refuses to run ("The database has migrations this code does not know", `invalid_config`), so every invocation fails.
+  - Roll back only to a version that has the same migrations, and fix forward otherwise.
+- **Delete everything this runbook created.** This loses all data, cannot be undone, and leaves the predecessor untouched:
+
+  ```sh
+  pnpm exec wrangler delete --env dev
+  pnpm exec wrangler queues delete ai-news-tracker-next-poll-dev
+  pnpm exec wrangler queues delete ai-news-tracker-next-read-dev
+  pnpm exec wrangler queues delete ai-news-tracker-next-deliver-dev
+  pnpm exec wrangler d1 delete ai-news-tracker-next-dev
+  pnpm exec wrangler r2 bucket delete ai-news-tracker-next-blobs-dev
+  ```
+
+  - `wrangler delete` removes the Worker, its secrets and its cron.
+  - R2 refuses to delete a bucket that still holds objects. Empty it first in the dashboard (R2, then the bucket, then select all objects and delete).
+  - After deleting, put the `PLACEHOLDER-` value back in `wrangler.jsonc` through a pull request.
+
+## Beside the predecessor
+
+Every resource name contains `-next`:
+
+| Resource | Name |
+| --- | --- |
+| Worker | `ai-news-tracker-next-dev` |
+| Database | `ai-news-tracker-next-dev` |
+| Bucket | `ai-news-tracker-next-blobs-dev` |
+| Queues | `ai-news-tracker-next-{poll,read,deliver}-dev` |
+
+The cron belongs to this Worker alone. `src/wrangler.test.ts` fails if any of these names matches one of the predecessor's. Both systems read the same pages and repositories. With the same GitHub token, they share its hourly allowance, and this deployment plans to use at most half of it.
+
+## What was verified before handing over
+
+- **Offline:**
+  - `src/e2e.test.ts` drives the composition end to end.
+  - `mise run check` typechecks `src/worker.ts` against `@cloudflare/workers-types`.
+  - `wrangler deploy --dry-run` bundles it. The bundle has no `node:` import and needs no `nodejs_compat` flag, because the AI SDK guards every use of `process`.
+- **In local workerd:** on 2026-12-01, `wrangler dev --env dev --local` ran with local D1, R2 and queues and no account. In that run:
+  - The migrations applied on D1's SQLite, and the site and the status page rendered.
+  - A scheduled tick polled the three pages through the guarded fetch and DNS over HTTPS, and proposed their releases through the poll queue.
+  - Reads and GitHub recorded `secret_missing` incidents, because no secrets were set.
+
+## Wrangler configuration, as checked
+
+These points were checked on 2026-12-01 against the Cloudflare documentation pages below, and with `wrangler deploy --dry-run` and the pinned Wrangler:
+
+- [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/)
+- [Environments](https://developers.cloudflare.com/workers/wrangler/environments/)
+- [Configure queues](https://developers.cloudflare.com/queues/configuration/configure-queues/)
+- [Batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/)
+- [Queues limits](https://developers.cloudflare.com/queues/platform/limits/)
+- [Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/)
+- [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+- [Cron triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+- [Wrangler commands](https://developers.cloudflare.com/workers/wrangler/commands/)
+
+What the configuration relies on:
+
+- An environment does not inherit bindings (`vars`, `d1_databases`, `r2_buckets`, `queues`), so all of them are declared under `env.dev`. `name` is set there explicitly.
+- Queue consumers:
+  - `max_batch_size` is 1 for polls, so each poll gets its own invocation and budget. It is 1 for reads, which make one model call each, and 10 for deliveries.
+  - `max_retries` is 3, the default. A message that runs out of retries without a dead letter queue is deleted.
+  - A handler that throws retries the whole batch. A message the handler neither acknowledges nor retries is acknowledged when the handler returns. The entry points settle each message themselves.
+- Crons run in UTC. `* * * * *` fires every minute.
+- `compatibility_date` is 2026-11-17.
