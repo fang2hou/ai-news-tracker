@@ -35,6 +35,7 @@ export const siteZhCN = {
   "site.entry.notification": "推送",
   "site.entry.sentAt": "推送时间",
   "site.entry.sendsAt": "预计推送",
+  "site.entry.promotedBy": "决定推送的人",
   "site.notify.sent": "已推送",
   "site.notify.dryRun": "演练模式，未实际推送",
   "site.notify.held": "夜间暂缓",

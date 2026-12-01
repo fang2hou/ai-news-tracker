@@ -132,6 +132,13 @@ test("fetch hands the site the deployment's sources and each source's own state 
   assert.equal(parts.routes, deployment.routes);
   assert.equal((await parts.state("alpha").get("meta", "polled"))?.value, TEST_EPOCH);
   assert.equal(await parts.state("beta").get("meta", "polled"), null);
+  // The platform identifies nobody, and an action runs with the engine's context for its source.
+  assert.equal(parts.identify, undefined);
+  const action = parts.actions("alpha", null);
+  assert.equal(action.identity, null);
+  assert.equal(action.siteOrigin, "https://news.example.com");
+  assert.equal((await action.state.get("meta", "polled"))?.value, TEST_EPOCH);
+  assert.equal(await action.entries.get("missing"), null);
 });
 
 test("a failed migration is logged at error level, fails the invocation, and runs again next time", async () => {

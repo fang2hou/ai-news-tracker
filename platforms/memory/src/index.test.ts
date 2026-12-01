@@ -42,6 +42,15 @@ test("memoryPlatform has no network unless given a fetch", async () => {
   assert.equal(await (await platform.fetch("https://example.com/")).text(), "ok");
 });
 
+test("memoryPlatform identifies nobody unless given a way to", async () => {
+  const request = new Request("https://news.example.com/s/alpha/submit", { method: "POST" });
+  assert.equal("identify" in memoryPlatform(), false);
+  const identified = memoryPlatform({
+    identify: async (asked) => (asked === request ? { id: "sato", name: "Sato" } : null),
+  });
+  assert.deepStrictEqual(await identified.identify?.(request), { id: "sato", name: "Sato" });
+});
+
 test("memoryPlatform takes secrets and pause switches", async () => {
   const platform = memoryPlatform({ secrets: { TOKEN: "t" }, paused: { notifications: true } });
   assert.equal(await platform.secrets.get("TOKEN"), "t");

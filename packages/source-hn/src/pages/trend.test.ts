@@ -365,11 +365,13 @@ async function seeded(
         reads.entries += 1;
         return store.getEntry(await entryId("hn", key));
       },
+      reading: () => Promise.resolve(null),
       deliveries: async (key) => {
         reads.deliveries += 1;
         return store.listDeliveries(await entryId("hn", key));
       },
     },
+    identity: null,
   };
   return { ctx, reads };
 }

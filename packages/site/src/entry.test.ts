@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { routeId } from "@tracker/engine";
+import { PROMOTE_RULE, routeId } from "@tracker/engine";
 import type { Delivery, EngineStore, Route, Source, Tier, Verdict } from "@tracker/engine";
 import { manualClock, memoryStore } from "@tracker/engine/memory";
 import {
@@ -154,6 +154,39 @@ test("the rows come from the latest verdict that placed the entry, not from the 
   const { rows } = await why(store, id);
   assert.deepEqual(rows.slice(0, 2), ["Importance: Important", "Reason 2: placing"]);
   assert.ok(!rows.some((row) => row.includes("later.reading") || row.includes("first")));
+});
+
+test("a promoted entry shows the source's own rows for its latest verdict and who promoted it", async () => {
+  const store = memoryStore();
+  const id = await seed(store, {
+    tier: 2,
+    verdicts: [
+      {
+        rule: { id: "alpha.rule", version: "1" },
+        outcome: "discard",
+        tier: null,
+        reasons: ["below.bar"],
+      },
+      {
+        rule: PROMOTE_RULE,
+        outcome: "notify",
+        tier: 2,
+        reasons: ["promoted"],
+        inputs: { by: { id: "owner@example.com", name: "Sato" } },
+      },
+    ],
+    deliveries: [{ state: "pending", tier: 2 }],
+  });
+  const { rows, body } = await why(store, id);
+  assert.deepEqual(rows, [
+    "Importance: Important",
+    "Reason null: below.bar",
+    "Approved by: Sato",
+    "Notification: Waiting",
+  ]);
+  assert.ok(!body.includes("owner@example.com"));
+  const ja = await why(store, id, NOON, { locale: pack("ja") });
+  assert.ok(ja.rows.includes("配信を決めた人: Sato"));
 });
 
 test("each notification state reads in the locale's words, with its time where it has one", async () => {

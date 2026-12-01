@@ -30,7 +30,12 @@ function setup(locale: LocaleId = "ja") {
     timeZone: "Asia/Tokyo",
     log,
     state,
-    entries: { get: () => Promise.resolve(null), deliveries: () => Promise.resolve([]) },
+    identity: null,
+    entries: {
+      get: () => Promise.resolve(null),
+      reading: () => Promise.resolve(null),
+      deliveries: () => Promise.resolve([]),
+    },
   };
   return { state, ctx, log };
 }

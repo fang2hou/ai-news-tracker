@@ -1,5 +1,5 @@
 import { AppError } from "@tracker/kernel";
-import type { EngineStore, GuardedFetch, Platform } from "@tracker/engine";
+import type { EngineStore, GuardedFetch, Identity, Platform } from "@tracker/engine";
 import {
   manualClock,
   memoryBlobs,
@@ -17,6 +17,9 @@ export interface MemoryPlatformOptions {
   // Defaults to one that refuses every URL: the memory platform has no network of its own.
   readonly fetch?: GuardedFetch;
   readonly paused?: { readonly ai?: boolean; readonly notifications?: boolean };
+  // Who sent a request. The memory platform identifies nobody itself; a test or a local run may
+  // pass one in.
+  readonly identify?: (request: Request) => Promise<Identity | null>;
 }
 
 export interface MemoryPlatform extends Platform {
@@ -47,5 +50,6 @@ export function memoryPlatform(options: MemoryPlatformOptions = {}): MemoryPlatf
       ai: options.paused?.ai ?? false,
       notifications: options.paused?.notifications ?? false,
     },
+    ...(options.identify === undefined ? {} : { identify: options.identify }),
   };
 }

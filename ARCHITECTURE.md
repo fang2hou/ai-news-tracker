@@ -84,11 +84,11 @@ type ReadOutcome<Judgment> =
   | { kind: "nothing"; reason: string; inputHash: string; promptHash: string; model: string; usage: Usage | null };
 ```
 
-A source may mount its own pages on the reader site (Hacker News mounts its trend board). Actions are added with the first source that needs one.
+A source may mount its own pages on the reader site (Hacker News mounts its trend board), and accept requests that change something (the submission form).
 
 ```ts
 // on Source
-readonly pages?: Readonly<Record<string, SourcePage>>;   // served at /s/<sourceId>/<pageName>
+readonly pages?: Readonly<Record<string, SourcePage>>;   // served at /s/<sourceId>/<pageName>; "" at /s/<sourceId>/
 
 export type SafeHtml = string & { readonly __safeHtml: true };   // produced only by @tracker/ui
 
@@ -106,15 +106,60 @@ export interface PageContext {
   readonly log: Logger;
   // Read-only view of this source's private state: get and list only.
   readonly state: Pick<SourceState, "get" | "list">;
-  // Read-only view of this source's entries and their deliveries.
+  readonly identity: Identity | null;          // who is asking, when the platform knows; null on a panel
+  // Read-only view of this source's entries, their current readings and their deliveries.
   readonly entries: {
     get(key: string): Promise<Entry | null>;
+    reading(key: string): Promise<Reading | null>;
     deliveries(key: string): Promise<readonly Delivery[]>;
   };
 }
 ```
 
-A page render never writes anything. It gets no model, no fetch, no secrets and no blobs. It builds its markup from `@tracker/ui`'s components, and `toSafeHtml` from `@tracker/ui` is the one function that makes `SafeHtml`. The site serves each page inside the shared layout with the same headers and caching as its own pages, and lists the pages that declare `nav` in its navigation.
+A page render never writes anything. It gets no model, no fetch, no secrets and no blobs. It builds its markup from `@tracker/ui`'s components, and `toSafeHtml` from `@tracker/ui` is the one function that makes `SafeHtml`. The site serves each page inside the shared layout with the same headers and caching as its own pages, and lists the pages that declare `nav` in its navigation. A page rendered for an identified request is served `private, no-store`, so no cache hands it to anyone else.
+
+### Actions and identity
+
+```ts
+// on Source
+readonly actions?: Readonly<Record<string, SourceAction>>;   // served at /s/<sourceId>/<actionName>, every method but GET and HEAD
+
+export interface Identity { readonly id: string; readonly name: string }   // id never shown, name may be
+
+export interface SourceAction {
+  readonly accepts: readonly string[];         // request media types it reads; the site refuses others
+  handle(ctx: ActionContext, request: Request): Promise<Response>;
+}
+
+export interface ActionContext {
+  now(): number;
+  readonly locale: LocalePack;
+  readonly log: Logger;
+  readonly siteOrigin: string;
+  readonly state: SourceState;                 // read and write, this source's namespace
+  readonly secrets: Secrets;
+  readonly identity: Identity | null;          // who is asking, when the platform knows
+  readonly entries: {
+    propose(seed: EntrySeed<Facts>): Promise<{ readonly created: boolean; readonly entry: Entry<Facts> }>;
+    get(key: string): Promise<Entry<Facts> | null>;
+    promote(key: string, by: Identity): Promise<boolean>;
+  };
+}
+
+// on Platform
+identify?(request: Request): Promise<Identity | null>;   // absent: nobody is ever identified
+```
+
+- **An action records and returns.** It gets no model and no fetch: reading a link and judging it happen in the source's `read`, on the engine's normal path. `propose` is the poll's own: a new key is stored and its first read enqueued, a known key changes nothing.
+- **The engine builds the context.** The platform hands the site the engine's `actionContext(source, identity)` and its own `identify`, so the site never reaches a queue, a secret or the store's writes itself. GET and HEAD always go to pages; an action path without a page answers them 405.
+- **One write boundary** comes before every action, from the predecessor's pull request 94, and reads headers only until it passes:
+  - a request the browser marks `Sec-Fetch-Site: cross-site` is 403;
+  - an `Origin` other than the site's own is 403, `null` included;
+  - a body whose media type the action does not declare is 415;
+  - a form type a page can post without a preflight (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`) also needs the site's own `Origin`, which browsers send on every form post. A JSON body needs a preflight the site never grants, so a client that is not a browser may send it without one;
+  - a body over 64 KiB is 413, counted as it streams whatever its declared length.
+- Every answer to an action is `private, no-store`. An action that throws answers a bare 500 and is logged; nothing of the error reaches the client.
+- **Identity** is the platform's to establish. An identity that does not parse, or a failure to identify, is nobody. The Cloudflare and memory platforms identify nobody; a test or a local run can give the memory platform an `identify`.
 
 Three ingestion shapes fit this one contract without special cases:
 
@@ -212,6 +257,7 @@ Three job kinds, each on its own queue: `poll {source}`, `read {entry}`, `delive
 
 - An entry's outcome only moves up automatically: a later reading or a later rule may promote `timeline` to `notify`, never demote or unlist.
 - A promotion plans deliveries only on routes that have none for that entry.
+- **Someone may publish an entry whatever its verdict said**, through an action's `entries.promote(key, by)`. The engine appends a verdict under its own rule `engine.promote`, with `by` in its inputs, for the entry's current reading, then lists the entry as `notify` at the highest tier floor among the routes it travels on (never below its current tier, 1 with no route), and plans deliveries as any `notify` verdict does. It needs a stored reading with a document, so a read must always write one if a later override is to have something to publish. It refuses an unknown entry and one being read. Asking again once it is done appends nothing. The entry page names who promoted an entry beside the source's own reasons.
 - Rules change often. Judging stored inputs again under a new rule is an explicit operator command with a time bound and a preview; it does not run by itself on deploy.
 
 ## Delivery
@@ -275,7 +321,7 @@ A failing stage is recorded as an incident per subject and stage and shown on th
 
 ## Platforms and deployments
 
-A platform provides the engine store, source state, blobs, queues, secrets, guarded egress and the entry points. A deployment composes everything with explicit imports, in two short files. The composition holds what the deployment is; the platform module hands it to a platform together with the site, which a platform may not import itself:
+A platform provides the engine store, source state, blobs, queues, secrets, guarded egress, the entry points and, when it can, who sent a request. A deployment composes everything with explicit imports, in two short files. The composition holds what the deployment is; the platform module hands it to a platform together with the site, which a platform may not import itself:
 
 ```ts
 // composition.ts

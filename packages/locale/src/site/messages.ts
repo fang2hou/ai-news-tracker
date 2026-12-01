@@ -33,6 +33,7 @@ export interface SiteMessages {
   readonly "site.entry.notification": string;
   readonly "site.entry.sentAt": string;
   readonly "site.entry.sendsAt": string;
+  readonly "site.entry.promotedBy": string;
   readonly "site.notify.sent": string;
   readonly "site.notify.dryRun": string;
   readonly "site.notify.held": string;

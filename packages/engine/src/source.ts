@@ -1,6 +1,7 @@
 import type { Clock, Logger } from "@tracker/kernel";
 import type { z } from "zod";
 
+import type { SourceAction } from "./action.ts";
 import type { Document } from "./document.ts";
 import type { SourcePage, SourcePanel } from "./page.ts";
 import type {
@@ -135,8 +136,12 @@ export interface Source<Facts, Judgment> {
     readonly verdict: Verdict;
     readonly locale: LocalePack;
   }): readonly ExplainRow[];
-  // Pages this source mounts on the reader site, by name: served at /s/<id>/<name>.
+  // Pages this source mounts on the reader site, by name: served at /s/<id>/<name>, and the page
+  // named "" at /s/<id>/.
   readonly pages?: Readonly<Record<string, SourcePage>>;
+  // Requests this source accepts that change something, by name: served at /s/<id>/<name> for
+  // every method but GET and HEAD.
+  readonly actions?: Readonly<Record<string, SourceAction<Facts>>>;
   // Panels this source fills on the site's generic pages.
   readonly panels?: { readonly timeline?: SourcePanel };
 }

@@ -35,6 +35,7 @@ export const siteEn = {
   "site.entry.notification": "Notification",
   "site.entry.sentAt": "Sent at",
   "site.entry.sendsAt": "Sends at",
+  "site.entry.promotedBy": "Approved by",
   "site.notify.sent": "Sent",
   "site.notify.dryRun": "Dry run, not sent",
   "site.notify.held": "Held for the night",

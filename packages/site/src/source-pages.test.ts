@@ -9,6 +9,7 @@ import {
   deliveryRow,
   entryRow,
   fakeHash,
+  readingRow,
   recordingLogger,
 } from "@tracker/engine/testing";
 import { AppError } from "@tracker/kernel";
@@ -194,10 +195,16 @@ test("a page reads only its own source's state and entries, and gets nothing tha
   const state = memorySourceState(clock);
   await state("alpha").put("meta", "board", { n: 1 });
   await state("beta").put("meta", "board", { n: 2 });
-  const own = entryRow({ source: "alpha", key: "42", id: await entryId("alpha", "42") });
+  const own = entryRow({
+    source: "alpha",
+    key: "42",
+    id: await entryId("alpha", "42"),
+    readingId: fakeHash("r-own"),
+  });
   const other = entryRow({ source: "beta", key: "42", id: await entryId("beta", "42") });
   await store.insertEntry(own);
   await store.insertEntry(other);
+  await store.putReading(readingRow({ id: fakeHash("r-own"), entryId: own.id }));
   await store.insertDelivery(deliveryRow({ id: fakeHash("d-own"), entryId: own.id }));
   await store.insertDelivery(deliveryRow({ id: fakeHash("d-other"), entryId: other.id }));
 
@@ -216,6 +223,9 @@ test("a page reads only its own source's state and entries, and gets nothing tha
         (await ctx.entries.get("42"))?.id,
         await ctx.entries.get("43"),
         (await ctx.entries.deliveries("42")).map((row) => row.id),
+        (await ctx.entries.reading("42"))?.id,
+        await ctx.entries.reading("43"),
+        ctx.identity,
       );
       return { title: "Probe", html: await toSafeHtml(html`ok`) };
     },
@@ -240,10 +250,14 @@ test("a page reads only its own source's state and entries, and gets nothing tha
     own.id,
     null,
     [fakeHash("d-own")],
+    fakeHash("r-own"),
+    null,
+    null,
   ]);
   assert.ok(seen !== undefined);
   assert.deepEqual(Object.keys(seen).toSorted(), [
     "entries",
+    "identity",
     "locale",
     "log",
     "now",
@@ -251,7 +265,7 @@ test("a page reads only its own source's state and entries, and gets nothing tha
     "timeZone",
   ]);
   assert.deepEqual(Object.keys(seen.state).toSorted(), ["get", "list"]);
-  assert.deepEqual(Object.keys(seen.entries).toSorted(), ["deliveries", "get"]);
+  assert.deepEqual(Object.keys(seen.entries).toSorted(), ["deliveries", "get", "reading"]);
   assert.ok(!("put" in seen.state) && !("delete" in seen.state));
   assert.ok(Object.isFrozen(seen) && Object.isFrozen(seen.state) && Object.isFrozen(seen.entries));
 });
@@ -259,7 +273,7 @@ test("a page reads only its own source's state and entries, and gets nothing tha
 test("pages need a state reader and slug names, each mounted once", () => {
   const page = plainPage("P", "p");
   assert.throws(() => site({}, true), { code: "invalid_config" });
-  for (const name of ["Trend", "has space", "x/y", "", "1st"]) {
+  for (const name of ["Trend", "has space", "x/y", "1st"]) {
     assert.throws(
       () => site({ sources: [source("alpha", { [name]: page })] }),
       { code: "invalid_config" },
