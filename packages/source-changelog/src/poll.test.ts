@@ -134,6 +134,8 @@ test("cold start proposes only the newest release, with its facts and notes", as
         notesHash: await sha256Hex(notes),
         seenAt: NOW,
       },
+      origin: { name: "Claude Code", icon: null },
+      figure: null,
     },
   );
   const stored = await h.blobs.get(seed.facts.notesRef);

@@ -2,9 +2,25 @@ import type { Clock, Logger } from "@tracker/kernel";
 import type { z } from "zod";
 
 import type { Document } from "./document.ts";
-import type { SourcePage } from "./page.ts";
-import type { BlobStore, GuardedFetch, LocalePack, Secrets, SourceState } from "./ports.ts";
-import type { Entry, EntrySeed, RuleRef, Usage, VerdictDraft } from "./records.ts";
+import type { SourcePage, SourcePanel } from "./page.ts";
+import type {
+  BlobStore,
+  GuardedFetch,
+  LocaleId,
+  LocalePack,
+  Secrets,
+  SourceState,
+} from "./ports.ts";
+import type {
+  Entry,
+  EntrySeed,
+  Origin,
+  Pulse,
+  RuleRef,
+  Usage,
+  Verdict,
+  VerdictDraft,
+} from "./records.ts";
 
 export interface Llm {
   object<T>(request: {
@@ -49,9 +65,18 @@ export interface PollContext<Facts> extends BaseContext {
     // False when the entry is being read right now; the source tries again on its next poll.
     revise(
       key: string,
-      change: { readonly facts?: Facts; readonly title?: string; readonly reason: string },
+      change: {
+        readonly facts?: Facts;
+        readonly title?: string;
+        readonly figure?: string | null;
+        readonly origin?: Origin;
+        readonly reason: string;
+      },
     ): Promise<boolean>;
     get(key: string): Promise<Entry<Facts> | null>;
+    // Display only: sets the entry's pulse with no revision and no new reading. An unknown key is
+    // ignored.
+    pulse(key: string, pulse: Pulse): Promise<void>;
   };
 }
 
@@ -85,6 +110,12 @@ export interface DecideInput<Facts, Judgment> {
   readonly judgment: Judgment;
 }
 
+/** One row a reader sees under "why this was selected": a label and its value, both localized. */
+export interface ExplainRow {
+  readonly label: string;
+  readonly value: string;
+}
+
 export interface Source<Facts, Judgment> {
   readonly id: string;
   // Null: entries arrive by action, not by poll.
@@ -92,10 +123,20 @@ export interface Source<Facts, Judgment> {
   readonly facts: z.ZodType<Facts>;
   readonly judgment: z.ZodType<Judgment>;
   readonly rule: RuleRef;
+  // The filter label for this source's entries, per locale.
+  readonly title: Readonly<Record<LocaleId, string>>;
   poll?(ctx: PollContext<Facts>): Promise<void>;
   read(ctx: ReadContext, entry: Entry<Facts>): Promise<ReadOutcome<Judgment>>;
   // Pure. The engine stores its input, so any entry can be judged again offline.
   decide(input: DecideInput<Facts, Judgment>): VerdictDraft;
+  // Pure, over the stored verdict alone (its reasons and inputs): the source's own reasons in the
+  // locale's words. The site adds the generic rows (tier, notification state and time).
+  explain?(input: {
+    readonly verdict: Verdict;
+    readonly locale: LocalePack;
+  }): readonly ExplainRow[];
   // Pages this source mounts on the reader site, by name: served at /s/<id>/<name>.
   readonly pages?: Readonly<Record<string, SourcePage>>;
+  // Panels this source fills on the site's generic pages.
+  readonly panels?: { readonly timeline?: SourcePanel };
 }

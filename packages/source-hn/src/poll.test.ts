@@ -251,6 +251,7 @@ function harness(options: HnOptions = {}, fetch?: GuardedFetch) {
       const entry = await recording.get(key);
       return entry !== null && listed.has(key) ? { ...entry, status: "listed" } : entry;
     },
+    pulse: (key, pulse) => recording.pulse(key, pulse),
   };
   let log: RecordingLogger = recordingLogger();
   return {

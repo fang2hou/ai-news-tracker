@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { AppError } from "@tracker/kernel";
 
+import { entryId } from "../ids.ts";
 import type { PollContext } from "../source.ts";
 import { TEST_EPOCH } from "../testing/rows.ts";
 import { HOUR, MINUTE, harness, notify, seed, testOutput, testSource } from "./harness.ts";
@@ -96,11 +97,13 @@ test("facts or a seed the source's schemas reject fail the poll, not the job", a
       seed("a1", { facts: { n: 1.5 } }),
       seed("a2", { url: "ftp://example.com/a2" }),
       seed("", {}),
+      seed("a3", { origin: { name: "Bad", icon: "https://example.com/i.svg" } }),
+      seed("a4", { figure: "a figure far too long" }),
     ]) {
       await ctx.entries.propose(bad).catch((error: unknown) => errors.push(error));
     }
   });
-  assert.equal(errors.length, 3);
+  assert.equal(errors.length, 5);
   for (const error of errors) assert.equal((error as AppError).code, "invalid_data");
   assert.equal(
     (await h.store.listDueEntries({ source: "alpha", now: Infinity, limit: 10 })).length,
@@ -141,6 +144,42 @@ test("revise queues a listed entry without unlisting it and without enqueueing a
     false,
   );
   assert.equal((await h.store.listTimeline({ limit: 10 })).entries[0]?.id, listed.id);
+});
+
+test("revise may change the figure and the origin", async () => {
+  const source = testSource("alpha").publish("a1", { figure: "1.0" });
+  const h = single(source);
+  await h.tick();
+  await h.drain();
+  const origin = { name: "Renamed", icon: "/assets/icons/renamed.svg" };
+  await pollWith(h, source, async (ctx) => {
+    await ctx.entries.revise("a1", { figure: "1.1", origin, reason: "renamed" });
+  });
+  const revised = await h.entry("alpha", "a1");
+  assert.equal(revised.figure, "1.1");
+  assert.deepEqual(revised.origin, origin);
+  assert.equal(revised.revision, 2);
+});
+
+test("pulse sets the pulse alone, even mid-read, and ignores an unknown key", async () => {
+  const source = testSource("alpha").publish("a1").answer("a1", "hang");
+  const h = single(source);
+  await h.tick();
+  await h.drain();
+  const reading = await h.entry("alpha", "a1");
+  assert.equal(reading.status, "reading");
+  const pulse = { values: [10, 22.5, 40], at: TEST_EPOCH + 4 * MINUTE };
+  const errors: unknown[] = [];
+  await pollWith(h, source, async (ctx) => {
+    await ctx.entries.pulse("a1", pulse);
+    await ctx.entries.pulse("missing", pulse);
+    await ctx.entries
+      .pulse("a1", { values: [101], at: TEST_EPOCH })
+      .catch((error: unknown) => errors.push((error as AppError).code));
+  });
+  assert.deepEqual(errors, ["invalid_data"]);
+  assert.deepEqual(await h.entry("alpha", "a1"), { ...reading, pulse });
+  assert.equal(await h.store.getEntry(await entryId("alpha", "missing")), null);
 });
 
 test("revise refuses an entry being read, an unknown key and facts that do not parse", async () => {

@@ -32,6 +32,7 @@ function source(
     facts: { parse: (value: unknown) => value } as never,
     judgment: { parse: (value: unknown) => value } as never,
     rule: { id: `${id}.rule`, version: "1" },
+    title: { en: id, ja: id, "zh-CN": id },
     read: () => Promise.reject(new AppError("internal", "not read here")),
     decide: () => ({ outcome: "timeline", reasons: [] }),
     ...(pages === undefined ? {} : { pages }),

@@ -24,6 +24,7 @@ export function changelog(options: ChangelogOptions): Source<Facts, Judgment> {
     facts: factsSchema,
     judgment: judgmentSchema,
     rule: releaseRule(thresholds),
+    title: { en: "Releases", ja: "リリース", "zh-CN": "发布" },
     poll: (ctx) => pollChangelog(ctx, config),
     read: (ctx, entry) => readRelease(ctx, config, entry),
     decide: (input) => decideRelease(thresholds, input),

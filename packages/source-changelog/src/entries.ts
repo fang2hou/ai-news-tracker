@@ -1,4 +1,4 @@
-import type { PollContext } from "@tracker/engine";
+import type { Origin, PollContext } from "@tracker/engine";
 import { parse, sha256Hex } from "@tracker/kernel";
 import type { LogFields } from "@tracker/kernel";
 
@@ -46,6 +46,7 @@ export interface Proposal {
   readonly title: string;
   readonly publishedAt: number | null;
   readonly tags: readonly string[];
+  readonly origin: Origin;
   readonly identity: Identity;
   readonly notes: string;
 }
@@ -69,6 +70,8 @@ export async function proposeRelease(
     publishedAt: proposal.publishedAt,
     tags: proposal.tags,
     facts,
+    origin: proposal.origin,
+    figure: null,
   });
   if (created) ctx.log.info("changelog.proposed", { ...fields, key: proposal.key });
 }

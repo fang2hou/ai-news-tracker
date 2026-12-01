@@ -509,6 +509,7 @@ function counted(ctx: Ctx): { readonly ctx: Ctx; readonly counts: Counts } {
         propose: (seed) => count("entries", () => entries.propose(seed)),
         revise: (key, change) => count("entries", () => entries.revise(key, change)),
         get: (key) => count("entries", () => entries.get(key)),
+        pulse: (key, pulse) => count("entries", () => entries.pulse(key, pulse)),
       },
     },
   };
@@ -683,6 +684,8 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
             comments: story.comments,
             qualifiedAt: sampledAt,
           },
+          origin: { name: "Hacker News", icon: null },
+          figure: null,
         });
         const value = { ...fields, proposedAt: sampledAt };
         await ctx.state.put(PUBLISHED, key, value, {

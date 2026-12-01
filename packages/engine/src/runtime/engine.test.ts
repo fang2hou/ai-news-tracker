@@ -266,6 +266,7 @@ function withoutPoll(source: TestSource): Source<Facts, Judgment> {
     facts: source.facts,
     judgment: source.judgment,
     rule: source.rule,
+    title: source.title,
     read: (ctx, entry) => source.read(ctx, entry),
     decide: (input) => source.decide(input),
   };

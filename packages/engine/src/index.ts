@@ -12,7 +12,14 @@ export type {
   QuietHours,
   Route,
 } from "./output.ts";
-export type { PageBody, PageContext, SafeHtml, SourcePage } from "./page.ts";
+export type {
+  PageBody,
+  PageContext,
+  PanelBody,
+  SafeHtml,
+  SourcePage,
+  SourcePanel,
+} from "./page.ts";
 export type { Platform } from "./platform.ts";
 export type {
   BlobStore,
@@ -34,11 +41,17 @@ export {
   deliveryStateSchema,
   entrySchema,
   entryStatusSchema,
+  figureSchema,
   hashSchema,
+  iconPathSchema,
   incidentSchema,
   jobSchema,
+  MAX_FIGURE_LENGTH,
+  MAX_PULSE_POINTS,
+  originSchema,
   outcomeSchema,
   pollScheduleSchema,
+  pulseSchema,
   readingSchema,
   reasonSchema,
   ruleRefSchema,
@@ -59,8 +72,10 @@ export type {
   Incident,
   IncidentKey,
   Job,
+  Origin,
   Outcome,
   PollSchedule,
+  Pulse,
   Reading,
   RuleRef,
   Stage,
@@ -76,6 +91,7 @@ export { entryPath, entryUrl } from "./site.ts";
 export type {
   BaseContext,
   DecideInput,
+  ExplainRow,
   Llm,
   LlmDeps,
   PollContext,

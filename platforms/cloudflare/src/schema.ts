@@ -124,4 +124,16 @@ export const MIGRATIONS: readonly Migration[] = [
       "ALTER TABLE incidents RENAME COLUMN source TO subject",
     ],
   },
+  {
+    id: "0004_entry_presentation",
+    statements: [
+      "ALTER TABLE entries ADD COLUMN origin_name TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE entries ADD COLUMN origin_icon TEXT",
+      "ALTER TABLE entries ADD COLUMN figure TEXT",
+      "ALTER TABLE entries ADD COLUMN pulse TEXT",
+      // Rows stored before origins existed are named after their first tag (a changelog entry's
+      // product or repository), else their source, and get the generic icon.
+      "UPDATE entries SET origin_name = COALESCE(json_extract(tags, '$[0]'), source)",
+    ],
+  },
 ];

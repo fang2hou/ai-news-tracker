@@ -186,6 +186,8 @@ test("cold start proposes the newest stable release only, linked to its release 
         notesHash: "-",
         seenAt: START,
       },
+      origin: { name: "google-gemini/gemini-cli", icon: null },
+      figure: null,
     },
   );
   const notes = await h.blobs.get(seed.facts.notesRef);

@@ -2,7 +2,7 @@ import { AppError, parse } from "@tracker/kernel";
 import type { Json, Logger } from "@tracker/kernel";
 
 import { entryId } from "../ids.ts";
-import { entrySchema } from "../records.ts";
+import { entrySchema, pulseSchema } from "../records.ts";
 import type { Entry } from "../records.ts";
 import type { PollContext } from "../source.ts";
 import { recordFailure, recordSuccess } from "./incidents.ts";
@@ -36,6 +36,9 @@ function entries(rt: Runtime, source: EngineSource, log: Logger): PollContext<Js
           publishedAt: seed.publishedAt,
           tags: seed.tags,
           facts,
+          origin: seed.origin,
+          figure: seed.figure,
+          pulse: null,
           id,
           source: source.id,
           revision: 1,
@@ -86,6 +89,8 @@ function entries(rt: Runtime, source: EngineSource, log: Logger): PollContext<Js
             ...stored,
             ...(facts === undefined ? {} : { facts }),
             ...(change.title === undefined ? {} : { title: change.title }),
+            ...(change.figure === undefined ? {} : { figure: change.figure }),
+            ...(change.origin === undefined ? {} : { origin: change.origin }),
             revision: stored.revision + 1,
             status: "queued",
             attempts: 0,
@@ -109,6 +114,11 @@ function entries(rt: Runtime, source: EngineSource, log: Logger): PollContext<Js
 
     async get(key) {
       return store.getEntry(await entryId(source.id, key));
+    },
+
+    async pulse(key, pulse) {
+      const value = parse(pulseSchema, pulse, `${source.id} pulse`);
+      await store.setEntryPulse(await entryId(source.id, key), value);
     },
   };
 }

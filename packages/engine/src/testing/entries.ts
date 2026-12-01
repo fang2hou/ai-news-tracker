@@ -3,7 +3,7 @@ import type { Clock, Json } from "@tracker/kernel";
 
 import { entryId } from "../ids.ts";
 import { manualClock } from "../memory/clock.ts";
-import type { Entry, EntrySeed } from "../records.ts";
+import type { Entry, EntrySeed, Pulse } from "../records.ts";
 import type { PollContext } from "../source.ts";
 import { TEST_EPOCH } from "./rows.ts";
 
@@ -21,6 +21,8 @@ export interface RecordingEntries<Facts> extends PollEntries<Facts> {
   readonly proposals: readonly EntrySeed<Facts>[];
   // Every revise call on a known entry, in order.
   readonly revisions: readonly Revision<Facts>[];
+  // Every pulse call on a known entry, in order.
+  readonly pulses: readonly { readonly key: string; readonly pulse: Pulse }[];
   // While an entry is busy, `revise` reports false for it, as when it is being read.
   setBusy(key: string, busy?: boolean): void;
   list(): readonly Entry<Facts>[];
@@ -29,8 +31,9 @@ export interface RecordingEntries<Facts> extends PollEntries<Facts> {
 /**
  * The `PollContext.entries` a source sees, without the engine behind it: entries live in a map,
  * a proposal of a known key returns the stored entry untouched, and an accepted revision bumps
- * `revision` and `version` and applies the new facts and title. Revising a key that was never
- * proposed rejects with `not_found`. Time comes from `clock`, by default fixed at `TEST_EPOCH`.
+ * `revision` and `version` and applies the new facts, title, figure and origin. A pulse sets
+ * `pulse` alone, and a pulse for an unknown key is ignored. Revising a key that was never proposed
+ * rejects with `not_found`. Time comes from `clock`, by default fixed at `TEST_EPOCH`.
  */
 export function recordingEntries<Facts = Json>(
   options: { readonly source?: string; readonly clock?: Clock } = {},
@@ -41,10 +44,12 @@ export function recordingEntries<Facts = Json>(
   const busy = new Set<string>();
   const proposals: EntrySeed<Facts>[] = [];
   const revisions: Revision<Facts>[] = [];
+  const pulses: { key: string; pulse: Pulse }[] = [];
 
   return {
     proposals,
     revisions,
+    pulses,
     async propose(seed) {
       proposals.push(seed);
       const known = entries.get(seed.key);
@@ -52,6 +57,7 @@ export function recordingEntries<Facts = Json>(
       const now = clock.now();
       const entry: Entry<Facts> = {
         ...seed,
+        pulse: null,
         id: await entryId(source, seed.key),
         source,
         revision: 1,
@@ -80,6 +86,8 @@ export function recordingEntries<Facts = Json>(
         ...known,
         ...(change.facts === undefined ? {} : { facts: change.facts }),
         ...(change.title === undefined ? {} : { title: change.title }),
+        ...(change.figure === undefined ? {} : { figure: change.figure }),
+        ...(change.origin === undefined ? {} : { origin: change.origin }),
         revision: known.revision + 1,
         updatedAt: clock.now(),
         version: known.version + 1,
@@ -88,6 +96,12 @@ export function recordingEntries<Facts = Json>(
     },
     async get(key) {
       return entries.get(key) ?? null;
+    },
+    async pulse(key, pulse) {
+      const known = entries.get(key);
+      if (known === undefined) return;
+      pulses.push({ key, pulse });
+      entries.set(key, { ...known, pulse });
     },
     setBusy(key, isBusy = true) {
       if (isBusy) busy.add(key);

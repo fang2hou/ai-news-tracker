@@ -25,6 +25,7 @@ function example(thresholds: { readonly minScore: number }): Source<Facts, Judgm
     facts,
     judgment,
     rule: { id: "example", version: ruleVersion(1, thresholds) },
+    title: { en: "Examples", ja: "例", "zh-CN": "示例" },
     async poll(ctx) {
       const { created } = await ctx.entries.propose({
         key: "1",
@@ -33,8 +34,13 @@ function example(thresholds: { readonly minScore: number }): Source<Facts, Judgm
         publishedAt: null,
         tags: ["demo"],
         facts: { score: 200 },
+        origin: { name: "Example", icon: "/assets/icons/example.svg" },
+        figure: "1.0",
       });
-      if (!created) await ctx.entries.revise("1", { facts: { score: 250 }, reason: "score" });
+      if (!created) {
+        await ctx.entries.revise("1", { facts: { score: 250 }, figure: "1.1", reason: "score" });
+      }
+      await ctx.entries.pulse("1", { values: [10, 40, 35], at: ctx.now() });
     },
     read: () =>
       Promise.resolve({
@@ -52,6 +58,9 @@ function example(thresholds: { readonly minScore: number }): Source<Facts, Judgm
         ? { outcome: "notify", tier: 2, reasons: ["relevance.high"] }
         : { outcome: "timeline", reasons: ["relevance.low"] };
     },
+    explain: ({ verdict, locale }) =>
+      verdict.reasons.map((reason) => ({ label: locale.label("example.reason"), value: reason })),
+    panels: { timeline: { render: () => Promise.resolve(null) } },
   };
 }
 
