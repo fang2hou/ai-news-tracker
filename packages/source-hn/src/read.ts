@@ -279,7 +279,9 @@ export async function readHnStory(
     inputHash,
     ...prompt,
     model,
-    evidenceRef: await ctx.blobs.put(encoder.encode(user)),
+    // Copied so the bytes sit on an `ArrayBuffer` under the Workers types too, whose `encode` is
+    // typed over any `ArrayBufferLike`.
+    evidenceRef: await ctx.blobs.put(new Uint8Array(encoder.encode(user))),
     usage,
   };
 }
