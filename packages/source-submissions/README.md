@@ -156,7 +156,7 @@ The source mounts its index page at `/s/submissions/`, listed in the site naviga
     - Not judged yet: one line.
 - **Motion** (from 06 モーション設計):
   - The card appears 150 ms after the pointer reaches the label and rises 6 px over 160 ms. It appears at once on keyboard focus or a tap.
-  - Fields colour their border on focus over 120 ms. The buttons shrink to 98% while pressed (80 ms). The highlighted row fades in over 120 ms.
+  - Fields colour their border on focus over 120 ms. The buttons shrink to 98% while pressed (80 ms).
   - Under `prefers-reduced-motion` nothing moves: the card simply shows.
 - **Caching and layout.** The site caches the page like its other pages, and serves it `private, no-store` when the request is identified. It is one column from 720 px down, where the card spans the list.
 

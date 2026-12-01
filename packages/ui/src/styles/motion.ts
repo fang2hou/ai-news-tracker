@@ -25,7 +25,6 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
 
   .status:is(:hover, :focus-within) .status-card, .status-toggle[open] + .status-card { animation: card-rise 160ms ease-out backwards; }
   .status:hover:not(:focus-within) .status-toggle:not([open]) + .status-card { animation-delay: 150ms; }
-  .recent-row::before { transition: opacity 120ms ease-out; }
   .field :is(input, textarea) { transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
   .post-form .pill-primary { transition: transform 80ms ease-out, background-color 80ms ease-out; }
   .post-form .pill-primary:active { transform: scale(0.98); }

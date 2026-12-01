@@ -30,9 +30,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .recent-list { margin: 0.625rem 0 0; padding: 0; list-style: none; border-top: 2px solid var(--ink); }
 .recent-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; align-items: center; padding: 1.375rem 0 0.75rem; border-bottom: 1px solid var(--wash); scroll-margin-top: 2rem; }
 .recent-row:last-child { border-bottom: 0; }
-.recent-row::before { content: ""; position: absolute; z-index: -1; inset: 0.375rem -0.75rem 0.25rem; border-radius: 0.875rem; background: var(--gold-1); opacity: 0; }
-.recent-current::before { opacity: 1; }
-.recent-list { isolation: isolate; }
+.recent-current { border-radius: 0.875rem; background: var(--gold-1); box-shadow: -0.75rem 0 var(--gold-1), 0.75rem 0 var(--gold-1); }
 .recent-title { font-size: 1rem; font-weight: 700; line-height: 1.625rem; }
 .recent-title a { color: var(--ink); text-decoration: none; }
 .recent-title a:hover { text-decoration: underline; }
