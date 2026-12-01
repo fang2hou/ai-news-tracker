@@ -1,7 +1,5 @@
 # Architecture
 
-Status: draft for discussion. Nothing here is built yet.
-
 AI News Tracker Next turns scattered signals (tool changelogs, GitHub projects, Hacker News, selected X accounts, reader submissions) into a judged feed: what happened, why it is worth an engineer's time, and where the original is. It publishes to a reader site and to notification channels.
 
 The predecessor, [AI News Tracker](https://github.com/fang2hou/ai-news-tracker), is a reference for tuned behavior and content only. Its structure is not carried over.
