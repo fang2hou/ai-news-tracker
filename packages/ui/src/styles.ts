@@ -37,8 +37,8 @@ a { color: var(--gold-ink); text-underline-offset: 0.2em; }
 a:hover { color: var(--ink); }
 :focus-visible { outline: 3px solid var(--gold-ink); outline-offset: 3px; border-radius: 4px; }
 main:focus { outline: none; }
-.wrap { width: 100%; max-width: 72rem; margin: 0 auto; padding: 0 1.25rem; }
-@media (min-width: 48rem) { .wrap { padding: 0 2.5rem; } }
+.wrap { width: 100%; max-width: 72rem; margin: 0 auto; padding-inline: 1.25rem; }
+@media (min-width: 48rem) { .wrap { padding-inline: 2.5rem; } }
 
 .skip-link {
   position: absolute;
