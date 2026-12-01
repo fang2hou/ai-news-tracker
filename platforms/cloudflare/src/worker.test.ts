@@ -37,7 +37,8 @@ function env(overrides: Partial<Env> = {}): Env {
   };
 }
 
-// A source whose poll logs a secret, so the test can see the redaction, and proposes nothing.
+// A source whose poll logs a secret, so the test can see the redaction, notes that it ran in its
+// state, and proposes nothing.
 const quiet: Source<{ readonly n: number }, { readonly ok: boolean }> = {
   id: "alpha",
   pollEveryMinutes: 5,
@@ -46,6 +47,7 @@ const quiet: Source<{ readonly n: number }, { readonly ok: boolean }> = {
   rule: { id: "alpha.rule", version: "1" },
   async poll(ctx) {
     ctx.log.info("alpha.polled", { note: `posting to ${await ctx.secrets.get("DISCORD_NEWS")}` });
+    await ctx.state.put("meta", "polled", ctx.now());
   },
   read: () => Promise.reject(new AppError("internal", "not read here")),
   decide: () => ({ outcome: "timeline", reasons: [] }),
@@ -112,6 +114,22 @@ test("scheduled migrates once per isolate, then ticks", async () => {
 
   await handlers.scheduled(controller, bindings);
   assert.equal(migrations(bindings.DB), 1);
+});
+
+test("fetch hands the site the deployment's sources and each source's own state to read", async () => {
+  const { handlers, sites } = worker();
+  const bindings = env();
+  await handlers.scheduled(controller, bindings);
+  await handlers.queue(
+    batch("tracker-next-poll-dev", { m1: { kind: "poll", source: "alpha" } }),
+    bindings,
+  );
+  await handlers.fetch(new Request("https://news.example.com/"), bindings);
+  const [parts] = sites;
+  assert.ok(parts !== undefined);
+  assert.equal(parts.sources, deployment.sources);
+  assert.equal((await parts.state("alpha").get("meta", "polled"))?.value, TEST_EPOCH);
+  assert.equal(await parts.state("beta").get("meta", "polled"), null);
 });
 
 test("a failed migration is logged at error level, fails the invocation, and runs again next time", async () => {

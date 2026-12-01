@@ -172,6 +172,8 @@ export function offlineRun(options: { readonly log?: Logger } = {}): OfflineRun 
     clock,
     timeZone: deployment.timeZone,
     ...(options.log ? { logger: options.log } : {}),
+    sources: deployment.sources,
+    state: (source) => platform.state(source),
   });
 
   const drain = async (): Promise<void> => {

@@ -56,7 +56,7 @@ export async function statusPage(ctx: PageContext, store: EngineStore): Promise<
     title: `${label("site.status.heading")} · ${label("site.name")}`,
     description: label("site.tagline"),
     path: "/status",
-    section: "status",
+    section: "/status",
     main: html`<div class="page-head"><h1>${label("site.status.heading")}</h1></div>
       ${body}`,
   });

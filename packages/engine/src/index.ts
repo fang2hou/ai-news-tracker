@@ -12,6 +12,7 @@ export type {
   QuietHours,
   Route,
 } from "./output.ts";
+export type { PageBody, PageContext, SafeHtml, SourcePage } from "./page.ts";
 export type { Platform } from "./platform.ts";
 export type {
   BlobStore,
@@ -71,7 +72,7 @@ export type {
 } from "./records.ts";
 export { assertDistinctRoutes, routeId, routesFor } from "./routing.ts";
 export { ruleVersion } from "./rule.ts";
-export { entryUrl } from "./site.ts";
+export { entryPath, entryUrl } from "./site.ts";
 export type {
   BaseContext,
   DecideInput,

@@ -1,15 +1,17 @@
-import type { EngineStore, LocaleId, LocalePack } from "@tracker/engine";
+import type { EngineStore, LocaleId, LocalePack, Source } from "@tracker/engine";
 import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import type { Clock, Logger } from "@tracker/kernel";
 import { formatDateTime } from "@tracker/locale";
 import type { Pack } from "@tracker/locale";
-import { renderToString, stylesheet } from "@tracker/ui";
+import { pageStylesheet, renderToString, stylesheet } from "@tracker/ui";
 import type { Html } from "@tracker/ui";
 
 import type { PageContext } from "./context.ts";
 import { CACHE, SECURITY_HEADERS } from "./headers.ts";
 import { entryPage, findListed } from "./pages/entry.ts";
 import { errorPage } from "./pages/error.ts";
+import { SOURCE_PAGE_PATH, mountSourcePages, sourcePage } from "./pages/source.ts";
+import type { PageDeps, StateReader } from "./pages/source.ts";
 import { statusPage } from "./pages/status.ts";
 import { timelinePage } from "./pages/timeline.ts";
 
@@ -24,6 +26,11 @@ export interface SiteOptions {
   // The IANA zone that absolute times are shown in.
   readonly timeZone?: string;
   readonly logger?: Logger;
+  // The deployment's sources. Each page a source mounts is served at /s/<source>/<page>.
+  // oxlint-disable-next-line typescript/no-explicit-any -- sources with different Facts and Judgment share no other type; a page uses neither
+  readonly sources?: readonly Source<any, any>[];
+  // Reads one source's private state. Required when a source mounts a page.
+  readonly state?: (source: string) => StateReader;
 }
 
 const ENTRY_PATH = /^\/e\/([0-9a-f]{64})$/u;
@@ -76,7 +83,8 @@ function withSecurity(response: Response, head: boolean): Response {
 
 /**
  * The reader site as one web-standard handler: server-rendered HTML for the timeline, entry
- * pages and the status page, plus the stylesheet. Every response carries the security headers.
+ * pages, the status page and the pages sources mount, plus the stylesheet. Every response
+ * carries the security headers.
  */
 export function createSite(options: SiteOptions): (request: Request) => Promise<Response> {
   const { store, clock, logger } = options;
@@ -84,12 +92,36 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
   const timeZone = options.timeZone ?? "UTC";
   checkTimeZone(options.locale.id, timeZone);
   const copy = typedPack(options.locale);
-  const stylesheetPath = sha256Hex(stylesheet).then(
-    (hash) => `/assets/site.${hash.slice(0, 16)}.css`,
-  );
+  const mounted = mountSourcePages(options.sources ?? [], options.locale.id);
+  const hasPages = mounted.byPath.size > 0;
+  const state = options.state;
+  if (hasPages && state === undefined) {
+    throw new AppError("invalid_config", "A source mounts a page, so the site needs `state`.");
+  }
+  const pageDeps: PageDeps | null =
+    state === undefined
+      ? null
+      : {
+          store,
+          state,
+          locale: options.locale,
+          timeZone,
+          now: () => clock.now(),
+          logger,
+        };
+  // A site without source pages serves exactly the stylesheet it always did.
+  const css = hasPages ? `${stylesheet}${pageStylesheet}` : stylesheet;
+  const stylesheetPath = sha256Hex(css).then((hash) => `/assets/site.${hash.slice(0, 16)}.css`);
 
   async function context(): Promise<PageContext> {
-    return { pack: copy, origin, stylesheet: await stylesheetPath, now: clock.now(), timeZone };
+    return {
+      pack: copy,
+      origin,
+      stylesheet: await stylesheetPath,
+      now: clock.now(),
+      timeZone,
+      sourceNav: mounted.nav,
+    };
   }
 
   async function route(url: URL): Promise<Response> {
@@ -98,7 +130,7 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
       // A page cached before a deploy still names the previous hash. It gets the current
       // stylesheet, cached only briefly, instead of rendering unstyled.
       const current = pathname === (await stylesheetPath);
-      return new Response(stylesheet, {
+      return new Response(css, {
         headers: {
           "content-type": "text/css; charset=utf-8",
           "cache-control": current ? CACHE.asset : CACHE.staleAsset,
@@ -123,6 +155,11 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     }
     if (pathname === "/status") {
       return htmlResponse(await statusPage(ctx, store), 200, CACHE.page);
+    }
+    if (hasPages && pageDeps !== null && SOURCE_PAGE_PATH.test(pathname)) {
+      const found = mounted.byPath.get(pathname);
+      if (found === undefined) throw new NotFound();
+      return htmlResponse(await sourcePage(ctx, pageDeps, found, url), 200, CACHE.page);
     }
     const id = ENTRY_PATH.exec(pathname)?.[1];
     if (id !== undefined) {

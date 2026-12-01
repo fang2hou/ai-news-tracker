@@ -8,6 +8,7 @@ import type {
   EngineStore,
   LocalePack,
   Platform,
+  SourceState,
   Stage,
 } from "@tracker/engine";
 
@@ -26,6 +27,9 @@ export interface SiteParts {
   readonly clock: Clock;
   readonly timeZone: string;
   readonly logger: Logger;
+  readonly sources: Deployment["sources"];
+  // Reads one source's private state; the site gives a source's pages only these two reads.
+  readonly state: (source: string) => Pick<SourceState, "get" | "list">;
 }
 
 export type SiteHandler = (request: Request) => Promise<Response>;
@@ -175,6 +179,8 @@ export function cloudflare<Env extends CloudflareEnv>(
         clock: isolate.platform.clock,
         timeZone: deployment.timeZone,
         logger: isolate.log.child({ part: "site" }),
+        sources: deployment.sources,
+        state: (source) => isolate.platform.state(source),
       });
       return site(request);
     },

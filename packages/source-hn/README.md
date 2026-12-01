@@ -245,7 +245,26 @@ All rows live in `ctx.state`. The engine namespaces them by source. Every value 
 
 Reading rows add about 1 to 2 KiB per reading of a story under 25 hours old. Real traffic should land at about half of this.
 
-**The trend page.** A later task builds it from `meta/board` (exported as `BOARD_PARTITION` and `BOARD_KEY`, with the `Board` type) and from the samples on the `track` and `published` rows.
+**The trend page** reads `meta/board` only (see [The trend page](#the-trend-page)).
+
+## The trend page
+
+The source mounts one page, `/s/hn/trend` (`src/pages/trend.ts`), listed in the site navigation. It answers one question: what is on the front page right now, how hot each story is, and what the tracker did with it.
+
+- **Rows.** One per ranked story of the latest completed poll's board (`meta/board`), in rank order: rank, the title linking to the story (or to its discussion for a text post) with a link to the discussion, points, comments, the heat score and level, and the relevance label.
+- **Three statuses, kept apart.**
+
+  | Column | Shows | From |
+  | --- | --- | --- |
+  | Qualified | Qualified, or not yet | The board's `published` flag |
+  | Timeline | On the timeline (a link to the entry page), being read, read and not listed, reading failed, or not listed | The entry: `listedAt` first, then its status |
+  | Notification | Per delivery row: planned, sending, dry run (not posted), posted, accepted (not confirmed as posted), outcome unknown, failed with its error code, expired unsent, or skipped with the reason. Not planned when there is no row. | The delivery rows. A `sent` row is "posted" only with a provider message id; a dry-run row never is. Rows are named by output when there are several. |
+
+- **Stale.** When the board is older than two poll intervals (`2 × pollEveryMinutes`), a notice says so with the board's time.
+- **Empty.** Before the first completed poll, the page says that the board appears after the first one.
+- **Reads.** One `get` of the board, then the entry of each qualified story and the deliveries of each entry whose outcome is `notify`, ten at a time: at most `1 + 2 × top` store reads. The page reads no samples.
+- **Text.** Every word comes from `TREND_LABELS` in `src/labels.ts`, a table over every locale. A skip reason the table does not know is shown as its code.
+- **Layout.** A table on wide screens, one card per story below 48rem (it fits 360 px). The site caches it like its other pages (60 seconds).
 
 ## Requests
 

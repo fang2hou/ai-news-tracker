@@ -7,13 +7,14 @@ import { factsSchema } from "./facts.ts";
 import type { Facts } from "./facts.ts";
 import { judgmentSchema } from "./judgment.ts";
 import type { Judgment } from "./judgment.ts";
+import { trendPage } from "./pages/trend.ts";
 import { pollHn } from "./poll.ts";
 import { readHnStory } from "./read.ts";
 
 /**
  * The Hacker News source: samples the front page and a rotation of stories it is still watching,
  * scores how they move, proposes the ones that pass a gate, reads each story and its discussion,
- * and judges it on the editorial rubric. Every option has the predecessor's default, so `hn({})`
+ * and judges it on the editorial rubric. It mounts the trend board at `/s/hn/trend`. Every option has the predecessor's default, so `hn({})`
  * is a working source. Throws `invalid_config` at startup when the options are invalid.
  */
 export function hn(options: HnOptions = {}): Source<Facts, Judgment> {
@@ -29,6 +30,7 @@ export function hn(options: HnOptions = {}): Source<Facts, Judgment> {
     },
     read: (ctx, entry) => readHnStory(ctx, config, entry),
     decide: (input) => decideStory(config.push, input),
+    pages: { trend: trendPage(config) },
   };
 }
 

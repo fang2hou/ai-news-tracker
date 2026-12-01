@@ -1,3 +1,4 @@
+import { entryPath } from "@tracker/engine";
 import type { Document, EngineStore, Entry, Reading } from "@tracker/engine";
 import {
   displayHost,
@@ -12,7 +13,6 @@ import type { Html, TimeText } from "@tracker/ui";
 
 import { absoluteTime, blockCopy, page, tierLabel } from "../context.ts";
 import type { PageContext } from "../context.ts";
-import { entryPath } from "./timeline.ts";
 
 const DESCRIPTION_LIMIT = 200;
 

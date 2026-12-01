@@ -369,6 +369,12 @@ importers:
       '@tracker/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@tracker/locale':
+        specifier: workspace:*
+        version: link:../locale
+      '@tracker/ui':
+        specifier: workspace:*
+        version: link:../ui
       zod:
         specifier: 'catalog:'
         version: 4.6.7
