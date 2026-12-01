@@ -1,0 +1,31 @@
+import type { SiteMessages } from "./messages.ts";
+
+export const siteJa = {
+  "site.name": "AIニューストラッカー",
+  "site.tagline":
+    "AI開発の実務に影響するアップデート情報、リリースノート、コミュニティの議論をまとめています。",
+  "site.nav.timeline": "タイムライン",
+  "site.nav.status": "稼働状況",
+  "site.timeline.empty": "まだ記事はありません。",
+  "site.timeline.loadMore": "過去の記事",
+  "site.entry.summary": "AI解説",
+  "site.entry.points": "要点",
+  "site.entry.discussion": "コミュニティの反応",
+  "site.entry.quote": "引用",
+  "site.entry.readOriginal": "原文を読む",
+  "site.entry.openDiscussion": "議論を見る",
+  "site.entry.publishedAt": "公開日時",
+  "site.entry.updatedAt": "更新日時",
+  "site.entry.attribution": "投稿者",
+  "site.tier.1": "注目",
+  "site.tier.2": "重要",
+  "site.tier.3": "必読",
+  "site.status.heading": "稼働状況",
+  "site.status.allHealthy": "すべてのソースが正常に稼働しています",
+  "site.status.stage.poll": "ポーリング",
+  "site.status.stage.read": "分析",
+  "site.status.stage.deliver": "通知",
+  "site.status.failingSince": "{time}から失敗が続いています",
+  "site.error.notFound": "この記事は見つかりませんでした。",
+  "site.error.generic": "一時的に接続できません。しばらくしてから再度お試しください。",
+} satisfies SiteMessages;
