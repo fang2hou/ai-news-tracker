@@ -1,6 +1,6 @@
 # @tracker/platform-cloudflare
 
-The Cloudflare implementation of the engine's platform ports. The stores run on D1, which is SQLite. The Worker entry points and the first deployment come later.
+The Cloudflare implementation of the engine's platform ports and the Worker entry points. The stores run on D1, which is SQLite.
 
 ## Platform
 
@@ -21,7 +21,34 @@ The options are:
 - `resolve`: a resolver. It defaults to DNS over HTTPS.
 - `egress`: overrides for `timeoutMs`, `maxBytes` and `maxRedirects`.
 
-The platform does not migrate the database. An entry point runs `migrate` first. Every binding type is declared structurally in this package, so nothing depends on the Workers type definitions.
+The platform does not migrate the database. The entry points run `migrate` first (below). Every binding type is declared structurally in this package, so nothing depends on the Workers type definitions.
+
+## Entry points
+
+```ts
+export default cloudflare(deployment, { site: createSite }); // { fetch, scheduled, queue }
+```
+
+A platform may not import `@tracker/site`, so the deployment passes the site's factory. `SiteParts` has the shape of the site's `SiteOptions` (`store`, `locale`, `siteOrigin`, `clock`, `timeZone`, `logger`), so `createSite` itself is the factory and the composition file needs no wrapper. The other options are the engine's timing overrides, the platform options, the log level, and a `write` for tests.
+
+| Handler | Does |
+| --- | --- |
+| `scheduled` | `engine.tick()`. The cron should fire every minute. |
+| `queue` | Maps the batch's queue name to a job kind with `queueStage`, decodes the batch with `decodeJobs`, and calls `engine.handle` on each job in turn. A job that settled is acknowledged. A job whose handling rejected (the store or the queue could not be reached) is retried. A body that is not a job of that kind is logged (`worker.queue.dropped`) and acknowledged, because it can never succeed. |
+| `fetch` | Builds the site from the isolate's store and the deployment, and serves the request. |
+
+**Queue names.** One `queue` handler receives every consumer batch, so the job kind comes from the queue's name: exactly one of its hyphen-separated parts must be `poll`, `read` or `deliver`, as in `tracker-next-poll-dev`. Any other name fails the batch with `invalid_config` and acknowledges nothing, so the misconfiguration shows in the logs instead of jobs disappearing.
+
+**Once per isolate.** The platform and the engine are built from `env` on the first invocation and kept in a `WeakMap` keyed by `env`, which the runtime keeps for the isolate. They hold bindings and no pending promise, so later invocations can share them. The site handler is built per request instead: `createSite` starts hashing the stylesheet when it is built, and a promise begun in one invocation must not be awaited by another, because Workers may never run its continuations once that invocation has ended. A deployment or a switch that is invalid fails the build, which logs `worker.build_failed` at error level and fails the invocation. Nothing is cached, so the next invocation tries again.
+
+**Migrations.** The idempotent migrations run before the first store use in each isolate, from whichever handler comes first, and run again on each invocation until one run succeeds. A new deploy starts new isolates, so the first invocation after a deploy migrates before it touches a table. The other places were rejected:
+
+- Only in `scheduled`: a queue message or a page request can reach a new isolate before the next cron, and would find tables missing.
+- In a separate deploy step (`wrangler d1 migrations apply`): wrangler would own a second ledger beside `tracker_migrations`, and a deploy without the step would break silently.
+
+A successful run is remembered as a flag, not as a shared promise, for the reason above. Two invocations racing in a new isolate both run `migrate`, which is safe to run concurrently, and after a success each further run costs nothing. A failure logs `worker.migrate_failed` at error level with its code and fails the invocation: `scheduled` rejects (the cron run shows as failed), `queue` throws before acknowledging anything (the whole batch is retried), and `fetch` answers 503 with `retry-after: 60` and no body.
+
+**Logs.** The engine, the sources, the outputs and the site log through the kernel's `consoleLogger`: one JSON object per line on the Worker's console, which Workers Logs indexes by field. The redactor is seeded with the value of every text binding in `env`. Those are the secrets and the switches, and the switches are shorter than the redactor's minimum, so every secret value is removed from every line wherever it appears, as well as every field whose key looks sensitive.
 
 ## Other ports
 
@@ -210,3 +237,7 @@ The tests run on Node, so these points depend on workerd and are checked on the 
 - **Secrets lookup.** `bindingSecrets` finds a secret with `Object.hasOwn(env, name)`. That assumes workerd's `env` holds each binding as an own property.
 - **Encoded responses.** The guarded fetch rebuilds the `Response` with the upstream headers. When the body was decoded (for example from `content-encoding: gzip`), the `content-length` pre-check compares the compressed size, which errs toward allowing. The stream counter, which counts decoded bytes, stays the real cap.
 - **Timeout during a body read.** `AbortSignal.timeout` should cut a `reader.read()` that is in progress. Node shows that the guard's own race does this. Whether workerd also aborts the underlying subrequest's body is not shown.
+- **One `env` per isolate.** The entry points cache per `env` object. If the runtime handed each invocation a new `env`, every invocation would build again and run the two migration queries again: still correct, only slower. Check on the first deployment that `worker.migrated` appears once per isolate, not on every invocation.
+- **Queue names.** `batch.queue` is assumed to be the queue's name as configured in `wrangler.jsonc`.
+- **Text bindings.** The redactor finds secret values with `Object.values(env)`, which assumes workerd's `env` holds each text binding as an own enumerable property. Check on the first deployment that a log line carrying a secret shows `[redacted]`.
+- **Log lines.** Workers Logs is expected to parse each JSON line into fields.
