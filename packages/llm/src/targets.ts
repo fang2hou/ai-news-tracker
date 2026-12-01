@@ -15,6 +15,14 @@ export interface LlmTarget extends ModelTarget {
   readonly secret?: string;
 }
 
+/**
+ * Declares a target with connection fields inside a deployment's `models`, where an inline
+ * literal would be checked against the engine's narrower `ModelTarget`.
+ */
+export function target(value: LlmTarget): LlmTarget {
+  return value;
+}
+
 export interface ResolvedTarget {
   // `provider/model`, the name results and logs use.
   readonly name: string;
@@ -44,8 +52,8 @@ function isKnown(provider: string): provider is keyof typeof PROVIDERS {
   return Object.hasOwn(PROVIDERS, provider);
 }
 
-function resolve(target: z.infer<typeof targetSchema>): ResolvedTarget {
-  const { provider, model, api, baseUrl, secret } = target;
+function resolve(declared: z.infer<typeof targetSchema>): ResolvedTarget {
+  const { provider, model, api, baseUrl, secret } = declared;
   const name = `${provider}/${model}`;
   const given = [api, baseUrl, secret].filter((field) => field !== undefined).length;
   if (isKnown(provider)) {

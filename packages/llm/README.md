@@ -9,7 +9,7 @@ const { value, model, usage } = await llm.object({ role: "fast", system, prompt,
 
 ## Targets
 
-A deployment maps each role to an ordered list of targets. A known provider needs only `provider` and `model`; any other provider gives `api`, `baseUrl` (https) and `secret` (the name of the secret that holds its key). Model ids are configuration, never constants here.
+A deployment maps each role to an ordered list of targets. A known provider needs only `provider` and `model`; any other provider gives `api`, `baseUrl` (https) and `secret` (the name of the secret that holds its key), wrapped in `target()` so the deployment's `ModelTarget` type accepts the extra fields. Model ids are configuration, never constants here.
 
 ```ts
 models: {
@@ -19,7 +19,13 @@ models: {
   ],
   fast: [
     { provider: "hyper", model: "deepseek-v4.1-flash" },
-    { provider: "my-gateway", model: "small-1", api: "openai-compatible", baseUrl: "https://llm.example.com/v1", secret: "MY_GATEWAY_KEY" },
+    target({
+      provider: "my-gateway",
+      model: "small-1",
+      api: "openai-compatible",
+      baseUrl: "https://llm.example.com/v1",
+      secret: "MY_GATEWAY_KEY",
+    }),
   ],
 },
 ```

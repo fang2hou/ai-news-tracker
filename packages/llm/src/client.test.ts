@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { GuardedFetch, GuardedFetchInit, ModelTarget, Secrets } from "@tracker/engine";
+import type {
+  Deployment,
+  GuardedFetch,
+  GuardedFetchInit,
+  ModelTarget,
+  Secrets,
+} from "@tracker/engine";
 import { AppError, consoleLogger, createRedactor, isAppError } from "@tracker/kernel";
 import { z } from "zod";
 
 import { createLlm } from "./client.ts";
+import { target } from "./targets.ts";
 import type { LlmTarget } from "./targets.ts";
 
 const KEYS: Readonly<Record<string, string>> = {
@@ -112,8 +119,13 @@ async function rejection(promise: Promise<unknown>): Promise<AppError> {
 
 function events(lines: readonly string[]): unknown[] {
   return lines.map((line) => {
-    const { level, event, target, code } = JSON.parse(line) as Record<string, unknown>;
-    return { level, event, target, code };
+    const record = JSON.parse(line) as Record<string, unknown>;
+    return {
+      level: record["level"],
+      event: record["event"],
+      target: record["target"],
+      code: record["code"],
+    };
   });
 }
 
@@ -334,4 +346,47 @@ test("a malformed model list fails at construction", () => {
       (error: unknown) => isAppError(error) && error.code === "invalid_config",
     );
   }
+});
+
+test("a deployment declares known and custom targets in its models", async () => {
+  const models: Deployment["models"] = {
+    deep: [
+      { provider: "openrouter", model: "vendor/deep-1" },
+      target({
+        provider: "gateway",
+        model: "deep-3",
+        api: "openai-compatible",
+        baseUrl: "https://llm.example.com/v1",
+        secret: "GATEWAY_KEY",
+      }),
+    ],
+    fast: [{ provider: "hyper", model: "fast-1" }],
+  };
+  const { llm } = harness([failure(500), chat('{"title":"t","tier":1}')], models);
+  assert.equal((await llm.object(ask)).model, "gateway/deep-3");
+});
+
+test("errors from the guarded fetch keep their code, and an SDK timeout is a timeout", async () => {
+  const blocked = harness(
+    [
+      () => {
+        throw new AppError("address_blocked", "private address");
+      },
+    ],
+    { deep: [{ provider: "hyper", model: "m" }], fast },
+  );
+  const error = await rejection(blocked.llm.object(ask));
+  assert.equal(error.code, "address_blocked");
+
+  const slow = harness(
+    [
+      () => {
+        throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      },
+    ],
+    { deep: [{ provider: "hyper", model: "m" }], fast },
+  );
+  const timeout = await rejection(slow.llm.object(ask));
+  assert.equal(timeout.code, "timeout");
+  assert.equal(timeout.kind, "retryable");
 });

@@ -32,7 +32,8 @@ function sdkCode(error: unknown): ErrorCode {
   if (LoadAPIKeyError.isInstance(error) || LoadSettingError.isInstance(error)) {
     return "invalid_config";
   }
-  const name = error instanceof Error ? error.name : undefined;
+  const name =
+    typeof error === "object" && error !== null && "name" in error ? error.name : undefined;
   if (name === "TimeoutError" || name === "AbortError") return "timeout";
   return AISDKError.isInstance(error) ? "invalid_response" : "internal";
 }
