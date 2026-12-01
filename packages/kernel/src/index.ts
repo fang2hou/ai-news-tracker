@@ -6,4 +6,8 @@ export { sha256Hex } from "./hash.ts";
 export type { Json } from "./json.ts";
 export { consoleLogger, createRedactor } from "./log.ts";
 export type { ConsoleLoggerOptions, LogFields, Logger, LogLevel, Redactor } from "./log.ts";
+export { cleanModelText } from "./model-text.ts";
 export { parse } from "./parse.ts";
+export { URL_IN_TEXT_SOURCE, publicLink, urlsInText } from "./public-link.ts";
+export type { UrlInText } from "./public-link.ts";
+export { containsWords, normalizeForMatch, quoteAppearsIn } from "./quote-match.ts";
