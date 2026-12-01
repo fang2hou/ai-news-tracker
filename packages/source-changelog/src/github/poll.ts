@@ -49,7 +49,7 @@ export function githubKey(repo: string, tag: string): string {
   return ["github", ...repo.split("/"), tag].map(encodeURIComponent).join("/");
 }
 
-function proposal(watch: GitHubWatch, release: GitHubRelease) {
+function proposal(watch: GitHubWatch, release: GitHubRelease, coldStart = false) {
   return {
     key: githubKey(watch.repo, release.tag),
     url: release.url,
@@ -63,6 +63,7 @@ function proposal(watch: GitHubWatch, release: GitHubRelease) {
       version: VERSION.exec(release.tag)?.[1] ?? null,
     },
     notes: release.notes,
+    coldStart,
   };
 }
 
@@ -102,7 +103,8 @@ async function pollRepo(
         );
 
   const fields = { repo: watch.repo };
-  for (const release of fresh) await proposeRelease(ctx, proposal(watch, release), fields);
+  const cold = state === null;
+  for (const release of fresh) await proposeRelease(ctx, proposal(watch, release, cold), fields);
   let settled = true;
   for (const release of candidates) {
     const { key, title, identity, notes } = proposal(watch, release);

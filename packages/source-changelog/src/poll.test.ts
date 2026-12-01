@@ -12,6 +12,7 @@ import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import { page, parseConfig } from "./config.ts";
 import type { ChangelogOptions, Watch } from "./config.ts";
 import type { Facts } from "./facts.ts";
+import { decideRelease } from "./decide.ts";
 import { pollChangelog } from "./poll.ts";
 
 const fixture = (name: string): string =>
@@ -133,6 +134,7 @@ test("cold start proposes only the newest release, with its facts and notes", as
         notesRef: "-",
         notesHash: await sha256Hex(notes),
         seenAt: NOW,
+        coldStart: true,
       },
     },
   );
@@ -160,6 +162,75 @@ test("cold start proposes a dated newest release however old, and no undated one
   h.serve("https://tool.example.com/changes", "## 3.2.0\n\nNew.\n\n## 3.1.0\n\nNotes.\n");
   await h.poll();
   assert.deepEqual(h.created(), ["page/claude-code/1.0.0", "page/tool/3.2.0"]);
+});
+
+const outcome = (facts: Facts): string =>
+  decideRelease(
+    { freshHours: 168 },
+    { facts, publishedAt: day(11, 30), tags: [], judgment: { impact: 2 } },
+  ).outcome;
+
+test("a cold start is listed without notifying; the next new release notifies", async () => {
+  const h = harness({ watch: [claude] });
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.333", 30)));
+  await h.poll();
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.334", 30), claudeRelease("2.1.333", 30)));
+  await h.poll();
+
+  const [cold, next] = h.entries.proposals;
+  assert.equal(cold?.key, "page/claude-code/2.1.333");
+  assert.equal(cold.facts.coldStart, true);
+  assert.equal(next?.key, "page/claude-code/2.1.334");
+  assert.equal("coldStart" in next.facts, false);
+  assert.equal(outcome(cold.facts), "timeline");
+  assert.equal(outcome(next.facts), "notify");
+});
+
+test("an edited cold-start release is revised and stays on the timeline only", async () => {
+  const h = harness({ watch: [claude] });
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.333", 30, "Short.")));
+  await h.poll();
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.333", 30, `Short. ${"z".repeat(400)}`)));
+  await h.poll();
+  const [revision] = h.entries.revisions;
+  assert.equal(revision?.accepted, true);
+  const facts = h.entries.list()[0]?.facts;
+  assert.ok(facts !== undefined);
+  assert.equal(facts.coldStart, true);
+  assert.notEqual(facts.notesHash, h.entries.proposals[0]?.facts.notesHash);
+  assert.deepEqual(
+    decideRelease(
+      { freshHours: 168 },
+      { facts, publishedAt: day(11, 30), tags: [], judgment: { impact: 3 } },
+    ),
+    { outcome: "timeline", reasons: ["release.cold_start"] },
+  );
+});
+
+test("a product added to a running source cold-starts alone", async () => {
+  const h = harness({ watch: [claude] });
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.333", 30)));
+  await h.poll();
+
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.334", 30), claudeRelease("2.1.333", 30)));
+  h.serve(GRAVITY_MD, fixture("antigravity.md"));
+  const ctx = pollContext<Facts>({
+    source: "changelog",
+    clock: h.clock,
+    fetch: h.fetch,
+    state: h.state,
+    blobs: h.blobs,
+    entries: h.entries,
+  });
+  await pollChangelog(ctx, parseConfig({ watch: [claude, antigravity(["Antigravity App"])] }));
+  assert.deepEqual(
+    h.entries.proposals.map((seed) => [seed.key, seed.facts.coldStart ?? false]),
+    [
+      ["page/claude-code/2.1.333", true],
+      ["page/claude-code/2.1.334", false],
+      ["page/antigravity/Antigravity%20App/2.37.0", true],
+    ],
+  );
 });
 
 test("a new release on top is proposed; several are proposed oldest first", async () => {
@@ -290,6 +361,7 @@ test("watched surfaces: one newest release each, and a newly watched surface sta
     "page/antigravity/Antigravity%20App/2.37.0",
     "page/antigravity/Antigravity%20SDK/0.1.24",
   ]);
+  assert.equal(wider.entries.proposals[1]?.facts.coldStart, true);
 });
 
 test("a watched surface missing from the page fails the page and keeps its marks", async () => {

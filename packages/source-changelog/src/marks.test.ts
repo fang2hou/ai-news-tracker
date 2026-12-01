@@ -21,6 +21,7 @@ test("position: releases above the marked one are new, oldest first", () => {
   assert.deepEqual(markers(diff.fresh), ["b", "c"]);
   assert.deepEqual(markers(diff.known), ["a"]);
   assert.equal(diff.atMark?.marker, "a");
+  assert.equal(diff.cold, false);
   assert.deepEqual(diff.next, { kind: "position", marker: "c" });
 });
 
@@ -35,6 +36,7 @@ test("position: when the marked release left the page, only the newest is offere
     options,
   );
   assert.deepEqual(markers(diff.fresh), ["c"]);
+  assert.equal(diff.cold, false, "a lost mark is not a first look");
 });
 
 test("version: prereleases and unversioned releases never move the mark", () => {
@@ -61,4 +63,14 @@ test("a mark of another ordering is a cold start", () => {
   );
   assert.deepEqual(markers(diff.fresh), ["1.2.0"]);
   assert.deepEqual(diff.known, []);
+  assert.equal(diff.cold, true);
+});
+
+test("every ordering reports a first look as cold and a later one as warm", () => {
+  const page = [release("1.2.0", "1.2.0"), release("1.1.0", "1.1.0")];
+  for (const ordering of ["version", "date", "position"] as const) {
+    const first = diffSurface(ordering, page, null, options);
+    assert.equal(first.cold, true, ordering);
+    assert.equal(diffSurface(ordering, page, first.next, options).cold, false, ordering);
+  }
 });

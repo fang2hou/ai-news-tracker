@@ -62,10 +62,10 @@ Each product surface keeps a small record in source state, never the full list o
 
 A release that drops off the page and comes back is below the mark, or its anchor is still in the window, or it is dated before the window. In every case it is never new again, and the state does not grow with the page.
 
-- **Cold start** (no mark for a surface): the mark is recorded and only the newest release is proposed, and only when the page dates it. If that release is already old, `decide` puts it on the timeline. An undated newest release could be years old, so it is not proposed.
+- **Cold start** (no mark for a surface): the mark is recorded and only the newest release is proposed, and only when the page dates it. Its facts carry `coldStart: true`, and `decide` lists it on the timeline without notifying: it was out before anything watched it, and readers may already know it. An undated newest release could be years old, so it is not proposed. A product or surface added to a running deployment has no mark, so it cold-starts alone; the others keep their marks.
 - **Unchanged page:** the stored page hash covers the body, the parser and the surfaces. When it matches, nothing is parsed. Changing `surfaces` therefore re-reads the page, and a newly watched surface starts cold.
-- **Proposals:** one entry per new release, oldest first. The key is `page/<product>[/<surface>]/<version, anchor or label>`, which is stable and independent of the notes. The facts are the product, surface, version, marker, the blob reference and SHA-256 of the normalized notes, and `seenAt`.
-- **Revisions:** a known release whose notes changed by at least `minRevisionChars` (the span between the common prefix and suffix, compared with the notes the entry last stored) is revised. It must still be fresh: within `freshHours` of its date, or of `seenAt` when undated. Only releases dated inside the window, or the marked release on an undated page, are looked up. The revision keeps `seenAt`.
+- **Proposals:** one entry per new release, oldest first. The key is `page/<product>[/<surface>]/<version, anchor or label>`, which is stable and independent of the notes. The facts are the product, surface, version, marker, the blob reference and SHA-256 of the normalized notes, `seenAt`, and `coldStart: true` when a cold start proposed it (absent otherwise).
+- **Revisions:** a known release whose notes changed by at least `minRevisionChars` (the span between the common prefix and suffix, compared with the notes the entry last stored) is revised. It must still be fresh: within `freshHours` of its date, or of `seenAt` when undated. Only releases dated inside the window, or the marked release on an undated page, are looked up. The revision keeps `seenAt` and `coldStart`.
 - **Marks advance last.** The marks and the page hash are written once per page, with `ifVersion`, only after every proposal succeeded and every `revise` was accepted. A failed proposal or a busy entry leaves the state as it was, so the next poll finds the same work again. Re-proposing a release that already has an entry changes nothing.
 - **Isolation:** pages are polled in turn. A failing page is logged and does not stop the others. After the rest have run, the first failure is thrown again with its code (and so its kind), and `details.products` lists every product that failed. Pages the deadline leaves out wait for the next poll.
 - **HTTP errors:** 429 is `rate_limited`, 5xx is `upstream_unavailable`, and any other non-2xx is `upstream_rejected`. Bodies up to 16 MiB are accepted, because the ChatGPT page alone is over 5 MB.
@@ -97,7 +97,7 @@ github("owner/name", { label?, strategy?, prereleases?, changelogPath? })
 - A release is identified by its tag (or its version in a changelog file). The entry key is `github/<owner>/<name>/<tag>`.
 - Each repository keeps a bounded record of up to 100 known tags in source state.
 - A listed tag that is not known is new.
-- The first poll records every listed tag and proposes only the newest eligible one, and only when it is dated. Tags and undated changelog sections are not proposed on a first poll.
+- The first poll records every listed tag and proposes only the newest eligible one, and only when it is dated, with `coldStart: true`, so it is listed without notifying. Tags and undated changelog sections are not proposed on a first poll. A repository added to a running deployment has no record, so its first poll is a cold start for it alone.
 - A known release still within `freshHours` whose notes change by at least `minRevisionChars` is revised, exactly as on pages. A release whose stored notes were empty (a tag proposed before its changelog section was written) is revised as soon as notes appear, whatever their length.
 - The record and the ETags are written only after every proposal succeeded and every revision was accepted.
 
@@ -137,12 +137,13 @@ Reader-facing terms that only this source uses live in this package (`src/labels
 
 ## Deciding
 
-`decide` is pure:
+`decide` is pure, and its rules apply in this order:
 
+- A release proposed by a cold start (`facts.coldStart`) is `timeline` with `release.cold_start`, whatever its date or impact. A revision keeps the flag, so a revised cold-start entry stays `timeline`.
 - A release seen (`facts.seenAt`) within `freshHours` of its release date is `notify`. The tier is 3 for impact 3, 2 for impact 2, and 1 otherwise. The reasons are `release.fresh` and `impact.<n>`.
 - An undated release is `notify` with `release.undated`.
 - A release seen later is `timeline` with `release.stale`.
-- The rule is `changelog.release`, versioned by `ruleVersion` over `freshHours`.
+- The rule is `changelog.release`, versioned by `ruleVersion` over `freshHours`, at revision 2 (revision 1 notified cold starts).
 
 ## Adding a product
 

@@ -48,6 +48,7 @@ export interface Proposal {
   readonly tags: readonly string[];
   readonly identity: Identity;
   readonly notes: string;
+  readonly coldStart: boolean;
 }
 
 /** Stores the release's notes and proposes its entry. Proposing a known key changes nothing. */
@@ -61,6 +62,7 @@ export async function proposeRelease(
     ...proposal.identity,
     ...(await storeNotes(ctx, notes)),
     seenAt: ctx.now(),
+    ...(proposal.coldStart ? { coldStart: true as const } : {}),
   };
   const { created } = await ctx.entries.propose({
     key: proposal.key,
@@ -70,7 +72,13 @@ export async function proposeRelease(
     tags: proposal.tags,
     facts,
   });
-  if (created) ctx.log.info("changelog.proposed", { ...fields, key: proposal.key });
+  if (created) {
+    ctx.log.info("changelog.proposed", {
+      ...fields,
+      key: proposal.key,
+      ...(proposal.coldStart ? { coldStart: true } : {}),
+    });
+  }
 }
 
 export interface Revision {

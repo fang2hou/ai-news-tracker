@@ -50,6 +50,8 @@ export interface SurfaceDiff {
   readonly known: readonly Release[];
   // The known release the previous mark names, when the page still shows it.
   readonly atMark: Release | null;
+  // No usable mark came before: the surface is being looked at for the first time.
+  readonly cold: boolean;
   readonly next: Mark;
 }
 
@@ -82,6 +84,7 @@ function byVersion(releases: readonly Release[], previous: Mark | null): Surface
       fresh: coldStart(newest),
       known: [],
       atMark: null,
+      cold: true,
       next: { kind: "version", version: newest.version },
     };
   }
@@ -91,6 +94,7 @@ function byVersion(releases: readonly Release[], previous: Mark | null): Surface
     fresh: ordered.filter(above).toReversed(),
     known: ordered.filter((release) => !above(release)),
     atMark: ordered.find((release) => release.version === previous.version) ?? null,
+    cold: false,
     next: above(newest) ? { kind: "version", version: newest.version } : previous,
   };
 }
@@ -124,7 +128,13 @@ function byDate(
   const onPage = dated.map((release) => ({ marker: release.marker, day: release.publishedAt }));
   // A first look announces only the newest entry, and nothing dated before it ever after.
   if (previous?.kind !== "date") {
-    return { fresh: coldStart(newest), known: [], atMark: null, next: window(newestDay, onPage) };
+    return {
+      fresh: coldStart(newest),
+      known: [],
+      atMark: null,
+      cold: true,
+      next: window(newestDay, onPage),
+    };
   }
   const floor = Math.max(previous.since, windowStart);
   const seen = new Set(previous.seen.map((anchor) => anchor.marker));
@@ -137,6 +147,7 @@ function byDate(
       .toSorted((a, b) => a.publishedAt - b.publishedAt),
     known: dated.filter((release) => !isNew(release)),
     atMark: null,
+    cold: false,
     next: window(previous.since, [
       ...onPage.filter((anchor) => anchor.day >= floor),
       ...previous.seen,
@@ -151,16 +162,19 @@ function byPosition(releases: readonly Release[], previous: Mark | null): Surfac
   }
   const next: Mark = { kind: "position", marker: newest.marker };
   if (previous?.kind !== "position") {
-    return { fresh: coldStart(newest), known: [], atMark: null, next };
+    return { fresh: coldStart(newest), known: [], atMark: null, cold: true, next };
   }
   const index = releases.findIndex((release) => release.marker === previous.marker);
   // The marked release left the page, so its place is unknown: only the newest is offered,
   // and proposing a release that already has an entry changes nothing.
-  if (index === -1) return { fresh: [newest], known: releases.slice(1), atMark: null, next };
+  if (index === -1) {
+    return { fresh: [newest], known: releases.slice(1), atMark: null, cold: false, next };
+  }
   return {
     fresh: releases.slice(0, index).toReversed(),
     known: releases.slice(index),
     atMark: releases[index] ?? null,
+    cold: false,
     next,
   };
 }
