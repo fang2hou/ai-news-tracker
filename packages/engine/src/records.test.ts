@@ -198,10 +198,13 @@ test("source state, schedule and incident rows", () => {
     failures: 2,
     lastErrorCode: "timeout",
     lastMessage: "upstream timed out",
+    announcedAt: null,
   };
   assert.ok(incidentSchema.safeParse(incident).success);
+  assert.ok(incidentSchema.safeParse({ ...incident, announcedAt: 3 }).success);
   rejects(incidentSchema, { ...incident, stage: "tick" });
   rejects(incidentSchema, { ...incident, failures: 0 });
+  rejects(incidentSchema, { ...incident, announcedAt: undefined });
 });
 
 test("slugs are lowercase words joined by hyphens", () => {

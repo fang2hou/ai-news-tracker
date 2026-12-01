@@ -120,6 +120,7 @@ export function scheduleContract(it: StoreTest): void {
         failures: 1,
         lastErrorCode: "timeout",
         lastMessage: "slow",
+        announcedAt: null,
       };
       assert.deepStrictEqual(first, { incident: opened, opened: true });
 
@@ -190,6 +191,49 @@ export function scheduleContract(it: StoreTest): void {
       await store.recordFailure(READ, { at: T, code: "timeout", message: "" });
       const results = await race(() => store.recordSuccess(READ));
       assert.equal(results.filter((incident) => incident !== null).length, 1);
+    });
+
+    it("marks the open incident announced once, and later failures keep the mark", async (store) => {
+      await store.recordFailure(READ, { at: T, code: "timeout", message: "a" });
+      assert.equal(await store.markIncidentAnnounced(READ, { openedAt: T, at: T + 5 }), true);
+      assert.equal(await store.markIncidentAnnounced(READ, { openedAt: T, at: T + 6 }), false);
+      const repeat = await store.recordFailure(READ, { at: T + 7, code: "timeout", message: "b" });
+      assert.equal(repeat.incident.announcedAt, T + 5);
+      assert.equal(repeat.incident.failures, 2);
+      assert.deepStrictEqual(await store.listOpenIncidents(), [repeat.incident]);
+      assert.deepStrictEqual(await store.recordSuccess(READ), repeat.incident);
+    });
+
+    it("refuses to mark a missing incident, another stage's or a different one", async (store) => {
+      assert.equal(await store.markIncidentAnnounced(READ, { openedAt: T, at: T }), false);
+      assert.deepStrictEqual(await store.listOpenIncidents(), []);
+      await store.recordFailure(READ, { at: T, code: "timeout", message: "" });
+      const poll = { source: "alpha", stage: "poll" } as const;
+      assert.equal(await store.markIncidentAnnounced(poll, { openedAt: T, at: T + 1 }), false);
+      assert.equal(await store.markIncidentAnnounced(READ, { openedAt: T - 1, at: T + 1 }), false);
+      assert.deepStrictEqual(
+        (await store.listOpenIncidents()).map((incident) => incident.announcedAt),
+        [null],
+      );
+    });
+
+    it("opens a cleared incident again unannounced", async (store) => {
+      await store.recordFailure(READ, { at: T, code: "timeout", message: "" });
+      await store.markIncidentAnnounced(READ, { openedAt: T, at: T + 1 });
+      await store.recordSuccess(READ);
+      const again = await store.recordFailure(READ, { at: T + 9, code: "timeout", message: "" });
+      assert.equal(again.opened, true);
+      assert.equal(again.incident.announcedAt, null);
+      assert.equal(await store.markIncidentAnnounced(READ, { openedAt: T, at: T + 10 }), false);
+      assert.equal(await store.markIncidentAnnounced(READ, { openedAt: T + 9, at: T + 10 }), true);
+    });
+
+    it("of concurrent marks exactly one wins", async (store) => {
+      await store.recordFailure(READ, { at: T, code: "timeout", message: "" });
+      const results = await race((i) =>
+        store.markIncidentAnnounced(READ, { openedAt: T, at: T + 1 + i }),
+      );
+      assert.equal(results.filter(Boolean).length, 1);
     });
   });
 }

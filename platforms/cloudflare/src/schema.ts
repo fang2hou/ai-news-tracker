@@ -111,4 +111,8 @@ export const MIGRATIONS: readonly Migration[] = [
       ) STRICT`,
     ],
   },
+  {
+    id: "0002_incident_announcements",
+    statements: ["ALTER TABLE incidents ADD COLUMN announced_at INTEGER"],
+  },
 ];

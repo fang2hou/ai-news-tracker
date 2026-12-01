@@ -34,9 +34,10 @@ test("migrate applies every migration once and records it with the injected time
     "tracker_migrations",
     "verdicts",
   ]);
-  assert.deepStrictEqual(await db.prepare("SELECT * FROM tracker_migrations").all(), [
-    { id: "0001_engine_store", applied_at: TEST_EPOCH },
-  ]);
+  assert.deepStrictEqual(
+    await db.prepare("SELECT * FROM tracker_migrations").all(),
+    MIGRATIONS.map((migration) => ({ id: migration.id, applied_at: TEST_EPOCH })),
+  );
 });
 
 test("migrate applies only what is new, in order", async () => {

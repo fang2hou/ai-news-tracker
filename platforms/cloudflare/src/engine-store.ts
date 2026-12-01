@@ -213,6 +213,7 @@ function toIncident(row: SqlRow): Incident {
       failures: row["failures"],
       lastErrorCode: row["last_error_code"],
       lastMessage: row["last_message"],
+      announcedAt: row["announced_at"],
     },
     "stored incident",
   );
@@ -497,6 +498,19 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
         key.stage,
       );
       return row === null ? null : toIncident(row);
+    },
+
+    async markIncidentAnnounced(key, mark) {
+      const row = await one(
+        `UPDATE incidents SET announced_at = ?4
+          WHERE source = ?1 AND stage = ?2 AND opened_at = ?3 AND announced_at IS NULL
+          RETURNING source`,
+        key.source,
+        key.stage,
+        mark.openedAt,
+        mark.at,
+      );
+      return row !== null;
     },
 
     async listOpenIncidents() {
