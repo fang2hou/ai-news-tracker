@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { GuardedFetchInit, OutputContext, OutputMessage } from "@tracker/engine";
-import { AppError, consoleLogger } from "@tracker/kernel";
+import type { OutputContext, OutputMessage } from "@tracker/engine";
+import { memorySecrets } from "@tracker/engine/memory";
+import { fakeFetch, recordingLogger } from "@tracker/engine/testing";
+import type { CannedResponse, FetchCall } from "@tracker/engine/testing";
+import { AppError } from "@tracker/kernel";
 import { pack } from "@tracker/locale";
 
 import { discord } from "./discord.ts";
@@ -10,35 +13,36 @@ import { discord } from "./discord.ts";
 const TOKEN = "s3cr3t-T0KEN-abcdefghijklmnop";
 const WEBHOOK = `https://discord.com/api/webhooks/123/${TOKEN}`;
 
-interface Call {
-  readonly url: string;
-  readonly init: GuardedFetchInit | undefined;
-}
+const POST_URL = `${WEBHOOK}?wait=true`;
 
-type Answer = (call: Call) => Promise<Response> | Response;
+// A canned answer, or a function for what the canned fake cannot express: a body that fails
+// while it is read, or an error that is not an AppError.
+type Answer = CannedResponse | AppError | ((call: FetchCall) => Response);
 
-function context(answer: Answer, secrets: Record<string, string> = { DISCORD_NEWS: WEBHOOK }) {
-  const calls: Call[] = [];
-  const lines: string[] = [];
+function context(
+  answer: Answer,
+  secrets: OutputContext["secrets"] = memorySecrets({ DISCORD_NEWS: WEBHOOK }),
+) {
+  const canned = typeof answer === "function" ? null : fakeFetch().on(POST_URL, answer);
+  const custom: FetchCall[] = [];
+  const log = recordingLogger();
   const ctx: OutputContext = {
     now: () => Date.UTC(2026, 11, 1),
     locale: pack("en"),
-    fetch: async (url, init) => {
-      const call = { url, init };
-      calls.push(call);
-      return answer(call);
-    },
-    secrets: {
-      get: async (name) => {
-        const value = secrets[name];
-        if (value === undefined) throw new AppError("secret_missing", `No secret "${name}".`);
-        return value;
-      },
-    },
-    log: consoleLogger({ level: "debug", write: (_level, line) => lines.push(line) }),
+    fetch:
+      canned ??
+      (async (url, init) => {
+        custom.push({ url, init });
+        return typeof answer === "function" ? answer({ url, init }) : assert.fail();
+      }),
+    secrets,
+    log,
   };
-  return { ctx, calls, lines };
+  const lines = (): string[] => log.records.map((record) => JSON.stringify(record));
+  return { ctx, calls: canned?.calls ?? custom, lines };
 }
+
+const never: Answer = () => assert.fail("must not send");
 
 const message: OutputMessage = {
   entry: {
@@ -59,22 +63,16 @@ const message: OutputMessage = {
   detailUrl: "https://news.example.org/e/e1",
 };
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json", ...headers },
-  });
-
 const output = discord({ webhookSecret: "DISCORD_NEWS" });
 
-async function failure(answer: Answer, secrets?: Record<string, string>): Promise<AppError> {
+async function failure(answer: Answer, secrets?: OutputContext["secrets"]): Promise<AppError> {
   const { ctx, lines } = context(answer, secrets);
   const error: unknown = await output.send(message, ctx).then(
     () => assert.fail("expected a failure"),
     (caught: unknown) => caught,
   );
   assert.ok(error instanceof AppError);
-  assertNoSecret(error, lines);
+  assertNoSecret(error, lines());
   return error;
 }
 
@@ -92,7 +90,7 @@ function assertNoSecret(error: AppError, lines: readonly string[]): void {
 }
 
 test("send posts the card and returns the created message id", async () => {
-  const { ctx, calls, lines } = context(() => json(200, { id: "1234567890" }));
+  const { ctx, calls, lines } = context({ json: { id: "1234567890" } });
   const result = await output.send(message, ctx);
   assert.deepEqual(result, { providerMessageId: "1234567890" });
   const [call] = calls;
@@ -106,20 +104,23 @@ test("send posts the card and returns the created message id", async () => {
   };
   assert.equal(body.embeds[0]?.title, "Headline");
   assert.deepEqual(body.allowed_mentions, { parse: [] });
-  for (const line of lines) assert.ok(!line.includes(TOKEN), line);
+  for (const line of lines()) assert.ok(!line.includes(TOKEN), line);
 });
 
 test("an existing thread_id on the webhook is kept", async () => {
-  const { ctx, calls } = context(() => json(200, { id: "1" }), {
-    DISCORD_NEWS: `${WEBHOOK}?thread_id=9`,
-  });
+  const { ctx, calls } = context(
+    () => Response.json({ id: "1" }),
+    memorySecrets({ DISCORD_NEWS: `${WEBHOOK}?thread_id=9` }),
+  );
   await output.send(message, ctx);
   assert.equal(calls[0]?.url, `${WEBHOOK}?thread_id=9&wait=true`);
 });
 
 test("the secret is read by name on every call", async () => {
   const secrets: Record<string, string> = { DISCORD_NEWS: WEBHOOK };
-  const { ctx, calls } = context(() => json(200, { id: "1" }), secrets);
+  const { ctx, calls } = context(() => Response.json({ id: "1" }), {
+    get: async (name) => secrets[name] ?? assert.fail(name),
+  });
   await output.send(message, ctx);
   secrets["DISCORD_NEWS"] = "https://discord.com/api/webhooks/456/other-token";
   await output.send(message, ctx);
@@ -130,7 +131,7 @@ test("the secret is read by name on every call", async () => {
 });
 
 test("a missing secret or a webhook that is not Discord's fails permanently before sending", async () => {
-  const missing = await failure(() => assert.fail("must not send"), {});
+  const missing = await failure(never, memorySecrets());
   assert.equal(missing.code, "secret_missing");
   assert.equal(missing.kind, "permanent");
   for (const url of [
@@ -141,7 +142,7 @@ test("a missing secret or a webhook that is not Discord's fails permanently befo
     `https://user:pw@discord.com/api/webhooks/1/${TOKEN}`,
     TOKEN,
   ]) {
-    const error = await failure(() => assert.fail("must not send"), { DISCORD_NEWS: url });
+    const error = await failure(never, memorySecrets({ DISCORD_NEWS: url }));
     assert.equal(error.code, "invalid_config", url);
     assert.equal(error.kind, "permanent");
   }
@@ -149,67 +150,67 @@ test("a missing secret or a webhook that is not Discord's fails permanently befo
 
 test("a 4xx other than 429 is permanent", async () => {
   for (const status of [400, 401, 403, 404, 413]) {
-    const error = await failure(() => json(status, { code: 50_035, message: "Invalid Form Body" }));
+    const error = await failure({ status, json: { code: 50_035, message: "Invalid Form Body" } });
     assert.equal(error.code, "upstream_rejected");
     assert.equal(error.kind, "permanent");
     assert.equal(error.details?.["status"], status);
     assert.equal(error.details?.["discordCode"], 50_035);
   }
-  const redirect = await failure(() => new Response(null, { status: 302 }));
+  const redirect = await failure({ status: 302 });
   assert.equal(redirect.kind, "permanent");
 });
 
 test("a 429 is retryable and carries Discord's delay", async () => {
-  const fromBody = await failure(() =>
-    json(
-      429,
-      { message: "rate limited", retry_after: 1.234, global: false },
-      { "retry-after": "2" },
-    ),
-  );
+  const fromBody = await failure({
+    status: 429,
+    json: { message: "rate limited", retry_after: 1.234, global: false },
+    headers: { "retry-after": "2" },
+  });
   assert.equal(fromBody.code, "rate_limited");
   assert.equal(fromBody.kind, "retryable");
   assert.equal(fromBody.details?.["retryAfterMs"], 1234);
 
-  const fromHeader = await failure(
-    () => new Response("<html>slow down</html>", { status: 429, headers: { "retry-after": "65" } }),
-  );
+  const fromHeader = await failure({
+    status: 429,
+    body: "<html>slow down</html>",
+    headers: { "retry-after": "65" },
+  });
   assert.equal(fromHeader.kind, "retryable");
   assert.equal(fromHeader.details?.["retryAfterMs"], 65_000);
 
-  const none = await failure(() => new Response("", { status: 429 }));
+  const none = await failure({ status: 429 });
   assert.equal(none.kind, "retryable");
   assert.equal(none.details?.["retryAfterMs"], undefined);
 });
 
 test("a 5xx is retryable", async () => {
   for (const status of [500, 502, 503, 504]) {
-    const error = await failure(() => new Response("bad gateway", { status }));
+    const error = await failure({ status, body: "bad gateway" });
     assert.equal(error.code, "upstream_unavailable");
     assert.equal(error.kind, "retryable");
   }
 });
 
 test("no usable answer after sending is ambiguous, never retryable", async () => {
-  const thrown = [
+  const thrown: Answer[] = [
     new AppError("timeout", `Timed out fetching ${WEBHOOK}`),
     new AppError("upstream_unavailable", `Connection reset for ${WEBHOOK}`, {
       details: { url: WEBHOOK },
     }),
-    new TypeError(`fetch failed: ${WEBHOOK}`),
+    () => {
+      throw new TypeError(`fetch failed: ${WEBHOOK}`);
+    },
   ];
-  for (const cause of thrown) {
-    const error = await failure(() => {
-      throw cause;
-    });
+  for (const answer of thrown) {
+    const error = await failure(answer);
     assert.equal(error.code, "outcome_unknown");
     assert.equal(error.kind, "ambiguous");
   }
   const answers: Answer[] = [
-    () => new Response("not json", { status: 200 }),
-    () => new Response(null, { status: 204 }),
-    () => json(200, { nope: true }),
-    () => json(200, { id: 123 }),
+    { body: "not json" },
+    { status: 204 },
+    { json: { nope: true } },
+    { json: { id: 123 } },
     () => {
       const body = new ReadableStream({
         pull: (controller) =>
@@ -225,22 +226,20 @@ test("no usable answer after sending is ambiguous, never retryable", async () =>
 });
 
 test("a blocked address stays permanent: the guard refused before connecting", async () => {
-  const error = await failure(() => {
-    throw new AppError("address_blocked", `Blocked ${WEBHOOK}`);
-  });
+  const error = await failure(new AppError("address_blocked", `Blocked ${WEBHOOK}`));
   assert.equal(error.code, "address_blocked");
   assert.equal(error.kind, "permanent");
 });
 
 test("a card that would break a limit is never sent", async () => {
-  const { ctx, calls } = context(() => json(200, { id: "1" }));
+  const { ctx, calls } = context({ json: { id: "1" } });
   const broken: OutputMessage = { ...message, detailUrl: "not a url" };
   await assert.rejects(output.send(broken, ctx), { code: "invalid_data" });
   assert.equal(calls.length, 0);
 });
 
 test("notice posts a plain maintainer card to the same webhook", async () => {
-  const { ctx, calls, lines } = context(() => json(200, { id: "9" }));
+  const { ctx, calls, lines } = context({ json: { id: "9" } });
   assert.ok(output.notice !== undefined);
   await output.notice({ title: "Poll failing", body: "hn: timeout", severity: "problem" }, ctx);
   const body = JSON.parse(calls[0]?.init?.body ?? "") as {
@@ -251,9 +250,9 @@ test("notice posts a plain maintainer card to the same webhook", async () => {
   assert.equal(body.embeds[0]?.description, "hn: timeout");
   assert.equal(body.embeds[0]?.url, undefined);
   assert.deepEqual(body.allowed_mentions, { parse: [] });
-  for (const line of lines) assert.ok(!line.includes(TOKEN), line);
+  for (const line of lines()) assert.ok(!line.includes(TOKEN), line);
 
-  const failed = context(() => new Response("", { status: 503 }));
+  const failed = context({ status: 503 });
   await assert.rejects(
     output.notice({ title: "x", body: "y", severity: "recovered" }, failed.ctx),
     { kind: "retryable" },
