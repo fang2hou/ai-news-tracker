@@ -11,6 +11,7 @@ import type { Facts } from "./facts.ts";
 import { judgmentSchema } from "./judgment.ts";
 import type { Judgment } from "./judgment.ts";
 import { SOURCE_TITLES } from "./labels.ts";
+import { submitPage } from "./pages/submit.ts";
 import { readSubmission } from "./read.ts";
 
 /**
@@ -31,6 +32,7 @@ export function submissions(options: SubmissionsOptions): Source<Facts, Judgment
     read: (ctx, entry) => readSubmission(ctx, config, entry),
     decide: (input) => decideSubmission(config, input),
     explain: explainSubmission,
+    pages: { "": submitPage(config) },
     actions: { submit: submitAction(config), force: forceAction() },
   };
 }
