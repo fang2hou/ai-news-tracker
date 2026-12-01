@@ -288,6 +288,21 @@ importers:
         specifier: workspace:*
         version: link:../locale
 
+  packages/site:
+    dependencies:
+      '@tracker/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@tracker/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@tracker/locale':
+        specifier: workspace:*
+        version: link:../locale
+      '@tracker/ui':
+        specifier: workspace:*
+        version: link:../ui
+
   packages/ui:
     dependencies:
       '@tracker/engine':

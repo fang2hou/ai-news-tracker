@@ -3,8 +3,13 @@ export interface SiteMessages {
   readonly "site.tagline": string;
   readonly "site.nav.timeline": string;
   readonly "site.nav.status": string;
+  readonly "site.nav.label": string;
+  readonly "site.skipLink": string;
   readonly "site.timeline.empty": string;
   readonly "site.timeline.loadMore": string;
+  readonly "site.timeline.newest": string;
+  readonly "site.entry.back": string;
+  readonly "site.entry.links": string;
   readonly "site.entry.summary": string;
   readonly "site.entry.points": string;
   readonly "site.entry.discussion": string;
@@ -23,6 +28,7 @@ export interface SiteMessages {
   readonly "site.status.stage.read": string;
   readonly "site.status.stage.deliver": string;
   readonly "site.status.failingSince": string;
+  readonly "site.status.errorCode": string;
   readonly "site.error.notFound": string;
   readonly "site.error.generic": string;
 }
