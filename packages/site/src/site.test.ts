@@ -68,7 +68,7 @@ async function seed(store: EngineStore, item: Seed): Promise<string> {
 function site(overrides: Partial<SiteOptions> = {}) {
   return createSite({
     store: memoryStore(),
-    locale: "en",
+    locale: pack("en"),
     siteOrigin: ORIGIN,
     clock: manualClock(TEST_EPOCH + 30 * 24 * HOUR),
     ...overrides,
@@ -431,7 +431,7 @@ test("every page renders in each locale with its copy and language", async () =>
       { source: "alpha", stage: "poll" },
       { at: TEST_EPOCH, code: "timeout", message: "m" },
     );
-    const handler = site({ store, locale });
+    const handler = site({ store, locale: copy });
     const timeline = await get(handler, "/");
     const entry = await get(handler, `/e/${id}`);
     const status = await get(handler, "/status");
@@ -509,6 +509,23 @@ test("canonical and Open Graph URLs follow the configured origin", async () => {
   assert.match(body, new RegExp(`rel="canonical" href="https://reader.example.com/e/${id}"`, "u"));
   const home = await get(handler, "/");
   assert.match(home.body, /rel="canonical" href="https:\/\/reader\.example\.com\/"/u);
+});
+
+test("the site uses the pack it is given and reads the language from its id", async () => {
+  const labels: string[] = [];
+  const en = pack("en");
+  const locale = {
+    ...en,
+    id: "ja" as const,
+    label(key: string, vars?: Readonly<Record<string, string | number>>): string {
+      labels.push(key);
+      return key === "site.nav.timeline" ? "Custom timeline" : en.label(key as "site.name", vars);
+    },
+  };
+  const { body } = await get(site({ locale }), "/");
+  assert.match(body, /<html lang="ja">/u);
+  assert.match(body, /<h1>Custom timeline<\/h1>/u);
+  assert.ok(labels.includes("site.skipLink"));
 });
 
 test("an invalid origin or time zone is a configuration error", () => {

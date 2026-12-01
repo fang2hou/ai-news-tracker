@@ -1,7 +1,8 @@
-import type { EngineStore, LocaleId } from "@tracker/engine";
+import type { EngineStore, LocaleId, LocalePack } from "@tracker/engine";
 import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import type { Clock, Logger } from "@tracker/kernel";
-import { formatDateTime, pack } from "@tracker/locale";
+import { formatDateTime } from "@tracker/locale";
+import type { Pack } from "@tracker/locale";
 import { renderToString, stylesheet } from "@tracker/ui";
 import type { Html } from "@tracker/ui";
 
@@ -14,7 +15,8 @@ import { timelinePage } from "./pages/timeline.ts";
 
 export interface SiteOptions {
   readonly store: EngineStore;
-  readonly locale: LocaleId;
+  // The deployment's pack: its copy, and through `id` the page language and date formats.
+  readonly locale: LocalePack;
   // Where the site is served, such as `https://news.example.org`. Canonical and Open Graph
   // URLs are built from it.
   readonly siteOrigin: string;
@@ -50,6 +52,15 @@ function checkTimeZone(locale: LocaleId, timeZone: string): void {
   }
 }
 
+// The same pack seen through the catalog's keys, so every key the site asks for is checked.
+function typedPack(locale: LocalePack): Pack {
+  return {
+    id: locale.id,
+    writingRules: locale.writingRules,
+    label: (key, vars) => locale.label(key, vars),
+  };
+}
+
 async function htmlResponse(markup: Html, status: number, cache: string): Promise<Response> {
   return new Response(await renderToString(markup), {
     status,
@@ -71,8 +82,8 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
   const { store, clock, logger } = options;
   const origin = originOf(options.siteOrigin);
   const timeZone = options.timeZone ?? "UTC";
-  checkTimeZone(options.locale, timeZone);
-  const copy = pack(options.locale);
+  checkTimeZone(options.locale.id, timeZone);
+  const copy = typedPack(options.locale);
   const stylesheetPath = sha256Hex(stylesheet).then(
     (hash) => `/assets/site.${hash.slice(0, 16)}.css`,
   );
