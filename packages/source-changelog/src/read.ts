@@ -40,6 +40,7 @@ function pointsBlock(response: Response, locale: LocalePack): Block | null {
       text,
       ...(note === null ? {} : { note }),
       label: categoryLabel(locale.id, category),
+      ...(category === "breaking" ? { strong: true } : {}),
     }));
   return items.length === 0 ? null : { kind: "points", items };
 }

@@ -97,7 +97,7 @@ test("a reading becomes a document from the closed block vocabulary", async () =
       {
         kind: "points",
         items: [
-          { text: "Removed the legacy `--old` flag.", label: "Breaking" },
+          { text: "Removed the legacy `--old` flag.", label: "Breaking", strong: true },
           {
             text: "Local reviews follow the root REVIEW.md on the default branch.",
             note: "Teams can steer `/code-review` from one file.",

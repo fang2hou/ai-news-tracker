@@ -94,6 +94,7 @@ const heroBlocks = (locale: LocaleId): Block[] => {
       items: [
         {
           label: "破壊的変更",
+          strong: true,
           text: "フック設定の形式が変更",
           note: "従来の形式は 2.5 で廃止されます。移行コマンドで一括変換できます。",
         },
@@ -120,6 +121,7 @@ const heroBlocks = (locale: LocaleId): Block[] => {
       items: [
         {
           label: "破坏性变更",
+          strong: true,
           text: "钩子配置格式变更",
           note: "旧格式将在 2.5 中废弃，可以用迁移命令一次性转换。",
         },
@@ -142,6 +144,7 @@ const heroBlocks = (locale: LocaleId): Block[] => {
       items: [
         {
           label: "Breaking",
+          strong: true,
           text: "The hook settings format changes",
           note: "The old format is removed in 2.5. A migration command converts it in one step.",
         },

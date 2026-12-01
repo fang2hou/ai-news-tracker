@@ -9,6 +9,8 @@ export type Block =
         readonly text: string;
         readonly note?: string;
         readonly label?: string;
+        // This item needs the reader's attention before the others. Presentation only.
+        readonly strong?: boolean;
       }[];
     }
   | {
@@ -37,7 +39,14 @@ export const blockSchema = z.discriminatedUnion("kind", [
     kind: z.literal("points"),
     title: text.exactOptional(),
     items: z
-      .array(z.object({ text, note: text.exactOptional(), label: text.exactOptional() }))
+      .array(
+        z.object({
+          text,
+          note: text.exactOptional(),
+          label: text.exactOptional(),
+          strong: z.boolean().exactOptional(),
+        }),
+      )
       .min(1),
   }),
   z.object({
