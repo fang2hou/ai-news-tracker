@@ -737,19 +737,6 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
     }
   }
 
-  // An entry's pulse follows its display history, but only when this poll added a point to it.
-  let pulsed = 0;
-  for (const [id, row] of written) {
-    if (ctx.now() >= ctx.deadline) {
-      cutShort = true;
-      break;
-    }
-    const pulse = pulseOf(row.line);
-    if (pulse === null) continue;
-    await ctx.entries.pulse(String(id), pulse);
-    pulsed += 1;
-  }
-
   let revised = 0;
   for (const one of refreshable) {
     if (ctx.now() >= ctx.deadline) {
@@ -767,6 +754,21 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
     };
     await ctx.state.put(META, BOARD_KEY, value);
   }
+
+  // An entry's pulse follows its display history, set only when this poll added a point to it.
+  // It is display only, so it comes after the board: running out of time here costs no board.
+  let pulsed = 0;
+  for (const [id, row] of written) {
+    if (ctx.now() >= ctx.deadline) {
+      cutShort = true;
+      break;
+    }
+    const pulse = pulseOf(row.line);
+    if (pulse === null) continue;
+    await ctx.entries.pulse(String(id), pulse);
+    pulsed += 1;
+  }
+
   const summary = { board: board.length, proposed, revised, dropped, cutShort };
   ctx.log.info("hn.polled", {
     ...summary,
