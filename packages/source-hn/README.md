@@ -339,6 +339,9 @@ Each request through the platform's guarded fetch may cost more subrequests than
 | `followed`, `followedRead` | Stories followed off the board, and how many of them request 3 returned |
 | `fallbackRequests` | Official story requests made: at most `top` |
 | `oldestBulkAgeSeconds` | Seconds since the oldest search data used was updated, or null when none was used |
+| `requests` | Every request the poll made through `ctx.fetch`: the four above plus the fallback |
+| `stateOperations` | Every `get`, `put`, `delete` and `list` on the source's state |
+| `entryOperations` | Every `propose`, `revise` and `get` on the engine's entries |
 
 A failed search request also logs `hn.bulk_failed` with the request (`front_page`, `by_id` or `scan`) and its error code.
 

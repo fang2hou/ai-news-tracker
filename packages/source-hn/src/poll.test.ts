@@ -399,6 +399,11 @@ test("a normal poll makes four requests: the list, the front page, the followed 
   assert.equal(line["followedRead"], 5);
   assert.equal(line["fallbackRequests"], 0);
   assert.equal(line["oldestBulkAgeSeconds"], 0);
+  // Two lists, an address claim for each of the 5 stories new on the board, a put for each of
+  // the 35 stories sampled, and the board: no store read per story.
+  assert.equal(line["requests"], 4);
+  assert.equal(line["stateOperations"], 2 + 5 + 35 + 1);
+  assert.equal(line["entryOperations"], 0);
   const off = harness({ productReleases: false });
   off.up.state.board = range(1, 40);
   for (const id of off.up.state.board) off.up.set(id);
