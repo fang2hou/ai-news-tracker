@@ -1,0 +1,104 @@
+# @tracker/source-changelog
+
+The source that watches product changelog pages and turns each new release into a judged, summarized entry.
+
+```ts
+changelog({
+  watch: [
+    page("claude-code", {
+      label: "Claude Code",
+      pageUrl: "https://code.claude.com/docs/en/changelog",
+      fetchUrl: "https://code.claude.com/docs/en/changelog.md",
+    }),
+    page("antigravity", {
+      label: "Antigravity",
+      pageUrl: "https://antigravity.google/docs/changelog",
+      fetchUrl: "https://antigravity.google/docs/changelog.md",
+      surfaces: ["Antigravity App", "Antigravity CLI"],
+    }),
+    page("chatgpt", {
+      label: "ChatGPT & Codex",
+      pageUrl: "https://learn.chatgpt.com/docs/changelog",
+      parser: "openai",
+    }),
+  ],
+  pollEveryMinutes: 30, // default
+  freshHours: 168, // default: how long after its date a release is news
+  minRevisionChars: 200, // default: how much of a known release's notes must change to read it again
+});
+```
+
+The options are validated when the source is built; an invalid configuration throws `invalid_config` at startup. Product ids are slugs, unique within the source, and become the entry's tag. Page and fetch URLs must be public `https` addresses.
+
+## What it watches
+
+| `parser` | Pages | Releases are | Ordered by |
+| --- | --- | --- | --- |
+| `markdown` (default) | Claude Code, Antigravity (their `.md` twins) | A `##`–`######` heading or a whole bold line that starts with a version, dated by a "November 30, 2026" line within its first five lines. A `##` heading without a version names a surface and ends the previous release's notes. | Stable version (`x.y` or `x.y.z`) |
+| `openai` | ChatGPT and Codex (HTML) | Each `<li id=… data-product=…>`, dated by its `<time>`, titled by its `<h3>`; notes are its `<article>` as Markdown | Date, then anchor id |
+| `generic` | Anything else | A heading or bold line of any level that starts with a version, or failing that a `2026-11-30 Product 1.2.3` line; HTML is read as Markdown first | Position on the page |
+
+`surfaces` limits a page to the named `##` surfaces; empty follows every surface. A watched surface that disappears from the page, or a page with no releases at all (a maintenance page), fails that page with `invalid_response` and leaves its state alone.
+
+## How "new" is decided
+
+Each product surface keeps one **high-water mark** in source state, not a set of known releases:
+
+- `version`: the highest stable version seen. A release is new when its version is above it. A re-ordered page or an edited label (`v2.1.332 (notes updated)`) changes nothing, and prereleases never move the mark.
+- `date`: the newest date seen and the anchors seen on that date. A release is new when it is dated later, or on that date with an unseen anchor.
+- `position`: the newest release's label. Releases above it on the page are new. If the marked release has left the page, only the newest is offered.
+
+A release that drops off the page and comes back is below the mark, so it is never new again, and the state does not grow with the page.
+
+- **Cold start** (no mark for a surface): the mark is recorded and only the newest release is proposed, and only when the page dates it. If that release is already old, `decide` puts it on the timeline. An undated newest release could be years old, so it is not proposed.
+- **Unchanged page:** the stored page hash covers the body, the parser and the surfaces. When it matches, nothing is parsed. Changing `surfaces` therefore re-reads the page, and a newly watched surface starts cold.
+- **Proposals:** one entry per new release, oldest first. The key is `page/<product>[/<surface>]/<version, anchor or label>`, which is stable and independent of the notes. The facts are the product, surface, version, marker, the blob reference and SHA-256 of the normalized notes, and `seenAt`.
+- **Revisions:** a known release whose notes changed by at least `minRevisionChars` (the span between the common prefix and suffix, compared with the notes the entry last stored) is revised. It must still be fresh: within `freshHours` of its date, or of `seenAt` when undated. Only releases dated inside the window, or the marked release on an undated page, are looked up. The revision keeps `seenAt`.
+- **Marks advance last.** The marks and the page hash are written once per page, with `ifVersion`, only after every proposal succeeded and every `revise` was accepted. A failed proposal or a busy entry leaves the state as it was, so the next poll finds the same work again. Re-proposing a release that already has an entry changes nothing.
+- **Isolation:** pages are polled in turn. A failing page is logged and does not stop the others. After the rest have run, the first failure is thrown again with its code (and so its kind), and `details.products` lists every product that failed. Pages the deadline leaves out wait for the next poll.
+- **HTTP errors:** 429 is `rate_limited`, 5xx is `upstream_unavailable`, and any other non-2xx is `upstream_rejected`. Bodies up to 16 MiB are accepted, because the ChatGPT page alone is over 5 MB.
+
+## Reading
+
+- The evidence is the release's normalized notes, from the blob, cut to 48,000 characters in the prompt. `inputHash` is the SHA-256 of the notes (equal to `facts.notesHash`). `promptHash` is the engine's `promptHash` over the system text and the response schema.
+- The system text carries the predecessor's tuned changelog instructions and the locale's `writingRules`, and no per-release data. A golden test pins its hash.
+- The model returns a summary, up to eight points (category, text and implication), up to four verbatim quotes, and an impact from 0 to 3. Length caps are part of the schema.
+- **The document:**
+  - The headline is the entry's own title ("Claude Code 2.1.333").
+  - The summary is next.
+  - Then comes one `points` block, ordered breaking, new, change, fix, keeping at most six points. Each point's label is its category's name and its note is the practical meaning.
+  - Last are `quote` blocks. A quote is kept only if it appears in the notes under the shared normalized matcher, and only if the cleaner would leave it unchanged. Quotes are never edited.
+  - `links.source` is the watched page.
+- **Cleaning:** all model prose goes through `cleanModelText` from `@tracker/kernel`, which removes URLs, links, mentions, markup and citation markers.
+- **The `nothing` outcome:** impact 0, or no points at all.
+- **A model slip:** if the model returned points but cleaning leaves no summary or no point, the read fails as `invalid_response` (retryable). It is read again rather than stored as `nothing`.
+- **Errors:** model errors pass through unchanged. Missing notes are `not_found`.
+
+### Labels
+
+Reader-facing terms that only this source uses live in this package (`src/labels.ts`), not in `packages/locale`. The record is typed over the engine's `LocaleId` and the category list, so a missing locale or category fails typecheck, and the label is picked by `ctx.locale.id`. A new source should follow the same convention, so that adding a source never means editing the shared catalog.
+
+## Deciding
+
+`decide` is pure:
+
+- A release seen (`facts.seenAt`) within `freshHours` of its release date is `notify`. The tier is 3 for impact 3, 2 for impact 2, and 1 otherwise. The reasons are `release.fresh` and `impact.<n>`.
+- An undated release is `notify` with `release.undated`.
+- A release seen later is `timeline` with `release.stale`.
+- The rule is `changelog.release`, versioned by `ruleVersion` over `freshHours`.
+
+## Adding a product
+
+When an existing parser reads the page, adding it is one `page(...)` line in the deployment: an id, a label, the page URL, a lighter `fetchUrl` if the site serves one, and `surfaces` or `parser` when needed. A page in a new format needs a parser in `src/parsers/` (`parse(text) => Release[]` with an `ordering`), its name in `PARSER_NAMES`, a saved fixture, and tests.
+
+GitHub projects will be added here as a second watch kind (`kind: "github"`), with their own facts kind and state partition beside `page`.
+
+## Fixtures
+
+`fixtures/` holds copies of the real pages, fetched on 2026-12-01 and trimmed:
+
+- `claude-code.md`: the header and the three newest releases.
+- `antigravity.md`: the introduction and the three newest releases of each of the five surfaces.
+- `chatgpt.html.txt`: the November list. The `<head>` is reduced to its title, scripts and SVGs are removed, and six entries are kept. Two very large CLI entries (`github-release-452122665` and `github-release-449494076`) are dropped for size. The `.txt` extension keeps the formatter away from it.
+
+The poll tests also carry the predecessor's synthetic cases: a re-ordered page, a version gap, an older-only page, a missing surface, and the ChatGPT edited, recent and no-entry pages.
