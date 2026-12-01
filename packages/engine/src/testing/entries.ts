@@ -1,9 +1,11 @@
-import { AppError, systemClock } from "@tracker/kernel";
+import { AppError } from "@tracker/kernel";
 import type { Clock, Json } from "@tracker/kernel";
 
 import { entryId } from "../ids.ts";
+import { manualClock } from "../memory/clock.ts";
 import type { Entry, EntrySeed } from "../records.ts";
 import type { PollContext } from "../source.ts";
+import { TEST_EPOCH } from "./rows.ts";
 
 export type PollEntries<Facts> = PollContext<Facts>["entries"];
 
@@ -28,13 +30,13 @@ export interface RecordingEntries<Facts> extends PollEntries<Facts> {
  * The `PollContext.entries` a source sees, without the engine behind it: entries live in a map,
  * a proposal of a known key returns the stored entry untouched, and an accepted revision bumps
  * `revision` and `version` and applies the new facts and title. Revising a key that was never
- * proposed rejects with `not_found`.
+ * proposed rejects with `not_found`. Time comes from `clock`, by default fixed at `TEST_EPOCH`.
  */
 export function recordingEntries<Facts = Json>(
   options: { readonly source?: string; readonly clock?: Clock } = {},
 ): RecordingEntries<Facts> {
   const source = options.source ?? "alpha";
-  const clock = options.clock ?? systemClock;
+  const clock = options.clock ?? manualClock(TEST_EPOCH);
   const entries = new Map<string, Entry<Facts>>();
   const busy = new Set<string>();
   const proposals: EntrySeed<Facts>[] = [];
