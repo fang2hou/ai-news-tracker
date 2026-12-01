@@ -85,6 +85,7 @@ The engine never retries an ambiguous send, so a send is reported retryable only
 | HTTP 429 | `rate_limited` | retryable, with `details.retryAfterMs` from `retry_after` (seconds, with decimals) or the `Retry-After` header |
 | HTTP 5xx | `upstream_unavailable` | retryable |
 | Any other non-2xx status (4xx, a redirect) | `upstream_rejected` | permanent, with `details.status` and `details.discordCode` |
+| A redirect, refused by the guarded fetch (`redirect: "error"`, because the URL carries the token) | `upstream_rejected` | permanent |
 | No answer: a timeout, a dropped connection, any other transport error | `outcome_unknown` | ambiguous |
 | A 2xx whose body cannot be read, is not JSON or has no message id | `outcome_unknown` | ambiguous |
 
