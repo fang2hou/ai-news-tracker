@@ -23,7 +23,7 @@ import { mcpAction } from "./mcp.ts";
 const ORIGIN = "https://news.example.com";
 const ENDPOINT = `${ORIGIN}/s/submissions/mcp`;
 const TOKEN = "mcp-token-0123456789";
-const SATO: Identity = { id: "sato@example.com", name: "佐藤" };
+const SATO: Identity = { id: "id-sato-0001", name: "佐藤" };
 const TOKEN_DEPLOYMENT: SubmissionsOptions = {
   access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE", mcpTokenSecret: "SUBMISSIONS_MCP_TOKEN" },
 };

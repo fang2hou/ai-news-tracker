@@ -16,7 +16,7 @@ import { recentSubmissions } from "./recent.ts";
 
 const ORIGIN = "https://news.example.org";
 const PASSPHRASE = "correct horse battery";
-const SATO: Identity = { id: "sato@example.com", name: "佐藤" };
+const SATO: Identity = { id: "id-sato-0001", name: "佐藤" };
 const PASSPHRASE_DEPLOYMENT: SubmissionsOptions = {
   access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" },
 };

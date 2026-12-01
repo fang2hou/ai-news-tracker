@@ -318,7 +318,7 @@ test("an action that throws answers 500 and leaks nothing", async () => {
 });
 
 test("the platform's identity reaches the action; an invalid one or a failure to identify is nobody", async () => {
-  const sato: Identity = { id: "sato@example.com", name: "Sato" };
+  const sato: Identity = { id: "id-sato-0001", name: "Sato" };
   const answers: (Identity | null | Error | object)[] = [
     sato,
     null,

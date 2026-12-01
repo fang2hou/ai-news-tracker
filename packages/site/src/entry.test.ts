@@ -172,7 +172,7 @@ test("a promoted entry shows the source's own rows for its latest verdict and wh
         outcome: "notify",
         tier: 2,
         reasons: ["promoted"],
-        inputs: { by: { id: "owner@example.com", name: "Sato" } },
+        inputs: { by: { id: "id-owner-0001", name: "Sato" } },
       },
     ],
     deliveries: [{ state: "pending", tier: 2 }],
@@ -184,7 +184,7 @@ test("a promoted entry shows the source's own rows for its latest verdict and wh
     "Approved by: Sato",
     "Notification: Waiting",
   ]);
-  assert.ok(!body.includes("owner@example.com"));
+  assert.ok(!body.includes("id-owner-0001"));
   const ja = await why(store, id, NOON, { locale: pack("ja") });
   assert.ok(ja.rows.includes("配信を決めた人: Sato"));
 });
