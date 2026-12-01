@@ -1,0 +1,151 @@
+{
+  "exhaustive": {
+    "nbHits": true,
+    "typo": true
+  },
+  "exhaustiveNbHits": true,
+  "exhaustiveTypo": true,
+  "hits": [
+    {
+      "created_at_i": 1796115107,
+      "num_comments": 77,
+      "objectID": "50712416",
+      "points": 214,
+      "title": "Recorded story 50712416",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50712416"
+    },
+    {
+      "created_at_i": 1796114794,
+      "num_comments": 44,
+      "objectID": "50712373",
+      "points": 100,
+      "title": "Recorded story 50712373",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50712373"
+    },
+    {
+      "created_at_i": 1796113080,
+      "num_comments": 101,
+      "objectID": "50712143",
+      "points": 120,
+      "title": "Recorded story 50712143",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50712143"
+    },
+    {
+      "created_at_i": 1796107574,
+      "num_comments": 27,
+      "objectID": "50711540",
+      "points": 125,
+      "title": "Recorded story 50711540",
+      "updated_at": "2026-12-01T11:21:59Z",
+      "url": "https://example.com/recorded/50711540"
+    },
+    {
+      "created_at_i": 1796094538,
+      "num_comments": 41,
+      "objectID": "50710269",
+      "points": 182,
+      "title": "Recorded story 50710269",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50710269"
+    },
+    {
+      "created_at_i": 1796093129,
+      "num_comments": 31,
+      "objectID": "50710127",
+      "points": 59,
+      "title": "Recorded story 50710127",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50710127"
+    },
+    {
+      "created_at_i": 1796092207,
+      "num_comments": 13,
+      "objectID": "50710011",
+      "points": 47,
+      "title": "Recorded story 50710011",
+      "updated_at": "2026-12-01T11:41:30Z",
+      "url": "https://example.com/recorded/50710011"
+    },
+    {
+      "created_at_i": 1796088871,
+      "num_comments": 24,
+      "objectID": "50709585",
+      "points": 144,
+      "title": "Recorded story 50709585",
+      "updated_at": "2026-12-01T11:41:59Z",
+      "url": "https://example.com/recorded/50709585"
+    },
+    {
+      "created_at_i": 1796087976,
+      "num_comments": 24,
+      "objectID": "50709459",
+      "points": 119,
+      "title": "Recorded story 50709459",
+      "updated_at": "2026-12-01T11:40:59Z",
+      "url": "https://example.com/recorded/50709459"
+    },
+    {
+      "created_at_i": 1796086251,
+      "num_comments": 106,
+      "objectID": "50709211",
+      "points": 191,
+      "title": "Recorded story 50709211",
+      "updated_at": "2026-12-01T11:40:30Z",
+      "url": "https://example.com/recorded/50709211"
+    },
+    {
+      "created_at_i": 1796084871,
+      "num_comments": 29,
+      "objectID": "50708988",
+      "points": 100,
+      "title": "Recorded story 50708988",
+      "updated_at": "2026-12-01T11:35:29Z",
+      "url": "https://example.com/recorded/50708988"
+    },
+    {
+      "created_at_i": 1796084535,
+      "num_comments": 35,
+      "objectID": "50708911",
+      "points": 88,
+      "title": "Recorded story 50708911",
+      "updated_at": "2026-12-01T11:38:14Z",
+      "url": "https://example.com/recorded/50708911"
+    },
+    {
+      "created_at_i": 1796083271,
+      "num_comments": 61,
+      "objectID": "50708657",
+      "points": 256,
+      "title": "Recorded story 50708657",
+      "updated_at": "2026-12-01T11:41:30Z",
+      "url": "https://example.com/recorded/50708657"
+    },
+    {
+      "created_at_i": 1796082783,
+      "num_comments": 21,
+      "objectID": "50708563",
+      "points": 42,
+      "title": "Recorded story 50708563",
+      "updated_at": "2026-12-01T11:02:59Z",
+      "url": "https://example.com/recorded/50708563"
+    }
+  ],
+  "hitsPerPage": 100,
+  "nbHits": 14,
+  "nbPages": 1,
+  "page": 0,
+  "params": "tags=story&numericFilters=points%3E%3D40%2Cnum_comments%3E%3D10%2Ccreated_at_i%3E%3D1796082134&hitsPerPage=100&attributesToRetrieve=title%2Curl%2Cpoints%2Cnum_comments%2Ccreated_at_i%2Cupdated_at&attributesToHighlight=%5B%5D&advancedSyntax=true&analyticsTags=backend",
+  "processingTimeMS": 1,
+  "processingTimingsMS": {
+    "_request": {
+      "queue": 37,
+      "roundTrip": 16
+    },
+    "total": 1
+  },
+  "query": "",
+  "serverTimeMS": 38
+}

@@ -1,6 +1,8 @@
 import { AppError, isAppError, parse } from "@tracker/kernel";
 import { z } from "zod";
 
+import { PAGE_SIZE } from "./bulk.ts";
+
 export const RELEVANCE = ["core", "adjacent", "unrelated"] as const;
 export type Relevance = (typeof RELEVANCE)[number];
 
@@ -26,11 +28,8 @@ const heatWeightsSchema = z
     { error: "heat weights must sum to 1" },
   );
 
+// The scan asks the search API for every story at these floors at once.
 const productReleasesSchema = z.strictObject({
-  // How far down the full list the scan reaches, and how many positions below the board one poll
-  // reads. The scan walks the band in windows, one window a poll.
-  scanDepth: z.int().min(1).max(500).default(150),
-  scanPerPoll: z.int().min(1).max(20).default(10),
   minPoints: positiveInt.default(40),
   minComments: positiveInt.default(10),
   maxAgeHours: positiveInt.default(12),
@@ -40,9 +39,19 @@ const configSchema = z.strictObject({
   pollEveryMinutes: z.int().min(1).max(60).default(5),
   // The board: how many of the front page's stories are ranked and sampled every poll.
   top: z.int().min(1).max(100).default(30),
-  // Stories read per poll, the board included; the slots it leaves go to tracked stories off
-  // the board, in rotation.
-  trackLimit: z.int().min(1).max(200).default(60),
+  // How many stories that left the board are still followed, at most one search API page.
+  followLimit: z.int().min(0).max(PAGE_SIZE).default(100),
+  // Read the board, the followed stories and the scan from the search API, falling back to the
+  // official API per story. `false` reads the board from the official API alone.
+  bulk: z
+    .union([
+      z.literal(false),
+      z.strictObject({
+        // A board story whose search data is older than this is read from the official API.
+        maxStaleMinutes: z.int().min(1).max(240).default(20),
+      }),
+    ])
+    .prefault({}),
   fetchConcurrency: z.int().min(1).max(20).default(6),
   // The span velocities are measured over.
   windowMinutes: positiveInt.default(30),
@@ -166,6 +175,7 @@ const configSchema = z.strictObject({
 export type HnOptions = z.input<typeof configSchema>;
 export type HnConfig = z.output<typeof configSchema>;
 export type ProductReleaseGate = z.output<typeof productReleasesSchema>;
+export type BulkOptions = Exclude<HnConfig["bulk"], false>;
 
 export function parseConfig(options: HnOptions): HnConfig {
   try {

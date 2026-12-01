@@ -12,8 +12,8 @@ import { pollHn } from "./poll.ts";
 import { readHnStory } from "./read.ts";
 
 /**
- * The Hacker News source: samples the front page and a rotation of stories it is still watching,
- * scores how they move, proposes the ones that pass a gate, reads each story and its discussion,
+ * The Hacker News source: samples the front page and the stories that left it, mostly through the
+ * search API's bulk requests, scores how they move, proposes the ones that pass a gate, reads each story and its discussion,
  * and judges it on the editorial rubric. It mounts the trend board at `/s/hn/trend`. Every option has the predecessor's default, so `hn({})`
  * is a working source. Throws `invalid_config` at startup when the options are invalid.
  */

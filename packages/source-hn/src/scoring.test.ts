@@ -323,3 +323,35 @@ test("a story seen only below the board has no ordinary gate", () => {
   });
   assert.deepEqual(below.gates, []);
 });
+
+test("features over samples unevenly spaced and older than the poll use the real intervals between them", () => {
+  const at = Date.UTC(2026, 10, 30, 9, 0);
+  const minute = 60_000;
+  // Search-API samples: 7, 8 and 11 minutes apart, the newest taken 4 minutes before the poll.
+  const samples: Sample[] = [
+    { at, rank: 5, points: 100, comments: 10 },
+    { at: at + 7 * minute, rank: 4, points: 130, comments: 16 },
+    { at: at + 15 * minute, rank: 3, points: 170, comments: 22 },
+    { at: at + 26 * minute, rank: 2, points: 240, comments: 35 },
+  ];
+  const publishedAt = at - 2 * 60 * minute;
+  const sampled = sampledFeatures(samples, publishedAt, at + 26 * minute, config);
+  assert.ok(sampled !== undefined);
+  const { sample } = sampled;
+  const vpAt7 = (30 * 60) / 7;
+  const vp = (140 * 60) / 26;
+  assert.ok(close(sample.vp, vp));
+  assert.ok(close(sample.vc, (25 * 60) / 26));
+  assert.equal(sample.climb, 3);
+  // Acceleration is the change in velocity since the second sample, over the 19 minutes since.
+  assert.ok(close(sample.acc, (vp - vpAt7) / (19 / 60)));
+  assert.ok(close(sample.ageH, 2 + 26 / 60));
+  assert.deepEqual(
+    sampled.history.map((one) => one.rank),
+    [5, 4, 3],
+  );
+  // vp 323, vc 58 and acc 208 an hour all clamp to 1; climb 3 of 10 and 240 of 300 points.
+  assert.ok(close(heatOf(sample, config, 1), 35 + 25 + 0.3 * 15 + 15 + 0.8 * 10));
+  // The series is anchored on the newest sample's own time, which the poll passes, not its own.
+  assert.equal(sampledFeatures(samples, publishedAt, at + 30 * minute, config), undefined);
+});

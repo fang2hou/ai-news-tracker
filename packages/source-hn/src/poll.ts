@@ -1,10 +1,12 @@
 import { promptHash } from "@tracker/engine";
 import type { PollContext, SourceState } from "@tracker/engine";
-import { isAppError, sha256Hex } from "@tracker/kernel";
+import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import { z } from "zod";
 
 import { discussionUrl, story as readStory, topStories } from "./api.ts";
 import type { Story } from "./api.ts";
+import { PAGE_SIZE, bulkStories, byIdUrl, frontPageUrl, scanUrl } from "./bulk.ts";
+import type { BulkStory } from "./bulk.ts";
 import type { HnConfig, Relevance } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { relevanceSchema, relevanceSystem } from "./prompt.ts";
@@ -22,13 +24,11 @@ import {
 import type { Sampled, Sample } from "./scoring.ts";
 import {
   BOARD_KEY,
-  CURSOR_KEY,
   META,
   PUBLISHED,
   READING,
   TRACK,
   URLS,
-  cursorSchema,
   getRow,
   keepSamples,
   publishedRowSchema,
@@ -48,15 +48,17 @@ const HOUR_MS = 60 * MINUTE_MS;
 // The title screen must answer this long before the deadline, so the rows it informs are
 // written in time.
 const WRITE_RESERVE_MS = 30_000;
-const MAX_PUBLISHED_ROWS = 1000;
+const MAX_ROWS = 1000;
 
 type Ctx = PollContext<Facts>;
 
-// A story this poll read: where it ranked, and whether the product-release scan found it.
+// A story this poll read: where it ranks, how it was found, and the time its numbers are from.
 interface Seen {
   readonly story: Story;
   readonly rank: number | null;
+  // Found by the product-release scan, neither on the board nor followed.
   readonly probe: boolean;
+  readonly at: number;
 }
 
 type Watched =
@@ -66,6 +68,8 @@ type Watched =
 interface Observed extends Seen {
   readonly watched: Watched;
   readonly samples: Sample[];
+  // Whether this poll added a sample: false when the story's numbers are no newer than its last.
+  readonly appended: boolean;
   readonly sampled: Sampled;
 }
 
@@ -75,6 +79,25 @@ export interface PollSummary {
   readonly revised: number;
   readonly dropped: number;
   readonly cutShort: boolean;
+}
+
+interface Reads {
+  readonly seen: Seen[];
+  // Dead, deleted, missing, or not a story, by the official API.
+  readonly gone: Set<number>;
+  readonly fallback: number;
+  readonly cutShort: boolean;
+}
+
+interface BulkReads extends Reads {
+  // Stories whose numbers came from the search API.
+  readonly hits: number;
+  // Stories off the board the by-id request returned.
+  readonly followedRead: number;
+  // Seconds since the oldest search data used was updated.
+  readonly oldestAgeSeconds: number | null;
+  // The stories the scan returned, or null when it did not run or failed.
+  readonly scanned: ReadonlySet<number> | null;
 }
 
 // The address an entry may carry, as the engine checks it: a public link to an IP address, a
@@ -121,87 +144,83 @@ async function claimUrl(state: SourceState, config: HnConfig, story: Story): Pro
   );
 }
 
-// The tracked stories whose turn it is: up to `limit` rows in id order after the cursor, wrapping
-// to the lowest id, each once.
-async function rotationRows(
+async function listRows<T extends { readonly id: number }>(
   state: SourceState,
-  after: string | null,
-  limit: number,
-): Promise<Row<TrackRow>[]> {
-  const from = after === null ? undefined : `${after}\u0000`;
-  const head = await state.list(TRACK, { ...(from === undefined ? {} : { from }), limit });
-  const wrapped =
-    after === null || head.length >= limit
-      ? []
-      : await state.list(TRACK, {
-          limit: limit - head.length,
-          ...(from === undefined ? {} : { to: from }),
-        });
-  const seen = new Set<string>();
-  const rows: Row<TrackRow>[] = [];
-  for (const stored of [...head, ...wrapped]) {
-    if (seen.has(stored.key)) continue;
-    seen.add(stored.key);
-    rows.push(readRow(trackRowSchema, stored, "hn track row"));
+  partition: string,
+  schema: z.ZodType<T>,
+): Promise<Map<number, Row<T>>> {
+  const rows = new Map<number, Row<T>>();
+  for (const stored of await state.list(partition, { limit: MAX_ROWS })) {
+    const row = readRow(schema, stored, `hn ${partition} row`);
+    rows.set(row.value.id, row);
   }
   return rows;
 }
 
-// One window of the band below the board, a different one each poll, for the product-release
-// gate. Stories already being read take no slot.
-function scanWindow(
-  ids: readonly number[],
-  ranks: Map<number, number | null>,
+/**
+ * The stories off the board this poll follows, and the tracked rows it stops tracking. A story
+ * off the board past `gates.burst.maxAgeHours` is no longer followed, and its tracking row is
+ * dropped. Of the rest, published stories and stories that have been on the board are followed,
+ * published ones first and then the hottest, up to `followLimit`; a tracked story past the limit
+ * is dropped. With the search API off nothing is followed, and only the age rule drops rows.
+ */
+function followed(
   config: HnConfig,
+  board: ReadonlyMap<number, number>,
+  tracked: ReadonlyMap<number, Row<TrackRow>>,
+  published: ReadonlyMap<number, Row<PublishedRow>>,
   sampledAt: number,
-): Set<number> {
-  const gate = config.productReleases;
-  const probes = new Set<number>();
-  if (gate === false || gate.scanDepth <= config.top) return probes;
-  const windows = Math.ceil((gate.scanDepth - config.top) / gate.scanPerPoll);
-  const window = Math.floor(sampledAt / (config.pollEveryMinutes * MINUTE_MS)) % windows;
-  const start = config.top + window * gate.scanPerPoll;
-  for (const id of ids.slice(start, Math.min(start + gate.scanPerPoll, gate.scanDepth))) {
-    if (ranks.has(id)) continue;
-    ranks.set(id, null);
-    probes.add(id);
+): { follow: number[]; drop: number[] } {
+  const maxAgeMs = config.gates.burst.maxAgeHours * HOUR_MS;
+  const fresh = (value: { readonly publishedAt: number }) =>
+    sampledAt - value.publishedAt <= maxAgeMs;
+  const drop: number[] = [];
+  const candidates: { id: number; published: boolean; heat: number }[] = [];
+  for (const [id, row] of published) {
+    if (board.has(id) || !fresh(row.value)) continue;
+    candidates.push({ id, published: true, heat: row.value.heat });
   }
-  return probes;
+  for (const [id, row] of tracked) {
+    if (board.has(id) || published.has(id)) continue;
+    if (!fresh(row.value)) drop.push(id);
+    else if (!row.value.belowBoard) candidates.push({ id, published: false, heat: row.value.heat });
+  }
+  if (config.bulk === false) return { follow: [], drop };
+  candidates.sort(
+    (a, b) => Number(b.published) - Number(a.published) || b.heat - a.heat || b.id - a.id,
+  );
+  const follow = candidates.slice(0, config.followLimit);
+  for (const one of candidates.slice(config.followLimit)) if (!one.published) drop.push(one.id);
+  return { follow: follow.map((one) => one.id), drop };
 }
 
 /**
- * Reads the stories `concurrency` at a time and stops starting reads at the deadline. A story that
- * cannot be read is left out; if every story the board and the rotation asked for failed, the
- * upstream is not serving and the poll fails like the list failing. `gone` holds the stories that
- * are dead, deleted, missing or not stories.
+ * Reads the stories from the official API `fetchConcurrency` at a time, stamped with the poll's
+ * time, and stops starting reads at the deadline. A story that cannot be read is left out.
  */
-async function readStories(
+async function readOfficial(
   ctx: Ctx,
   config: HnConfig,
-  ranks: ReadonlyMap<number, number | null>,
-  probes: ReadonlySet<number>,
-): Promise<{ seen: Seen[]; gone: Set<number>; attempted: Set<number> }> {
-  const ids = [...ranks.keys()];
+  ids: readonly number[],
+  ranks: ReadonlyMap<number, number>,
+  sampledAt: number,
+): Promise<Reads & { failed: number; lastFailure: unknown }> {
   const seen: Seen[] = [];
   const gone = new Set<number>();
-  const attempted = new Set<number>();
-  let asked = 0;
+  let attempted = 0;
   let failed = 0;
   let lastFailure: unknown;
   for (let offset = 0; offset < ids.length; offset += config.fetchConcurrency) {
     if (ctx.now() >= ctx.deadline) break;
     const wave = ids.slice(offset, offset + config.fetchConcurrency);
+    attempted += wave.length;
     const results = await Promise.all(
       wave.map(async (id) => {
-        attempted.add(id);
-        if (!probes.has(id)) asked += 1;
         try {
           return { id, story: await readStory(ctx.fetch, id) };
         } catch (error) {
-          if (!probes.has(id)) {
-            failed += 1;
-            lastFailure = error;
-          }
+          failed += 1;
+          lastFailure = error;
           ctx.log.debug("hn.story_unreadable", {
             id,
             code: isAppError(error) ? error.code : "internal",
@@ -212,15 +231,124 @@ async function readStories(
     );
     for (const { id, story } of results) {
       if (story === undefined) continue;
-      if (story === null) {
-        gone.add(id);
-        continue;
-      }
-      seen.push({ story, rank: ranks.get(id) ?? null, probe: probes.has(id) });
+      if (story === null) gone.add(id);
+      else seen.push({ story, rank: ranks.get(id) ?? null, probe: false, at: sampledAt });
     }
   }
-  if (asked > 0 && failed === asked) throw lastFailure;
-  return { seen, gone, attempted };
+  return {
+    seen,
+    gone,
+    fallback: attempted,
+    cutShort: attempted < ids.length,
+    failed,
+    lastFailure,
+  };
+}
+
+// A bulk request that failed, timed out or did not parse is logged and treated as absent.
+async function bulk(ctx: Ctx, what: string, url: string): Promise<Map<number, BulkStory> | null> {
+  try {
+    return await bulkStories(ctx.fetch, url);
+  } catch (error) {
+    ctx.log.warn("hn.bulk_failed", {
+      request: what,
+      code: isAppError(error) ? error.code : "internal",
+    });
+    return null;
+  }
+}
+
+/**
+ * Reads the board, the followed stories and the scan's candidates. With the search API on, the
+ * board comes from its front-page request; a board story missing there, or whose data is older
+ * than `maxStaleMinutes`, is read from the official API, and so is the whole board when that
+ * request fails. Followed stories come from one by-id request and are skipped when it fails. The
+ * scan's candidates come from one filtered search and are skipped when it fails. The poll fails
+ * only when no board story could be read at all.
+ */
+async function readAll(
+  ctx: Ctx,
+  config: HnConfig,
+  ranks: ReadonlyMap<number, number>,
+  follow: readonly number[],
+  known: ReadonlySet<number>,
+  sampledAt: number,
+): Promise<BulkReads> {
+  const board = [...ranks.keys()];
+  const options = config.bulk;
+  const gate = config.productReleases;
+  const [front, byId, scan] =
+    options === false
+      ? [null, null, null]
+      : await Promise.all([
+          bulk(ctx, "front_page", frontPageUrl()),
+          follow.length === 0 ? null : bulk(ctx, "by_id", byIdUrl(follow)),
+          gate === false
+            ? null
+            : bulk(
+                ctx,
+                "scan",
+                scanUrl({
+                  minPoints: gate.minPoints,
+                  minComments: gate.minComments,
+                  postedSince: sampledAt - gate.maxAgeHours * HOUR_MS,
+                }),
+              ),
+        ]);
+  if (scan !== null && scan.size >= PAGE_SIZE) {
+    ctx.log.warn("hn.scan_truncated", { candidates: scan.size });
+  }
+  const hits = new Map<number, BulkStory>();
+  for (const source of [front, byId, scan]) {
+    for (const [id, story] of source ?? []) {
+      const held = hits.get(id);
+      if (held === undefined || held.updatedAt < story.updatedAt) hits.set(id, story);
+    }
+  }
+
+  const seen: Seen[] = [];
+  const use = (story: BulkStory, rank: number | null, probe: boolean) => {
+    seen.push({ story, rank, probe, at: Math.min(story.updatedAt, sampledAt) });
+  };
+  const maxStaleMs = options === false ? 0 : options.maxStaleMinutes * MINUTE_MS;
+  const official: number[] = [];
+  for (const id of board) {
+    const hit = front === null ? undefined : hits.get(id);
+    if (hit === undefined || sampledAt - hit.updatedAt > maxStaleMs) official.push(id);
+    else use(hit, ranks.get(id) ?? null, false);
+  }
+  let followedRead = 0;
+  for (const id of follow) {
+    const hit = byId === null ? undefined : hits.get(id);
+    if (hit === undefined) continue;
+    use(hit, null, false);
+    followedRead += 1;
+  }
+  for (const [id, hit] of scan ?? []) {
+    if (ranks.has(id) || known.has(id)) continue;
+    use(hit, null, true);
+  }
+
+  const fallback = await readOfficial(ctx, config, official, ranks, sampledAt);
+  // Every board story the search API did not give failed on the official API too: the upstream
+  // is not serving, and the poll fails like the list failing.
+  const fromBulk = seen.some((one) => one.rank !== null);
+  if (!fromBulk && fallback.failed > 0 && fallback.failed === fallback.fallback) {
+    throw fallback.lastFailure;
+  }
+  const oldest = Math.max(-1, ...seen.map((one) => sampledAt - one.at));
+  return {
+    seen: [...fallback.seen, ...seen].toSorted(
+      (a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || Number(a.probe) - Number(b.probe),
+    ),
+    gone: fallback.gone,
+    fallback: fallback.fallback,
+    cutShort: fallback.cutShort,
+    hits: seen.length,
+    followedRead,
+    oldestAgeSeconds: oldest < 0 ? null : Math.round(oldest / 1000),
+    scanned: scan === null ? null : new Set(scan.keys()),
+  };
 }
 
 // A story found by the scan is watched only when it already looks like a fresh, discussed release.
@@ -242,14 +370,13 @@ async function watchedRow(
   ctx: Ctx,
   config: HnConfig,
   seen: Seen,
+  tracked: ReadonlyMap<number, Row<TrackRow>>,
   published: ReadonlyMap<number, Row<PublishedRow>>,
-  rotation: ReadonlyMap<number, Row<TrackRow>>,
 ): Promise<Watched | null> {
   const { story } = seen;
   const pub = published.get(story.id);
   if (pub !== undefined) return { kind: "published", row: pub };
-  const row =
-    rotation.get(story.id) ?? (await getRow(ctx.state, TRACK, storyKey(story.id), trackRowSchema));
+  const row = tracked.get(story.id) ?? null;
   // A story the scan found whose page another story already holds is that story's duplicate.
   if (seen.probe && story.url !== null) {
     const owner = await urlOwner(ctx.state, story.url);
@@ -283,68 +410,67 @@ function currentVerdict(
   return answer === undefined ? null : { ...answer, prompt: hash };
 }
 
+function observe(one: Seen, watched: Watched, config: HnConfig): Observed {
+  const before = watched.row === null ? [] : toSamples(watched.row.value.samples);
+  const last = before.at(-1);
+  const appended = last === undefined || one.at > last.at;
+  const samples = appended
+    ? keepSamples(
+        before,
+        { at: one.at, rank: one.rank, points: one.story.points, comments: one.story.comments },
+        config,
+      )
+    : before;
+  const newest = samples.at(-1)?.at ?? one.at;
+  const sampled = sampledFeatures(samples, one.story.publishedAt, newest, config);
+  if (sampled === undefined) {
+    throw new AppError("internal", "A story's newest sample has no features", {
+      details: { id: one.story.id },
+    });
+  }
+  return { ...one, watched, samples, appended, sampled };
+}
+
+const round = (heat: number): number => Math.round(heat * 10) / 10;
+
 /**
- * One poll of Hacker News. See README.md for the steps, the state they keep and the rules they
- * apply. A story failing to load is skipped; the list failing, or every story failing, fails the
- * poll. A model failure never does. The poll stops starting work at the deadline, leaving every
- * row it wrote consistent, and the rotation resumes after the last story whose turn finished.
+ * One poll of Hacker News. See README.md for the steps, the requests, the state they keep and
+ * the rules they apply. The official list failing, or no board story being readable, fails the
+ * poll; a search request failing falls back or skips, and a model failure never fails it. The
+ * poll stops starting work at the deadline, leaving every row it wrote consistent.
  */
 export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
   const sampledAt = ctx.now();
   const ids = await topStories(ctx.fetch);
 
-  const ranks = new Map<number, number | null>();
+  const ranks = new Map<number, number>();
   for (let index = 0; index < Math.min(ids.length, config.top); index++) {
     const id = ids[index];
     if (id !== undefined && !ranks.has(id)) ranks.set(id, index + 1);
   }
-  const cursor = await getRow(ctx.state, META, CURSOR_KEY, cursorSchema);
-  const after = cursor?.value.after ?? null;
-  const limit = Math.max(config.top, config.trackLimit);
-  // The board comes first; tracked stories fill the slots it leaves. A tracked story already on
-  // the board takes its turn without a slot, and the rotation stops at the first story with no
-  // slot left, so that story is first next time.
-  const turns: Row<TrackRow>[] = [];
-  for (const row of await rotationRows(ctx.state, after, config.trackLimit)) {
-    if (!ranks.has(row.value.id)) {
-      if (ranks.size >= limit) break;
-      ranks.set(row.value.id, null);
-    }
-    turns.push(row);
-  }
-  const probes = scanWindow(ids, ranks, config, sampledAt);
-  const { seen, gone, attempted } = await readStories(ctx, config, ranks, probes);
-
-  const publishedRows = await ctx.state.list(PUBLISHED, { limit: MAX_PUBLISHED_ROWS });
-  const published = new Map(
-    publishedRows.map((stored) => {
-      const row = readRow(publishedRowSchema, stored, "hn published row");
-      return [row.value.id, row] as const;
-    }),
-  );
-  const rotation = new Map(turns.map((row) => [row.value.id, row]));
+  const tracked = await listRows(ctx.state, TRACK, trackRowSchema);
+  const published = await listRows(ctx.state, PUBLISHED, publishedRowSchema);
+  const { follow, drop } = followed(config, ranks, tracked, published, sampledAt);
+  // The scan leaves out stories it is not the way to read: published ones, and ones that have
+  // been on the board, which are followed while they are fresh.
+  const known = new Set(published.keys());
+  for (const [id, row] of tracked) if (!row.value.belowBoard) known.add(id);
+  const reads = await readAll(ctx, config, ranks, follow, known, sampledAt);
 
   const observed: Observed[] = [];
   const rankedVps: number[] = [];
-  let cutShort = attempted.size < ranks.size;
-  for (const one of seen) {
+  let cutShort = reads.cutShort;
+  for (const one of reads.seen) {
     if (ctx.now() >= ctx.deadline) {
       cutShort = true;
       break;
     }
     if (!scanFilter(one, config, sampledAt)) continue;
-    const watched = await watchedRow(ctx, config, one, published, rotation);
+    const watched = await watchedRow(ctx, config, one, tracked, published);
     if (watched === null) continue;
-    const before = watched.row === null ? [] : toSamples(watched.row.value.samples);
-    const samples = keepSamples(
-      before,
-      { at: sampledAt, rank: one.rank, points: one.story.points, comments: one.story.comments },
-      config,
-    );
-    const sampled = sampledFeatures(samples, one.story.publishedAt, sampledAt, config);
-    if (sampled === undefined) continue;
-    if (sampled.sample.rank !== null && sampled.hasVelocity) rankedVps.push(sampled.sample.vp);
-    observed.push({ ...one, watched, samples, sampled });
+    const seen = observe(one, watched, config);
+    if (seen.rank !== null && seen.sampled.hasVelocity) rankedVps.push(seen.sampled.sample.vp);
+    observed.push(seen);
   }
 
   const activity = activityFactor(rankedVps, config.activity);
@@ -368,21 +494,30 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
     ctx.deadline - ctx.now() - WRITE_RESERVE_MS,
   );
 
-  // A turn is finished once its story was asked for and its row settled: written, moved or dropped
-  // below, or left alone because the story could not be read. A story read but not yet observed
-  // when the deadline came has not finished its turn.
-  const read = new Set(seen.map((one) => one.story.id));
-  const observedIds = new Set(observed.map((one) => one.story.id));
-  const finished = new Set<number>(
-    [...attempted].filter((id) => !observedIds.has(id) && !(cutShort && read.has(id))),
-  );
   const board: Board["stories"] = [];
   let proposed = 0;
   let dropped = 0;
   const refreshable: Observed[] = [];
 
-  for (const id of gone) {
-    if (!rotation.has(id)) continue;
+  // A story found only by the scan that the scan no longer returns has fallen below its floors,
+  // aged past its window or off its page: it is no longer a candidate.
+  const unscanned = [...tracked.values()]
+    .filter(
+      (row) =>
+        row.value.belowBoard &&
+        !ranks.has(row.value.id) &&
+        reads.scanned !== null &&
+        !reads.scanned.has(row.value.id),
+    )
+    .map((row) => row.value.id);
+  // A dead, deleted or missing story, one that aged out or fell past the follow limit, and a scan
+  // candidate no longer returned are not tracked any further.
+  for (const id of new Set([...reads.gone, ...drop, ...unscanned])) {
+    if (ctx.now() >= ctx.deadline) {
+      cutShort = true;
+      break;
+    }
+    if (!tracked.has(id)) continue;
     await ctx.state.delete(TRACK, storyKey(id));
     dropped += 1;
   }
@@ -405,17 +540,19 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
       publishedAt: story.publishedAt,
       samples: one.samples.map(toTuple),
       verdict,
+      heat: round(heat),
     };
     let isPublished = watched.kind === "published";
 
     if (watched.kind === "published") {
-      const written = await ctx.state.put(
-        PUBLISHED,
-        key,
-        { ...fields, proposedAt: watched.row.value.proposedAt },
-        { ifVersion: watched.row.version, expiresAt: expiry(config, sampledAt) },
-      );
-      if (written) refreshable.push(one);
+      const value = { ...fields, proposedAt: watched.row.value.proposedAt };
+      const fresh =
+        !one.appended ||
+        (await ctx.state.put(PUBLISHED, key, value, {
+          ifVersion: watched.row.version,
+          expiresAt: expiry(config, sampledAt),
+        }));
+      if (fresh) refreshable.push(one);
     } else {
       const belowBoard = probeOnly(one);
       const nominated = externalLink(story.url) && verdict?.nominated === true;
@@ -456,12 +593,11 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
             qualifiedAt: sampledAt,
           },
         });
-        await ctx.state.put(
-          PUBLISHED,
-          key,
-          { ...fields, proposedAt: sampledAt },
-          { ifVersion: 0, expiresAt: expiry(config, sampledAt) },
-        );
+        const value = { ...fields, proposedAt: sampledAt };
+        await ctx.state.put(PUBLISHED, key, value, {
+          ifVersion: 0,
+          expiresAt: expiry(config, sampledAt),
+        });
         await ctx.state.delete(TRACK, key);
         isPublished = true;
         if (created) proposed += 1;
@@ -473,12 +609,12 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
           created,
         });
       } else if (
-        sampled.sample.rank === null &&
-        sampled.sample.ageH > config.gates.burst.maxAgeHours
+        one.appended ||
+        watched.row === null ||
+        watched.row.value.belowBoard !== belowBoard ||
+        watched.row.value.verdict?.prompt !== verdict?.prompt ||
+        watched.row.value.verdict?.label !== verdict?.label
       ) {
-        await ctx.state.delete(TRACK, key);
-        dropped += 1;
-      } else {
         await ctx.state.put(
           TRACK,
           key,
@@ -487,7 +623,6 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
         );
       }
     }
-    finished.add(story.id);
     if (one.rank !== null) {
       board.push({
         id: story.id,
@@ -514,19 +649,24 @@ export async function pollHn(ctx: Ctx, config: HnConfig): Promise<PollSummary> {
     if (await refresh(ctx, config, one.story, sampledAt)) revised += 1;
   }
 
-  // The rotation resumes after the last story whose turn finished, with every turn before it.
-  let resume = after;
-  for (const row of turns) {
-    if (!finished.has(row.value.id)) break;
-    resume = storyKey(row.value.id);
-  }
-  await ctx.state.put(META, CURSOR_KEY, { after: resume });
   if (!cutShort) {
-    const value: Board = { at: sampledAt, stories: board.toSorted((a, b) => a.rank - b.rank) };
+    const value: Board = {
+      at: sampledAt,
+      stories: board.toSorted((a, b) => a.rank - b.rank),
+    };
     await ctx.state.put(META, BOARD_KEY, value);
   }
   const summary = { board: board.length, proposed, revised, dropped, cutShort };
-  ctx.log.info("hn.polled", { ...summary, activity, observed: observed.length });
+  ctx.log.info("hn.polled", {
+    ...summary,
+    activity,
+    observed: observed.length,
+    bulkHits: reads.hits,
+    followed: follow.length,
+    followedRead: reads.followedRead,
+    fallbackRequests: reads.fallback,
+    oldestBulkAgeSeconds: reads.oldestAgeSeconds,
+  });
   return summary;
 }
 

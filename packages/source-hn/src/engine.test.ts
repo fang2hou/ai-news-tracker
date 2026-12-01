@@ -127,7 +127,7 @@ test("on the engine, a story is proposed, read, listed, revised after its discus
       siteOrigin: "https://news.example.com",
       timeZone: "UTC",
       llm: () => llm,
-      sources: [hn({ top: 3, trackLimit: 3, productReleases: false })],
+      sources: [hn({ top: 3, bulk: false, productReleases: false })],
       outputs: {},
       routes: [],
     },

@@ -15,10 +15,9 @@ export const PUBLISHED = "published";
 export const READING = "reading";
 export const URLS = "url";
 export const META = "meta";
-export const CURSOR_KEY = "cursor";
 export const BOARD_KEY = "board";
 
-// Story ids zero-padded to a fixed width sort in numeric order, which the rotation walks.
+// Story ids zero-padded to a fixed width sort in numeric order.
 const ID_WIDTH = 12;
 
 export function storyKey(id: number): string {
@@ -34,6 +33,8 @@ const epochMs = z.int().nonnegative();
 
 // A sample stored as `[at, rank, points, comments]`, rank null off the board.
 const sampleTuple = z.tuple([epochMs, z.int().positive().nullable(), count, count]);
+
+const heatValue = z.number().min(0).max(100);
 
 const verdictSchema = z.strictObject({
   label: z.enum(RELEVANCE),
@@ -51,6 +52,8 @@ const storyFields = {
   publishedAt: epochMs,
   samples: z.array(sampleTuple),
   verdict: verdictSchema.nullable(),
+  // The heat of the newest sample, which ranks the stories followed off the board.
+  heat: heatValue.default(0),
 };
 
 // A story being watched before it qualifies.
@@ -84,24 +87,23 @@ export type ReadingRow = z.infer<typeof readingRowSchema>;
 
 export const urlRowSchema = z.strictObject({ id: z.int().positive() });
 
-export const cursorSchema = z.strictObject({
-  // The key of the last tracked story the rotation gave a turn to.
-  after: z.string().nullable(),
-});
+const boardStory = {
+  id: z.int().positive(),
+  title: z.string().min(1),
+  url: z.string().nullable(),
+  discussionUrl: z.string(),
+  points: count,
+  comments: count,
+  heat: heatValue,
+  level: z.enum(HEAT_LEVELS).nullable(),
+};
 
 export const boardSchema = z.strictObject({
   at: epochMs,
   stories: z.array(
     z.strictObject({
-      id: z.int().positive(),
+      ...boardStory,
       rank: z.int().positive(),
-      title: z.string().min(1),
-      url: z.string().nullable(),
-      discussionUrl: z.string(),
-      points: count,
-      comments: count,
-      heat: z.number().min(0).max(100),
-      level: z.enum(HEAT_LEVELS).nullable(),
       relevance: z.enum(RELEVANCE).nullable(),
       // Whether the story has an entry.
       published: z.boolean(),
