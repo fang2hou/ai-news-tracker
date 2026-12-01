@@ -692,6 +692,8 @@ test("a story that leaves the board is followed: sampled off the board, able to 
     h.recording.proposals.map((proposal) => [proposal.key, proposal.facts.gates]),
     [["1", ["G1"]]],
   );
+  // Proposed off the board, it keeps the time it was first seen off it.
+  assert.equal((await publishedRow(h.state, 1))?.leftAt, START + STEP);
 
   // A story that stays quiet off the board is followed until it is a day old, then dropped.
   h.up.set(4, { publishedAt: posted });
@@ -705,6 +707,54 @@ test("a story that leaves the board is followed: sampled off the board, able to 
   assert.equal(aged.dropped, 1);
   assert.equal(await trackRow(h.state, 4), null);
   assert.ok(!h.up.calls.some((url) => url.includes("story_4")));
+});
+
+test("a story records when it was first seen off the board, keeps it while off, and clears it on return, sample or not", async () => {
+  const h = harness({ top: 2, productReleases: false });
+  for (const id of [2, 3]) h.up.set(id);
+  h.up.set(1, { points: 50, comments: 10, publishedAt: START - HOUR, updatedAt: START });
+  const at = async (front: number[], step: number) => {
+    h.up.state.board = front;
+    await h.poll({ at: START + step * STEP });
+    return trackRow(h.state, 1);
+  };
+  assert.equal((await at([1, 2], 0))?.leftAt, null);
+  // Its numbers do not move, so no poll below adds a sample: the time alone is written.
+  const off = await at([2, 3], 1);
+  assert.equal(off?.samples.length, 1);
+  assert.equal(off?.leftAt, START + STEP);
+  assert.equal((await at([2, 3], 2))?.leftAt, START + STEP);
+  const back = await at([1, 2], 3);
+  assert.equal(back?.samples.length, 1);
+  assert.equal(back?.leftAt, null);
+  // Leaving again records the new time.
+  assert.equal((await at([2, 3], 4))?.leftAt, START + 4 * STEP);
+});
+
+test("a published story that leaves the board with no new sample has its time written and listed", async () => {
+  const h = harness({ top: 2, productReleases: false });
+  const posted = START - HOUR;
+  for (const id of [2, 3]) h.up.set(id);
+  h.up.state.board = [1, 2];
+  for (let poll = 0; poll < 4; poll++) {
+    h.up.set(1, { points: 40 + poll * 60, comments: 5 + poll * 30, publishedAt: posted });
+    await h.poll({ at: START + poll * STEP });
+  }
+  assert.equal(h.recording.proposals.length, 1);
+  const before = await publishedRow(h.state, 1);
+  assert.equal(before?.leftAt, null);
+  // The same numbers, stamped before the newest sample: nothing is appended.
+  h.up.set(1, { points: 220, comments: 95, publishedAt: posted, updatedAt: START });
+  h.up.state.board = [2, 3];
+  await h.poll({ at: START + 4 * STEP });
+  const after = await publishedRow(h.state, 1);
+  assert.equal(after?.samples.length, before?.samples.length);
+  assert.equal(after?.leftAt, START + 4 * STEP);
+  assert.equal((await board(h.state))?.left[0]?.leftAt, START + 4 * STEP);
+  h.up.state.board = [1, 2];
+  await h.poll({ at: START + 5 * STEP });
+  assert.equal((await publishedRow(h.state, 1))?.leftAt, null);
+  assert.deepEqual((await board(h.state))?.left, []);
 });
 
 test("the follow limit keeps published stories first, then the hottest, and drops the rest", async () => {
@@ -1039,6 +1089,8 @@ test("the scan below the board finds a first-party release, screens it in a kept
   assert.equal(proposal?.facts.productRelease, true);
   assert.deepEqual(proposal?.facts.gates, []);
   assert.deepEqual(proposal?.tags, ["core"]);
+  // Never on the board, so it never left it.
+  assert.equal((await publishedRow(h.state, launch))?.leftAt, null);
   await h.poll({ at: start + HOUR });
   assert.ok((await trackRow(h.state, 9001)) !== null);
   assert.ok((await trackRow(h.state, 9002)) !== null);
@@ -1259,6 +1311,8 @@ test("each new sample adds to a story's display history, which follows it off th
   assert.equal(left?.id, 1);
   assert.equal(left?.points, 260);
   assert.equal(left?.proposedAt, START + 2 * STEP);
+  assert.equal(left?.leftAt, START + 6 * STEP);
+  assert.equal((await publishedRow(h.state, 1))?.leftAt, START + 6 * STEP);
   assert.deepEqual(
     left?.line,
     (await publishedRow(h.state, 1))?.line.map(([, heat]) => heat),

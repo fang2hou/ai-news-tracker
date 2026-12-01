@@ -66,6 +66,9 @@ const storyFields = {
   // The display history, oldest first. Its newest heat also ranks the stories followed off the
   // board.
   line: z.array(linePoint).max(LINE_POINTS).default([]),
+  // When the story was first seen off the board after being on it; null while it is on the
+  // board or has never been on it. Rows stored before the field read as null.
+  leftAt: epochMs.nullable().default(null),
 };
 
 // A story being watched before it qualifies.
@@ -124,7 +127,13 @@ export const boardSchema = z.strictObject({
     }),
   ),
   // Published stories that have left the board, most recently proposed first.
-  left: z.array(z.strictObject({ ...boardStory, proposedAt: epochMs })),
+  left: z.array(
+    z.strictObject({
+      ...boardStory,
+      proposedAt: epochMs,
+      leftAt: epochMs.nullable().default(null),
+    }),
+  ),
 });
 export type Board = z.infer<typeof boardSchema>;
 

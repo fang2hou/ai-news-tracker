@@ -441,6 +441,16 @@ function observe(one: Seen, watched: Watched, config: HnConfig): Observed {
   return { ...one, watched, samples, appended, sampled };
 }
 
+// The poll's time for a story seen off the board for the first time since it was on it, kept
+// while it stays off, and cleared when it is back. A story never seen on the board has none.
+function leftAtOf(one: Observed, sampledAt: number): number | null {
+  if (one.rank !== null) return null;
+  const row = one.watched.row?.value;
+  if (row === undefined) return null;
+  if (row.leftAt !== null) return row.leftAt;
+  return row.samples.some(([, rank]) => rank !== null) ? sampledAt : null;
+}
+
 const round = (heat: number): number => Math.round(heat * 10) / 10;
 
 const heats = (line: readonly LinePoint[]): number[] => line.map(([, heat]) => heat);
@@ -474,6 +484,7 @@ function leftBoard(
         level: heatLevel(heat, scoring.heatLevels),
         line: heats(row.line),
         proposedAt: row.proposedAt,
+        leftAt: row.leftAt,
       };
     });
 }
@@ -633,18 +644,20 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
       samples: one.samples.map(toTuple),
       verdict,
       line,
+      leftAt: leftAtOf(one, sampledAt),
     };
     let isPublished = watched.kind === "published";
 
     if (watched.kind === "published") {
       const value = { ...fields, proposedAt: watched.row.value.proposedAt };
+      const changed = one.appended || watched.row.value.leftAt !== fields.leftAt;
       const fresh =
-        !one.appended ||
+        !changed ||
         (await ctx.state.put(PUBLISHED, key, value, {
           ifVersion: watched.row.version,
           expiresAt: expiry(config, sampledAt),
         }));
-      if (one.appended && fresh) written.set(story.id, value);
+      if (changed && fresh) written.set(story.id, value);
       if (fresh) refreshable.push(one);
     } else {
       const belowBoard = probeOnly(one);
@@ -708,6 +721,7 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
         one.appended ||
         watched.row === null ||
         watched.row.value.belowBoard !== belowBoard ||
+        watched.row.value.leftAt !== fields.leftAt ||
         watched.row.value.verdict?.prompt !== verdict?.prompt ||
         watched.row.value.verdict?.label !== verdict?.label
       ) {

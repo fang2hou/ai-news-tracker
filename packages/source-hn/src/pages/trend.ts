@@ -1,7 +1,7 @@
 import { entryPath } from "@tracker/engine";
 import type { Delivery, Entry, PageBody, PageContext, SourcePage } from "@tracker/engine";
 import { parse } from "@tracker/kernel";
-import { formatCount, formatDateTime, formatRelativeTime } from "@tracker/locale";
+import { formatCount, formatDateTime, formatMoment, formatRelativeTime } from "@tracker/locale";
 import {
   badge,
   dataTable,
@@ -237,6 +237,16 @@ async function inWaves<T, R>(items: readonly T[], each: (item: T) => Promise<R>)
 
 const DASH = "—";
 
+function leftAtCell(ctx: PageContext, labels: TrendLabels, story: Left): Html {
+  if (story.leftAt === null) return nothing;
+  const time = timeDisplay({
+    iso: new Date(story.leftAt).toISOString(),
+    text: formatMoment(ctx.locale.id, story.leftAt, ctx.timeZone, ctx.now()),
+    title: formatDateTime(ctx.locale.id, story.leftAt, ctx.timeZone),
+  });
+  return html`<span class="cell-note left-at">${fill(labels.left.at, "time", time)}</span>`;
+}
+
 // The stories that left the board and are on the timeline, each with its heat line, drawn grey.
 async function leftSection(ctx: PageContext, labels: TrendLabels, board: Board): Promise<Html> {
   const found = await inWaves(board.left, (story) => lookUp(ctx, story, true));
@@ -246,7 +256,7 @@ async function leftSection(ctx: PageContext, labels: TrendLabels, board: Board):
     caption: labels.left.caption,
     columns: COLUMNS.map((column) => ({ ...column, label: labels.columns[column.key] })),
     rows: listed.map(({ story, entry, deliveries }) => ({
-      rank: nothing,
+      rank: leftAtCell(ctx, labels, story),
       story: storyCell(ctx, labels, story),
       heat: heatCell(labels, story, true),
       qualified: badge(DASH, "muted"),

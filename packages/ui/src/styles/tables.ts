@@ -43,6 +43,7 @@ a:has(> .badge) { text-decoration: none; }
 .board-left thead th { height: 0; padding: 0; border: 0; overflow: hidden; color: transparent; font-size: 0; line-height: 0; }
 .board-left tbody tr:first-child td { border-top: 2px solid var(--ink); }
 .board-left tbody tr:last-child td { border-bottom: 0; }
+.left-at { word-break: keep-all; }
 
 @media (max-width: 720px) {
   .edge-title { margin-top: 0; padding: 1rem 2rem 1rem 0; }
@@ -60,5 +61,7 @@ a:has(> .badge) { text-decoration: none; }
   .cell-list { justify-items: start; }
   .board-left tbody tr:first-child td { border-top: 0; }
   .board-left tbody tr:first-child { border-top: 2px solid var(--ink); }
+  .board-left td.num { grid-column: 1 / -1; }
+  .board-left td.lead { grid-column: 2; }
 }
 `;

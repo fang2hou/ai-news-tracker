@@ -3,7 +3,17 @@ import { test } from "node:test";
 
 import { pulseSchema } from "@tracker/engine";
 
-import { LINE_POINTS, LINE_SLOT_MS, LINE_SPAN_MS, extendLine, lastHeat, pulseOf } from "./state.ts";
+import {
+  LINE_POINTS,
+  LINE_SLOT_MS,
+  LINE_SPAN_MS,
+  boardSchema,
+  extendLine,
+  lastHeat,
+  publishedRowSchema,
+  pulseOf,
+  trackRowSchema,
+} from "./state.ts";
 import type { LinePoint } from "./state.ts";
 
 const MINUTE = 60_000;
@@ -80,4 +90,32 @@ test("a pulse picks at most 48 heats evenly from a display history, keeping both
   assert.equal(pulse.values.at(-1), (LINE_POINTS - 1) % 101);
   assert.equal(pulse.at, SLOT + (LINE_POINTS - 1) * LINE_SLOT_MS);
   assert.ok(pulseSchema.safeParse(pulse).success);
+});
+
+test("rows and boards stored before the left time read it as null, and keep one when stored", () => {
+  const story = {
+    id: 1,
+    title: "Story 1",
+    url: null,
+    publishedAt: SLOT,
+    samples: [],
+    verdict: null,
+    line: [],
+  };
+  assert.equal(trackRowSchema.parse({ ...story, belowBoard: false }).leftAt, null);
+  assert.equal(publishedRowSchema.parse({ ...story, proposedAt: SLOT }).leftAt, null);
+  assert.equal(publishedRowSchema.parse({ ...story, proposedAt: SLOT, leftAt: SLOT }).leftAt, SLOT);
+  const left = {
+    id: 1,
+    title: "Story 1",
+    url: null,
+    discussionUrl: "https://news.ycombinator.com/item?id=1",
+    points: 1,
+    comments: 0,
+    heat: 0,
+    level: null,
+    line: [],
+    proposedAt: SLOT,
+  };
+  assert.equal(boardSchema.parse({ at: SLOT, stories: [], left: [left] }).left[0]?.leftAt, null);
 });
