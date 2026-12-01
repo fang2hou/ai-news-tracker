@@ -190,7 +190,7 @@ Every link shown to a reader comes from a field the program owns. Model prose is
 
 One locale per deployment, given as its pack. It drives the site copy, output labels and the language the model writes in. Documents are stored in that one language; there is no translation stage and no per-language document.
 
-Code, logs, errors and repository documents are English. Reader-facing text comes only from a locale pack or from verbatim source content.
+Code, logs, errors and repository documents are English. Reader-facing text comes only from a locale pack, from a source's own table for terms only that source uses, or from verbatim source content.
 
 A term only one source uses (a changelog's category names, for example) lives in that source's package as a table over every locale, typed so a missing locale fails typecheck. The shared packs hold only text that the site, the outputs or more than one source use.
 
