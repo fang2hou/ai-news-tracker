@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import type { Relevance } from "@tracker/editorial";
 import { entrySchema } from "@tracker/engine";
 import type { GuardedFetch, Llm, PollContext, SourceState } from "@tracker/engine";
 import { manualClock, memorySourceState } from "@tracker/engine/memory";
@@ -13,7 +14,7 @@ import type { Json } from "@tracker/kernel";
 
 import { TOP_STORIES_URL } from "./api.ts";
 import { parseConfig } from "./config.ts";
-import type { HnOptions, Relevance } from "./config.ts";
+import type { HnOptions } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { pollHn } from "./poll.ts";
 import {

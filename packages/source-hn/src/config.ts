@@ -1,11 +1,9 @@
+import { profileSchema } from "@tracker/editorial";
 import { iconPathSchema } from "@tracker/engine";
 import { AppError, isAppError, parse } from "@tracker/kernel";
 import { z } from "zod";
 
 import { PAGE_SIZE } from "./bulk.ts";
-
-export const RELEVANCE = ["core", "adjacent", "unrelated"] as const;
-export type Relevance = (typeof RELEVANCE)[number];
 
 export const HEAT_LEVELS = ["H1", "H2", "H3"] as const;
 export type HeatLevel = (typeof HEAT_LEVELS)[number];
@@ -161,19 +159,7 @@ const configSchema = z.strictObject({
     .prefault({}),
   // What the readers follow. Both prompts name them, so changing either asks every model
   // question again.
-  profile: z
-    .strictObject({
-      topics: z
-        .array(z.string().trim().min(1).max(200))
-        .min(1)
-        .max(20)
-        .default(["AI engineering", "coding agents", "model releases", "developer tools"]),
-      products: z
-        .array(z.string().trim().min(1).max(100))
-        .max(20)
-        .default(["Codex", "Claude", "GLM", "Antigravity"]),
-    })
-    .prefault({}),
+  profile: profileSchema.prefault({}),
 });
 
 export type HnOptions = z.input<typeof configSchema>;

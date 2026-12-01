@@ -249,7 +249,7 @@ Every link shown to a reader comes from a field the program owns. Model prose is
 
 ## Prompts and models
 
-- A prompt lives in its source. Text shared by more than one source (house style, locale writing rules, the editorial rubric) lives in one place and is included by reference.
+- A prompt lives in its source. Text shared by more than one source (house style, locale writing rules, the editorial rubric) lives in one place and is included by reference. The editorial rubric is `@tracker/editorial`: its anchor text, its score schema, the readers' profile it is scored against, and the relevance and importance derived from the scores, which the model never chooses.
 - A prompt's version is a hash of its system text and response schema, shared text included. Editing shared text therefore invalidates every reading that used it, without anyone remembering to bump a constant.
 - Sources ask for a model by role (`deep`, `fast`). The deployment maps roles to providers and fallbacks with `models()` from `llm`, and the engine builds the client from the platform's secrets, egress and clock, since neither the engine nor a platform may import `llm`.
 
@@ -311,6 +311,7 @@ A downstream that runs on another platform adds `platforms/<name>` and `deployme
 ```text
 packages/
   kernel/               errors, ids, time, boundary parsing, text and link safety
+  editorial/            the editorial rubric and the readers' profile that sources judge by
   engine/               vocabulary, contracts, tick/poll/read/deliver handlers, routing and pacing policy
   llm/                  model client and provider adapters
   locale/               packs: site copy, labels, writing rules
@@ -335,10 +336,10 @@ Every source package has the same files: `index.ts` (factory), `config.ts`, `pol
 
 | Package | May import |
 | --- | --- |
-| `kernel` | nothing |
+| `kernel`, `editorial` | nothing |
 | `engine` | `kernel` |
 | `llm`, `locale`, `ui` | `kernel`, `engine` |
-| `source-*` | `kernel`, `engine`, `llm`, `locale`, `ui` |
+| `source-*` | `kernel`, `engine`, `llm`, `locale`, `ui`, `editorial` |
 | `output-*` | `kernel`, `engine`, `locale` |
 | `site` | `kernel`, `engine`, `locale`, `ui` |
 | `platforms/*` | `kernel`, `engine` |

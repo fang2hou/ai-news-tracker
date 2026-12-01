@@ -7,6 +7,7 @@
 | Path | Holds |
 | --- | --- |
 | `packages/kernel` | Errors, boundary parsing, hashing, clock, logger. Imports no workspace package. |
+| `packages/editorial` | The editorial rubric and the readers' profile that more than one source judges by: anchor text, score schema, the derived relevance and importance. Imports no workspace package. |
 | `packages/engine` | Vocabulary, zod schemas for everything stored or queued, source, output and platform contracts, pure policy helpers. |
 | `packages/source-<id>` | One source: everything specific to one upstream. |
 | `packages/output-<id>` | One notification channel adapter. |
@@ -28,10 +29,10 @@ Every source package has the same files in `src/`: `index.ts` (factory), `config
 
 | Package | May import |
 | --- | --- |
-| `kernel` | nothing |
+| `kernel`, `editorial` | nothing |
 | `engine` | `kernel` |
 | `llm`, `locale`, `ui` | `kernel`, `engine` |
-| `source-*` | `kernel`, `engine`, `llm`, `locale`, `ui` |
+| `source-*` | `kernel`, `engine`, `llm`, `locale`, `ui`, `editorial` |
 | `output-*` | `kernel`, `engine`, `locale` |
 | `site` | `kernel`, `engine`, `locale`, `ui` |
 | `platforms/*` | `kernel`, `engine` |

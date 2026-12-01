@@ -291,7 +291,7 @@ What the reader site shows for a story, without knowing it came from Hacker News
 
 A change to either prompt's text or schema shows up as a deliberate diff in the golden hashes in `src/read.test.ts`.
 
-The rubric text lives in `src/prompt.ts` for now. ARCHITECTURE.md puts text that sources share in one place, and the rubric moves there when the submissions source arrives.
+The rubric lives in `@tracker/editorial`, so every source that judges by it shares one text: the anchor text, the score schema, the readers' profile, and the derivation of relevance and importance above. The product-release floor and the lead line that points the rubric at the linked piece stay in this package.
 
 ## State
 

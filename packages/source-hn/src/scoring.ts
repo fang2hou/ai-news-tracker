@@ -1,4 +1,6 @@
-import type { HeatLevel, HnConfig, ProductReleaseGate, Relevance } from "./config.ts";
+import type { Relevance } from "@tracker/editorial";
+
+import type { HeatLevel, HnConfig, ProductReleaseGate } from "./config.ts";
 
 const HOUR_MS = 3_600_000;
 

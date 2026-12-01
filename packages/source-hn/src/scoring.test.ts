@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import type { Relevance } from "@tracker/editorial";
+
 import { parseConfig } from "./config.ts";
-import type { HnConfig, Relevance } from "./config.ts";
+import type { HnConfig } from "./config.ts";
 import {
   activityFactor,
   heatLevel,

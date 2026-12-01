@@ -1,6 +1,7 @@
+import { RELEVANCE } from "@tracker/editorial";
 import { z } from "zod";
 
-import { HEAT_LEVELS, RELEVANCE } from "./config.ts";
+import { HEAT_LEVELS } from "./config.ts";
 
 const count = z.int().nonnegative();
 

@@ -1,3 +1,4 @@
+import { rubricPublishable } from "@tracker/editorial";
 import { documentSchema, promptHash } from "@tracker/engine";
 import type { Block, Document, Entry, ReadContext, ReadOutcome } from "@tracker/engine";
 import {
@@ -17,7 +18,6 @@ import type { Judgment } from "./judgment.ts";
 import { stanceLabel } from "./labels.ts";
 import { deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
 import type { DeepAnswer, Evidence } from "./prompt.ts";
-import { rubricPublishable } from "./rubric.ts";
 import { READING, readRow, readingKey, readingRowSchema, storyKey } from "./state.ts";
 import type { ReadingRow } from "./state.ts";
 import { pageText } from "./text.ts";

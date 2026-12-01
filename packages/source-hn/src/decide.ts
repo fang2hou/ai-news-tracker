@@ -1,3 +1,4 @@
+import { rubricImportance, rubricPublishable } from "@tracker/editorial";
 import { ruleVersion } from "@tracker/engine";
 import type { DecideInput, RuleRef, Tier, VerdictDraft } from "@tracker/engine";
 
@@ -5,7 +6,7 @@ import { HEAT_LEVELS } from "./config.ts";
 import type { HeatLevel, HnConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
-import { productReleaseFloor, rubricImportance, rubricPublishable } from "./rubric.ts";
+import { productReleaseFloor } from "./rubric.ts";
 
 const REVISION = 1;
 

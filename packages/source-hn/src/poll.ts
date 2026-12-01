@@ -1,3 +1,4 @@
+import type { Relevance } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { PollContext, SourceState } from "@tracker/engine";
 import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
@@ -7,7 +8,7 @@ import { discussionUrl, story as readStory, topStories } from "./api.ts";
 import type { Story } from "./api.ts";
 import { PAGE_SIZE, bulkStories, byIdUrl, frontPageUrl, scanUrl } from "./bulk.ts";
 import type { BulkStory } from "./bulk.ts";
-import type { HnConfig, Relevance } from "./config.ts";
+import type { HnConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { relevanceSchema, relevanceSystem } from "./prompt.ts";
 import { judge, selectBatch } from "./relevance.ts";
