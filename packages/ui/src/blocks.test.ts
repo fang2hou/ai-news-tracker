@@ -28,6 +28,24 @@ test("points render their title, labels, texts and notes in order", async () => 
   assert.equal(out.match(/<li>/gu)?.length, 2);
 });
 
+test("a strong item's label is set dark and the others stay light", async () => {
+  const out = await render({
+    kind: "points",
+    items: [
+      { label: "Breaking", text: "Old flag removed", strong: true },
+      { label: "New", text: "New flag", strong: false },
+      { label: "Fixed", text: "A stall" },
+      { text: "Unlabelled but strong", strong: true },
+    ],
+  });
+  assert.match(out, /<span class="point-label point-label-strong">Breaking<\/span>/u);
+  assert.match(out, /<span class="point-label">New<\/span>/u);
+  assert.match(out, /<span class="point-label">Fixed<\/span>/u);
+  // Strong with no label keeps the empty column, still hidden by `:empty`.
+  assert.match(out, /<span class="point-label point-label-strong"><\/span>/u);
+  assert.equal(out.match(/point-label-strong/gu)?.length, 2);
+});
+
 test("points without a title fall back to the locale heading", async () => {
   const out = await render({ kind: "points", items: [{ text: "Only" }] });
   assert.match(out, /<h2>Key points<\/h2>/u);

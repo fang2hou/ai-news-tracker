@@ -109,6 +109,27 @@ const delivery: Delivery = {
 const rejects = (schema: { safeParse(value: unknown): { success: boolean } }, value: unknown) =>
   assert.equal(schema.safeParse(value).success, false);
 
+test("a points item round-trips with and without strong", () => {
+  const withStrong: Document = {
+    ...document,
+    blocks: [
+      {
+        kind: "points",
+        items: [
+          { label: "Breaking", text: "Removed a flag.", strong: true },
+          { label: "Changed", text: "Renamed a flag.", strong: false },
+          { label: "New", text: "Added a flag." },
+        ],
+      },
+    ],
+  };
+  const parsed = documentSchema.parse(withStrong);
+  assert.deepEqual(parsed, withStrong);
+  const [block] = parsed.blocks;
+  assert.ok(block?.kind === "points");
+  assert.equal(Object.hasOwn(block.items[2] ?? {}, "strong"), false);
+});
+
 test("valid rows round-trip unchanged", () => {
   assert.deepEqual(documentSchema.parse(document), document);
   assert.deepEqual(entrySchema.parse(entry), entry);
@@ -225,6 +246,10 @@ test("a delivery carries a skip reason exactly when skipped", () => {
 test("a document keeps to the closed block vocabulary and to http links", () => {
   rejects(documentSchema, { ...document, blocks: [{ kind: "table", rows: [] }] });
   rejects(documentSchema, { ...document, blocks: [{ kind: "points", items: [] }] });
+  rejects(documentSchema, {
+    ...document,
+    blocks: [{ kind: "points", items: [{ text: "x", strong: "yes" }] }],
+  });
   rejects(documentSchema, { ...document, links: { source: "ftp://example.com/x" } });
   rejects(documentSchema, { ...document, links: {} });
   rejects(documentSchema, { ...document, headline: "" });

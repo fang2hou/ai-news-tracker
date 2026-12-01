@@ -10,13 +10,17 @@ export interface BlockCopy {
   readonly quote: string;
 }
 
+// A strong item's label is set dark, so it reads before the others.
+const labelClass = (item: { readonly strong?: boolean }): string =>
+  item.strong === true ? "point-label point-label-strong" : "point-label";
+
 // Items with labels set them in a fixed-width column, so the texts line up.
 function points(block: Extract<Block, { kind: "points" }>, copy: BlockCopy): Html {
   const labelled = block.items.some((item) => item.label !== undefined);
   const items = block.items.map(
     (item) =>
       html`<li>
-        ${labelled ? html`<span class="point-label">${item.label ?? ""}</span>` : nothing}
+        ${labelled ? html`<span class="${labelClass(item)}">${item.label ?? ""}</span>` : nothing}
         <div class="point-body">
           <p class="point-text">${item.text}</p>
           ${item.note === undefined ? nothing : html`<p class="point-note">${item.note}</p>`}

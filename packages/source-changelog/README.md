@@ -123,7 +123,7 @@ github("owner/name", { label?, strategy?, prereleases?, changelogPath?, icon? })
 - **The document:**
   - The headline is the entry's own title ("Claude Code 2.1.333").
   - The summary is next.
-  - Then comes one `points` block, ordered breaking, new, change, fix, keeping at most six points. Each point's label is its category's name and its note is the practical meaning.
+  - Then comes one `points` block, ordered breaking, new, change, fix, keeping at most six points. Each point's label is its category's name and its note is the practical meaning. A breaking point is marked `strong`, so its label reads before the others; no other point is.
   - Last are `quote` blocks. A quote is kept only if it appears in the notes under the shared normalized matcher, and only if the cleaner would leave it unchanged. Quotes are never edited.
   - `links.source` is the watched page, or for a GitHub release its release page (`/releases/tag/<tag>`, or the changelog file for the `changelog` strategy).
 - **Cleaning:** all model prose goes through `cleanModelText` from `@tracker/kernel`, which removes URLs, links, mentions, markup and citation markers.

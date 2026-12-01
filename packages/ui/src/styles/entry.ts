@@ -23,6 +23,7 @@ export const entry = `.edge-label { position: relative; justify-self: start; dis
 .points-labelled li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); column-gap: 1.25rem; align-items: start; }
 .point-label { display: flex; align-items: center; justify-content: center; min-height: 1.75rem; margin-top: 0.125rem; border-radius: 999px; background: var(--wash); color: var(--ink); font-size: 0.8125rem; font-weight: 700; line-height: 1.25rem; text-align: center; }
 .point-label:empty { visibility: hidden; }
+.point-label-strong { background: var(--ink); color: var(--white); }
 .point-text { font-size: 1.1875rem; font-weight: 700; line-height: 2rem; }
 .point-note { margin-top: 0.25rem; color: var(--muted); font-size: 0.9375rem; line-height: 1.625rem; }
 .discussion-summary { margin-top: 0.625rem; font-size: 1rem; line-height: 1.875rem; }
