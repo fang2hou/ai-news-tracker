@@ -61,6 +61,8 @@ export interface GuardedFetchInit {
   readonly body?: string;
   readonly timeoutMs?: number;
   readonly maxBytes?: number;
+  // `follow` by default. A request that carries a credential passes `error`.
+  readonly redirect?: "follow" | "error";
 }
 
 /**
@@ -69,6 +71,13 @@ export interface GuardedFetchInit {
  * (`timeout`), and fails a body larger than the size cap while it is being read
  * (`response_too_large`). A transport failure is `upstream_unavailable`. All of these are
  * `AppError`s. An HTTP error status is not a failure here: the response is returned.
+ *
+ * A redirect is a 301, 302, 303, 307 or 308 with a `Location`; any other response is returned
+ * as it is. With `redirect: "error"` a redirect rejects with `upstream_rejected` before its
+ * target is contacted. Otherwise each hop is followed up to a platform hop limit, past which it
+ * rejects with `upstream_rejected`. A 303, or a 301 or 302 answering a POST, continues as a GET
+ * without a body. A hop to another origin drops the `authorization`, `cookie` and
+ * `proxy-authorization` headers, and they stay dropped for the rest of the chain.
  */
 export type GuardedFetch = (url: string, init?: GuardedFetchInit) => Promise<Response>;
 

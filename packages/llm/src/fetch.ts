@@ -23,6 +23,8 @@ export function sdkFetch(guarded: GuardedFetch, timeoutMs: number): typeof globa
       headers: Object.fromEntries(new Headers(init?.headers)),
       ...(typeof body === "string" ? { body } : {}),
       timeoutMs,
+      // The request carries the provider key, so it must never follow a redirect elsewhere.
+      redirect: "error",
     });
     if (signal === undefined) return response;
     return new Promise<Response>((resolve, reject) => {
