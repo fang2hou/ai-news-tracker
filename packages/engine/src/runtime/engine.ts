@@ -1,0 +1,85 @@
+import { consoleLogger } from "@tracker/kernel";
+
+import type { Deployment, Route } from "../output.ts";
+import type { Platform } from "../platform.ts";
+import { jobSchema } from "../records.ts";
+import type { Job } from "../records.ts";
+import { routeId } from "../routing.ts";
+import { deliver } from "./deliver.ts";
+import { engineTiming } from "./options.ts";
+import type { EngineOptions } from "./options.ts";
+import { poll } from "./poll.ts";
+import { read } from "./read.ts";
+import { asAppError } from "./runtime.ts";
+import type { EngineSource, Runtime } from "./runtime.ts";
+import { tick } from "./tick.ts";
+import { validateDeployment } from "./validate.ts";
+
+export interface Engine {
+  // Called by the platform's scheduler, about once a minute.
+  tick(): Promise<void>;
+  /**
+   * Called by the platform's queue consumer. Resolves once the job is settled in the store,
+   * settled as a failure included, so the platform acknowledges the message. Rejects only when
+   * the queue should deliver the job again: the store, or the queue, could not be reached.
+   */
+  handle(job: Job): Promise<void>;
+}
+
+/**
+ * The engine over one deployment and one platform. The deployment is checked once here, and
+ * anything wrong with it throws `invalid_config` naming the problem.
+ */
+export function createEngine(
+  deployment: Deployment,
+  platform: Platform,
+  options: EngineOptions = {},
+): Engine {
+  validateDeployment(deployment);
+  const timing = engineTiming(options);
+  const log = options.log ?? consoleLogger();
+  const llm = deployment.llm({
+    secrets: platform.secrets,
+    fetch: platform.fetch,
+    clock: platform.clock,
+    log: log.child({ part: "llm" }),
+  });
+  const rt: Runtime = {
+    deployment,
+    platform,
+    timing,
+    log,
+    llm,
+    sources: new Map<string, EngineSource>(deployment.sources.map((source) => [source.id, source])),
+    routes: new Map<string, Route>(deployment.routes.map((route) => [routeId(route), route])),
+  };
+
+  const run = (job: Job): Promise<void> => {
+    if (job.kind === "poll") return poll(rt, job.source);
+    if (job.kind === "read") return read(rt, job.entry);
+    return deliver(rt, job.route);
+  };
+
+  return {
+    tick: () => tick(rt),
+    async handle(job) {
+      const parsed = jobSchema.safeParse(job);
+      if (!parsed.success) {
+        // A message that cannot be read never will be: acknowledge it.
+        log.error("engine.job.invalid");
+        return;
+      }
+      try {
+        await run(parsed.data);
+      } catch (error) {
+        const failure = asAppError(error);
+        log.error("engine.job.redeliver", {
+          job: parsed.data.kind,
+          code: failure.code,
+          message: failure.message,
+        });
+        throw error;
+      }
+    },
+  };
+}
