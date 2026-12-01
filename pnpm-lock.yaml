@@ -273,6 +273,15 @@ importers:
         specifier: workspace:*
         version: link:../kernel
 
+  platforms/memory:
+    dependencies:
+      '@tracker/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@tracker/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+
 packages:
 
   '@ai-sdk/anthropic@4.0.105':
