@@ -22,7 +22,7 @@ test("every icon the composition names is a file in the deployment's assets", ()
 });
 
 test("the app icons and every font file the stylesheet names, in every locale, are assets", () => {
-  for (const path of [ASSETS.appIcon, ASSETS.touchIcon, ASSETS.favicon]) {
+  for (const path of [ASSETS.touchIcon, ASSETS.favicon]) {
     assert.ok(exists(path), path);
   }
   for (const locale of ["ja", "zh-CN", "en"] as const) {

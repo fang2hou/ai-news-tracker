@@ -57,19 +57,7 @@ function openGraphTags(og: OpenGraph): Html {
     <meta name="twitter:description" content="${og.description}" />`;
 }
 
-const MARK = html`<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-  <rect width="32" height="32" rx="8" fill="#444139" />
-  <path
-    d="M6 17h5l2.5-5 4 9 2.5-4H26"
-    fill="none"
-    stroke="#D9B867"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-</svg>`;
-
-/** The whole document: head, skip link, header with navigation, the page's main, footer. */
+/** The whole document: head, skip link, header with navigation, and the page's main. */
 export function documentShell(props: ShellProps): Html {
   const items = props.nav.items.map(
     (item) =>
@@ -97,8 +85,16 @@ export function documentShell(props: ShellProps): Html {
       <body>
         <a class="skip-link" href="#main">${props.skipLink}</a>
         <header class="site-header">
-          <div class="wrap header-inner">
-            <a class="brand" href="/">${MARK}<span>${props.siteName}</span></a>
+          <div class="wrap">
+            <a class="brand" href="/"
+              ><img
+                class="brand-mark"
+                src="${ASSETS.touchIcon}"
+                alt=""
+                width="36"
+                height="36"
+              /><span>${props.siteName}</span></a
+            >
             <nav class="site-nav" aria-label="${props.nav.label}">
               <ul>
                 ${items}
@@ -106,10 +102,7 @@ export function documentShell(props: ShellProps): Html {
             </nav>
           </div>
         </header>
-        <main id="main" class="wrap" tabindex="-1">${props.main}</main>
-        <footer class="site-footer">
-          <div class="wrap"><p>${props.siteName}</p></div>
-        </footer>
+        <main id="main" tabindex="-1">${props.main}</main>
       </body>
     </html>`;
 }

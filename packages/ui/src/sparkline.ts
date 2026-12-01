@@ -25,6 +25,8 @@ export interface SparklineProps {
   readonly steadyWithin?: number;
   readonly width?: number;
   readonly height?: number;
+  // How strongly the line is drawn: `strong` and `normal` in gold, `quiet` in grey.
+  readonly tone?: "strong" | "normal" | "quiet";
 }
 
 export type Trend = "rising" | "steady" | "falling";
@@ -102,15 +104,17 @@ export function sparkline(props: SparklineProps): Html {
   const line =
     values.length > 1
       ? html`<polyline
+          class="spark-line"
           points="${points.join(" ")}"
+          pathLength="1"
           fill="none"
           stroke="currentColor"
-          stroke-width="1.5"
+          stroke-width="2"
           stroke-linejoin="round"
           stroke-linecap="round"
         />`
       : nothing;
-  return html`<span class="sparkline"
+  return html`<span class="sparkline sparkline-${props.tone ?? "normal"}"
     ><svg
       viewBox="0 0 ${String(width)} ${String(height)}"
       width="${String(width)}"
@@ -124,7 +128,8 @@ export function sparkline(props: SparklineProps): Html {
       <circle
         cx="${coordinate(x(last))}"
         cy="${coordinate(y(values[last] ?? 0))}"
-        r="2.5"
+        r="4"
+        class="spark-end"
         fill="currentColor"
       /></svg
   ></span>`;

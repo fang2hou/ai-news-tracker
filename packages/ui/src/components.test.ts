@@ -6,7 +6,7 @@ import { renderToString } from "./html.ts";
 import { displayHost, safeHref } from "./link.ts";
 import { documentShell } from "./shell.ts";
 import type { ShellProps } from "./shell.ts";
-import { tierBadge } from "./tier.ts";
+import { tierMark } from "./tier.ts";
 import { timeDisplay } from "./time.ts";
 import { html } from "./html.ts";
 
@@ -50,7 +50,7 @@ test("an entry card links to its path and escapes its text", async () => {
   );
   assert.doesNotMatch(out, /<script/u);
   assert.match(out, /<a href="\/e\/abc">/u);
-  assert.match(out, /class="tier tier-3">Must read<\/span>/u);
+  assert.match(out, /class="tier-label">Must read<\/span>/u);
   assert.match(out, /<time datetime="2026-01-01T00:00:00.000Z" title="&quot;&gt;&lt;script/u);
   assert.match(out, /class="card"/u);
 });
@@ -70,11 +70,17 @@ test("a featured card without tier or time has no meta line", async () => {
   assert.doesNotMatch(out, /card-meta|card-summary/u);
 });
 
-test("tier badges and times render their text", async () => {
-  assert.equal(
-    await renderToString(tierBadge({ tier: 1, label: "Worth a look" })),
-    `<span class="tier tier-1">Worth a look</span>`,
+test("tier marks and times render their text", async () => {
+  const mark = await renderToString(tierMark({ tier: 1, label: "Worth a look" }));
+  assert.match(mark, /^<span class="tier tier-1"\s*>/u);
+  assert.match(
+    mark,
+    /<span class="signal signal-1" aria-hidden="true"\s*><i><\/i><i><\/i><i><\/i\s*><\/span>/u,
   );
+  assert.match(mark, /<span class="tier-label">Worth a look<\/span>/u);
+  const none = await renderToString(tierMark(null));
+  assert.match(none, /class="signal signal-0"/u);
+  assert.doesNotMatch(none, /tier-label/u);
   assert.equal(
     await renderToString(timeDisplay({ iso: "2026-01-01T00:00:00.000Z", text: "Jan 1" })),
     `<time datetime="2026-01-01T00:00:00.000Z">Jan 1</time>`,
@@ -112,7 +118,8 @@ test("the shell sets language, landmarks, skip link, stylesheet and current page
   assert.match(out, /<header class="site-header">/u);
   assert.match(out, /<nav class="site-nav" aria-label="Main">/u);
   assert.match(out, /<main id="main"[^>]*><h1>Hello<\/h1><\/main>/u);
-  assert.match(out, /<footer class="site-footer">/u);
+  assert.doesNotMatch(out, /<footer/u);
+  assert.match(out, /<img\s+class="brand-mark"\s+src="\/assets\/app\/icon-180.png"\s+alt=""/u);
   assert.match(out, /<link rel="stylesheet" href="\/assets\/site\.abc\.css" \/>/u);
   assert.match(out, /<link rel="canonical" href="https:\/\/news\.example\.org\/" \/>/u);
   assert.match(out, /<a href="\/" aria-current="page"\s*>Timeline<\/a/u);

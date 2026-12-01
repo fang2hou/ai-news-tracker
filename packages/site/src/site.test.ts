@@ -149,7 +149,10 @@ test("timeline cards carry the tier label and a relative time", async () => {
   const store = memoryStore();
   await seed(store, { key: "a", tier: 3, publishedAt: TEST_EPOCH });
   const { body } = await get(site({ store, clock: manualClock(TEST_EPOCH + 3 * HOUR) }), "/");
-  assert.match(body, /<span class="tier tier-3">Must read<\/span>/u);
+  assert.match(
+    body,
+    /<span class="tier tier-3"\s*><span class="signal signal-3"[\s\S]*?<span class="tier-label">Must read<\/span>/u,
+  );
   assert.match(
     body,
     /<time datetime="2026-01-01T00:00:00.000Z" title="[^"]+">3 hours ago<\/time>/u,
@@ -208,7 +211,10 @@ test("the entry page renders the document, its links, times, tier and meta tags"
     /<meta property="article:modified_time" content="2026-01-01T02:00:00.000Z" \/>/u,
   );
   assert.match(body, /<h1>Tool 2\.0 ships<\/h1>/u);
-  assert.match(body, /<span class="tier tier-2">Important<\/span>/u);
+  assert.match(
+    body,
+    /<span class="tier tier-2"\s*><span class="signal signal-2"[\s\S]*?<span class="tier-label">Important<\/span>/u,
+  );
   assert.match(
     body,
     /<dt>Published<\/dt>\s*<dd><time datetime="2026-01-01T00:00:00.000Z">Jan 1, 2026, 12:00 AM<\/time><\/dd>/u,
@@ -239,7 +245,10 @@ test("a first revision shows no updated time, attribution or tier", async () => 
   const id = await seed(store, { key: "plain", publishedAt: null });
   const { body } = await get(site({ store }), `/e/${id}`);
   assert.match(body, /<dt>Published<\/dt>/u);
-  assert.doesNotMatch(body, /<dt>Updated<\/dt>|<dt>Via<\/dt>|article:modified_time|class="tier/u);
+  assert.doesNotMatch(
+    body,
+    /<dt>Updated<\/dt>|<dt>Via<\/dt>|article:modified_time|class="tier-label/u,
+  );
   assert.match(body, /Read the source/u);
 });
 
@@ -269,7 +278,7 @@ test("hostile document text is escaped on the timeline and the entry page", asyn
   const handler = site({ store });
   for (const path of ["/", `/e/${id}`]) {
     const { body } = await get(handler, path);
-    assert.doesNotMatch(body, /<script|<img|onerror=alert\(2\)>/u, path);
+    assert.doesNotMatch(body, /<script|<img src=x|onerror=alert\(2\)>/u, path);
     assert.match(body, /&quot;&gt;&lt;script&gt;alert\(1\)&lt;\/script&gt;/u, path);
   }
 });
@@ -383,7 +392,7 @@ test("the status page says all is healthy when nothing is open", async () => {
   const { response, body } = await get(site(), "/status");
   assert.equal(response.status, 200);
   assert.match(body, /<p class="status-ok">All sources are healthy<\/p>/u);
-  assert.match(body, /<a href="\/status" aria-current="page"/u);
+  assert.doesNotMatch(body, /href="\/status"/u);
 });
 
 test("the status page lists incidents by subject and stage with their code only", async () => {
