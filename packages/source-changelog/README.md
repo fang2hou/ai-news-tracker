@@ -21,7 +21,7 @@ changelog({
       pageUrl: "https://learn.chatgpt.com/docs/changelog",
       parser: "openai",
     }),
-    github("openai/codex", { label: "Codex" }),
+    github("openai/codex", { label: "Codex", icon: "/assets/icons/openai.png" }),
     github("google-gemini/gemini-cli", { label: "Gemini CLI", strategy: "releases" }),
   ],
   pollEveryMinutes: 30, // default
@@ -75,7 +75,7 @@ A release that drops off the page and comes back is below the mark, or its ancho
 Any repository is watched by one line, with no code per project:
 
 ```ts
-github("owner/name", { label?, strategy?, prereleases?, changelogPath? })
+github("owner/name", { label?, strategy?, prereleases?, changelogPath?, icon? })
 ```
 
 | Option | Default | Meaning |
@@ -84,6 +84,7 @@ github("owner/name", { label?, strategy?, prereleases?, changelogPath? })
 | `strategy` | `releases` | How releases are collected (below) |
 | `prereleases` | `false` | Whether prereleases count. Excluded prereleases are still recorded as known, so turning the option on never announces old ones. |
 | `changelogPath` | `CHANGELOG.md` | The changelog file for `tags` and `changelog` |
+| `icon` | None | The project's icon: a path on the reader site such as `/assets/icons/openai.png`. Unset shows the generic tile. |
 
 **Strategies:**
 
@@ -134,6 +135,29 @@ github("owner/name", { label?, strategy?, prereleases?, changelogPath? })
 ### Labels
 
 Reader-facing terms that only this source uses live in this package (`src/labels.ts`), not in `packages/locale`. The record is typed over the engine's `LocaleId` and the category list, so a missing locale or category fails typecheck, and the label is picked by `ctx.locale.id`. A new source should follow the same convention, so that adding a source never means editing the shared catalog.
+
+## Presentation
+
+What the reader site shows for an entry, without knowing it is a release:
+
+- **Origin:** a page's `label` ("Claude Code") or a repository's `owner/name` ("openai/codex"). Its icon is the `icon` option on `page(...)` or `github(...)`, a path on the reader site; unset is the generic tile. A revision carries the current origin, so a changed label or icon reaches the entry with its next revision.
+- **Figure:** the release's version without a leading `v` ("2.1.333", "0.172.0"), when the collector knows one and it fits in 16 characters. A nightly such as `0.73.0-nightly.20261201.g60f8082b1` has none.
+- **Filter label** (`title`): リリース, 发布, Releases.
+- **Why it was selected** (`explain`): a reason row and an impact row, from this package's own labels (`src/labels.ts`). A stale release's verdict names no impact, so its impact comes from the judgment the rule read. A reason or input this rule does not know is left out.
+
+| Row | ja | zh-CN | en |
+| --- | --- | --- | --- |
+| Reason label | 理由 | 原因 | Reason |
+| `release.fresh` | ウォッチ中ツールの新バージョン | 关注的工具发布了新版本 | A new version of a watched tool |
+| `release.undated` | ウォッチ中ツールの新バージョン（ページに日付の記載なし） | 关注的工具发布了新版本（页面未注明日期） | A new version of a watched tool; the page gives no date |
+| `release.stale` | 公開からしばらく経って見つかったリリース | 发布已久，过了时效期才发现 | Found only after its freshness window had passed |
+| Impact label | 影響の大きさ | 影响程度 | Impact |
+| Impact value | `{impact} / 3` | `{impact} / 3` | `{impact} / 3` |
+
+- **Timeline panel** (`panels.timeline`): titled ウォッチ中のツール, 关注的工具 or Watched tools. It lists the watched tools with the latest version seen for each and when it was seen, newest first, at most six, under each watch's current label. It is left out until a release with a figure has been seen. The markup is `figureList` from `@tracker/ui`.
+  - The poll keeps one row per watch in the `latest` partition: the figure, the release date and `seenAt`. The partition holds at most one row per watch ever configured.
+  - The row is written when a new entry with a figure is proposed. An older release published late (dated before the recorded one) does not replace it.
+  - A watch removed from the configuration keeps its row, but the panel no longer shows it.
 
 ## Deciding
 

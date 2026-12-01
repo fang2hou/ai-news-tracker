@@ -3,6 +3,8 @@ export type { BadgeTone } from "./badge.ts";
 export { renderBlock } from "./blocks.ts";
 export type { BlockCopy } from "./blocks.ts";
 export { entryCard } from "./card.ts";
+export { figureList } from "./figure-list.ts";
+export type { FigureListItem } from "./figure-list.ts";
 export type { EntryCardProps } from "./card.ts";
 export { html, nothing, renderToString } from "./html.ts";
 export type { Html } from "./html.ts";
