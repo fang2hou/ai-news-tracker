@@ -5,10 +5,12 @@ import {
   AppError,
   cleanModelText,
   isAppError,
+  pageText,
   parse,
   publicLink,
   sha256Hex,
 } from "@tracker/kernel";
+import type { PageText } from "@tracker/kernel";
 
 import { commentTree, discussionUrl, story as readStory } from "./api.ts";
 import type { Comment, Story } from "./api.ts";
@@ -20,8 +22,6 @@ import { deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
 import type { DeepAnswer, Evidence } from "./prompt.ts";
 import { READING, readRow, readingKey, readingRowSchema, storyKey } from "./state.ts";
 import type { ReadingRow } from "./state.ts";
-import { pageText } from "./text.ts";
-import type { PageText } from "./text.ts";
 
 const HOUR_MS = 3_600_000;
 const MAX_POINTS = 6;

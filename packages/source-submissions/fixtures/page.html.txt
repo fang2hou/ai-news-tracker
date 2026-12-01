@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>How we let a coding agent review its own pull requests &amp; what broke</title>
+    <style>
+      body { font-family: sans-serif; }
+    </style>
+    <script>
+      window.analytics = true;
+    </script>
+  </head>
+  <body>
+    <header><a href="/">Engineering notes</a></header>
+    <nav><a href="/archive">Archive</a> <a href="/about">About</a></nav>
+    <main>
+      <article>
+        <h1>How we let a coding agent review its own pull requests &amp; what broke</h1>
+        <p>For six weeks our team ran an open-source coding agent as the first reviewer on every pull request in a 400k-line TypeScript monorepo.</p>
+        <p>The agent ran <code>pnpm test --changed</code> before it commented, and we measured review latency and escaped defects against the six weeks before.</p>
+        <h2>What we measured</h2>
+        <ul>
+          <li>Median time to first review fell from 5.2 hours to 14 minutes.</li>
+          <li>Escaped defects stayed flat: 11 before, 12 during.</li>
+          <li>Reviewers ignored 38% of the agent's comments, mostly style nits.</li>
+        </ul>
+        <h2>What broke</h2>
+        <p>The agent approved two changes that passed the suite but changed a public API, because the suite had no contract tests. We now block approval when an exported type changes.</p>
+      </article>
+    </main>
+    <footer>Copyright notice and links</footer>
+  </body>
+</html>

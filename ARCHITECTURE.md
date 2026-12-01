@@ -376,7 +376,7 @@ deployments/
   personal/
 ```
 
-Every source package has the same files: `index.ts` (factory), `config.ts`, `poll.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, optional `pages/`, fixtures and a README.
+Every source package has the same files: `index.ts` (factory), `config.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, `poll.ts` when it polls, optional `pages/` and `actions/`, fixtures and a README.
 
 ### Dependency rule
 

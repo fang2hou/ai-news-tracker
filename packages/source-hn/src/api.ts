@@ -1,8 +1,6 @@
 import type { GuardedFetch } from "@tracker/engine";
-import { AppError, isAppError, publicLink } from "@tracker/kernel";
+import { AppError, htmlToText, isAppError, publicLink } from "@tracker/kernel";
 import { z } from "zod";
-
-import { htmlToText } from "./text.ts";
 
 const API = "https://hacker-news.firebaseio.com/v0";
 const MAX_JSON_BYTES = 256 * 1024;
