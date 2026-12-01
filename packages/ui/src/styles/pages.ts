@@ -4,31 +4,8 @@ export const pages = `
 .page-head h1 { font-size: clamp(2.25rem, 6vw, 3.5rem); font-weight: 600; letter-spacing: -0.02em; }
 .lede { margin-top: 0.75rem; color: var(--muted); font-size: 1.125rem; }
 
-.timeline { list-style: none; margin: 0; padding: 0; }
-.timeline > li { border-top: 1px solid var(--line); }
-.timeline > li:first-child { border-top: 0; }
-.timeline > li.lead + li { border-top: 0; }
-.timeline > li.lead { margin-bottom: 2.5rem; }
-.card { padding: 1.5rem 0; }
-.card-title { font-size: 1.25rem; font-weight: 500; }
-.card-title a { color: var(--ink); text-decoration: none; }
-.card-title a:hover { color: var(--gold-ink); text-decoration: underline; }
-.card-summary { margin-top: 0.375rem; color: var(--muted); }
-.card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin-top: 0.75rem; color: var(--muted); font-size: 0.875rem; }
-.card-featured {
-  padding: 2rem 1.5rem;
-  background: var(--highlight);
-  border: 1px solid var(--highlight-line);
-  border-radius: var(--radius);
-}
-@media (min-width: 48rem) { .card-featured { padding: 2.25rem 2rem; } }
-.card-featured .card-title { font-size: clamp(1.75rem, 4.5vw, 2.75rem); font-weight: 600; letter-spacing: -0.02em; }
-.card-featured .card-summary { margin-top: 1rem; color: var(--ink); font-size: 1.125rem; max-width: 46rem; }
-.card-featured .card-meta { margin-top: 1.25rem; }
 
 
-.pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
-.button {
   display: inline-block;
   padding: 0.625rem 1.25rem;
   background: var(--surface);
@@ -38,8 +15,6 @@ export const pages = `
   text-decoration: none;
   font-weight: 500;
 }
-.button:hover { border-color: var(--gold); color: var(--gold-ink); }
-.empty { padding: 3rem 1.5rem; text-align: center; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 
 .back { display: inline-block; margin-bottom: 1.5rem; font-weight: 500; text-decoration: none; }
 .back:hover { text-decoration: underline; }
@@ -118,9 +93,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fo
 .cell-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.375rem; justify-items: start; }
 .cell-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; }
 .cell-note { display: block; margin-top: 0.25rem; color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
-.sparkline { display: inline-block; vertical-align: middle; color: var(--gold-ink); line-height: 0; }
-.sparkline svg { display: block; overflow: visible; }
-.sparkline-empty { color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
 .section-head { margin: 2.5rem 0 1rem; }
 .section-head h2 { font-size: 1.25rem; }
 .section-head p { margin-top: 0.375rem; color: var(--muted); }

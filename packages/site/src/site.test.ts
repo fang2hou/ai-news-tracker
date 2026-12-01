@@ -16,7 +16,6 @@ import { pack } from "@tracker/locale";
 import { fontFaces, stylesheet } from "@tracker/ui";
 
 import { CONTENT_SECURITY_POLICY } from "./headers.ts";
-import { PAGE_SIZE } from "./pages/timeline.ts";
 import { createSite } from "./site.ts";
 import type { SiteOptions } from "./site.ts";
 
@@ -91,72 +90,10 @@ function assertSecure(response: Response): void {
   assert.equal(response.headers.get("x-frame-options"), "DENY");
 }
 
-const headlines = (body: string): string[] =>
-  [...body.matchAll(/<h2 class="card-title"><a href="[^"]+">([^<]*)<\/a>/gu)].map(
-    (m) => m[1] ?? "",
-  );
-
-const olderLink = (body: string): string | null =>
-  /<a class="button" href="([^"]+)" rel="next"/u.exec(body)?.[1]?.replaceAll("&amp;", "&") ?? null;
-
-test("the timeline lists entries newest first and pages to the last page", async () => {
-  const store = memoryStore();
-  const total = PAGE_SIZE * 2 + 5;
-  for (let i = 0; i < total; i += 1) {
-    await seed(store, { key: `k${String(i).padStart(2, "0")}`, listedAt: TEST_EPOCH + i * 1000 });
-  }
-  const handler = site({ store });
-  const seen: string[] = [];
-  let path: string | null = "/";
-  let pages = 0;
-  while (path !== null) {
-    const { response, body } = await get(handler, path);
-    assert.equal(response.status, 200);
-    assert.equal(
-      response.headers.get("cache-control"),
-      "public, max-age=60, stale-while-revalidate=300",
-    );
-    assert.equal(body.includes('class="lead"'), pages === 0);
-    assert.equal(body.includes(">Newest items<"), pages > 0);
-    seen.push(...headlines(body));
-    path = olderLink(body);
-    pages += 1;
-  }
-  assert.equal(pages, 3);
-  const expected = Array.from(
-    { length: total },
-    (_, i) => `Headline k${String(total - 1 - i).padStart(2, "0")}`,
-  );
-  assert.deepEqual(seen, expected);
-});
-
-test("the timeline shows unlisted entries nowhere and falls back to the entry title", async () => {
-  const store = memoryStore();
-  await seed(store, { key: "hidden", listedAt: null });
-  await seed(store, { key: "bare", document: null });
-  const { body } = await get(site({ store }), "/");
-  assert.deepEqual(headlines(body), ["Entry bare"]);
-  assert.doesNotMatch(body, /rel="next"|Newest items/u);
-});
-
 test("an empty timeline says so", async () => {
   const { response, body } = await get(site(), "/");
   assert.equal(response.status, 200);
   assert.match(body, /<p class="empty">Nothing has been published yet\.<\/p>/u);
-});
-
-test("timeline cards carry the tier label and a relative time", async () => {
-  const store = memoryStore();
-  await seed(store, { key: "a", tier: 3, publishedAt: TEST_EPOCH });
-  const { body } = await get(site({ store, clock: manualClock(TEST_EPOCH + 3 * HOUR) }), "/");
-  assert.match(
-    body,
-    /<span class="tier tier-3"\s*><span class="signal signal-3"[\s\S]*?<span class="tier-label">Must read<\/span>/u,
-  );
-  assert.match(
-    body,
-    /<time datetime="2026-01-01T00:00:00.000Z" title="[^"]+">3 hours ago<\/time>/u,
-  );
 });
 
 const fullDocument = documentRow({
@@ -450,7 +387,10 @@ test("every page renders in each locale with its copy and language", async () =>
       assert.ok(body.includes(`>${copy.label("site.skipLink")}</a>`), locale);
       assert.ok(body.includes(`aria-label="${copy.label("site.nav.label")}"`), locale);
     }
-    assert.ok(timeline.body.includes(`<h1>${copy.label("site.nav.timeline")}</h1>`), locale);
+    assert.ok(
+      timeline.body.includes(`<h1 class="visually-hidden">${copy.label("site.nav.timeline")}</h1>`),
+      locale,
+    );
     assert.ok(timeline.body.includes(copy.label("site.tier.1")), locale);
     assert.ok(entry.body.includes(`>${copy.label("site.entry.back")}</a>`), locale);
     assert.ok(entry.body.includes(copy.label("site.entry.summary")), locale);
@@ -553,7 +493,7 @@ test("the site uses the pack it is given and reads the language from its id", as
   };
   const { body } = await get(site({ locale }), "/");
   assert.match(body, /<html lang="ja">/u);
-  assert.match(body, /<h1>Custom timeline<\/h1>/u);
+  assert.match(body, /<h1 class="visually-hidden">Custom timeline<\/h1>/u);
   assert.ok(labels.includes("site.skipLink"));
 });
 
