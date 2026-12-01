@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Clock } from "@tracker/kernel";
-
 import { manualClock } from "../memory/clock.ts";
 import type { ManualClock } from "../memory/clock.ts";
 import type { SourceState } from "../ports.ts";
@@ -20,9 +18,9 @@ type StateTest = (
 const keysOf = (rows: readonly Stored[]): string[] => rows.map((row) => row.key);
 
 /**
- * Every documented rule of `SourceState`, against any implementation. `make` receives the clock
- * that decides expiry, is called once per test, and returns the per-source factory that
- * `Platform.state` is.
+ * Every documented rule of `SourceState`, against any implementation. `make` is called once per
+ * test with the manual clock the suite moves, and returns the per-source factory that
+ * `Platform.state` is. The implementation must read time from that clock, never from the system.
  *
  * Beyond the doc comments it pins down three readings: a row is absent from the instant
  * `now >= expiresAt`; an absent (expired) row counts as missing everywhere, so `ifVersion: 0`
@@ -31,7 +29,7 @@ const keysOf = (rows: readonly Stored[]): string[] => rows.map((row) => row.key)
  */
 export function sourceStateContract(
   name: string,
-  make: (clock: Clock) => SourceStateFactory | Promise<SourceStateFactory>,
+  make: (clock: ManualClock) => SourceStateFactory | Promise<SourceStateFactory>,
 ): void {
   const it: StateTest = (title, body) => {
     test(title, async () => {
