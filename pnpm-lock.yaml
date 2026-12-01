@@ -195,6 +195,9 @@ catalogs:
     ai:
       specifier: 7.0.173
       version: 7.0.173
+    hono:
+      specifier: 4.13.20
+      version: 4.13.20
     oxfmt:
       specifier: 0.81.0
       version: 0.81.0
@@ -284,6 +287,18 @@ importers:
       '@tracker/locale':
         specifier: workspace:*
         version: link:../locale
+
+  packages/ui:
+    dependencies:
+      '@tracker/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@tracker/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      hono:
+        specifier: 'catalog:'
+        version: 4.13.20
 
   platforms/cloudflare:
     dependencies:
@@ -750,6 +765,10 @@ packages:
     resolution: {integrity: sha512-EKN1vKAMcZ8MlYMpaNuxN6R9yakzH6uajHcHVTqWJzvu5pWw9DyhbP35HH8MVBQ+dZjAfDxk+A8NiR9KWaXiyQ==}
     engines: {node: '>=18.0.0'}
 
+  hono@4.13.20:
+    resolution: {integrity: sha512-xo6gecEJQ+CjTtOUUbcLHE8CdRKMeF4qITe+DT+OhFnSUmZR/ZBa9XavAfiGh4HlukmlaHFdaK4dz5tkTYFNmA==}
+    engines: {node: '>=16.9.0'}
+
   json-schema@0.4.0:
     resolution: {integrity: sha512-es94M3nTIfsEPisRafak+HDLfHXnKBhV3vU5eqPcS3flIWqcxJWgXHXiey3YrpaNsanY5ei1VoYEbOzijuq9BA==}
 
@@ -1044,6 +1063,8 @@ snapshots:
       zod: 4.6.7
 
   eventsource-parser@3.1.1: {}
+
+  hono@4.13.20: {}
 
   json-schema@0.4.0: {}
 
