@@ -2,10 +2,10 @@ import type { Logger } from "@tracker/kernel";
 import { z } from "zod";
 
 import type { Document } from "./document.ts";
-import type { GuardedFetch, LocaleId, LocalePack, Secrets } from "./ports.ts";
+import type { GuardedFetch, LocalePack, Secrets } from "./ports.ts";
 import { slugSchema, tierSchema } from "./records.ts";
 import type { Entry, Tier } from "./records.ts";
-import type { Source } from "./source.ts";
+import type { Llm, LlmDeps, Source } from "./source.ts";
 
 export interface OutputContext {
   now(): number;
@@ -57,15 +57,16 @@ export interface Route {
   readonly dryRun?: boolean;
 }
 
-export interface ModelTarget {
-  readonly provider: string;
-  readonly model: string;
-}
-
 export interface Deployment {
-  readonly locale: LocaleId;
+  // A pack, not an id: the engine hands it to sources and outputs and may not import the packs.
+  readonly locale: LocalePack;
+  // Where the reader site is served, such as `https://news.example.com`.
   readonly siteOrigin: string;
-  readonly models: { readonly deep: readonly ModelTarget[]; readonly fast: readonly ModelTarget[] };
+  // The IANA zone the reader site shows absolute times in.
+  readonly timeZone: string;
+  // Only a deployment may import the model client, so the engine calls this with the platform's
+  // parts instead.
+  readonly llm: (deps: LlmDeps) => Llm;
   // oxlint-disable-next-line typescript/no-explicit-any -- a list of sources with different Facts and Judgment has no other common type: decide() takes them as input
   readonly sources: readonly Source<any, any>[];
   readonly outputs: Readonly<Record<string, Output>>;

@@ -1,19 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type {
-  Deployment,
-  GuardedFetch,
-  GuardedFetchInit,
-  ModelTarget,
-  Secrets,
-} from "@tracker/engine";
+import type { GuardedFetch, GuardedFetchInit, Llm, LlmDeps, Secrets } from "@tracker/engine";
 import { AppError, consoleLogger, createRedactor, isAppError } from "@tracker/kernel";
 import { z } from "zod";
 
-import { createLlm } from "./client.ts";
-import { target } from "./targets.ts";
-import type { LlmTarget } from "./targets.ts";
+import { createLlm, models } from "./client.ts";
+import type { LlmTarget, RoleTargets } from "./targets.ts";
 
 const KEYS: Readonly<Record<string, string>> = {
   OPENROUTER_API_KEY: "sk-or-test-key-0001",
@@ -63,7 +56,8 @@ function failure(status: number, key = KEYS["OPENROUTER_API_KEY"] ?? ""): Respon
 
 function harness(
   replies: readonly Reply[],
-  models: { deep: readonly ModelTarget[]; fast: readonly ModelTarget[] },
+  targets: RoleTargets,
+  build: (deps: LlmDeps) => Llm = (deps) => createLlm({ ...deps, models: targets }),
 ) {
   const calls: Call[] = [];
   const lines: string[] = [];
@@ -82,7 +76,7 @@ function harness(
     redactor: createRedactor(),
     write: (_level, line) => lines.push(line),
   });
-  const llm = createLlm({ models, secrets, fetch, clock, log });
+  const llm = build({ secrets, fetch, clock, log });
   return {
     llm,
     calls,
@@ -206,7 +200,7 @@ test("an authentication failure is logged as an error and falls through", async 
 });
 
 test("a missing secret is a permanent failure of that target only", async () => {
-  const models = {
+  const targets: RoleTargets = {
     deep: [
       {
         provider: "other",
@@ -219,7 +213,7 @@ test("a missing secret is a permanent failure of that target only", async () => 
     ],
     fast,
   };
-  const { llm, calls, lines } = harness([chat('{"title":"t","tier":1}')], models);
+  const { llm, calls, lines } = harness([chat('{"title":"t","tier":1}')], targets);
   assert.equal((await llm.object(ask)).model, "hyper/deep-2");
   assert.equal(calls.length, 1);
   assert.deepEqual(events(lines), [
@@ -262,7 +256,7 @@ test("the deadline covers the whole call and stops further targets", async () =>
 });
 
 test("an Anthropic Messages target sends a bearer token and reads a text answer", async () => {
-  const models = {
+  const targets: RoleTargets = {
     deep: [{ provider: "commandcode-anthropic", model: "claude-sonnet-5-5" }],
     fast,
   };
@@ -279,7 +273,7 @@ test("an Anthropic Messages target sends a bearer token and reads a text answer"
         usage: { input_tokens: 50, output_tokens: 9 },
       }),
     ],
-    models,
+    targets,
   );
   const result = await llm.object(ask);
   assert.deepEqual(result, {
@@ -341,30 +335,36 @@ test("a malformed model list fails at construction", () => {
       fast,
     },
   ];
-  for (const models of cases) {
-    assert.throws(
-      () => harness([], models as { deep: ModelTarget[]; fast: ModelTarget[] }),
-      (error: unknown) => isAppError(error) && error.code === "invalid_config",
-    );
+  for (const targets of cases) {
+    assert.throws(() => harness([], targets as RoleTargets), { code: "invalid_config" });
+    assert.throws(() => models(targets as RoleTargets), { code: "invalid_config" });
   }
 });
 
-test("a deployment declares known and custom targets in its models", async () => {
-  const models: Deployment["models"] = {
+test("a deployment's models() builds the client from the parts the engine passes", async () => {
+  const factory = models({
     deep: [
       { provider: "openrouter", model: "vendor/deep-1" },
-      target({
+      {
         provider: "gateway",
         model: "deep-3",
         api: "openai-compatible",
         baseUrl: "https://llm.example.com/v1",
         secret: "GATEWAY_KEY",
-      }),
+      },
     ],
     fast: [{ provider: "hyper", model: "fast-1" }],
-  };
-  const { llm } = harness([failure(500), chat('{"title":"t","tier":1}')], models);
+  });
+  const { llm, calls } = harness(
+    [failure(500), chat('{"title":"t","tier":1}')],
+    { deep, fast },
+    factory,
+  );
   assert.equal((await llm.object(ask)).model, "gateway/deep-3");
+  assert.deepEqual(
+    calls.map((call) => new URL(call.url).host),
+    ["openrouter.ai", "llm.example.com"],
+  );
 });
 
 test("errors from the guarded fetch keep their code, and an SDK timeout is a timeout", async () => {

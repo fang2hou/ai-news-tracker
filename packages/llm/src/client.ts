@@ -1,6 +1,5 @@
-import type { GuardedFetch, Llm, ModelTarget, Secrets, Usage } from "@tracker/engine";
+import type { Llm, LlmDeps, Usage } from "@tracker/engine";
 import { AppError } from "@tracker/kernel";
-import type { Clock, Logger } from "@tracker/kernel";
 import { generateText, Output } from "ai";
 import type { LanguageModelUsage } from "ai";
 import type { z } from "zod";
@@ -9,16 +8,12 @@ import { classify } from "./errors.ts";
 import { sdkFetch } from "./fetch.ts";
 import { languageModel } from "./providers.ts";
 import { resolveModels } from "./targets.ts";
-import type { ResolvedTarget } from "./targets.ts";
+import type { ResolvedTarget, RoleTargets } from "./targets.ts";
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
 
-export interface LlmOptions {
-  readonly models: { readonly deep: readonly ModelTarget[]; readonly fast: readonly ModelTarget[] };
-  readonly secrets: Secrets;
-  readonly fetch: GuardedFetch;
-  readonly clock: Clock;
-  readonly log: Logger;
+export interface LlmOptions extends LlmDeps {
+  readonly models: RoleTargets;
 }
 
 function usage(reported: LanguageModelUsage): Usage | null {
@@ -94,4 +89,13 @@ export function createLlm(options: LlmOptions): Llm {
       throw last ?? new AppError("internal", `No ${request.role} model target`);
     },
   };
+}
+
+/**
+ * A deployment's `llm`: the client for these targets, which the engine builds from the
+ * platform's parts. The targets are checked here, so a bad one fails when the deployment loads.
+ */
+export function models(targets: RoleTargets): (deps: LlmDeps) => Llm {
+  resolveModels(targets);
+  return (deps) => createLlm({ ...deps, models: targets });
 }

@@ -6,7 +6,6 @@ export type { Standing } from "./outcome.ts";
 export { quietHoursSchema, routeSchema } from "./output.ts";
 export type {
   Deployment,
-  ModelTarget,
   Output,
   OutputContext,
   OutputMessage,
@@ -67,10 +66,12 @@ export type {
 } from "./records.ts";
 export { assertDistinctRoutes, routeId, routesFor } from "./routing.ts";
 export { ruleVersion } from "./rule.ts";
+export { entryUrl } from "./site.ts";
 export type {
   BaseContext,
   DecideInput,
   Llm,
+  LlmDeps,
   PollContext,
   ReadContext,
   ReadOutcome,
