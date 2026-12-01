@@ -11,6 +11,7 @@ import {
 
 import type { ChangelogConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
+import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { categoryLabel } from "./labels.ts";
 import { CATEGORIES, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
@@ -18,6 +19,8 @@ import type { Response } from "./prompt.ts";
 
 const MAX_POINTS = 6;
 const NOTHING = "no_engineer_facing_change";
+const NO_NOTES = "no_release_notes";
+const NO_MODEL = "none";
 const decoder = new TextDecoder();
 
 // The model orders points by how much they matter, so the cap keeps its first six readable ones;
@@ -55,10 +58,26 @@ function quoteBlocks(response: Response, notes: string): { blocks: Block[]; drop
   return { blocks, dropped: response.quotes.length - blocks.length };
 }
 
+// Where a release came from, as the prompt names it and the document links it: a watched page,
+// or a release page on GitHub.
+function describe(config: ChangelogConfig, facts: Facts, entry: Entry) {
+  if (facts.kind === "page") {
+    const watch = config.watch.find((one) => one.kind === "page" && one.id === facts.product);
+    return {
+      product: watch?.label ?? facts.product,
+      surface: facts.surface,
+      source: watch?.kind === "page" ? watch.pageUrl : entry.url,
+    };
+  }
+  const watch = config.watch.find((one) => one.kind === "github" && one.repo === facts.repo);
+  return { product: watch?.label ?? facts.repo, surface: null, source: entry.url };
+}
+
 /**
  * Reads one release: its notes from the blob are the evidence, the model writes the reading,
  * and the program builds the document. The headline is the entry's own title and the only
- * link is the watched page. A release the model finds nothing in for an engineer (impact 0, or
+ * link is the watched page, or the release's page on GitHub. Empty notes are `nothing` without
+ * a model call. A release the model finds nothing in for an engineer (impact 0, or
  * no points) is `nothing`; a reading whose prose the cleaner empties is a model slip and fails
  * as `invalid_response`, so it is read again rather than stored.
  */
@@ -75,12 +94,12 @@ export async function readRelease(
     });
   }
   const notes = decoder.decode(bytes);
-  const watch = config.watch.find((one) => one.id === facts.product);
+  const origin = describe(config, facts, entry);
   const system = systemPrompt(ctx.locale);
   const prompt = releasePrompt({
-    product: watch?.label ?? facts.product,
+    product: origin.product,
     title: entry.title,
-    surface: facts.surface,
+    surface: origin.surface,
     version: facts.version,
     notes,
   });
@@ -88,6 +107,10 @@ export async function readRelease(
     inputHash: await sha256Hex(notes),
     promptHash: await promptHash(system, responseSchema),
   };
+  // A tag with no changelog section has nothing to read; asking a model would only invent.
+  if (notes.trim() === "") {
+    return { kind: "nothing", reason: NO_NOTES, ...hashes, model: NO_MODEL, usage: null };
+  }
   const { value, model, usage } = await ctx.llm.object({
     role: "deep",
     system,
@@ -105,7 +128,7 @@ export async function readRelease(
       details: { key: entry.key, model },
     });
   }
-  const source = publicLink(watch?.pageUrl ?? entry.url);
+  const source = publicLink(origin.source);
   if (source === null) {
     throw new AppError("internal", `The page of ${entry.key} has no public link`);
   }

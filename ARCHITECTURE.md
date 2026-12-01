@@ -192,6 +192,8 @@ One locale per deployment, given as its pack. It drives the site copy, output la
 
 Code, logs, errors and repository documents are English. Reader-facing text comes only from a locale pack or from verbatim source content.
 
+A term only one source uses (a changelog's category names, for example) lives in that source's package as a table over every locale, typed so a missing locale fails typecheck. The shared packs hold only text that the site, the outputs or more than one source use.
+
 ## Reader site
 
 Server-rendered HTML from the same handler on every platform. No client framework and no separate read API.

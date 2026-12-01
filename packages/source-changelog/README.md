@@ -1,6 +1,6 @@
 # @tracker/source-changelog
 
-The source that watches product changelog pages and turns each new release into a judged, summarized entry.
+The source that watches product changelog pages and GitHub repositories and turns each new release into a judged, summarized entry. A release is a release wherever it came from: both collectors produce the same entries, read with the same prompt and judged by the same rule.
 
 ```ts
 changelog({
@@ -21,15 +21,18 @@ changelog({
       pageUrl: "https://learn.chatgpt.com/docs/changelog",
       parser: "openai",
     }),
+    github("openai/codex", { label: "Codex" }),
+    github("google-gemini/gemini-cli", { label: "Gemini CLI", strategy: "releases" }),
   ],
   pollEveryMinutes: 30, // default
   freshHours: 168, // default: how long after its date a release is news
   minRevisionChars: 200, // default: how much of a known release's notes must change to read it again
   dateWindowDays: 14, // default: how far back a dated page is searched for entries published late
+  githubTokenSecret: "GITHUB_TOKEN", // optional: the secret holding a GitHub token
 });
 ```
 
-The options are validated when the source is built; an invalid configuration throws `invalid_config` at startup. Product ids are slugs, unique within the source, and become the entry's tag. Page and fetch URLs must be public `https` addresses.
+The options are validated when the source is built; an invalid configuration throws `invalid_config` at startup. Product ids are slugs, unique within the source, and become the entry's tag. Page and fetch URLs must be public `https` addresses. A repository's `owner/name` in lower case is its entries' tag, and is listed once.
 
 ## What it watches
 
@@ -67,6 +70,50 @@ A release that drops off the page and comes back is below the mark, or its ancho
 - **Isolation:** pages are polled in turn. A failing page is logged and does not stop the others. After the rest have run, the first failure is thrown again with its code (and so its kind), and `details.products` lists every product that failed. Pages the deadline leaves out wait for the next poll.
 - **HTTP errors:** 429 is `rate_limited`, 5xx is `upstream_unavailable`, and any other non-2xx is `upstream_rejected`. Bodies up to 16 MiB are accepted, because the ChatGPT page alone is over 5 MB.
 
+## GitHub projects
+
+Any repository is watched by one line, with no code per project:
+
+```ts
+github("owner/name", { label?, strategy?, prereleases?, changelogPath? })
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `label` | The repository's name | The product name in titles. A release whose own name already contains it keeps that name. |
+| `strategy` | `releases` | How releases are collected (below) |
+| `prereleases` | `false` | Whether prereleases count. Excluded prereleases are still recorded as known, so turning the option on never announces old ones. |
+| `changelogPath` | `CHANGELOG.md` | The changelog file for `tags` and `changelog` |
+
+**Strategies:**
+
+| Strategy | Releases are | Fallback |
+| --- | --- | --- |
+| `releases` | GitHub Releases, newest 20. Drafts are ignored until published. When prereleases do not count and the list holds only prereleases (Codex ships several alphas a day), `releases/latest` supplies the newest stable release. | A repository with no releases at all is read as `tags`, and one with no tags either as `changelog`. These are the predecessor's fallbacks. An empty release list keeps no ETag, so a first release is noticed on the next poll. |
+| `tags` | Tags, newest 20, each with its section of the changelog file (`## 1.2.3` or `## [v1.2.3] - 2026-11-30`, matched without a leading `v`). A tag with no section has empty notes, and reads as `nothing` without a model call. A tag with a semver prerelease suffix is a prerelease. | No tags: the changelog file is read as `changelog` |
+| `changelog` | The version sections of the changelog file. A date in the heading dates the release, and a `-suffix` marks a prerelease. | None. A missing file fails the repository with `not_found`. |
+
+**New versus known:**
+- A release is identified by its tag (or its version in a changelog file). The entry key is `github/<owner>/<name>/<tag>`.
+- Each repository keeps a bounded record of up to 100 known tags in source state.
+- A listed tag that is not known is new.
+- The first poll records every listed tag and proposes only the newest eligible one, and only when it is dated. Tags and undated changelog sections are not proposed on a first poll.
+- A known release still within `freshHours` whose notes change by at least `minRevisionChars` is revised, exactly as on pages. A release whose stored notes were empty (a tag proposed before its changelog section was written) is revised as soon as notes appear, whatever their length.
+- The record and the ETags are written only after every proposal succeeded and every revision was accepted.
+
+**Requests:**
+- **Conditional requests:** every request goes through `ctx.fetch` with the ETag stored for it (`if-none-match`). An unchanged repository answers 304 and nothing else happens.
+- **File content:** a changelog file is fetched as raw content (`application/vnd.github.raw+json`).
+- **Token:** with `githubTokenSecret`, the token is read from secrets and sent only as an `authorization` header, with `redirect: "error"`, so a renamed repository's redirect fails instead of carrying the token elsewhere. The token is never logged and never put in an error. Without a token, requests are unauthenticated and redirects are followed.
+
+**Rate limits.** The source never plans to spend more than half of GitHub's hourly allowance:
+- **Requests per run:** each run may start repositories until it has made half the hourly limit (60 unauthenticated, 5,000 with a token) times its share of an hour (`pollEveryMinutes / 60`, at most 1), between 1 and 300. Unauthenticated, polling every 30 minutes, that is 15 requests a run; polling once a day, 30. A repository already started finishes its two or three requests, so one that needs more than the share still completes.
+- **Rotation:** repositories past a run's share wait for the next run, which starts with the first one left over.
+- **Rate-limit answers:** a 429, or a 403 with `x-ratelimit-remaining: 0`, `retry-after`, or a rate-limit message, is a rate limit. So is a remaining allowance below a quarter of the limit. GitHub then stops for this run, and the reset time (`retry-after`, else `x-ratelimit-reset`, else 15 minutes, never less than a minute) is stored. Later runs skip GitHub until it passes. Pages carry on, and a rate limit is not a source failure.
+- **Failures:** a repository that fails (not found, renamed with a token, private, any HTTP error) does not stop the others. The poll's error names it in `details.products`, the same way a failed page is named.
+
+**Adding a project:** one `github("owner/name")` line, with a `label` when the repository's name is not what readers call it. Use `strategy: "tags"` for a project that tags without writing release notes but keeps a changelog file, and `strategy: "changelog"` for one that only keeps the file. Unauthenticated access shares GitHub's 60-requests-an-hour limit per address, so a deployment on shared infrastructure should set `githubTokenSecret`; any token with public read access is enough.
+
 ## Reading
 
 - The evidence is the release's normalized notes, from the blob, cut to 48,000 characters in the prompt. `inputHash` is the SHA-256 of the notes (equal to `facts.notesHash`). `promptHash` is the engine's `promptHash` over the system text and the response schema.
@@ -77,10 +124,11 @@ A release that drops off the page and comes back is below the mark, or its ancho
   - The summary is next.
   - Then comes one `points` block, ordered breaking, new, change, fix, keeping at most six points. Each point's label is its category's name and its note is the practical meaning.
   - Last are `quote` blocks. A quote is kept only if it appears in the notes under the shared normalized matcher, and only if the cleaner would leave it unchanged. Quotes are never edited.
-  - `links.source` is the watched page.
+  - `links.source` is the watched page, or for a GitHub release its release page (`/releases/tag/<tag>`, or the changelog file for the `changelog` strategy).
 - **Cleaning:** all model prose goes through `cleanModelText` from `@tracker/kernel`, which removes URLs, links, mentions, markup and citation markers.
 - **The `nothing` outcome:** impact 0, or no points at all.
 - **A model slip:** if the model returned points but cleaning leaves no summary or no point, the read fails as `invalid_response` (retryable). It is read again rather than stored as `nothing`.
+- **Empty notes** (a tag with no changelog section): `nothing` with the reason `no_release_notes`, without a model call.
 - **Errors:** model errors pass through unchanged. Missing notes are `not_found`.
 
 ### Labels
@@ -100,7 +148,7 @@ Reader-facing terms that only this source uses live in this package (`src/labels
 
 When an existing parser reads the page, adding it is one `page(...)` line in the deployment: an id, a label, the page URL, a lighter `fetchUrl` if the site serves one, and `surfaces` or `parser` when needed. A page in a new format needs a parser in `src/parsers/` (`parse(text) => Release[]` with an `ordering`), its name in `PARSER_NAMES`, a saved fixture, and tests.
 
-GitHub projects will be added here as a second watch kind (`kind: "github"`), with their own facts kind and state partition beside `page`.
+A GitHub project is one `github(...)` line: see [GitHub projects](#github-projects).
 
 ## Fixtures
 
@@ -109,5 +157,11 @@ GitHub projects will be added here as a second watch kind (`kind: "github"`), wi
 - `claude-code.md`: the header and the three newest releases.
 - `antigravity.md`: the introduction and the three newest releases of each of the five surfaces.
 - `chatgpt.html.txt`: the November list. The `<head>` is reduced to its title, scripts and SVGs are removed, and six entries are kept. Two very large CLI entries (`github-release-452122665` and `github-release-449494076`) are dropped for size. The `.txt` extension keeps the formatter away from it.
+
+`fixtures/github/` holds GitHub REST answers recorded on 2026-12-01, with `assets` emptied and `author` removed:
+- `gemini-cli-releases.json`: stable releases and nightlies mixed.
+- `codex-releases.json` (ten alphas) and `codex-release-latest.json` (the stable release behind them).
+- `claude-code-tags.json` and `claude-code-CHANGELOG.md` (the four newest sections).
+- `not-found.json`.
 
 The poll tests also carry the predecessor's synthetic cases: a re-ordered page, a version gap, an older-only page, a missing surface, and the ChatGPT edited, recent and no-entry pages.

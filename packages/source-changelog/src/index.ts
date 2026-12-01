@@ -1,6 +1,6 @@
 import type { Source } from "@tracker/engine";
 
-import { page, parseConfig } from "./config.ts";
+import { github, page, parseConfig } from "./config.ts";
 import type { ChangelogOptions } from "./config.ts";
 import { decideRelease, releaseRule } from "./decide.ts";
 import { factsSchema } from "./facts.ts";
@@ -11,8 +11,8 @@ import { pollChangelog } from "./poll.ts";
 import { readRelease } from "./read.ts";
 
 /**
- * The changelog source: watches product changelog pages and turns each new release into an
- * entry, read into a document and judged by its impact. Throws `invalid_config` at startup when
+ * The changelog source: watches product changelog pages and GitHub repositories and turns each
+ * new release into an entry, read into a document and judged by its impact. Throws `invalid_config` at startup when
  * the options are invalid.
  */
 export function changelog(options: ChangelogOptions): Source<Facts, Judgment> {
@@ -30,8 +30,14 @@ export function changelog(options: ChangelogOptions): Source<Facts, Judgment> {
   };
 }
 
-export { page };
-export type { ChangelogOptions, PageOptions, Watch } from "./config.ts";
+export { github, page };
+export type {
+  ChangelogOptions,
+  GitHubOptions,
+  GitHubStrategy,
+  PageOptions,
+  Watch,
+} from "./config.ts";
 export type { Facts } from "./facts.ts";
 export type { Judgment } from "./judgment.ts";
 export type { ParserName } from "./parsers/index.ts";

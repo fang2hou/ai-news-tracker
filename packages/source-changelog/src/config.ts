@@ -23,8 +23,29 @@ const pageWatchSchema = z.strictObject({
   parser: z.enum(PARSER_NAMES),
 });
 
+export const GITHUB_STRATEGIES = ["releases", "tags", "changelog"] as const;
+export type GitHubStrategy = (typeof GITHUB_STRATEGIES)[number];
+
+const githubWatchSchema = z.strictObject({
+  kind: z.literal("github"),
+  // `owner/name`, in lower case: GitHub treats both case-insensitively.
+  repo: z
+    .string()
+    .regex(/^[a-z0-9](?:[a-z0-9-]{0,38})\/[a-z0-9._-]{1,100}$/u)
+    .refine((repo) => !/\/\.{1,2}$/u.test(repo), { error: "is not a repository name" }),
+  label: z.string().trim().min(1).max(100),
+  strategy: z.enum(GITHUB_STRATEGIES),
+  prereleases: z.boolean(),
+  // A path inside the repository, used by the `tags` and `changelog` strategies.
+  changelogPath: z
+    .string()
+    .max(255)
+    .regex(/^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[\w.-]+(?:\/[\w.-]+)*$/u),
+});
+
 export type PageWatch = z.infer<typeof pageWatchSchema>;
-export type Watch = PageWatch;
+export type GitHubWatch = z.infer<typeof githubWatchSchema>;
+export type Watch = PageWatch | GitHubWatch;
 
 export interface PageOptions {
   // The product name readers know, used in titles: "Claude Code".
@@ -39,7 +60,7 @@ export interface PageOptions {
 }
 
 /** One watched changelog page. `id` names the product and becomes its entries' tag. */
-export function page(id: string, options: PageOptions): Watch {
+export function page(id: string, options: PageOptions): PageWatch {
   return {
     kind: "page",
     id,
@@ -48,6 +69,31 @@ export function page(id: string, options: PageOptions): Watch {
     fetchUrl: options.fetchUrl ?? options.pageUrl,
     surfaces: [...(options.surfaces ?? [])],
     parser: options.parser ?? "markdown",
+  };
+}
+
+export interface GitHubOptions {
+  // The product name readers know, used in titles. Defaults to the repository's name.
+  readonly label?: string;
+  // `releases` (default): GitHub Releases; with none at all, tags with the changelog file, and
+  // with no tags either, the changelog file. `tags`: tags, each with its section of the
+  // changelog file. `changelog`: the versions in the changelog file.
+  readonly strategy?: GitHubStrategy;
+  // Whether prereleases count as releases. Defaults to no.
+  readonly prereleases?: boolean;
+  // The changelog file for the `tags` and `changelog` strategies. Defaults to `CHANGELOG.md`.
+  readonly changelogPath?: string;
+}
+
+/** One watched GitHub repository, as `owner/name`. Its lower-case name becomes the entries' tag. */
+export function github(repo: string, options: GitHubOptions = {}): GitHubWatch {
+  return {
+    kind: "github",
+    repo: repo.trim().toLowerCase(),
+    label: options.label ?? repo.slice(repo.indexOf("/") + 1),
+    strategy: options.strategy ?? "releases",
+    prereleases: options.prereleases ?? false,
+    changelogPath: options.changelogPath ?? "CHANGELOG.md",
   };
 }
 
@@ -60,11 +106,17 @@ export interface ChangelogOptions {
   readonly minRevisionChars?: number;
   // How many days back a dated page is searched for entries published late.
   readonly dateWindowDays?: number;
+  // The name of the secret that holds a GitHub token. Without one, GitHub is read without
+  // authentication, under a much lower rate limit.
+  readonly githubTokenSecret?: string;
 }
 
 const configSchema = z
   .strictObject({
-    watch: z.array(pageWatchSchema).min(1).max(50),
+    watch: z
+      .array(z.discriminatedUnion("kind", [pageWatchSchema, githubWatchSchema]))
+      .min(1)
+      .max(100),
     pollEveryMinutes: z.number().int().min(5).max(1440).default(30),
     // A documentation changelog may go several days between versions, and the newest version on
     // the page is still the newest there is, so the window is a week rather than a day.
@@ -76,13 +128,22 @@ const configSchema = z
     minRevisionChars: z.number().int().positive().default(200),
     // How many days back a dated page is searched for entries published late.
     dateWindowDays: z.number().int().min(1).max(90).default(14),
+    githubTokenSecret: z.string().min(1).optional(),
   })
-  .refine((config) => new Set(config.watch.map((watch) => watch.id)).size === config.watch.length, {
-    error: "every watched product needs its own id",
-    path: ["watch"],
-  });
+  .refine(
+    (config) => {
+      const names = config.watch.map((watch) => `${watch.kind}:${watchName(watch)}`);
+      return new Set(names).size === names.length;
+    },
+    { error: "every watched product and repository is listed once", path: ["watch"] },
+  );
 
 export type ChangelogConfig = z.infer<typeof configSchema>;
+
+/** The name a watch goes by in logs, errors and state: a page's id, a repository's `owner/name`. */
+export function watchName(watch: Watch): string {
+  return watch.kind === "page" ? watch.id : watch.repo;
+}
 
 export function parseConfig(options: ChangelogOptions): ChangelogConfig {
   try {
