@@ -6,7 +6,6 @@ import { AppError } from "@tracker/kernel";
 import { deliveryId, entryId } from "../ids.ts";
 import { outcomeRank } from "../outcome.ts";
 import type { OutputMessage, Route } from "../output.ts";
-import { releaseAt } from "../quiet.ts";
 import type { DeliveryState, Entry, Job } from "../records.ts";
 import { routeId } from "../routing.ts";
 import type { ReadContext } from "../source.ts";
@@ -26,7 +25,6 @@ import type { Answer, Facts, TestOutput, TestSource } from "./harness.ts";
 const SEEDS = 8;
 const STEPS = 300;
 const CALM_MINUTES = 6 * 60;
-const QUIET = { start: "22:00", end: "06:00", timeZone: "UTC" };
 const TERMINAL: readonly DeliveryState[] = ["sent", "unknown", "failed", "expired"];
 
 function mulberry32(seed: number): () => number {
@@ -132,7 +130,7 @@ async function scenario(seed: number): Promise<void> {
   const maintainer = testOutput("maintainer");
   const routes: Route[] = [
     { from: "hn", to: "news", minTier: 2, paceMinutes: 10, expiresAfterHours: 2 },
-    { from: "hn", to: "alerts", minTier: 3, quiet: QUIET, expiresAfterHours: 6 },
+    { from: "hn", to: "alerts", minTier: 3, expiresAfterHours: 6 },
     { from: "cl", to: "news", minTier: 1, paceMinutes: 3, expiresAfterHours: 12 },
     {
       from: "cl",
@@ -145,7 +143,6 @@ async function scenario(seed: number): Promise<void> {
     },
   ];
   const outputs = { news, alerts };
-  // 21:00 UTC, an hour before the quiet window of hn>alerts.
   const h = harness(
     { sources: [hn, cl], outputs, routes, maintainer },
     { start: TEST_EPOCH - 3 * HOUR },
@@ -314,11 +311,6 @@ async function scenario(seed: number): Promise<void> {
       assert.ok(
         call.tier >= route.minTier,
         `${where("end")}: below the floor on ${delivery.route}`,
-      );
-      assert.equal(
-        releaseAt(call.at, route.quiet),
-        call.at,
-        `${where("end")}: sent in quiet hours`,
       );
     }
     for (const [route, times] of byRoute) {

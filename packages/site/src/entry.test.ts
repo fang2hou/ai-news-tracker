@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { PROMOTE_RULE, routeId } from "@tracker/engine";
-import type { Delivery, EngineStore, Route, Source, Tier, Verdict } from "@tracker/engine";
+import type { Delivery, EngineStore, Source, Tier, Verdict } from "@tracker/engine";
 import { manualClock, memoryStore } from "@tracker/engine/memory";
 import {
   deliveryRow,
@@ -23,15 +23,10 @@ const ORIGIN = "https://news.example.org";
 const MINUTE = 60_000;
 const HOSTILE = `"><script>alert(1)</script><img src=x onerror=alert(2)>`;
 
-// 2026-01-02 12:00 in Tokyo; 23:30 there is inside the quiet hours below.
+// 2026-01-02 12:00 and 23:30 in Tokyo.
 const NOON = Date.UTC(2026, 0, 2, 3, 0);
 const NIGHT = Date.UTC(2026, 0, 2, 14, 30);
-const QUIET = { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" } as const;
 
-const ROUTES: readonly Route[] = [
-  { from: "alpha", to: "news", minTier: 1, quiet: QUIET, expiresAfterHours: 6 },
-  { from: "alpha", to: "ops", minTier: 3, expiresAfterHours: 6 },
-];
 const NEWS = routeId({ from: "alpha", to: "news" });
 const OPS = routeId({ from: "alpha", to: "ops" });
 
@@ -104,7 +99,6 @@ function site(store: EngineStore, now: number, overrides: Partial<SiteOptions> =
     clock: manualClock(now),
     timeZone: "Asia/Tokyo",
     sources: [source(echo)],
-    routes: ROUTES,
     ...overrides,
   });
 }
@@ -213,10 +207,10 @@ test("each notification state reads in the locale's words, with its time where i
   const cases: readonly [string, Seed, number, readonly string[]][] = [
     ["waiting", { tier: 2, deliveries: [{ state: "pending" }] }, NOON, ["Notification: Waiting"]],
     [
-      "held for the night",
+      "waiting at night",
       { tier: 2, deliveries: [{ state: "pending" }] },
       NIGHT,
-      ["Notification: Held for the night", "Sends at: Jan 3, 07:00"],
+      ["Notification: Waiting"],
     ],
     ["sending", { tier: 2, deliveries: [{ state: "sending" }] }, NOON, ["Notification: Waiting"]],
     [
@@ -260,42 +254,18 @@ test("each notification state reads in the locale's words, with its time where i
   }
 });
 
-test("a pending delivery on a route the site does not know is waiting, never held", () => {
+test("a pending delivery is waiting whatever its route, and no delivery is none", () => {
   const pending = deliveryRow({ state: "pending", route: "gone>news" });
-  assert.deepEqual(notificationState([pending], ROUTES, NIGHT), { state: "waiting", at: null });
-  assert.deepEqual(notificationState([], ROUTES, NIGHT), { state: "none", at: null });
+  assert.deepEqual(notificationState([pending]), { state: "waiting", at: null });
+  assert.deepEqual(notificationState([]), { state: "none", at: null });
 });
 
 test("the notification words come from each locale", async () => {
   const store = memoryStore();
   const id = await seed(store, { tier: 1, deliveries: [{ state: "pending" }] });
   for (const [locale, words] of [
-    [
-      "ja",
-      [
-        "この記事が選ばれた理由",
-        "重要度",
-        "注目",
-        "通知",
-        "夜間保留",
-        "送信予定",
-        "公開",
-        "原文を読む",
-      ],
-    ],
-    [
-      "zh-CN",
-      [
-        "为什么选了这篇",
-        "重要程度",
-        "值得一看",
-        "推送",
-        "夜间暂缓",
-        "预计推送",
-        "发布",
-        "阅读原文",
-      ],
-    ],
+    ["ja", ["この記事が選ばれた理由", "重要度", "注目", "通知", "送信待ち", "公開", "原文を読む"]],
+    ["zh-CN", ["为什么选了这篇", "重要程度", "值得一看", "推送", "待推送", "发布", "阅读原文"]],
   ] as const) {
     const { body } = await why(store, id, NIGHT, { locale: pack(locale) });
     for (const word of words) assert.ok(body.includes(word), `${locale}: ${word}`);
@@ -315,14 +285,14 @@ test("hostile explain rows, origins and figures are escaped", async () => {
   assert.match(body, /<dt>&quot;&gt;&lt;script&gt;/u);
 });
 
-test("an entry page without routes or an explain still renders its reasons", async () => {
+test("an entry page without an explain still renders its reasons", async () => {
   const store = memoryStore();
   const id = await seed(store, {
     tier: 2,
     verdicts: [{ outcome: "notify", tier: 2, reasons: ["x"] }],
     deliveries: [{ state: "pending" }],
   });
-  const { status, rows } = await why(store, id, NIGHT, { sources: [source()], routes: [] });
+  const { status, rows } = await why(store, id, NIGHT, { sources: [source()] });
   assert.equal(status, 200);
   assert.deepEqual(rows, ["Importance: Important", "Notification: Waiting"]);
 });

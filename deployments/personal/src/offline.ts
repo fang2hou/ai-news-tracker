@@ -21,8 +21,8 @@ import { SECRETS, composition } from "./composition.ts";
 // answers from what it is given, and made-up secrets. The end-to-end test and the local run both
 // start here.
 
-// Just after the fixtures were saved, at noon in Tokyo: outside the route's quiet hours, and
-// the newest saved releases are still fresh.
+// Just after the fixtures were saved, at noon in Tokyo, while the newest saved releases are still
+// fresh.
 export const OFFLINE_EPOCH = Date.UTC(2026, 11, 1, 3, 0);
 
 export const PAGE_URLS = {

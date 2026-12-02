@@ -11,10 +11,8 @@ import { submissions } from "@tracker/source-submissions";
 // thresholds and the model targets are the predecessor's personal seed
 // (the deleted predecessor repository, tools/local/seed.ts and the defaults it relies on).
 
-// The routes' shared delivery policy: the predecessor's `delivery.min_interval_minutes` and
-// `delivery.quiet_hours`.
+// The routes' shared pacing: the predecessor's `delivery.min_interval_minutes`.
 const PACE_MINUTES = 10;
-const QUIET = { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" } as const;
 
 export const SITE_ORIGIN = "https://ai-news-tracker.fang2hou.com";
 
@@ -112,7 +110,6 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         to: "news",
         minTier: 1,
         paceMinutes: PACE_MINUTES,
-        quiet: QUIET,
         expiresAfterHours: 168,
       },
       // `delivery.expiry_hours.hn`, and the destination's `min_tier`.
@@ -121,7 +118,6 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         to: "news",
         minTier: 1,
         paceMinutes: PACE_MINUTES,
-        quiet: QUIET,
         expiresAfterHours: 6,
       },
       // `delivery.expiry_hours.submission`. Every tier, so a submission published anyway is sent
@@ -131,7 +127,6 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         to: "news",
         minTier: 1,
         paceMinutes: PACE_MINUTES,
-        quiet: QUIET,
         expiresAfterHours: 24,
       },
     ],

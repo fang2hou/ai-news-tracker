@@ -20,7 +20,7 @@ The `personal` deployment runs as one Cloudflare Worker: a cron tick every minut
 | Document | The reader-facing content of a reading, in the deployment locale |
 | Verdict | The outcome of a source's rule over a reading: discard, timeline, or notify at a tier |
 | Output | A notification channel adapter (Discord, Slack) |
-| Route | One source feeding one output, with its own tier floor, pacing, quiet hours and expiry |
+| Route | One source feeding one output, with its own tier floor, pacing and expiry |
 | Delivery | One entry sent on one route to one output |
 | Platform | The infrastructure adapter: stores, queues, secrets, egress, entry points |
 | Deployment | The composition file that wires all of the above |

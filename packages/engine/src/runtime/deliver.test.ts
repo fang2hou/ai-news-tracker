@@ -106,15 +106,14 @@ test("under a burst the oldest low-tier rows expire and stay on the timeline", a
   assert.equal(listed.size, 11);
 });
 
-test("quiet hours hold deliveries and release them in tier order, never counting toward their life", async () => {
+test("deliveries planned at night go out at once, and none waits past its life", async () => {
   const source = testSource("alpha", { pollEveryMinutes: 1 });
   const news = testOutput();
-  const quiet = { start: "23:00", end: "07:00", timeZone: "UTC" };
   const h = harness(
     {
       sources: [source],
       outputs: { news },
-      routes: [{ from: "alpha", to: "news", minTier: 1, quiet, expiresAfterHours: 2 }],
+      routes: [{ from: "alpha", to: "news", minTier: 1, expiresAfterHours: 2 }],
     },
     // 2025-12-31 22:50 UTC.
     { start: TEST_EPOCH - 70 * MINUTE },
@@ -125,39 +124,21 @@ test("quiet hours hold deliveries and release them in tier order, never counting
   assert.deepEqual(sends(news), [["before", -70]]);
 
   await h.minutes(20);
-  for (const [key, tier] of [
-    ["low", 1],
-    ["top", 3],
-    ["mid", 2],
-  ] as const) {
-    source.publish(key).answer(key, notify(tier));
-  }
+  source.publish("late").answer("late", notify(2));
   await h.minutes(1);
-  // Planned at 23:11 with two hours to live, held by the window until 07:00, sent then.
+  // Planned at 23:11 with two hours to live, sent in the same minute.
   const planned = TEST_EPOCH - 49 * MINUTE;
-  const release = TEST_EPOCH + 7 * HOUR;
-  for (const key of ["low", "top", "mid"]) {
-    const entry = await h.entry("alpha", key);
-    const delivery = await h.store.getDelivery(await deliveryId(entry.id, "news"));
-    assert.equal(delivery?.state, "pending", key);
-    assert.equal(delivery?.notBefore, null, key);
-    assert.equal(delivery?.expiresAt, planned + 2 * HOUR, key);
-  }
-
-  h.clock.set(release - MINUTE);
-  await h.tick();
-  await h.drain();
-  assert.equal(news.received.length, 1);
-  await h.minutes(1);
+  const entry = await h.entry("alpha", "late");
+  const delivery = await h.store.getDelivery(await deliveryId(entry.id, "news"));
+  assert.equal(delivery?.state, "sent");
+  assert.equal(delivery?.expiresAt, planned + 2 * HOUR);
   assert.deepEqual(sends(news), [
     ["before", -70],
-    ["top", 420],
-    ["mid", 420],
-    ["low", 420],
+    ["late", -49],
   ]);
 });
 
-function pacedQuiet(
+function paced(
   paceMinutes: number,
   start: number,
 ): { h: Harness; source: TestSource; news: TestOutput } {
@@ -167,16 +148,7 @@ function pacedQuiet(
     {
       sources: [source],
       outputs: { news },
-      routes: [
-        {
-          from: "alpha",
-          to: "news",
-          minTier: 1,
-          paceMinutes,
-          quiet: { start: "23:00", end: "07:00", timeZone: "UTC" },
-          expiresAfterHours: 1,
-        },
-      ],
+      routes: [{ from: "alpha", to: "news", minTier: 1, paceMinutes, expiresAfterHours: 1 }],
     },
     { start },
   );
@@ -185,23 +157,21 @@ function pacedQuiet(
   return { h, source, news };
 }
 
-test("a row planned before the window and held through it is sent after release", async () => {
-  // Planned at 22:50 with an hour to live, paced until 23:20, then held by the window: by 07:00
-  // it has lived ten minutes outside quiet hours.
-  const { h, news } = pacedQuiet(30, TEST_EPOCH - 70 * MINUTE);
+test("a row paced within its life is sent when the pace window ends, at any hour", async () => {
+  // Planned at 22:50 with an hour to live and paced until 23:20.
+  const { h, news } = paced(30, TEST_EPOCH - 70 * MINUTE);
   await h.tick();
   await h.drain();
   await h.minutes(8 * 60 + 15);
   assert.deepEqual(sends(news), [
     ["first", -70],
-    ["second", 420],
+    ["second", -40],
   ]);
 });
 
-test("a row that had already used up its life before the window still expires", async () => {
-  // Planned at 21:00 with an hour to live and paced until midnight: by 07:00 it has lived two
-  // hours outside quiet hours.
-  const { h, news } = pacedQuiet(180, TEST_EPOCH - 3 * HOUR);
+test("a row paced past its life expires when the pace window ends", async () => {
+  // Planned at 21:00 with an hour to live and paced until midnight.
+  const { h, news } = paced(180, TEST_EPOCH - 3 * HOUR);
   await h.tick();
   await h.drain();
   await h.minutes(10 * 60 + 15);
@@ -209,7 +179,26 @@ test("a row that had already used up its life before the window still expires", 
   const second = await h.entry("alpha", "second");
   const delivery = await h.store.getDelivery(await deliveryId(second.id, "news"));
   assert.equal(delivery?.state, "expired");
-  assert.equal(delivery?.updatedAt, TEST_EPOCH + 7 * HOUR);
+  assert.equal(delivery?.updatedAt, TEST_EPOCH);
+});
+
+test("a stored pending row already past its expiry settles as expired without a send", async () => {
+  const news = testOutput("news");
+  const route: Route = { from: "alpha", to: "news", minTier: 1, expiresAfterHours: 2 };
+  const h = harness({ sources: [testSource("alpha")], outputs: { news }, routes: [route] });
+  const row = deliveryRow({
+    route: "alpha>news",
+    output: "news",
+    createdAt: TEST_EPOCH - 3 * HOUR,
+    updatedAt: TEST_EPOCH - 3 * HOUR,
+    expiresAt: TEST_EPOCH - HOUR,
+  });
+  await h.store.insertDelivery(row);
+  await h.handle({ kind: "deliver", route: "alpha>news" });
+  const settled = await h.store.getDelivery(row.id);
+  assert.equal(settled?.state, "expired");
+  assert.equal(settled?.updatedAt, TEST_EPOCH);
+  assert.equal(news.calls.length, 0);
 });
 
 function twoRoutes(

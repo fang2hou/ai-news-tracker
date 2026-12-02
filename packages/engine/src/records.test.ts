@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { documentSchema } from "./document.ts";
 import type { Document } from "./document.ts";
-import { quietHoursSchema, routeSchema } from "./output.ts";
+import { routeSchema } from "./output.ts";
 import {
   deliverySchema,
   entrySchema,
@@ -316,23 +316,13 @@ test("slugs are lowercase words joined by hyphens", () => {
   for (const bad of ["", "HN", "2fast", "a_b", "a>b", "a".repeat(65)]) rejects(slugSchema, bad);
 });
 
-test("routes and quiet hours", () => {
+test("routes", () => {
   const route = { from: "hn", to: "news", minTier: 2, expiresAfterHours: 6 };
   assert.deepEqual(routeSchema.parse(route), route);
-  const full = {
-    ...route,
-    tags: ["ai"],
-    paceMinutes: 10,
-    quiet: { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" },
-    dryRun: true,
-  };
+  const full = { ...route, tags: ["ai"], paceMinutes: 10, dryRun: true };
   assert.deepEqual(routeSchema.parse(full), full);
   rejects(routeSchema, { ...route, minTier: 0 });
   rejects(routeSchema, { ...route, tags: [] });
   rejects(routeSchema, { ...route, expiresAfterHours: 0 });
   rejects(routeSchema, { from: "hn", to: "news", minTier: 2 });
-  rejects(quietHoursSchema, { start: "24:00", end: "07:00", timeZone: "Asia/Tokyo" });
-  rejects(quietHoursSchema, { start: "7:00", end: "08:00", timeZone: "Asia/Tokyo" });
-  rejects(quietHoursSchema, { start: "07:00", end: "07:00", timeZone: "Asia/Tokyo" });
-  rejects(quietHoursSchema, { start: "23:00", end: "07:00", timeZone: "Mars/Olympus" });
 });

@@ -19,7 +19,6 @@ async function planned(entry: Entry, tier: Tier, route: Route, at: number): Prom
     providerMessageId: null,
     lastErrorCode: null,
     notBefore: null,
-    // Quiet hours are left to delivery: they hold the route and never count toward this life.
     expiresAt: at + route.expiresAfterHours * HOUR,
     createdAt: at,
     updatedAt: at,
