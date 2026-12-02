@@ -415,7 +415,7 @@ test("every locale renders the timeline's own words", async () => {
   await seed(store, { key: "row", tier: 1, listedAt: tokyo(2, 8), pulse: [20, 40] });
   const words: Readonly<Record<LocaleId, readonly string[]>> = {
     ja: ["今日の必読", "要点を読む", "すべて", "今日", "勢い ", "Releases（ja）", "注目"],
-    "zh-CN": ["今日必读", "阅读要点", "全部", "今天", "热度 ", "Releases（zh）", "值得一看"],
+    "zh-CN": ["今日必读", "阅读要点", "全部", "今天", "热度 ", "Releases（zh）", "关注"],
     en: [
       "Today’s must-read",
       "Read the key points",
@@ -423,7 +423,7 @@ test("every locale renders the timeline's own words", async () => {
       "Today",
       "Momentum ",
       "Releases",
-      "Worth a look",
+      "Notable",
     ],
   };
   for (const [locale, expected] of Object.entries(words) as [LocaleId, readonly string[]][]) {

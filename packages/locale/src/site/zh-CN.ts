@@ -38,7 +38,7 @@ export const siteZhCN = {
   "site.notify.waiting": "待推送",
   "site.notify.belowFloor": "未达推送标准",
   "site.notify.none": "无",
-  "site.tier.1": "值得一看",
+  "site.tier.1": "关注",
   "site.tier.2": "重要",
   "site.tier.3": "必读",
   "site.status.heading": "运行状态",

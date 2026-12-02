@@ -38,7 +38,7 @@ export const siteEn = {
   "site.notify.waiting": "Waiting",
   "site.notify.belowFloor": "Below the bar",
   "site.notify.none": "None",
-  "site.tier.1": "Worth a look",
+  "site.tier.1": "Notable",
   "site.tier.2": "Important",
   "site.tier.3": "Must read",
   "site.status.heading": "Status",

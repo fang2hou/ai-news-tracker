@@ -265,7 +265,7 @@ test("the notification words come from each locale", async () => {
   const id = await seed(store, { tier: 1, deliveries: [{ state: "pending" }] });
   for (const [locale, words] of [
     ["ja", ["この記事が選ばれた理由", "重要度", "注目", "通知", "送信待ち", "公開", "原文を読む"]],
-    ["zh-CN", ["为什么选了这篇", "重要程度", "值得一看", "推送", "待推送", "发布", "阅读原文"]],
+    ["zh-CN", ["为什么选了这篇", "重要程度", "关注", "推送", "待推送", "发布", "阅读原文"]],
   ] as const) {
     const { body } = await why(store, id, NIGHT, { locale: pack(locale) });
     for (const word of words) assert.ok(body.includes(word), `${locale}: ${word}`);
