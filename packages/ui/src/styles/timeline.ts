@@ -7,7 +7,8 @@
 // drawn, in the page's own colour so it is unseen at rest, and needs no script; the script adds
 // only the hairline once they are stuck. Between the breakpoints the panel keeps a floor wide
 // enough for a whole tool name, and the hero gives back the same width from its end padding, so
-// its text keeps the width it would have had without the floor. Tool names never wrap.
+// its text keeps the width it would have had without the floor. Tool names never wrap, and the
+// panel title shares its first row with the count, wrapping only between phrases if ever.
 export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 780fr) minmax(0, 372fr); gap: 3rem; margin-top: 1.25rem; }
 .top-panel { grid-template-columns: minmax(0, 1fr); }
 .top:not(:has(.board)) { grid-template-columns: minmax(0, 1fr); }
@@ -24,12 +25,12 @@ export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 
 .hero-actions { margin-top: 3rem; }
 .hero-actions .read { min-width: 9.25rem; }
 
-.board { --board-start-padding: 2.75rem; --figure-start-space: 0.5rem; --figure-end-space: 0.5rem; position: relative; display: flex; flex-direction: column; padding: 2.25rem 0 0.875rem var(--board-start-padding); border-radius: 2.5rem 0 0 2.5rem; background: var(--ink); color: var(--white); }
+.board { --board-start-padding: 2.75rem; --figure-start-space: 0.5rem; --figure-end-space: 0.5rem; position: relative; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; column-gap: 1rem; padding: 2.25rem 0 0.875rem var(--board-start-padding); border-radius: 2.5rem 0 0 2.5rem; background: var(--ink); color: var(--white); }
 .board::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; background: var(--ink); }
 .top-panel .board { padding-right: 2.75rem; padding-bottom: 2.25rem; }
-.board-title { padding-right: 4rem; color: var(--gold-3); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
-.board .figure-count { position: absolute; top: 2.25rem; right: 0; color: var(--line); font-size: 0.9375rem; line-height: 1.5rem; }
-.top-panel .board .figure-count { right: 2.75rem; }
+.board > * { grid-column: 1 / -1; }
+.board-title { grid-column: 1; overflow-wrap: normal; word-break: auto-phrase; text-wrap: balance; color: var(--gold-3); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
+.board .figure-count { grid-column: 2; white-space: nowrap; color: var(--line); font-size: 0.9375rem; line-height: 1.5rem; }
 .figure-scroll { position: relative; z-index: 1; flex: 1 1 0; min-height: 0; margin: 0.75rem calc(-1 * var(--figure-end-space)) 0 calc(-1 * var(--figure-start-space)); contain: size; }
 .top-panel .figure-scroll { flex: none; contain: none; }
 .figure-scroll::before, .figure-scroll::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; opacity: 0; pointer-events: none; }
@@ -118,7 +119,7 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
   .hero-actions .read { min-width: 8.75rem; }
   .board, .top-panel .board { --board-radius: 2rem; display: block; margin-top: 1.5rem; padding: 1rem 1.5rem 1.25rem; border-radius: var(--board-radius); corner-shape: squircle; }
   .board::after { content: none; }
-  .board-title { padding-right: 0; font-size: 0.8125rem; line-height: 1.375rem; }
+  .board-title { font-size: 0.8125rem; line-height: 1.375rem; }
   .board .figure-count { display: none; }
   .figure-scroll, .top-panel .figure-scroll { margin: 0.25rem -0.375rem -0.3125rem -0.625rem; contain: none; }
   .figure-scroll::before, .figure-scroll::after { top: 0; bottom: 0; height: auto; }
