@@ -331,7 +331,7 @@ Stop the tail with Ctrl-C when the checks are done. Delete the capture file once
 
 ## Continuous deployment
 
-`.github/workflows/ci.yml` runs three jobs:
+`.github/workflows/ci.yml` runs four jobs:
 
 | Job | Runs on | Does |
 | --- | --- | --- |
@@ -342,7 +342,8 @@ Stop the tail with Ctrl-C when the checks are done. Delete the capture file once
 
 **Deploys.**
 - They run one at a time and are never cancelled: a newer push waits for the running deploy.
-- A rerun of an older run fails before deploying, with a message naming the newer head of `main`: older code over newer `main` could predate the database's newest migration and answer 503. It fails in the check job, before it reaches the `deploy-production` concurrency group, which holds one running and one pending deploy: so a stale rerun never displaces a newer deploy waiting there. To deploy `main` again, start a new run instead: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**).
+- A rerun of an older run never deploys: older code over newer `main` could predate the database's newest migration and answer 503. "Re-run all jobs" fails in the check job. "Re-run failed jobs" may reuse that job's earlier success, so `Deploy to Cloudflare` checks the head of `main` again right before `wrangler deploy` and fails there, with a message naming the newer head.
+- GitHub Actions keeps at most one running and one pending run in each concurrency group (the workflow's group for `main`, and `deploy-production`), and a newly queued run replaces the pending one. So a manual rerun can push out a newer run that was still waiting, which then never deploys. If that happens, or to deploy `main` again for any other reason, start a new run: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**).
 - Without the two secrets the job fails with a message naming them.
 
 **Why previews never run for a pull request.** There is one Worker, so a preview uses the production database, bucket, queues and Worker secrets, and uploading it needs the production Cloudflare token. A preview job on `pull_request` would hand that token to whatever workflow file the pull request's branch carries. And a preview that is unmerged, or out of step with `main`, can advance the production database's migrations ahead of the deployed code, which then answers 503 until `main` catches up. Pull requests therefore run `Verify` only.
