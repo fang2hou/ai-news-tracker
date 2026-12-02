@@ -1,4 +1,4 @@
-import { entryPath, promotedBy, releaseAt, routeId } from "@tracker/engine";
+import { entryPath, promotedBy } from "@tracker/engine";
 import type {
   Delivery,
   Document,
@@ -6,7 +6,6 @@ import type {
   Entry,
   ExplainRow,
   Reading,
-  Route,
   Source,
   Verdict,
 } from "@tracker/engine";
@@ -49,7 +48,6 @@ type AnySource = Source<any, any>;
 export interface EntryDeps {
   readonly store: EngineStore;
   readonly sources: readonly AnySource[];
-  readonly routes: readonly Route[];
 }
 
 export interface Listed {
@@ -86,35 +84,31 @@ export function placingVerdict(entry: Entry, verdicts: readonly Verdict[]): Verd
   );
 }
 
-export type NotificationState = "sent" | "dryRun" | "held" | "waiting" | "belowFloor" | "none";
+export type NotificationState = "sent" | "dryRun" | "waiting" | "belowFloor" | "none";
 
 export interface Notification {
   readonly state: NotificationState;
-  // When it was sent, or when a held one may go out.
+  // When it was sent.
   readonly at: number | null;
 }
 
 const PRECEDENCE: readonly NotificationState[] = [
   "sent",
   "dryRun",
-  "held",
   "waiting",
   "belowFloor",
   "none",
 ];
 
-function notificationOf(delivery: Delivery, routes: readonly Route[], now: number): Notification {
+function notificationOf(delivery: Delivery): Notification {
   switch (delivery.state) {
     case "sent":
       return delivery.dryRun
         ? { state: "dryRun", at: null }
         : { state: "sent", at: delivery.updatedAt };
     case "pending":
-    case "sending": {
-      const route = routes.find((one) => routeId(one) === delivery.route);
-      const release = releaseAt(now, route?.quiet);
-      return release > now ? { state: "held", at: release } : { state: "waiting", at: null };
-    }
+    case "sending":
+      return { state: "waiting", at: null };
     case "skipped":
       return {
         state: delivery.skippedReason === "below_tier" ? "belowFloor" : "none",
@@ -134,14 +128,10 @@ function notificationOf(delivery: Delivery, routes: readonly Route[], now: numbe
 
 /**
  * What became of the entry's notification, from its deliveries: the most advanced state over
- * every route, with the time it was sent or will be released.
+ * every route, with the time it was sent.
  */
-export function notificationState(
-  deliveries: readonly Delivery[],
-  routes: readonly Route[],
-  now: number,
-): Notification {
-  const all = deliveries.map((delivery) => notificationOf(delivery, routes, now));
+export function notificationState(deliveries: readonly Delivery[]): Notification {
+  const all = deliveries.map(notificationOf);
   for (const state of PRECEDENCE) {
     const found = all.filter((one) => one.state === state);
     if (found.length > 0) {
@@ -213,9 +203,7 @@ function why(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {
   if (promoter !== null) {
     explained = [...explained, { label: label("site.entry.promotedBy"), value: promoter.name }];
   }
-  const notification = notificationState(listed.deliveries, deps.routes, ctx.now);
-  const timeLabel =
-    notification.state === "held" ? label("site.entry.sendsAt") : label("site.entry.sentAt");
+  const notification = notificationState(listed.deliveries);
   // Open as served, which a wide screen keeps; the page's script closes it on a narrow one before
   // it is first drawn.
   return html`<details class="why" open>
@@ -232,7 +220,7 @@ function why(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {
         label(`site.notify.${notification.state}`),
         bellIcon,
       )}
-      ${notification.at === null ? nothing : reasonRow(timeLabel, moment(ctx, notification.at, true))}
+      ${notification.at === null ? nothing : reasonRow(label("site.entry.sentAt"), moment(ctx, notification.at, true))}
     </dl>
   </details>`;
 }

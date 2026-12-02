@@ -6,7 +6,7 @@ This page tracks what is built, what is planned, and what is deliberately left o
 
 | Area | Package | Status |
 | --- | --- | --- |
-| Core | `kernel`, `editorial`, `engine`, `llm`, `locale`, `ui`, `site` | Built. The engine runs poll, read and deliver with leases, retries, pacing, quiet hours, incidents and maintainer notices. |
+| Core | `kernel`, `editorial`, `engine`, `llm`, `locale`, `ui`, `site` | Built. The engine runs poll, read and deliver with leases, retries, pacing, incidents and maintainer notices. |
 | Changelog pages and GitHub projects | `source-changelog` | Built. Page diffs (Claude Code, ChatGPT & Codex, Antigravity parsers) and GitHub releases, falling back to tags and the changelog file. |
 | Hacker News | `source-hn` | Built, with its trend board at `/s/hn/trend`, a title screen on the `fast` role, and revisions when a published story runs hotter or its discussion grows. |
 | Reader submissions | `source-submissions` | Built: a passphrase form and an MCP endpoint behind a bearer token. Publishing anyway (`force`) needs a platform that identifies readers. |

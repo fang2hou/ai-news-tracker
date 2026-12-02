@@ -331,24 +331,6 @@ test("createEngine names what is wrong with a deployment", () => {
     deployment({ routes: [route, { ...route, minTier: 3 }] }),
     /Two routes share the id alpha>news/u,
   );
-  rejects(
-    deployment({
-      routes: [{ ...route, quiet: { start: "23:00", end: "23:00", timeZone: "UTC" } }],
-    }),
-    /route alpha>news.*quiet\.end/u,
-  );
-  rejects(
-    deployment({
-      routes: [{ ...route, quiet: { start: "23:00", end: "07:00", timeZone: "Mars/Base" } }],
-    }),
-    /route alpha>news.*time zone/u,
-  );
-  rejects(
-    deployment({
-      routes: [{ ...route, quiet: { start: "25:00", end: "07:00", timeZone: "UTC" } }],
-    }),
-    /route alpha>news.*quiet\.start/u,
-  );
   rejects(deployment({ routes: [{ ...route, expiresAfterHours: 0 }] }), /route alpha>news/u);
   rejects(deployment({ siteOrigin: "news.example.com" }), /siteOrigin/u);
   rejects(deployment({ timeZone: "Mars/Base" }), /time zone "Mars\/Base"/u);

@@ -16,7 +16,6 @@ test("siteParts takes the site's parts from the deployment, the platform and the
   assert.equal(parts.siteOrigin, h.deployment.siteOrigin);
   assert.equal(parts.timeZone, h.deployment.timeZone);
   assert.equal(parts.sources, h.deployment.sources);
-  assert.equal(parts.routes, h.deployment.routes);
   assert.equal(parts.logger, log);
   assert.equal(parts.identify, undefined);
   await h.platform.state("x").put("p", "k", 1);

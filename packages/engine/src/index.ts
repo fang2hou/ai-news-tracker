@@ -4,15 +4,8 @@ export type { Block, Document } from "./document.ts";
 export { deliveryId, entryId, readingId } from "./ids.ts";
 export { outcomeRank, promotes } from "./outcome.ts";
 export type { Standing } from "./outcome.ts";
-export { quietHoursSchema, routeSchema } from "./output.ts";
-export type {
-  Deployment,
-  Output,
-  OutputContext,
-  OutputMessage,
-  QuietHours,
-  Route,
-} from "./output.ts";
+export { routeSchema } from "./output.ts";
+export type { Deployment, Output, OutputContext, OutputMessage, Route } from "./output.ts";
 export type {
   PageBody,
   PageContext,
@@ -37,7 +30,6 @@ export { PROMOTE_RULE, promotedBy } from "./runtime/promote.ts";
 export type { Engine } from "./runtime/engine.ts";
 export { DEFAULT_TIMING } from "./runtime/options.ts";
 export type { EngineOptions, EngineTiming } from "./runtime/options.ts";
-export { releaseAt } from "./quiet.ts";
 export {
   deliverySchema,
   deliveryStateSchema,

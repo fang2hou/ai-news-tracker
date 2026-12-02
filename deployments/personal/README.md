@@ -31,10 +31,10 @@ These values come from the predecessor's `tools/local/seed.ts` and the configura
 | Poll interval | 30 minutes, for pages and repositories alike | Pages every 30 minutes, repositories every 10 |
 | Freshness | 168 hours | `delivery.expiry_hours.changelog` |
 | Revision threshold | 200 characters | `changelog.min_revision_diff_chars` |
-| Route | Tier 1 and up, 10 minutes apart, quiet 23:00–07:00 Asia/Tokyo, expires after 168 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `delivery.quiet_hours`, `expiry_hours.changelog` |
+| Route | Tier 1 and up, 10 minutes apart, expires after 168 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `expiry_hours.changelog` |
 | Hacker News | Every 5 minutes, the top 30, every scoring, gate, relevance, refresh and push threshold at its default (the predecessor's). The search API, `followLimit` and the product-release scan floors are this source's own: see `packages/source-hn/README.md`. | The `hn-top` source (`poll_interval_sec: 300`, `top_n`), `hn.*` and `push.*` defaults. `track_limit` has no equivalent: the rotation it sized is gone. |
-| Hacker News route | Tier 1 and up, 10 minutes apart, quiet 23:00–07:00 Asia/Tokyo, expires after 6 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `delivery.quiet_hours`, `expiry_hours.hn` |
-| Submissions route | Every tier, 10 minutes apart, quiet 23:00–07:00 Asia/Tokyo, expires after 24 hours, **live** | `expiry_hours.submission` |
+| Hacker News route | Tier 1 and up, 10 minutes apart, expires after 6 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `expiry_hours.hn` |
+| Submissions route | Every tier, 10 minutes apart, expires after 24 hours, **live** | `expiry_hours.submission` |
 | Models, both roles | `commandcode` `z-ai/glm-5.3-flash`, then `commandcode` `deepseek/deepseek-v4.1-flash` | Not carried over: the seed's `commandcode` profile used DeepSeek, then Haiku. This order is the personal deployment's own choice. |
 
 The owner still has to decide three things:
@@ -282,7 +282,7 @@ The capture is `wrangler tail --format json` output: one indented JSON object pe
    d1 execute … --command "SELECT e.title, d.route, d.state, d.dry_run, d.tier, d.provider_message_id, d.last_error_code, datetime(d.updated_at / 1000, 'unixepoch') AS at_utc FROM deliveries d JOIN entries e ON e.id = d.entry_id ORDER BY d.updated_at DESC LIMIT 20"
    ```
 
-   Each fresh release has exactly one row, with route `changelog>news`, `dry_run` 0, and state `pending` or `sent`; a `sent` row has a `provider_message_id`. Sends are 10 minutes apart, so five rows take about 50 minutes to all reach `sent`. Between 23:00 and 07:00 Tokyo time (14:00–22:00 UTC) the rows stay `pending` until 07:00. The news channel shows one card in Simplified Chinese per `sent` row.
+   Each fresh release has exactly one row, with route `changelog>news`, `dry_run` 0, and state `pending` or `sent`; a `sent` row has a `provider_message_id`. Sends are 10 minutes apart, so five rows take about 50 minutes to all reach `sent`. The news channel shows one card in Simplified Chinese per `sent` row.
 
    A fresh deployment announces the newest release of each page and repository once, on its first poll, when that release is dated and less than 168 hours old (an older one goes on the timeline only). That is the cold start, and it is intended.
 
@@ -303,7 +303,7 @@ These behaviors could not be verified offline. Record the result of each check i
 | Behavior | Check | Expected |
 | --- | --- | --- |
 | D1 supports `STRICT`, `RETURNING`, upserts with `WHERE`, and partial indexes | The first `worker.ready` lists the applied migrations. `d1 execute … --command "SELECT id FROM tracker_migrations"` | Every migration id, and no `worker.migrate_failed` |
-| `claimNextDelivery` reads `UPDATE … RETURNING` rows from a batch | The delivery rows in step 8.4 | They reach `sent`. Rows stuck in `pending` after `not_before`, outside quiet hours, mean the claim fails. |
+| `claimNextDelivery` reads `UPDATE … RETURNING` rows from a batch | The delivery rows in step 8.4 | They reach `sent`. Rows stuck in `pending` after `not_before` mean the claim fails. |
 | Integers stay integers | `d1 execute … --command "SELECT typeof(published_at), typeof(listed_at), typeof(first_seen_at) FROM entries LIMIT 3"` | `integer` (or `null` for an undated release) |
 | The planner uses the partial indexes | `d1 execute … --command "EXPLAIN QUERY PLAN SELECT id FROM deliveries WHERE route = 'changelog>news' AND state = 'pending' ORDER BY tier DESC, created_at, id LIMIT 1"`, and the same for `SELECT id FROM entries WHERE source = 'changelog' AND wake_at IS NOT NULL AND wake_at <= 0 ORDER BY wake_at, id LIMIT 10` | `USING INDEX deliveries_route_pending`, then `USING INDEX entries_due` |
 | D1 queries per invocation | `grep -ci 'too many\|D1_ERROR' $TAIL` | `0` |
@@ -412,7 +412,7 @@ The `hn` source and its route are part of the deployment.
 ### What it does
 
 - **The source.** `hn({ pollEveryMinutes: 5, top: 30 })` polls every five minutes on the poll queue. One poll makes four requests: the official top list from `hacker-news.firebaseio.com`, then three requests to the search API on `hn.algolia.com` (the front page, the stories it follows after they leave the front page, and the product-release scan). It also makes at most one `fast` model call, the title screen. When the search API fails or lags, up to 30 official requests replace it. A story that qualifies is read like a release: one story request, one page, at most 60 comment requests and one `deep` call.
-- **The route.** `hn>news` takes tier 1 and up, sends 10 minutes apart, holds during quiet hours (23:00–07:00 Tokyo) and expires after 6 hours. It is **live**. It paces apart from `changelog>news`, so a burst of stories never delays a release.
+- **The route.** `hn>news` takes tier 1 and up, sends 10 minutes apart and expires after 6 hours. It is **live**. It paces apart from `changelog>news`, so a burst of stories never delays a release.
 - **The site.** `/s/hn/trend` is the front page with each story's momentum line, then the stories that left the front page. The navigation is 时间线, 热榜 and 投稿; the status page keeps `/status` but is not in the navigation.
 - Both APIs are public and take no key. The source keeps its state in the `source_state` table.
 
@@ -522,7 +522,7 @@ The `submissions` source (`@tracker/source-submissions`) and its route are part 
 - **The source.** It does not poll: entries arrive when someone submits a link.
   - **Reading.** Each submission is read once: one page request through the guarded fetch (1 MiB, 10 s), or one FxTwitter request for an X post, and one `deep` call.
   - **Publishing.** A submission is published and planned on the route when the model does not rate it unrelated to the readers (a `fit` of 0) and its importance is 3 or more. An unrelated submission is declined whatever its importance; anything else below 3 is declined too, with its reasons, and stays readable on the page.
-- **The route**, `submissions>news`. It takes every tier, sends 10 minutes apart, holds during quiet hours (23:00–07:00 Tokyo) and expires after 24 hours (the predecessor's submission expiry). It is **live**.
+- **The route**, `submissions>news`. It takes every tier, sends 10 minutes apart and expires after 24 hours (the predecessor's submission expiry). It is **live**.
 - **The site.**
   - **The page.** `/s/submissions/` (navigation 投稿) shows the form, the criteria, the recent submissions with their review cards, and the MCP panel.
   - **Writes.** The Worker takes POST at `/s/submissions/submit`, `/s/submissions/force` and `/s/submissions/mcp`, behind the write boundary: same-origin form posts only, JSON for MCP, 64 KiB. Every other path answers 405 to a POST.

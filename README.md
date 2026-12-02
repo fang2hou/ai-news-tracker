@@ -44,7 +44,7 @@ Timeline, entry and status pages render on the server and work without JavaScrip
 
 ### `4` Notification channels
 
-Outputs deliver to Discord and Slack. Each route from a source to a channel sets its own tier floor, pacing, quiet hours and expiry, so one busy source never delays another.
+Outputs deliver to Discord and Slack. Each route from a source to a channel sets its own tier floor, pacing and expiry, so one busy source never delays another.
 
 ### `5` Platform-neutral core
 

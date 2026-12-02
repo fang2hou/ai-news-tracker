@@ -25,13 +25,13 @@ Work runs as three job kinds, each on its own queue: `poll {source}`, `read {ent
 A route is `(source, optional tags) → output` with its own policy:
 
 ```ts
-{ from: "hn", to: "news", minTier: 2, paceMinutes: 10, quiet: { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" }, expiresAfterHours: 6 }
+{ from: "hn", to: "news", minTier: 2, paceMinutes: 10, expiresAfterHours: 6 }
 ```
 
 - **Pacing is per route.** A burst on one route never delays another route, including another route to the same output.
 - **A deliver job names a route, not a delivery.** When the route's slot is free, the handler sends the highest tier first, then the oldest. Order never depends on queue arrival.
 - **Never twice.** A delivery is unique per entry and output. `sent` and `unknown` are final. An ambiguous send is never retried and blocks only its own route for one interval.
-- **Quiet hours hold; pacing does not extend life.** Nothing goes out on a route during its quiet hours, wherever its deliveries were planned, and time in quiet hours never counts toward a delivery's life. Time spent waiting behind a burst does, so under a burst the oldest low-tier items expire as notifications and remain on the timeline.
+- **Pacing does not extend life.** Time spent waiting behind a burst counts toward a delivery's life, so under a burst the oldest low-tier items expire as notifications and remain on the timeline.
 - **A route below its tier floor still records a `skipped` delivery with the reason**, so "why was this not sent" has an answer. A later promotion revives a skipped delivery.
 - **Dry run** follows the whole path, claim and pacing included, and stops only before the output call.
 
