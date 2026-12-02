@@ -63,6 +63,8 @@ Root tooling discovers packages by glob. Adding a package changes no root file e
 
 ## Rules
 
+These rules govern the repository `fang2hou/ai-news-tracker-next` itself: its commits, pull requests and content. The `origin` remote tells which repository a checkout is. A repository that builds on a copy of this tree keeps its own rules file for its own identity, content, pull requests and deployments; nothing in it relaxes a rule below for a change made here. The sections above (layout, dependency rule, commands, code) describe the shared code wherever it lives.
+
 - **Public sources only.** No company names, internal hosts, or any email address other than the identity in this repository's git config.
 - **Identity.** Run `git config user.email` before the first commit and stop if it is not the personal address configured for this repository. No co-author or contributor lines.
 - **Pull requests.** Every change goes through one, with a Conventional Commits title in English. Own it until its checks are green, squash-merge it with `gh pr merge --squash --author-email "$(git config user.email)"`, then check the author email of the resulting commit on `main`.
