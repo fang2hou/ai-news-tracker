@@ -39,7 +39,7 @@ const antigravity = (surfaces: string[]): Watch =>
     surfaces,
   });
 const openai = page("chatgpt", {
-  label: "ChatGPT & Codex",
+  label: "Codex",
   pageUrl: OPENAI_PAGE,
   parser: "openai",
 });

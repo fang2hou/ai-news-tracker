@@ -9,6 +9,7 @@ export const base = `:root {
   --line: #d4d1c9;
   --wash: #ebe8e1;
   --board-rule: #5a564c;
+  --board-hover: #36342e;
   --gold-1: #fff9eb;
   --gold-2: #ffecbd;
   --gold-3: #f6da97;
@@ -16,6 +17,10 @@ export const base = `:root {
   --gold-5: #c2a765;
   --gold-6: #aa8c40;
   --gold-wash: #f2e9d3;
+  --reading-warm: #585449;
+  --reading-light: #fffdf6;
+  --reading-gold: #e8d8ad;
+  --reading-grey: #dedbd2;
   --deep: #685218;
   --bg: var(--paper);
   --surface: var(--white);
@@ -24,6 +29,8 @@ export const base = `:root {
   --highlight: var(--gold-1);
   --highlight-line: var(--gold-3);
   --radius: 1.5rem;
+  --row-radius: 0.875rem;
+  --row-overhang: clamp(calc(var(--gutter) - 0.75rem), calc((100cqi - var(--content)) / 2 - 0.75rem), 1rem);
   --content: 75rem;
   --gutter: 1.25rem;
   --inset: max(var(--gutter), calc((100% - var(--content)) / 2));

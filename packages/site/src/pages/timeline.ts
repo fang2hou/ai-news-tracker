@@ -195,16 +195,16 @@ function pulseText(ctx: PageContext): SparklineText {
   };
 }
 
-// The pulse's value with the locale's word around it; the word is shown only on narrow screens.
+// The pulse's value with its localized label for assistive technology.
 function pulseValue(ctx: PageContext, value: number): Html {
   const [before = "", after = ""] = ctx.pack
     .label("site.pulse.value", { value: "\u0000" })
     .split("\u0000");
   return html`<span class="pulse-value"
-    >${before === "" ? nothing : html`<span class="pulse-word">${before}</span>`}<span
+    >${before === "" ? nothing : html`<span class="visually-hidden">${before}</span>`}<span
       class="pulse-number latin"
       >${String(value)}</span
-    >${after === "" ? nothing : html`<span class="pulse-word">${after}</span>`}</span
+    >${after === "" ? nothing : html`<span class="visually-hidden">${after}</span>`}</span
   >`;
 }
 

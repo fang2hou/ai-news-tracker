@@ -452,12 +452,13 @@ test("the trend page shows each story's line and heat, its counts beside their i
   const { ctx } = await seeded("en");
   const found = rows(String((await page.render(ctx, { url: TREND_URL })).html));
   const [first, second] = found;
-  assert.equal(first?.cells["Momentum"], "Momentum falling from 40 to 12 12");
-  assert.equal(second?.cells["Momentum"], "Momentum rising from 40 to 62 62");
+  assert.equal(first?.cells["24-hour trend"], "Momentum falling from 40 to 12 12");
+  assert.equal(second?.cells["24-hour trend"], "Momentum rising from 40 to 62 62");
   assert.match(first?.raw ?? "", /class="sparkline sparkline-quiet sparkline-fit"/u);
   assert.match(second?.raw ?? "", /class="sparkline sparkline-normal sparkline-fit"/u);
   assert.match(first?.raw ?? "", /<span class="rank">1<\/span>/u);
   const raw = (first?.raw ?? "").replace(/\s+/gu, " ");
+  assert.match(raw, /<details class="story" name="trend-story">/u);
   const summary = /<summary>([^]*?)<\/summary>/u.exec(raw)?.[1] ?? assert.fail("no summary");
   assert.equal(text(summary), "Story 101 121 points 41 comments");
   assert.match(summary, /^<span class="story-title" >Story 101<\/span >/u);
@@ -502,14 +503,17 @@ test("on a site mounted under a path, the board's own links are under it", async
   for (const path of local) assert.ok(path.startsWith("/news/"), path);
 });
 
-test("a text post opens to its discussion alone", async () => {
+test("a text post opens to its discussion alone when it has one", async () => {
   const board: Board = {
     at: NOW,
-    stories: [story({ id: 201, url: null, title: "Ask HN: something" }, 1)],
+    stories: [
+      story({ id: 201, url: null, title: "Ask HN: something" }, 1),
+      story({ id: 202, url: null, discussionUrl: "javascript:alert(1)" }, 2),
+    ],
     left: [],
   };
   const { ctx } = await seeded("en", { board });
-  const [row] = rows(String((await page.render(ctx, { url: TREND_URL })).html));
+  const [row, noDestination] = rows(String((await page.render(ctx, { url: TREND_URL })).html));
   assert.ok(row?.cells["Story"]?.startsWith("Ask HN: something 121 points 41 comments"));
   assert.deepEqual(
     [...(row?.raw ?? "").matchAll(/<a class="read ([a-z-]+)" href="([^"]+)"/gu)].map((m) => [
@@ -518,6 +522,8 @@ test("a text post opens to its discussion alone", async () => {
     ]),
     [["read-discussion", "https://news.ycombinator.com/item?id=201"]],
   );
+  assert.match(noDestination?.raw ?? "", /<div class="story">/u);
+  assert.doesNotMatch(noDestination?.raw ?? "", /<details|<a /u);
 });
 
 test("hostile story titles are escaped and a script address is never a link", async () => {
@@ -629,6 +635,7 @@ for (const locale of LOCALES) {
       ],
     );
     for (const row of departed) {
+      assert.match(row.raw, /<details class="story" name="trend-story">/u);
       assert.equal(row.cells[labels.columns.timeline], labels.timeline.listed);
       assert.ok(row.raw.includes('<a class="read read-inside" href="/e/'));
     }

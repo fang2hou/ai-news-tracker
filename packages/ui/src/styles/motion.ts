@@ -23,13 +23,28 @@
 // the navigation fixed to the bottom, so the brand, which draws the header's backdrop there, and
 // the navigation are named instead, and both stay above the gliding title.
 export const motion = `@media (prefers-reduced-motion: no-preference) {
-  .read { transition: background-color 200ms ease-out; }
+  a { transition: color 160ms ease-out, text-decoration-color 160ms ease-out; }
+  .read { transition: background-color 160ms ease-out, color 160ms ease-out; }
+  .pill { transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out; }
   .page-scroll { transition: opacity 180ms ease-out; }
   .figure-scroll::before, .figure-scroll::after { transition: opacity 120ms ease-out; }
-  .figure-arrow { transition: opacity 120ms ease-out; }
+  a.figure-row { transition: color 160ms ease-out; }
+  a.figure-row::before { transition: opacity 160ms ease-out; }
+
+  .data-table td.lead::before { transition: background-color 160ms ease-out; }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .story { interpolate-size: allow-keywords; }
+    .story::details-content { block-size: 0; overflow: clip; transition: block-size 220ms ease-out, content-visibility 220ms allow-discrete; }
+    .story[open]::details-content { block-size: auto; }
+  }
+  .story[open] .read { animation: story-read-in 80ms ease-out 110ms backwards; }
+  .story[open] .read:nth-child(2) { animation-delay: 150ms; }
+  .story[open] .read:nth-child(3) { animation-delay: 190ms; }
+  .story[open] .read:focus-visible { animation: none; }
 
   .row::before { transition: opacity 120ms ease-out; }
   .spark-end { transition: transform 120ms ease-out; }
+  .row code { transition: background-color 120ms ease-out, box-shadow 120ms ease-out; }
 
   .spark-line { stroke-dasharray: 1 1; animation: spark-draw 600ms ease-out backwards; }
   .spark-end { animation: spark-end 160ms ease-out 520ms backwards; }
@@ -93,4 +108,5 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 @keyframes bar-rise { from { transform: scaleY(0.2); } }
 @keyframes card-rise { from { opacity: 0; transform: translateY(6px); visibility: hidden; } }
+@keyframes story-read-in { from { opacity: 0; } }
 `;

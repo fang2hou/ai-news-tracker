@@ -51,6 +51,7 @@ export function latestPanel(config: ChangelogConfig): SourcePanel {
         shown.map(async ({ watch, latest }): Promise<FigureListItem> => ({
           figure: latest.figure,
           label: watch.label,
+          icon: watch.icon,
           time: {
             iso: new Date(latest.seenAt).toISOString(),
             text: formatRelativeTime(ctx.locale.id, latest.seenAt, now),

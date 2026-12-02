@@ -6,6 +6,8 @@
 // screen the brand draws it across the whole header instead: the brand is named in a view
 // transition there, so the backdrop travels in its layer, above a title gliding into the page,
 // and it is opaque because a named brand would leave a blur nothing to blur.
+// The body is an inline-size container, so a row highlight sizes its overhang from the width
+// the page really has, beside a classic scrollbar too; that containment fixes nothing in place.
 export const shell = `:root { --header-h: 4.25rem; --sticky-top: var(--header-h); }
 .skip-link {
   position: absolute;
@@ -38,7 +40,7 @@ export const shell = `:root { --header-h: 4.25rem; --sticky-top: var(--header-h)
 
 #main, :target { scroll-margin-top: calc(var(--sticky-top) + 1rem); }
 main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: min(var(--content), 100% - 2 * var(--gutter)); margin-inline: auto; padding-bottom: 6rem; }
-body { overflow-x: clip; }
+body { overflow-x: clip; container-type: inline-size; }
 
 @media (max-width: 720px) {
   :root { --header-h: 3.25rem; }

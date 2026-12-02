@@ -11,13 +11,7 @@ export { dotList, hiddenField, postForm, textArea, textField } from "./form.ts";
 export type { FieldProps } from "./form.ts";
 export type { FigureListItem } from "./figure-list.ts";
 export { M_PLUS_1P_WEIGHTS, fontFaces, fontFiles } from "./fonts.ts";
-export {
-  bellIcon,
-  chevronRightIcon,
-  flameIcon,
-  messageSquareIcon,
-  trendingUpIcon,
-} from "./icons.ts";
+export { bellIcon, flameIcon, messageSquareIcon, trendingUpIcon } from "./icons.ts";
 export { html, nothing, renderToString } from "./html.ts";
 export type { Html } from "./html.ts";
 export { displayHost, link, safeHref } from "./link.ts";

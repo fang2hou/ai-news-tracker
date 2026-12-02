@@ -15,7 +15,7 @@ const NOW = Date.UTC(2026, 11, 1, 9);
 const config = parseConfig({
   watch: [
     page("claude-code", { label: "Claude Code", pageUrl: "https://code.claude.com/changelog" }),
-    github("openai/codex", { label: "Codex" }),
+    github("openai/codex", { label: "Codex", icon: "/assets/icons/codex.png" }),
     ...["a", "b", "c", "d", "e"].map((name) => github(`acme/${name}`)),
   ],
 });
@@ -73,6 +73,7 @@ test("the panel lists the six most recently seen tools, newest first, under thei
   );
   assert.deepEqual(figures, ["0.52", "2.4.0", "1.0", "1.1", "1.2", "1.3"]);
   assert.ok(panel.html.includes(`<span class="figure-label">Codex</span>`));
+  assert.match(panel.html, /<img\s+src="\/assets\/icons\/codex\.png"\s+alt=""/u);
   assert.ok(panel.html.includes(`datetime="${new Date(NOW - HOUR).toISOString()}"`));
   assert.ok(!panel.html.includes("9.9"));
   assert.ok(panel.html.includes(`<p class="figure-count">6 件</p>`));

@@ -1316,6 +1316,9 @@ test("each new sample adds to a story's display history, which follows it off th
   assert.deepEqual(onBoard?.left, []);
 
   // Off the board it is followed, and its line keeps growing while its numbers move.
+  assert.ok(row);
+  const oldPoint = [START + 6 * STEP - 24 * HOUR, 10, 5] as const;
+  await h.state.put(PUBLISHED, storyKey(1), { ...row, line: [oldPoint, ...row.line] });
   h.up.state.board = [2, 3];
   h.up.set(1, { points: 260, comments: 130, publishedAt: posted, updatedAt: START + 6 * STEP });
   await h.poll({ at: START + 6 * STEP });
@@ -1327,9 +1330,11 @@ test("each new sample adds to a story's display history, which follows it off th
   assert.equal(left?.proposedAt, START + 2 * STEP);
   assert.equal(left?.leftAt, START + 6 * STEP);
   assert.equal((await publishedRow(h.state, 1))?.leftAt, START + 6 * STEP);
+  const history = (await publishedRow(h.state, 1))?.line ?? [];
+  assert.deepEqual(history[0], oldPoint);
   assert.deepEqual(
     left?.line,
-    (await publishedRow(h.state, 1))?.line.map(([, heat]) => heat),
+    history.slice(1).map(([, heat]) => heat),
   );
   assert.equal(left?.line.length, 3);
   // Unmoved numbers add no point.

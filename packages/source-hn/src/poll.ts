@@ -476,7 +476,12 @@ function scoreOf(
 
 const round = (heat: number): number => Math.round(heat * 10) / 10;
 
-const heats = (line: readonly LinePoint[]): number[] => line.map(([, heat]) => heat);
+function boardHeats(line: readonly LinePoint[]): number[] {
+  const latest = line.at(-1);
+  if (latest === undefined) return [];
+  const cutoff = latest[0] - 24 * HOUR_MS;
+  return line.filter(([at]) => at > cutoff).map(([, heat]) => heat);
+}
 
 // Published stories off the board, for the trend page's list of stories that left it: the most
 // recently proposed `top`, with what this poll wrote for them.
@@ -505,7 +510,7 @@ function leftBoard(
         comments,
         heat,
         level: heatLevel(heat, scoring.heatLevels),
-        line: heats(row.line),
+        line: boardHeats(row.line),
         proposedAt: row.proposedAt,
         leftAt: row.leftAt,
       };
@@ -791,7 +796,7 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
         comments: story.comments,
         heat,
         level: heatLevel(heat, scoring.heatLevels),
-        line: heats(line),
+        line: boardHeats(line),
         relevance,
         published: isPublished,
       });

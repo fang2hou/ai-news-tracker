@@ -10,22 +10,18 @@ import type { Html } from "./html.ts";
  * broken image, and an entry without an icon shows the generic tile alone.
  */
 export function originMark(origin: Origin): Html {
-  const icon =
-    origin.icon !== null && iconPathSchema.safeParse(origin.icon).success ? origin.icon : null;
   return html`<span class="origin"
-    ><span class="tile"
-      >${
-        icon === null
-          ? nothing
-          : html`<img
-              src="${icon}"
-              alt=""
-              width="22"
-              height="22"
-              loading="lazy"
-              decoding="async"
-            />`
-      }</span
-    ><span class="origin-name">${origin.name}</span></span
+    >${originTile(origin.icon)}<span class="origin-name">${origin.name}</span></span
+  >`;
+}
+
+export function originTile(path: Origin["icon"]): Html {
+  const icon = path !== null && iconPathSchema.safeParse(path).success ? path : null;
+  return html`<span class="tile"
+    >${
+      icon === null
+        ? nothing
+        : html`<img src="${icon}" alt="" width="22" height="22" loading="lazy" decoding="async" />`
+    }</span
   >`;
 }
