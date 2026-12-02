@@ -29,6 +29,7 @@ function setup(locale: LocaleId = "ja") {
     locale: testLocale(locale),
     timeZone: "Asia/Tokyo",
     log,
+    sitePath: (path) => path,
     state,
     identity: null,
     entries: {

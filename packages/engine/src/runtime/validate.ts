@@ -4,7 +4,7 @@ import { routeSchema } from "../output.ts";
 import type { Deployment } from "../output.ts";
 import { slugSchema } from "../records.ts";
 import { assertDistinctRoutes, routeId } from "../routing.ts";
-import { siteOriginOf } from "../site.ts";
+import { siteAddress } from "../site.ts";
 import { configValue } from "./config.ts";
 
 function invalid(message: string): AppError {
@@ -25,7 +25,7 @@ function isTimeZone(value: string): boolean {
  * source's own configuration is its factory's to check.
  */
 export function validateDeployment(deployment: Deployment): void {
-  siteOriginOf(deployment.siteOrigin);
+  siteAddress(deployment.siteOrigin);
   if (!isTimeZone(deployment.timeZone)) {
     throw invalid(`The deployment's time zone "${deployment.timeZone}" is not an IANA zone`);
   }

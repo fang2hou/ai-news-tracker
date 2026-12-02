@@ -212,7 +212,7 @@ interface ToolOutcome {
 const failure = (text: string): ToolOutcome => ({ structured: null, error: text });
 
 function pageUrl(ctx: ActionContext<Facts>, url: string): string {
-  return `${ctx.siteOrigin}${PAGE_PATH}?${new URLSearchParams({ url }).toString()}`;
+  return `${ctx.siteOrigin}${ctx.sitePath(PAGE_PATH)}?${new URLSearchParams({ url }).toString()}`;
 }
 
 function summary(
@@ -229,7 +229,8 @@ function summary(
     submitter: submission.facts?.submitter?.name ?? null,
     importance: judgment === null ? null : importanceOf(judgment),
     reason: reasonOf(config, submission),
-    entryUrl: entry.listedAt === null ? null : `${ctx.siteOrigin}${entryPath(entry.id)}`,
+    entryUrl:
+      entry.listedAt === null ? null : `${ctx.siteOrigin}${ctx.sitePath(entryPath(entry.id))}`,
     page: pageUrl(ctx, entry.url),
   };
 }

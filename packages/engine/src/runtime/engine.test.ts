@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { AppError, isAppError } from "@tracker/kernel";
 
-import { deliveryId } from "../ids.ts";
+import { deliveryId, entryId } from "../ids.ts";
 import type { Deployment, Output } from "../output.ts";
 import type { Job } from "../records.ts";
 import type { PollContext, ReadContext, Source } from "../source.ts";
@@ -31,6 +31,29 @@ function oneRoute(source: TestSource, news: TestOutput): Harness {
     routes: [{ from: source.id, to: "news", minTier: 1, expiresAfterHours: 6 }],
   });
 }
+
+test("on a site mounted under a path, the detail link and an action's paths are under it", async () => {
+  const source = testSource("alpha").publish("a1").answer("a1", "llm");
+  const news = testOutput("discord");
+  const h = harness({
+    siteOrigin: "https://example.org/news/",
+    sources: [source],
+    outputs: { news },
+    routes: [{ from: source.id, to: "news", minTier: 1, expiresAfterHours: 6 }],
+  });
+  h.llm.answer("fast", notify(2));
+  await h.tick();
+  await h.drain();
+  const entry = await h.store.getEntry(await entryId("alpha", "a1"));
+  assert.ok(entry !== null);
+  assert.deepEqual(
+    news.received.map((one) => one.detailUrl),
+    [`https://example.org/news/e/${entry.id}`],
+  );
+  const ctx = h.engine.actionContext("alpha", null);
+  assert.equal(ctx.siteOrigin, "https://example.org");
+  assert.equal(ctx.sitePath("/s/alpha/"), "/news/s/alpha/");
+});
 
 // Every row the engine writes for an entry, to compare before and after a replay.
 async function footprint(h: Harness, entry: string): Promise<unknown> {

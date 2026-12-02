@@ -76,7 +76,12 @@ function cardOf(
     }
     ${
       forcible
-        ? postForm(`/s/submissions/force`, hiddenField("url", row.entry.key), labels.force, true)
+        ? postForm(
+            ctx.sitePath("/s/submissions/force"),
+            hiddenField("url", row.entry.key),
+            labels.force,
+            true,
+          )
         : nothing
     }`;
 }
@@ -97,7 +102,7 @@ function recentRow(
   return html`<li class="recent-row${current ? " recent-current" : ""}" id="${anchor}">
     <div>
       <p class="recent-title">
-        ${row.entry.listedAt === null ? title : html`<a href="${entryPath(row.entry.id)}">${title}</a>`}
+        ${row.entry.listedAt === null ? title : html`<a href="${ctx.sitePath(entryPath(row.entry.id))}">${title}</a>`}
       </p>
       <p class="recent-meta">
         ${name === null ? nothing : html`<span class="recent-by">${name}</span>`}
@@ -119,6 +124,7 @@ function recentRow(
 }
 
 function form(
+  ctx: PageContext,
   config: SubmissionsConfig,
   labels: PageLabels,
   error: FormErrorCode | null,
@@ -138,7 +144,7 @@ function form(
   return html`<section class="form-card">
     ${error === "unavailable" ? notice(labels.errors.unavailable, "warning") : nothing}
     ${postForm(
-      `/s/submissions/submit`,
+      ctx.sitePath("/s/submissions/submit"),
       html`${textField({
         name: "url",
         label: labels.url,
@@ -166,7 +172,7 @@ function mcpPanel(
   origin: string,
 ): Html {
   const server = {
-    url: `${origin}/s/submissions/mcp`,
+    url: `${origin}${ctx.sitePath("/s/submissions/mcp")}`,
     ...(config.access === "identity" ? {} : { headers: { Authorization: "Bearer <token>" } }),
   };
   const snippet = JSON.stringify({ mcpServers: { "ai-news-tracker": server } }, null, 2);
@@ -205,7 +211,7 @@ export function submitPage(config: SubmissionsConfig): SourcePage {
         ${edgeTitle(labels.title)}
         <div class="submit-grid">
           <div class="submit-main">
-            ${canSubmit ? form(config, labels, error, error === null ? "" : asked) : nothing}
+            ${canSubmit ? form(ctx, config, labels, error, error === null ? "" : asked) : nothing}
             <section class="submit-section" aria-labelledby="criteria-title">
               <h2 id="criteria-title" class="section-title">${labels.criteriaTitle}</h2>
               ${dotList(labels.criteria)}

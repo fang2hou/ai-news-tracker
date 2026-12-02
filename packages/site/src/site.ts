@@ -1,4 +1,4 @@
-import { identitySchema } from "@tracker/engine";
+import { identitySchema, siteAddress, sitePath } from "@tracker/engine";
 import type {
   ActionContext,
   EngineStore,
@@ -30,7 +30,9 @@ export interface SiteOptions {
   // The deployment's pack: its copy, and through `id` the page language and date formats.
   readonly locale: LocalePack;
   // Where the site is served, such as `https://news.example.org`. Canonical and Open Graph
-  // URLs are built from it.
+  // URLs are built from it. A path after the origin, such as `https://example.org/news`, is the
+  // base the site is mounted under: it answers only below it, and every link it writes is under
+  // it. Files the deployment serves (`ASSETS`, fonts, source icons) keep their own paths.
   readonly siteOrigin: string;
   readonly clock: Clock;
   // The IANA zone that absolute times are shown in.
@@ -61,14 +63,6 @@ const HTML_TYPE = "text/html; charset=utf-8";
 const BARE_FAILURE = "<!doctype html><title>Error</title><h1>Error</h1>";
 
 class NotFound extends Error {}
-
-function originOf(value: string): string {
-  const url = URL.parse(value);
-  if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
-    throw new AppError("invalid_config", "siteOrigin must be an http or https origin.");
-  }
-  return url.origin;
-}
 
 function checkTimeZone(locale: LocaleId, timeZone: string): void {
   try {
@@ -118,7 +112,9 @@ function withSecurity(response: Response, head: boolean): Response {
  */
 export function createSite(options: SiteOptions): (request: Request) => Promise<Response> {
   const { store, clock, logger } = options;
-  const origin = originOf(options.siteOrigin);
+  const address = siteAddress(options.siteOrigin);
+  const { origin, base } = address;
+  const at = (path: string): string => sitePath(address, path);
   const timeZone = options.timeZone ?? "UTC";
   checkTimeZone(options.locale.id, timeZone);
   const copy = typedPack(options.locale);
@@ -152,6 +148,7 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
           timeZone,
           now: () => clock.now(),
           logger,
+          sitePath: at,
         };
   const css = `${fontFaces(options.locale.id)}${stylesheet}`;
   const stylesheetPath = sha256Hex(css).then((hash) => `/assets/site.${hash.slice(0, 16)}.css`);
@@ -161,8 +158,9 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     return {
       pack: copy,
       origin,
-      stylesheet: await stylesheetPath,
-      script: await scriptPath,
+      sitePath: at,
+      stylesheet: at(await stylesheetPath),
+      script: at(await scriptPath),
       now: clock.now(),
       timeZone,
       sourceNav: mounted.nav,
@@ -210,8 +208,13 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     }
   }
 
-  async function route(url: URL, request: Request): Promise<Response> {
-    const { pathname } = url;
+  // The path the site routes on, with the base taken off, or null for a request outside it.
+  function within(pathname: string): string | null {
+    if (base === "") return pathname;
+    return pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : null;
+  }
+
+  async function route(pathname: string, url: URL, request: Request): Promise<Response> {
     if (STYLESHEET_PATH.test(pathname)) {
       // A page cached before a deploy still names the previous hash. It gets the current
       // stylesheet, cached only briefly, instead of rendering unstyled.
@@ -305,8 +308,9 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
   return async (request) => {
     const head = request.method === "HEAD";
     const url = new URL(request.url);
+    const pathname = within(url.pathname);
     if (request.method !== "GET" && !head) {
-      const found = mounted.actions.get(url.pathname);
+      const found = pathname === null ? undefined : mounted.actions.get(pathname);
       return withSecurity(
         found === undefined ? bare(405, { allow: "GET, HEAD" }) : await act(found, request),
         false,
@@ -314,7 +318,10 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     }
     let response: Response;
     try {
-      response = await route(url, request);
+      if (pathname !== null) response = await route(pathname, url, request);
+      // The base itself is the home page's address without its slash.
+      else if (url.pathname === base) response = bare(308, { location: `${base}/${url.search}` });
+      else throw new NotFound();
     } catch (error) {
       response = await failure(error, url);
     }

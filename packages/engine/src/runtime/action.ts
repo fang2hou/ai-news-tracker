@@ -3,7 +3,7 @@ import { AppError, parse } from "@tracker/kernel";
 import type { ActionContext } from "../action.ts";
 import { identitySchema } from "../records.ts";
 import type { Identity } from "../records.ts";
-import { siteOriginOf } from "../site.ts";
+import { siteAddress, sitePath } from "../site.ts";
 import { proposeEntry, sourceEntry } from "./entries.ts";
 import { promote } from "./promote.ts";
 import type { Runtime } from "./runtime.ts";
@@ -23,11 +23,13 @@ export function actionContext(
   }
   const { platform } = rt;
   const log = rt.log.child({ part: "action", source: source.id });
+  const address = siteAddress(rt.deployment.siteOrigin);
   return {
     now: () => platform.clock.now(),
     locale: rt.deployment.locale,
     log,
-    siteOrigin: siteOriginOf(rt.deployment.siteOrigin),
+    siteOrigin: address.origin,
+    sitePath: (path) => sitePath(address, path),
     state: platform.state(source.id),
     secrets: platform.secrets,
     identity: identity === null ? null : parse(identitySchema, identity, "identity"),

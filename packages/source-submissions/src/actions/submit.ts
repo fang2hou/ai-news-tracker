@@ -26,10 +26,10 @@ export function submitAction(config: SubmissionsConfig): SourceAction<Facts> {
       const access = await mayAccess(ctx, config, form.get("passphrase"));
       if (access !== true) {
         ctx.log.info("submissions.refused", { reason: access });
-        return backToPage({ error: access, url: given.slice(0, 2048) });
+        return backToPage(ctx, { error: access, url: given.slice(0, 2048) });
       }
       const link = submittedLink(given);
-      if (link === null) return backToPage({ error: "url", url: given.slice(0, 2048) });
+      if (link === null) return backToPage(ctx, { error: "url", url: given.slice(0, 2048) });
       const note = (form.get("note") ?? "").trim();
       if (note.length > MAX_NOTE_CHARS) return new Response(null, { status: 400 });
       const at = ctx.now();
@@ -47,7 +47,7 @@ export function submitAction(config: SubmissionsConfig): SourceAction<Facts> {
         await remember(ctx.state, { key: link.url, at, entryId: entry.id }, config.recentLimit);
       }
       ctx.log.info("submissions.submitted", { entry: entry.id, created });
-      return backToPage({ url: link.url }, rowAnchor(entry.id));
+      return backToPage(ctx, { url: link.url }, rowAnchor(entry.id));
     },
   };
 }

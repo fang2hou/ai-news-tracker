@@ -350,6 +350,7 @@ async function seeded(
     locale: testLocale(locale),
     timeZone: TIME_ZONE,
     log: recordingLogger(),
+    sitePath: (path) => path,
     state: {
       get: (partition, key) => {
         reads.state += 1;

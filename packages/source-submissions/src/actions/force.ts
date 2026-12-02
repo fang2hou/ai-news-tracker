@@ -23,7 +23,7 @@ export function forceAction(): SourceAction<Facts> {
       const promoted = await ctx.entries.promote(link.url, ctx.identity);
       const entry = await ctx.entries.get(link.url);
       ctx.log.info("submissions.forced", { entry: entry?.id ?? null, promoted });
-      return backToPage({ url: link.url }, entry === null ? undefined : rowAnchor(entry.id));
+      return backToPage(ctx, { url: link.url }, entry === null ? undefined : rowAnchor(entry.id));
     },
   };
 }

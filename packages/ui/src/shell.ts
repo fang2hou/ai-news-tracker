@@ -32,6 +32,8 @@ export interface ShellProps {
   // The deferred script's path, or null for a page without it.
   readonly script: string | null;
   readonly siteName: string;
+  // Where the brand links: the site's home page, under the base the site is mounted at.
+  readonly home: string;
   readonly skipLink: string;
   readonly nav: { readonly label: string; readonly items: readonly NavItem[] };
   readonly main: Html;
@@ -89,7 +91,7 @@ export function documentShell(props: ShellProps): Html {
         <a class="skip-link" href="#main">${props.skipLink}</a>
         <header class="site-header">
           <div class="wrap">
-            <a class="brand" href="/"
+            <a class="brand" href="${props.home}"
               ><img
                 class="brand-mark"
                 src="${ASSETS.touchIcon}"

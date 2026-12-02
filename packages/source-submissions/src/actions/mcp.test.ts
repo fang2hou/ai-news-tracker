@@ -45,6 +45,7 @@ const judged = {
 function setup(
   options: SubmissionsOptions = TOKEN_DEPLOYMENT,
   secrets: Readonly<Record<string, string>> = { SUBMISSIONS_MCP_TOKEN: TOKEN },
+  siteOrigin = ORIGIN,
 ) {
   const clock = manualClock(TEST_EPOCH);
   const llm = scriptedLlm();
@@ -62,7 +63,7 @@ function setup(
   };
   const deployment: Deployment = {
     locale: pack("ja"),
-    siteOrigin: ORIGIN,
+    siteOrigin,
     timeZone: "Asia/Tokyo",
     llm: () => llm,
     sources: [submissions(options)],
@@ -480,4 +481,23 @@ test("a token caller is nobody: it lists every submission and cannot publish any
     code: -32602,
     message: "Unknown tool: force_publish",
   });
+});
+
+test("on a site mounted under a path, every address a tool returns is under it", async () => {
+  const run = setup({ access: "identity" }, {}, `${ORIGIN}/news/`);
+  run.fetch.on(PAGE, {
+    headers: { "content-type": "text/html" },
+    body: "<article><p>Bought a keyboard.</p></article>",
+  });
+  const submitted = structured(await modernCall(run, "submit_item", { url: PAGE }, SATO));
+  assert.equal(submitted["page"], `${ORIGIN}/news/s/submissions/?url=${encodeURIComponent(PAGE)}`);
+  run.llm.answer("deep", judged);
+  await run.drain();
+  const forced = structured(await modernCall(run, "force_publish", { url: PAGE }, SATO));
+  assert.equal(forced["status"], "published");
+  assert.match(
+    String(forced["entryUrl"]),
+    /^https:\/\/news\.example\.com\/news\/e\/[0-9a-f]{64}$/u,
+  );
+  assert.equal(forced["page"], submitted["page"]);
 });

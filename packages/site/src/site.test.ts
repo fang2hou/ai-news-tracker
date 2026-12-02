@@ -496,11 +496,106 @@ test("HEAD answers without a body and other methods are refused", async () => {
 test("canonical and Open Graph URLs follow the configured origin", async () => {
   const store = memoryStore();
   const id = await seed(store, { key: "c" });
-  const handler = site({ store, siteOrigin: "https://reader.example.com/ignored/path" });
+  const handler = site({ store, siteOrigin: "https://reader.example.com/" });
   const { body } = await get(handler, `/e/${id}`);
   assert.match(body, new RegExp(`rel="canonical" href="https://reader.example.com/e/${id}"`, "u"));
   const home = await get(handler, "/");
   assert.match(home.body, /rel="canonical" href="https:\/\/reader\.example\.com\/"/u);
+});
+
+// Every same-site address a page writes: links, form actions, scripts and images.
+function localAddresses(body: string): string[] {
+  return [...body.matchAll(/\b(?:href|src|action)="(\/[^"]*)"/gu)].map((match) => match[1] ?? "");
+}
+
+// Files the deployment serves itself keep the paths it gives them, wherever the site is mounted.
+const DEPLOYMENT_FILES = /^\/assets\/(?:app|fonts|icons)\//u;
+
+test("a site mounted under a path answers only below it and writes every link under it", async () => {
+  const store = memoryStore();
+  const ids: string[] = [];
+  for (let index = 0; index < 32; index += 1) {
+    ids.push(await seed(store, { key: `p${index}`, listedAt: TEST_EPOCH + index * HOUR }));
+  }
+  const mounted = "https://example.org/news";
+  const handler = site({ store, siteOrigin: `${mounted}/` });
+  const at = async (path: string, method = "GET") => {
+    const response = await handler(new Request(`https://example.org${path}`, { method }));
+    return { response, body: await response.text() };
+  };
+
+  const home = await at("/news/");
+  assert.equal(home.response.status, 200);
+  assert.match(home.body, /<a class="brand" href="\/news\/"/u);
+  assert.match(home.body, /rel="canonical" href="https:\/\/example\.org\/news\/"/u);
+  assert.match(home.body, /og:url" content="https:\/\/example\.org\/news\/"/u);
+  assert.match(home.body, new RegExp(`href="/news/e/${ids[31]}"`, "u"));
+  assert.match(home.body, /href="\/news\/\?cursor=[^"]+"\s+rel="next"/u);
+  const stylesheetPath =
+    /<link rel="stylesheet" href="(\/news\/assets\/site\.[0-9a-f]{16}\.css)"/u.exec(home.body)?.[1];
+  const scriptPath = /<script src="(\/news\/assets\/site\.[0-9a-f]{16}\.js)"/u.exec(home.body)?.[1];
+  assert.ok(stylesheetPath !== undefined && scriptPath !== undefined);
+  const css = await at(stylesheetPath);
+  assert.equal(css.response.status, 200);
+  assert.match(css.body, /url\(\/assets\/fonts\//u);
+  assert.equal((await at(scriptPath)).response.status, 200);
+
+  const next = /href="(\/news\/\?cursor=[^"]+)"\s+rel="next"/u.exec(home.body)?.[1] ?? "";
+  const pages = [
+    home,
+    await at(next.replaceAll("&amp;", "&")),
+    await at(`/news/e/${ids[0]}`),
+    await at("/news/status"),
+    await at("/news/nope"),
+  ];
+  assert.deepEqual(
+    pages.map((one) => one.response.status),
+    [200, 200, 200, 200, 404],
+  );
+  const entry = pages[2]?.body ?? "";
+  assert.match(entry, new RegExp(`rel="canonical" href="${mounted}/e/${ids[0]}"`, "u"));
+  assert.match(entry, new RegExp(`og:url" content="${mounted}/e/${ids[0]}"`, "u"));
+  assert.match(pages[4]?.body ?? "", /class="pill pill-outline" href="\/news\/"/u);
+  for (const { body } of pages) {
+    const addresses = localAddresses(body);
+    assert.ok(addresses.length > 0);
+    for (const address of addresses) {
+      assert.ok(
+        address.startsWith("/news/") || DEPLOYMENT_FILES.test(address),
+        `${address} is outside the base`,
+      );
+    }
+  }
+
+  const bareBase = await at("/news");
+  assert.equal(bareBase.response.status, 308);
+  assert.equal(bareBase.response.headers.get("location"), "/news/");
+  assertSecure(bareBase.response);
+  const withQuery = await handler(new Request("https://example.org/news?source=alpha"));
+  assert.equal(withQuery.headers.get("location"), "/news/?source=alpha");
+  for (const outside of ["/", "/status", `/e/${ids[0]}`, "/newsroom/", stylesheetPath.slice(5)]) {
+    const { response } = await at(outside);
+    assert.equal(response.status, 404, outside);
+    assertSecure(response);
+  }
+  assert.equal((await at("/news/", "HEAD")).response.status, 200);
+});
+
+test("the same site at the root writes its links at the root", async () => {
+  const store = memoryStore();
+  const id = await seed(store, { key: "root" });
+  const handler = site({ store });
+  for (const path of ["/", `/e/${id}`, "/status", "/nope"]) {
+    const { body } = await get(handler, path);
+    for (const address of localAddresses(body)) {
+      assert.ok(!address.startsWith("/news"), address);
+      assert.ok(address.startsWith("/"), address);
+    }
+  }
+  const { body } = await get(handler, "/");
+  assert.match(body, /<a class="brand" href="\/"/u);
+  assert.match(body, new RegExp(`href="/e/${id}"`, "u"));
+  assert.match(body, /<link rel="stylesheet" href="\/assets\/site\.[0-9a-f]{16}\.css"/u);
 });
 
 test("the site uses the pack it is given and reads the language from its id", async () => {

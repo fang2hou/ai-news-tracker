@@ -326,6 +326,7 @@ export interface HarnessDeployment {
   readonly outputs: Deployment["outputs"];
   readonly routes: readonly Route[];
   readonly maintainer?: Output;
+  readonly siteOrigin?: string;
 }
 
 export function harness(

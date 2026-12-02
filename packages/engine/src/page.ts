@@ -44,6 +44,9 @@ export interface PageContext {
   readonly locale: LocalePack;
   readonly timeZone: string;
   readonly log: Logger;
+  // The path a browser requests for a path on the site, such as `/e/<id>`: under the base the
+  // site is mounted at, if any. Every link and form action a page renders goes through it.
+  sitePath(path: string): string;
   // Read-only view of this source's private state: get and list only.
   readonly state: Pick<SourceState, "get" | "list">;
   // Who is asking, when the platform knows. A page rendered for someone is never cached for

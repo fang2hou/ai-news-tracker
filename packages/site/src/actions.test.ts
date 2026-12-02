@@ -92,6 +92,7 @@ function contexts(asked: { source: string; identity: Identity | null }[]) {
       locale: pack("en"),
       log: recordingLogger(),
       siteOrigin: ORIGIN,
+      sitePath: (path) => path,
       state: memorySourceState(manualClock(TEST_EPOCH))(sourceId),
       secrets: { get: () => Promise.reject(new AppError("secret_missing", "none")) },
       identity,
@@ -112,7 +113,7 @@ function setup(overrides: Partial<SiteOptions> = {}) {
   const handler = createSite({
     store: memoryStore(),
     locale: pack("en"),
-    siteOrigin: `${ORIGIN}/ignored/path`,
+    siteOrigin: ORIGIN,
     clock: manualClock(TEST_EPOCH),
     state: memorySourceState(manualClock(TEST_EPOCH)),
     logger: log,
@@ -295,6 +296,45 @@ test("GET and HEAD stay with pages: an action path answers 405, and posts elsewh
     assert.equal(response.headers.get("allow"), "GET, HEAD");
   }
   assert.deepEqual(calls, []);
+});
+
+test("under a base, actions and pages answer only below it; the origin check is unchanged", async () => {
+  let seen: PageContext | undefined;
+  const calls: Call[] = [];
+  const { handler } = setup({
+    siteOrigin: `${ORIGIN}/news`,
+    sources: [
+      source("alpha", {
+        pages: {
+          "": {
+            ...plainPage("Alpha index", (ctx) => (seen = ctx)),
+            nav: { en: "Alpha", ja: "Alpha", "zh-CN": "Alpha" },
+          },
+        },
+        actions: { submit: echo(calls) },
+      }),
+    ],
+  });
+  const posted = await handler(post("/news/s/alpha/submit", { headers: form(), body: "a=1" }));
+  assert.equal(posted.status, 201);
+  const crossSite = await handler(
+    post("/news/s/alpha/submit", { headers: form({ origin: "https://evil.example" }), body: "a" }),
+  );
+  assert.equal(crossSite.status, 403);
+  const outside = await handler(post("/s/alpha/submit", { headers: form(), body: "a=2" }));
+  assert.equal(outside.status, 405);
+  assert.deepEqual(
+    calls.map((call) => call.body),
+    ["a=1"],
+  );
+
+  const index = await handler(new Request(new URL("/news/s/alpha/", ORIGIN)));
+  assert.equal(index.status, 200);
+  const body = await index.text();
+  assert.match(body, /<a href="\/news\/s\/alpha\/" aria-current="page"\s*>Alpha<\/a/u);
+  assert.match(body, /rel="canonical" href="https:\/\/news\.example\.org\/news\/s\/alpha\/"/u);
+  assert.equal(seen?.sitePath("/e/x"), "/news/e/x");
+  assert.equal((await handler(new Request(new URL("/s/alpha/", ORIGIN)))).status, 404);
 });
 
 test("an action that throws answers 500 and leaks nothing", async () => {

@@ -206,6 +206,7 @@ function metric(ctx: PageContext, entry: Entry): Html {
 function row(ctx: PageContext, { entry, reading }: Item): Html {
   const document = reading?.document ?? null;
   const at = entry.listedAt ?? 0;
+  const href = ctx.sitePath(entryPath(entry.id));
   return html`<li class="row">
     <time class="row-time latin" datetime="${new Date(at).toISOString()}"
       >${formatClock(ctx.pack.id, at, ctx.timeZone)}</time
@@ -213,7 +214,7 @@ function row(ctx: PageContext, { entry, reading }: Item): Html {
     <span class="row-tier">${tierMark(tierLabel(ctx, entry.tier))}</span>
     <div class="row-text">
       <h3 class="row-title">
-        <a class="row-link" href="${entryPath(entry.id)}">${document?.headline ?? entry.title}</a>
+        <a class="row-link" href="${href}">${document?.headline ?? entry.title}</a>
       </h3>
       ${
         document === null
@@ -272,7 +273,7 @@ function hero(ctx: PageContext, { entry, reading }: Item): Html {
         : html`<p class="hero-summary">${firstSentence(ctx.pack.id, document.summary)}</p>`
     }
     <p class="hero-actions">
-      ${pillLink(entryPath(entry.id), label("site.timeline.readPoints"), "primary")}
+      ${pillLink(ctx.sitePath(entryPath(entry.id)), label("site.timeline.readPoints"), "primary")}
       ${
         original === null
           ? nothing
@@ -307,7 +308,7 @@ function filters(ctx: PageContext, deps: TimelineDeps, query: TimelineQuery): Ht
           html`<li>
             <a
               class="filter"
-              href="${item.href}"
+              href="${ctx.sitePath(item.href)}"
               ${item.current ? html`aria-current="page"` : nothing}
               >${item.label}</a
             >
@@ -360,7 +361,9 @@ export async function timelinePage(
             first
               ? nothing
               : pillLink(
-                  timelinePath(query.source === undefined ? {} : { source: query.source }),
+                  ctx.sitePath(
+                    timelinePath(query.source === undefined ? {} : { source: query.source }),
+                  ),
                   label("site.timeline.newest"),
                   "outline",
                 )
@@ -370,7 +373,7 @@ export async function timelinePage(
               ? nothing
               : html`<a
                   class="pill pill-outline pager-next"
-                  href="${timelinePath({ ...query, cursor: listed.cursor })}"
+                  href="${ctx.sitePath(timelinePath({ ...query, cursor: listed.cursor }))}"
                   rel="next"
                   >${label("site.timeline.loadMore")}</a
                 >`
