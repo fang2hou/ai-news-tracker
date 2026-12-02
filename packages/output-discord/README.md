@@ -6,10 +6,11 @@ The Discord webhook output.
 discord({ webhookSecret: "DISCORD_NEWS" }): Output
 ```
 
-- `send(message, ctx)` renders the entry as one card and posts it with `?wait=true`, so Discord answers with the stored message. Its id is returned as `providerMessageId`.
+- `send(message, ctx)` renders the entry as one card and posts it with `?wait=true`, so Discord answers with the stored message. Its id is returned as `providerMessageId`, which the delivery records. Without `wait`, Discord answers `204` with no body, even for a message it failed to save.
 - `notice(notice, ctx)` posts a maintainer status card. It is for the deployment's maintainer output only, never for news.
-- The webhook URL is read from `ctx.secrets` by name on every call. It must be `https` on `discord.com` (or `ptb.`, `canary.`, `discordapp.com`) under `/api/webhooks/`; a `thread_id` query is kept. The URL is never logged and never appears in an error: errors carry the secret's name, the HTTP status and Discord's numeric error code only, and no `cause` from the transport.
-- Every request also carries `?with_components=true`. Without it, a webhook that no application owns drops the card's buttons.
+- The webhook URL is read from `ctx.secrets` by name on every call. It must be `https` on `discord.com` (or `ptb.`, `canary.`, `discordapp.com`) under `/api/webhooks/` or `/api/v<n>/webhooks/`; a `thread_id` query is kept. The URL is never logged and never appears in an error: errors carry the secret's name, the HTTP status and Discord's numeric error code only, and no `cause` from the transport.
+- Every request also carries `?with_components=true`. A webhook that no application owns, which is what a channel's Integrations page creates, ignores a message's `components` without it. Discord still answers with success, so the card arrives without its buttons. Link buttons need no bot to handle a click.
+- Every request names API v10 (`/api/v10/webhooks/…`). A webhook URL as Discord hands it out has no version, and Discord routes such a path to its default, a deprecated version whose documentation does not mention `with_components`. A secret that already names a version is sent to v10 too.
 
 ## Card layout
 
