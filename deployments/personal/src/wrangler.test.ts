@@ -26,89 +26,84 @@ const config = z
     name: z.string(),
     main: z.literal("src/worker.ts"),
     compatibility_date: z.string(),
+    workers_dev: z.boolean(),
+    preview_urls: z.boolean(),
+    routes: z.array(z.strictObject({ pattern: z.string(), custom_domain: z.literal(true) })),
     assets: z.strictObject({ directory: z.string() }),
-    env: z.object({
-      dev: z.object({
-        name: z.string(),
-        triggers: z.object({ crons: z.array(z.string()) }),
-        d1_databases: z.array(
-          z.object({ binding: z.string(), database_name: z.string(), database_id: z.string() }),
-        ),
-        r2_buckets: z.array(z.object({ binding: z.string(), bucket_name: z.string() })),
-        queues,
-      }),
-    }),
+    triggers: z.object({ crons: z.array(z.string()) }),
+    d1_databases: z.array(
+      z.object({ binding: z.string(), database_name: z.string(), database_id: z.string() }),
+    ),
+    r2_buckets: z.array(z.object({ binding: z.string(), bucket_name: z.string() })),
+    queues,
+    env: z.never().optional(),
   })
   .parse(JSON.parse(jsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"))));
 
-const dev = config.env.dev;
-
-// What the predecessor's Workers, database, bucket and queues are called: none may be reused.
-const PREDECESSOR = new Set([
-  "ai-news-tracker-pipeline",
-  "ai-news-tracker-pipeline-dev",
-  "ai-news-tracker-web",
-  "ai-news-tracker-web-dev",
-  "ai-news-tracker",
-  "ai-news-tracker-dev",
-  "ai-news-tracker-blobs",
-  "ai-news-tracker-blobs-dev",
-  "q-poll",
-  "q-poll-dev",
-  "q-triage",
-  "q-triage-dev",
-  "q-deep",
-  "q-deep-dev",
-  "q-deliver",
-  "q-deliver-dev",
-]);
-
-test("every resource of the dev environment is new and named apart from the predecessor's", () => {
-  const names = [
-    config.name,
-    dev.name,
-    ...dev.d1_databases.map((db) => db.database_name),
-    ...dev.r2_buckets.map((bucket) => bucket.bucket_name),
-    ...dev.queues.producers.map((producer) => producer.queue),
-  ];
-  for (const name of names) {
-    assert.ok(name.includes("-next"), name);
-    assert.ok(!PREDECESSOR.has(name), name);
+test("one production Worker, with no environments, binds the resources named after it", () => {
+  assert.equal(config.name, "ai-news-tracker");
+  assert.deepEqual(
+    config.d1_databases.map((db) => db.database_name),
+    [config.name],
+  );
+  assert.deepEqual(
+    config.r2_buckets.map((bucket) => bucket.bucket_name),
+    [`${config.name}-blobs`],
+  );
+  for (const producer of config.queues.producers) {
+    assert.equal(producer.queue, `${config.name}-${queueStage(producer.queue)}`);
+  }
+  for (const name of [
+    ...config.d1_databases.map((db) => db.database_name),
+    ...config.r2_buckets.map((bucket) => bucket.bucket_name),
+    ...config.queues.producers.map((producer) => producer.queue),
+  ]) {
+    assert.ok(!name.includes("-next") && !name.endsWith("-dev"), name);
   }
 });
 
 test("each queue binding produces to and consumes from the queue of its own stage", () => {
   const stages = { POLL_QUEUE: "poll", READ_QUEUE: "read", DELIVER_QUEUE: "deliver" };
-  assert.deepEqual(dev.queues.producers.map((producer) => producer.binding).toSorted(), [
+  assert.deepEqual(config.queues.producers.map((producer) => producer.binding).toSorted(), [
     "DELIVER_QUEUE",
     "POLL_QUEUE",
     "READ_QUEUE",
   ]);
-  for (const producer of dev.queues.producers) {
+  for (const producer of config.queues.producers) {
     assert.equal(queueStage(producer.queue), stages[producer.binding as keyof typeof stages]);
   }
   assert.deepEqual(
-    dev.queues.consumers.map((consumer) => consumer.queue).toSorted(),
-    dev.queues.producers.map((producer) => producer.queue).toSorted(),
+    config.queues.consumers.map((consumer) => consumer.queue).toSorted(),
+    config.queues.producers.map((producer) => producer.queue).toSorted(),
   );
   // Each poll runs in its own invocation with its own budget, and a read waits on a model.
-  for (const consumer of dev.queues.consumers) {
+  for (const consumer of config.queues.consumers) {
     if (queueStage(consumer.queue) !== "deliver") assert.equal(consumer.max_batch_size, 1);
   }
 });
 
-test("the dev Worker ticks every minute, binds the stores, and serves the composition's origin", () => {
-  assert.deepEqual(dev.triggers.crons, ["* * * * *"]);
+test("the Worker ticks every minute, binds the stores, and serves the composition's origin on its custom domain", () => {
+  assert.deepEqual(config.triggers.crons, ["* * * * *"]);
   assert.deepEqual(
-    dev.d1_databases.map((db) => db.binding),
+    config.d1_databases.map((db) => db.binding),
     ["DB"],
   );
   assert.deepEqual(
-    dev.r2_buckets.map((bucket) => bucket.binding),
+    config.r2_buckets.map((bucket) => bucket.binding),
     ["BLOBS"],
   );
-  assert.equal(new URL(SITE_ORIGIN).hostname.split(".")[0], dev.name);
+  assert.deepEqual(
+    config.routes.map((route) => route.pattern),
+    [new URL(SITE_ORIGIN).hostname],
+  );
+  assert.equal(new URL(SITE_ORIGIN).hostname.split(".")[0], config.name);
   assert.ok(config.compatibility_date <= "2026-12-01");
+});
+
+// Preview URLs are served on workers.dev, so they need it on.
+test("uploaded versions get Preview URLs on workers.dev", () => {
+  assert.equal(config.workers_dev, true);
+  assert.equal(config.preview_urls, true);
 });
 
 test("the real composition, with its real model targets, is a valid deployment", () => {
@@ -118,26 +113,20 @@ test("the real composition, with its real model targets, is a valid deployment",
   assert.deepEqual(
     deployment.routes.map((route) => [route.from, route.to, route.dryRun]),
     [
-      ["changelog", "news", true],
-      ["hn", "news", true],
-      ["submissions", "news", true],
+      ["changelog", "news", undefined],
+      ["hn", "news", undefined],
+      ["submissions", "news", undefined],
     ],
   );
 });
 
-test("the Worker serves the assembled static assets, built first, in every environment", () => {
+test("the Worker serves the assembled static assets, built first", () => {
   const raw = z
-    .object({
-      build: z.strictObject({ command: z.string() }),
-      env: z.record(z.string(), z.object({})),
-    })
+    .object({ build: z.strictObject({ command: z.string() }) })
     .parse(JSON.parse(jsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"))));
   assert.equal(raw.build.command, "node src/build-assets.ts");
   assert.equal(
     new URL(config.assets.directory.replace(/\/?$/u, "/"), new URL("../", import.meta.url)).href,
     ASSETS_OUT.href,
   );
-  for (const env of Object.values(raw.env)) {
-    assert.ok(!("assets" in env) && !("build" in env));
-  }
 });
