@@ -70,18 +70,24 @@ a:has(> .badge) { text-decoration: none; }
   .data-table-wrap { margin-top: 1.5rem; }
   .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: auto; }
   .data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .data-table tr { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 0.75rem; padding: 1rem 0; border-bottom: 1px solid var(--wash); }
+  .data-table tr { display: flex; flex-wrap: wrap; column-gap: 0.75rem; padding: 1rem 0; border-bottom: 1px solid var(--wash); }
   .data-table td, .data-table .num, .data-table .center { width: auto; padding: 0; border: 0; text-align: left; }
-  .data-table td:not(.num):not(.lead) { grid-column: 2; display: flex; align-items: center; gap: 0.75rem; margin-top: 0.5rem; }
-  .data-table td.center::before { content: attr(data-label); min-width: 5.5rem; color: var(--soft); font-size: 0.75rem; }
-  .data-table td.lead { padding-right: 0; }
+  .data-table td.num { flex: 0 0 2.5rem; }
+  .data-table td.lead { flex: 1 1 0; min-width: 0; padding-right: 0; }
+  .data-table td:not(.num, .lead, .center) { display: flex; flex: 0 0 calc(100% - 3.25rem); align-items: center; gap: 0.75rem; margin: 0.75rem 0 0 3.25rem; }
+  .data-table td.center { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 0.375rem; min-width: 0; margin-top: 0.875rem; text-align: center; }
+  .data-table td.center::before { content: attr(data-label); color: var(--soft); font-size: 0.75rem; line-height: 1.125rem; }
+  .story-actions { flex-wrap: nowrap; gap: 0.5rem; }
+  .story-actions .read { flex: 1 1 auto; min-width: 0; min-height: 2.75rem; padding: 0 0.75rem; white-space: nowrap; }
+  .story-actions .read-long { display: none; }
+  .story-actions .read-short { display: inline; }
   .rank { font-size: 1.5rem; line-height: 1.75rem; }
   .heat svg { width: 7.5rem; height: 2rem; }
-  .cell-list { justify-items: start; }
+  .cell-list { justify-items: center; }
   .board-left tbody tr:first-child td { border-top: 0; }
   .board-left tbody tr:first-child { border-top: 2px solid var(--ink); }
-  .board-left td.num { grid-column: 1 / -1; }
-  .board-left td.lead { grid-column: 2; }
+  .board-left td.num { flex-basis: 100%; }
+  .board-left td.lead { flex: 0 0 calc(100% - 3.25rem); margin: 0.375rem 0 0 3.25rem; }
   .data-table tr:has(details.story[open], summary:focus-visible) td.lead::before { inset: 0.25rem -0.75rem; }
 }
 `;

@@ -5,6 +5,8 @@
 //
 // - A page reached through a view transition skips its own entrance, which the transition
 //   plays instead.
+// - Choosing a timeline filter keeps the page where it was, so the filters stay under the
+//   pointer and only the list changes.
 // - The page scroll indicator replaces the system bar: it shows while the page scrolls and
 //   fades 900 ms after it stops.
 // - A list marked `data-edges` fades each edge that has more to scroll to.
@@ -12,8 +14,25 @@
 export const script = `(() => {
   const root = document.documentElement;
   root.classList.add("page-scroll-ready");
+  const KEEP = "tracker:keep-scroll";
+  let kept = null;
+  try {
+    kept = JSON.parse(sessionStorage.getItem(KEEP) || "null");
+    sessionStorage.removeItem(KEEP);
+  } catch {}
+  const keep = () => {
+    if (kept && kept.path === location.pathname && scrollY !== kept.y) scrollTo(0, kept.y);
+  };
   addEventListener("pagereveal", (event) => {
     if (event.viewTransition) root.classList.add("revealed");
+    keep();
+  });
+  document.addEventListener("click", (event) => {
+    const filter = event.target instanceof Element && event.target.closest("a.filter");
+    if (!filter || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    try {
+      sessionStorage.setItem(KEEP, JSON.stringify({ path: new URL(filter.href).pathname, y: scrollY }));
+    } catch {}
   });
 
   function scrollIndicator() {
@@ -117,6 +136,8 @@ export const script = `(() => {
   }
 
   function start() {
+    keep();
+    kept = null;
     scrollIndicator();
     for (const list of document.querySelectorAll("[data-edges]")) edges(list);
     rows();

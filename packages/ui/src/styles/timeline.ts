@@ -21,7 +21,7 @@ export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 
 .board { position: relative; display: flex; flex-direction: column; padding: 2.25rem 0 0.875rem 2.75rem; border-radius: 2.5rem 0 0 2.5rem; background: var(--ink); color: var(--white); }
 .board::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; background: var(--ink); }
 .top-panel .board { padding-right: 2.75rem; padding-bottom: 2.25rem; }
-.board-title { padding-right: 6rem; color: var(--gold-3); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
+.board-title { padding-right: 4rem; color: var(--gold-3); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
 .board .figure-count { position: absolute; top: 2.25rem; right: 0; color: var(--line); font-size: 0.9375rem; line-height: 1.5rem; }
 .top-panel .board .figure-count { right: 2.75rem; }
 .figure-scroll { position: relative; z-index: 1; flex: 1 1 0; min-height: 0; margin: 0.75rem -1rem 0 -0.5rem; contain: size; }

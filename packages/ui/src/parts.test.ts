@@ -61,6 +61,12 @@ test("reading buttons leave the site only for http(s) with no referrer chain, an
   const inside = readButton("/e/1", "Read", "inside");
   assert.ok(inside !== null);
   assert.equal(await renderToString(inside), `<a class="read read-inside" href="/e/1">Read</a>`);
+  const both = readButton("/e/1", "Read the summary", "inside", HOSTILE);
+  assert.ok(both !== null);
+  assert.equal(
+    await renderToString(both),
+    `<a class="read read-inside" href="/e/1"><span class="read-long">Read the summary</span><span class="read-short">&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</span></a>`,
+  );
   for (const href of ["https://example.com/", "//example.com/", "/\\example.com", null]) {
     assert.equal(readButton(href, "x", "inside"), null);
   }

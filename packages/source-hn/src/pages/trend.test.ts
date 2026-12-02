@@ -441,7 +441,7 @@ for (const locale of LOCALES) {
       assert.equal(cells[labels.columns.timeline], expected.timeline, `timeline ${id}`);
       assert.equal(cells[labels.columns.notification], expected.notification, `notified ${id}`);
       const listed = expected.timeline === labels.timeline.listed;
-      const entryLink = `<a class="read read-inside" href="/e/${await entryId("hn", String(id))}">${labels.read.inside}</a>`;
+      const entryLink = `<a class="read read-inside" href="/e/${await entryId("hn", String(id))}"><span class="read-long">${labels.read.inside}</span><span class="read-short">${labels.readShort.inside}</span></a>`;
       assert.equal(row.raw.includes(entryLink), listed, `entry link ${id}`);
       assert.equal(row.raw.match(/href="\/e\//gu)?.length ?? 0, listed ? 1 : 0, `one way in ${id}`);
     }
@@ -473,7 +473,7 @@ test("the trend page shows each story's line and heat, its counts beside their i
   assert.match(second?.raw.replace(/\s+/gu, " ") ?? "", /<span class="story-title story-warm" >/u);
   assert.match(
     raw,
-    /<\/summary> <p class="read-actions story-actions"><a class="read read-original" href="https:\/\/example.com\/story\/101" rel="noopener noreferrer">Read the source<\/a><a class="read read-discussion" href="https:\/\/news.ycombinator.com\/item\?id=101" rel="noopener noreferrer">Open the discussion<\/a><\/p> <\/details>/u,
+    /<\/summary> <p class="read-actions story-actions"><a class="read read-original" href="https:\/\/example.com\/story\/101" rel="noopener noreferrer"><span class="read-long">Read the source<\/span><span class="read-short">Source<\/span><\/a><a class="read read-discussion" href="https:\/\/news.ycombinator.com\/item\?id=101" rel="noopener noreferrer"><span class="read-long">Open the discussion<\/span><span class="read-short">Discussion<\/span><\/a><\/p> <\/details>/u,
   );
 });
 

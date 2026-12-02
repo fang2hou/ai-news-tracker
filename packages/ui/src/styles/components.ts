@@ -35,6 +35,7 @@ export const components = `.signal { --on: var(--gold-6); --off: var(--line); di
 .read { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1.5rem; border-radius: 999px; color: var(--ink); font-size: 0.9375rem; font-weight: 700; line-height: 1.4375rem; text-align: center; text-decoration: none; }
 .read:hover { color: var(--ink); }
 .read:focus-visible { border-radius: 999px; }
+.read-short { display: none; }
 .read-inside, .read-inside:hover { color: var(--white); }
 .read-inside { background: var(--ink); }
 .read-inside:hover { background: var(--muted); }

@@ -189,9 +189,14 @@ function readings(
   const inside =
     entry !== null && timeline(entry) === "listed" ? ctx.sitePath(entryPath(entry.id)) : null;
   return [
-    readButton(inside, labels.read.inside, "inside"),
-    readButton(story.url, labels.read.original, "original"),
-    readButton(story.discussionUrl, labels.read.discussion, "discussion"),
+    readButton(inside, labels.read.inside, "inside", labels.readShort.inside),
+    readButton(story.url, labels.read.original, "original", labels.readShort.original),
+    readButton(
+      story.discussionUrl,
+      labels.read.discussion,
+      "discussion",
+      labels.readShort.discussion,
+    ),
   ].filter((button) => button !== null);
 }
 
