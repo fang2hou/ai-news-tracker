@@ -30,7 +30,7 @@ export const base = `:root {
   --highlight-line: var(--gold-3);
   --radius: 1.5rem;
   --row-radius: 0.875rem;
-  --row-overhang: clamp(calc(var(--gutter) - 0.75rem), calc((100vw - var(--content)) / 2 - 0.75rem), 1rem);
+  --row-overhang: clamp(calc(var(--gutter) - 0.75rem), calc((100cqi - var(--content)) / 2 - 0.75rem), 1rem);
   --content: 75rem;
   --gutter: 1.25rem;
   --inset: max(var(--gutter), calc((100% - var(--content)) / 2));

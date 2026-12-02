@@ -5,7 +5,9 @@
 // panel's versions, count and rules end on the content's right edge, like the rows below. The
 // filters stick under the header while it scrolls. Their backdrop is always
 // drawn, in the page's own colour so it is unseen at rest, and needs no script; the script adds
-// only the hairline once they are stuck.
+// only the hairline once they are stuck. Between the breakpoints the panel keeps a floor wide
+// enough for a whole tool name, and the hero gives back the same width from its end padding, so
+// its text keeps the width it would have had without the floor. Tool names never wrap.
 export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 780fr) minmax(0, 372fr); gap: 3rem; margin-top: 1.25rem; }
 .top-panel { grid-template-columns: minmax(0, 1fr); }
 .top:not(:has(.board)) { grid-template-columns: minmax(0, 1fr); }
@@ -44,7 +46,7 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
 .figure-row:focus-visible::before { opacity: 1; }
 .figure-row .tile { --tile-size: 2.125rem; grid-area: icon; }
 .figure-row .figure { grid-area: figure; font-family: var(--font-latin); font-size: 1.3125rem; font-weight: 600; line-height: 1.75rem; text-align: right; }
-.figure-label { grid-area: name; font-family: var(--font-latin); font-size: 1.0625rem; font-weight: 500; line-height: 1.375rem; }
+.figure-label { grid-area: name; font-family: var(--font-latin); font-size: 1.0625rem; font-weight: 500; line-height: 1.375rem; overflow: hidden; overflow-wrap: normal; white-space: nowrap; text-overflow: ellipsis; }
 .figure-row time { grid-area: time; color: var(--line); font-size: 0.75rem; line-height: 1rem; }
 @media (hover: hover) {
   a.figure-row:hover { color: var(--gold-3); }
@@ -52,7 +54,13 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
 }
 
 @media (720px < width <= 980px) {
+  .top:has(.board):not(.top-panel) { grid-template-columns: minmax(0, 780fr) minmax(14rem, 372fr); }
+  .top:has(.board):not(.top-panel) .hero { padding-right: min(7.5rem, calc(32.29% - 1.98rem)); }
   .top:not(.top-panel) .board { --figure-edge-gap: 0.75rem; --figure-start-space: calc(var(--board-start-padding) - var(--figure-edge-gap)); --figure-end-space: calc(var(--gutter) - var(--figure-edge-gap)); }
+  .top:not(.top-panel) .figure-row { column-gap: 0.625rem; }
+  .top:not(.top-panel) .figure-row .tile { --tile-size: 1.875rem; }
+  .top:not(.top-panel) .figure-label { font-size: 0.9375rem; line-height: 1.25rem; }
+  .top:not(.top-panel) .figure-row .figure { font-size: 1.125rem; line-height: 1.5rem; }
 }
 
 .stream { position: relative; margin-top: 2.625rem; }
