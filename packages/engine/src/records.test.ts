@@ -138,7 +138,7 @@ test("a point's mark is exactly one emoji", () => {
   for (const mark of ["✨", "⚠️", "🔄", "🔧", "👩‍💻", "👍🏽"]) {
     assert.ok(documentSchema.safeParse(withMark(mark)).success, mark);
   }
-  for (const mark of ["", "A", "✨✨", "⚠️ ", "New", "1"]) {
+  for (const mark of ["", "A", "✨✨", "⚠️ ", "New", "1", "🇯🇵", "1️⃣"]) {
     rejects(documentSchema, withMark(mark));
   }
   const parsed = documentSchema.parse(document);

@@ -186,6 +186,9 @@ test("a delivery failure is an incident of the output, shared by every route to 
     maintainer.notices.map((notice) => notice.title),
     ["Delivering to the output news is failing"],
   );
+  // A refused send is never retried, and the failing channel hears nothing about its failure.
+  assert.equal(news.calls.length, 3);
+  assert.deepEqual(news.notices, []);
 });
 
 test("a healthy output cannot clear a broken output's incident", async () => {
