@@ -8,7 +8,7 @@ import { queueStage } from "@tracker/platform-cloudflare";
 import { memoryPlatform } from "@tracker/platform-memory";
 import { z } from "zod";
 
-import { SITE_ORIGIN, composition } from "./composition.ts";
+import { MODELS, SITE_ORIGIN, composition } from "./composition.ts";
 import { ASSETS_OUT } from "./static.ts";
 
 // The file holds no comments; the formatter writes trailing commas, which JSON does not allow.
@@ -118,6 +118,15 @@ test("the real composition, with its real model targets, is a valid deployment",
       ["submissions", "news", undefined],
     ],
   );
+});
+
+test("both roles try GLM, then DeepSeek, on Command Code", () => {
+  const chain = [
+    { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
+    { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
+  ];
+  assert.deepEqual(MODELS.deep, chain);
+  assert.deepEqual(MODELS.fast, chain);
 });
 
 test("the Worker serves the assembled static assets, built first", () => {

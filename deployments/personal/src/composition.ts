@@ -27,16 +27,12 @@ export const SECRETS = {
   submissionsMcpToken: "SUBMISSIONS_MCP_TOKEN",
 } as const;
 
-export const MODELS: RoleTargets = {
-  deep: [
-    { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
-    { provider: "commandcode-anthropic", model: "claude-haiku-5-5" },
-  ],
-  fast: [
-    { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
-    { provider: "commandcode-anthropic", model: "claude-haiku-5-5" },
-  ],
-};
+const CHAIN = [
+  { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
+  { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
+] as const;
+
+export const MODELS: RoleTargets = { deep: CHAIN, fast: CHAIN };
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
