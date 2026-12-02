@@ -349,6 +349,18 @@ importers:
         specifier: workspace:*
         version: link:../locale
 
+  packages/output-slack:
+    dependencies:
+      '@tracker/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@tracker/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@tracker/locale':
+        specifier: workspace:*
+        version: link:../locale
+
   packages/site:
     dependencies:
       '@tracker/engine':
