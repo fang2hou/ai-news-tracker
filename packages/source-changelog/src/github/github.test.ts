@@ -393,6 +393,7 @@ test("a pause GitHub asks for is stored as whole milliseconds within an hour, an
   const MINUTE = 60_000;
   for (const [headers, until] of [
     [{ "retry-after": "100.0005" }, START + 100_001],
+    [{ "retry-after": "100.0000001" }, START + 100_001],
     [{ "retry-after": "1e13" }, START + HOUR],
     [{ "retry-after": "-5" }, START + MINUTE],
     [
@@ -418,7 +419,7 @@ test("a pause GitHub asks for is stored as whole milliseconds within an hour, an
 });
 
 test("an ETag the repository state cannot hold is dropped, and the repository is still polled", async () => {
-  for (const etag of ["", `"${"x".repeat(600)}"`]) {
+  for (const etag of ["", "*", "v1", `"${"x".repeat(600)}"`]) {
     const h = harness({ watch: [github("acme/one")] });
     h.gh.set(url.releases("acme/one"), [release("v1.0.0", START)], etag);
     await h.poll();

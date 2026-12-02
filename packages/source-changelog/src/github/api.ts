@@ -15,6 +15,9 @@ const MIN_PAUSE_MS = 60_000;
 const MAX_PAUSE_MS = 60 * 60_000;
 // Longer than any ETag GitHub sends; the repository state keeps nothing longer.
 export const MAX_ETAG_LENGTH = 512;
+// An entity tag (RFC 9110): quoted, optionally weak. `*` is not one, and sent back as
+// `if-none-match` it would match every version.
+const ENTITY_TAG = /^(?:W\/)?"[\x21\x23-\x7e\x80-\xff]*"$/u;
 const HOURLY_LIMIT = { anonymous: 60, token: 5000 } as const;
 const MAX_REQUESTS_PER_RUN = 300;
 
@@ -82,20 +85,22 @@ function header(response: Response, name: string): number | null {
 function pauseUntil(response: Response, now: number): number {
   const retryAfter = header(response, "retry-after");
   const reset = header(response, "x-ratelimit-reset");
+  // Whole milliseconds within bounds, so the stored run state always reads back. A delay is
+  // rounded before it is added: the epoch has no room left for its fraction.
   const until =
     retryAfter !== null
-      ? now + retryAfter * 1000
+      ? now + Math.ceil(retryAfter * 1000)
       : reset !== null
-        ? reset * 1000
+        ? Math.ceil(reset * 1000)
         : now + DEFAULT_PAUSE_MS;
-  // Whole milliseconds within bounds, so the stored run state always reads back.
-  return Math.min(Math.max(Math.ceil(until), now + MIN_PAUSE_MS), now + MAX_PAUSE_MS);
+  return Math.min(Math.max(until, now + MIN_PAUSE_MS), now + MAX_PAUSE_MS);
 }
 
-// An ETag the state cannot keep is no ETag: the next request asks unconditionally.
+// An ETag that is not an entity tag, or that the state cannot keep, is no ETag: the next request
+// asks unconditionally.
 function etagOf(response: Response): string | null {
   const etag = response.headers.get("etag");
-  return etag === null || etag === "" || etag.length > MAX_ETAG_LENGTH ? null : etag;
+  return etag !== null && etag.length <= MAX_ETAG_LENGTH && ENTITY_TAG.test(etag) ? etag : null;
 }
 
 // GitHub signals a primary limit with 403 or 429 and `x-ratelimit-remaining: 0`, and a

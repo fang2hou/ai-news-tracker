@@ -103,7 +103,7 @@ github("owner/name", { label?, strategy?, prereleases?, changelogPath?, icon? })
 - The record and the ETags are written only after every proposal succeeded and every revision was accepted.
 
 **Requests:**
-- **Conditional requests:** every request goes through `ctx.fetch` with the ETag stored for it (`if-none-match`). An unchanged repository answers 304 and nothing else happens. An ETag that is empty or longer than 512 characters is not kept, and that resource is asked unconditionally next time.
+- **Conditional requests:** every request goes through `ctx.fetch` with the ETag stored for it (`if-none-match`). An unchanged repository answers 304 and nothing else happens. An ETag that is not a quoted entity tag (such as an empty one or `*`), or is longer than 512 characters, is not kept, and that resource is asked unconditionally next time.
 - **File content:** a changelog file is fetched as raw content (`application/vnd.github.raw+json`).
 - **Token:** with `githubTokenSecret`, the token is read from secrets and sent only as an `authorization` header, with `redirect: "error"`, so a renamed repository's redirect fails instead of carrying the token elsewhere. The token is never logged and never put in an error. Without a token, requests are unauthenticated and redirects are followed.
 
