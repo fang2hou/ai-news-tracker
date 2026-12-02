@@ -292,6 +292,8 @@ interface OutputMessage {
 
 The engine builds both URLs from `siteOrigin`. `detailUrl` is under the site's base; `iconUrl` is not, because source icons are files the deployment serves at the root paths it gives them.
 
+What a notification card shows of a document is one rule for every channel, `outline(document)` in the engine: the summary, at most three points (two beside a discussion) grouped by label, at most two notes on those points (strong points first), the discussion's summary, and no quote. The rest is on the entry page.
+
 ## Document vocabulary
 
 Sources write documents from a small closed set of presentation blocks; outputs and the site render blocks and never look at the source.
