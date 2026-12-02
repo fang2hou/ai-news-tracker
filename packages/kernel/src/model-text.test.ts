@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { z } from "zod";
+
 import { cleanModelText, fitSentences } from "./model-text.ts";
 
 test("leaves plain prose and code spans as they are", () => {
@@ -127,4 +129,44 @@ test("cleanModelText holds the cleaned text to a fit", () => {
     "Run `a.b` now.",
   );
   assert.equal(cleanModelText("https://example.com", { limit: 16, locale: "en" }), null);
+});
+
+test("fitSentences never splits a balanced code span into sentences", () => {
+  // Each limit sits between the span's first half and the whole first sentence, so a split inside
+  // the span would leave an unbalanced backtick.
+  for (const [text, limit, locale, kept] of [
+    ["Set `x. Y` to on. Then restart the agent.", 12, "en", "Set `x. Y` to on."],
+    ["把 `a。b` 设为开启。然后重启代理。", 12, "zh-CN", "把 `a。b` 设为开启。"],
+    ["`foo！bar` を有効にする。それから再起動する。", 16, "ja", "`foo！bar` を有効にする。"],
+  ] as const) {
+    assert.equal(fitSentences(text, limit, locale), kept, text);
+  }
+});
+
+test("fitSentences cuts a fragment a length bound left unfinished at a clause, with an ellipsis", () => {
+  assert.equal(
+    fitSentences(
+      "亚马逊发布开放权重模型 Ergo，主打速度和低成本，评论质疑开放名不副实，并讨论其朴素架构与自研芯片的关系以及每百万",
+      40,
+      "zh-CN",
+    ),
+    "亚马逊发布开放权重模型 Ergo，主打速度和低成本，评论质疑开放名不副实…",
+  );
+  assert.equal(
+    fitSentences(
+      "The license forbids removing the safety tuning and commenters argue that makes the open label wrong and Not even by the",
+      60,
+      "en",
+    ),
+    "The license forbids removing the safety tuning and…",
+  );
+  assert.equal(fitSentences("A `very.long.code.span` here", 10, "en"), "A…");
+});
+
+test("fitSentences counts code points, as a zod string bound does", () => {
+  const text = "🚀🚀🚀 ships. More.";
+  assert.equal(text.length, 19);
+  assert.equal(z.string().max(16).safeParse(text).success, true);
+  assert.equal(fitSentences(text, 16, "en"), text);
+  assert.equal(fitSentences("🚀🚀🚀 ships. More!!", 16, "en"), "🚀🚀🚀 ships.");
 });

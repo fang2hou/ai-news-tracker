@@ -1,9 +1,10 @@
 // Text clean-up and escaping for Slack's mrkdwn. Every length here is in UTF-16 code units after
 // escaping, which is never less than the number of characters Slack counts.
 
+import { ELLIPSIS, clipTokens } from "@tracker/kernel";
+
 import type { RichText } from "./limits.ts";
 
-const ELLIPSIS = "…";
 const ZWSP = "​";
 
 // Slack requires these three as entities in text, so text cannot open a link, a mention or a
@@ -35,15 +36,9 @@ function unlinked(input: string): string {
 
 // Appends tokens whole and ends a cut text with an ellipsis. The result is at most `limit` long.
 function fit(tokens: readonly string[], limit: number): string {
-  const full = tokens.join("");
-  if (full.length <= limit) return full;
-  let out = "";
-  for (const token of tokens) {
-    if (out.length + token.length > limit - ELLIPSIS.length) break;
-    out += token;
-  }
-  out = out.trimEnd();
-  return out === "" ? "" : `${out}${ELLIPSIS}`;
+  const { count, ellipsis } = clipTokens(tokens, limit);
+  const out = tokens.slice(0, count).join("");
+  return ellipsis ? `${out}${ELLIPSIS}` : out;
 }
 
 function escapedTokens(text: string): string[] {
@@ -105,20 +100,13 @@ export function richText(input: string, limit: number, bold = false): RichText[]
   }
   for (const one of graphemes(text.slice(cursor))) tokens.push({ text: one, code: false });
 
-  let kept = tokens;
-  const total = tokens.reduce((sum, one) => sum + one.text.length, 0);
-  if (total > limit) {
-    kept = [];
-    let length = 0;
-    for (const token of tokens) {
-      if (length + token.text.length > limit - ELLIPSIS.length) break;
-      kept.push(token);
-      length += token.text.length;
-    }
-    while (kept.at(-1)?.text.trim() === "") kept.pop();
-    if (kept.length === 0) return [];
-    kept.push({ text: ELLIPSIS, code: false });
-  }
+  const { count, ellipsis } = clipTokens(
+    tokens.map((token) => token.text),
+    limit,
+  );
+  if (count === 0) return [];
+  const kept = tokens.slice(0, count);
+  if (ellipsis) kept.push({ text: ELLIPSIS, code: false });
 
   const elements: RichText[] = [];
   for (const token of kept) {

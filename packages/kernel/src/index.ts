@@ -1,3 +1,5 @@
+export { ELLIPSIS, clipTokens } from "./clip.ts";
+export type { Clip } from "./clip.ts";
 export { systemClock } from "./clock.ts";
 export type { Clock } from "./clock.ts";
 export { AppError, ERROR_KINDS, isAppError } from "./errors.ts";

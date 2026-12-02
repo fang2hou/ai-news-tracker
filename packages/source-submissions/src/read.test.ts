@@ -19,7 +19,7 @@ import { AppError, sha256Hex } from "@tracker/kernel";
 import { parseConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
-import { deepSchema, deepSystem } from "./prompt.ts";
+import { PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
 const GOLDEN_DEEP_HASH = "9733e2b80569acc1e4308a26929ab5fcd72a1606bb56a42ec0c6be04e37a4554";
 
@@ -277,6 +277,28 @@ test("model text is cleaned; a summary, every point or a reason that cleans to n
       code: "invalid_response",
     });
   }
+});
+
+test("prose past its length keeps whole sentences, and a fragment cut short ends at a clause", async () => {
+  const summary =
+    "6 週間、コーディングエージェントを PR の最初のレビュアーにした記録。初回レビューまでの中央値は 5.2 時間から 14 分に縮み、人間のレビュアーは設計と命名に時間を回せるようになった。一方で公開 API の変更を 2 件見逃し、型の変更があると承認を止める設定を後から加えた。チームは今もこの運用を続けており、レビュー待ちで止まる PR はほとんどなくなったという。導入前の 1 か月と比べると、差し戻しの回数もおよそ 3 割減った。";
+  const point =
+    "公開 API の変更を見逃した 2 件を受けて、型の変更を含む PR では承認を止めるようにし、契約テストのない変更はエージェントにも人間にも見えないという前提でレビュー手順を組み直し、差分の要約には変更された公開シンボルの一覧を必ず含めるようにして、レビュアーがその一覧から先に読む運用に変え、さらに週に一度は見逃しの記録を全員で振り返る時間を設け、振り返りで出た改善案はその週のうちにレビュー手順の文書へ反映し、新しく入ったメンバーにも最初の週にこの手順を説明するようにして";
+  const { ctx, llm } = setup({ [PAGE_URL]: html });
+  llm.answer("deep", answer({ summary, points: [{ text: point, implication: null }] }));
+  const outcome = await readSubmission(ctx, config, submission(PAGE_URL));
+  assert.ok(outcome.kind === "document");
+  const kept = outcome.document.summary;
+  assert.ok(Array.from(summary).length > PROSE_LIMITS.summary);
+  assert.ok(Array.from(kept).length <= PROSE_LIMITS.summary && summary.startsWith(kept), kept);
+  assert.ok(kept.endsWith("。"), kept);
+  const [block] = outcome.document.blocks;
+  assert.ok(block?.kind === "points");
+  const text = block.items[0]?.text ?? "";
+  assert.ok(Array.from(point).length > PROSE_LIMITS.point);
+  assert.ok(Array.from(text).length <= PROSE_LIMITS.point, text);
+  assert.ok(point.startsWith(text.slice(0, -1)) && `${text.slice(0, -1)}、…`.endsWith("、…"), text);
+  assert.ok(text.endsWith("…") && !text.endsWith("、…"), text);
 });
 
 test("model errors pass through for the engine to retry", async () => {

@@ -1,3 +1,4 @@
+import { ELLIPSIS, clipTokens } from "./clip.ts";
 import { URL_IN_TEXT_SOURCE, trimAddress } from "./public-link.ts";
 
 // The words a model puts in front of a citation it appends to prose, in every locale a
@@ -156,30 +157,86 @@ export function cleanModelText(input: string, fit?: SentenceFit): string | null 
 }
 
 export interface SentenceFit {
-  // In UTF-16 code units, as a zod string bound counts them.
+  // In code points, as a zod string bound counts them.
   readonly limit: number;
   readonly locale: string;
 }
 
-const sentenceSegmenters = new Map<string, Intl.Segmenter>();
+function codePoints(text: string): number {
+  let count = 0;
+  for (const _ of text) count++;
+  return count;
+}
 
-/**
- * The longest run of whole leading sentences that fits in `limit` UTF-16 code units, so a text
- * that runs long loses its last sentences rather than ending mid-clause. A first sentence longer
- * than `limit` is kept whole: a complete sentence reads better than a cut one.
- */
-export function fitSentences(text: string, limit: number, locale: string): string {
-  if (text.length <= limit) return text;
+// A sentence that ends in its own terminal mark, perhaps inside a closing quote or bracket. One
+// that does not was cut short: by a provider's length bound, or by the model losing its place.
+const COMPLETE = /[.!?。！？…]["'”’」』）)\]]*$/u;
+
+const sentenceSegmenters = new Map<string, Intl.Segmenter>();
+const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+// The text's sentences, never split inside a balanced code span: `a. b` is code, not two
+// sentences.
+function sentences(text: string, locale: string): string[] {
   let segmenter = sentenceSegmenters.get(locale);
   if (segmenter === undefined) {
     segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
     sentenceSegmenters.set(locale, segmenter);
   }
+  const spans = Array.from(text.matchAll(CODE_SPAN), (span) => ({
+    start: span.index,
+    end: span.index + span[0].length,
+  }));
+  const inSpan = (at: number) => spans.some((span) => span.start < at && at < span.end);
+  const out: string[] = [];
+  let start = 0;
+  for (const { index, segment } of segmenter.segment(text)) {
+    const end = index + segment.length;
+    if (end < text.length && inSpan(end)) continue;
+    out.push(text.slice(start, end));
+    start = end;
+  }
+  return out;
+}
+
+// Graphemes, with each balanced code span one token, so a cut keeps or drops a span whole.
+function tokens(text: string): string[] {
+  const out: string[] = [];
+  let cursor = 0;
+  const graphemes = (plain: string) => {
+    for (const { segment } of GRAPHEMES.segment(plain)) out.push(segment);
+  };
+  for (const span of text.matchAll(CODE_SPAN)) {
+    graphemes(text.slice(cursor, span.index));
+    out.push(span[0]);
+    cursor = span.index + span[0].length;
+  }
+  graphemes(text.slice(cursor));
+  return out;
+}
+
+/**
+ * The longest run of whole leading sentences that fits in `limit` code points, so a text that
+ * runs long loses its last sentences rather than ending mid-clause. A balanced code span is never
+ * split. When even the first sentence is longer than `limit`, a complete one is kept whole, since
+ * it reads better than a cut one; one with no end of its own (a fragment a length bound cut off)
+ * is cut at its last space or clause mark within `limit` and ends with an ellipsis.
+ */
+export function fitSentences(text: string, limit: number, locale: string): string {
+  if (codePoints(text) <= limit) return text;
+  const all = sentences(text, locale);
   let kept = "";
-  for (const { segment } of segmenter.segment(text)) {
-    const next = kept + segment;
-    if (kept.trim() !== "" && next.trimEnd().length > limit) break;
+  for (const sentence of all) {
+    const next = kept + sentence;
+    if (codePoints(next.trimEnd()) > limit) break;
     kept = next;
   }
-  return kept.trim();
+  if (kept.trim() !== "") return kept.trim();
+  const first = (all[0] ?? text).trim();
+  if (COMPLETE.test(first)) return first;
+  const parts = tokens(first);
+  const clip = clipTokens(parts, limit, codePoints);
+  if (clip.count === 0) return first;
+  const cut = parts.slice(0, clip.count).join("");
+  return clip.ellipsis ? `${cut}${ELLIPSIS}` : cut;
 }

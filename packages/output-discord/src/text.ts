@@ -2,7 +2,8 @@
 // never less than the number of characters Discord counts, so a value measured here also fits
 // there.
 
-const ELLIPSIS = "…";
+import { ELLIPSIS, clipTokens } from "@tracker/kernel";
+
 const ZWSP = "\u200b";
 
 // Inline code is the one piece of markup the writing allows, so a balanced pair passes through.
@@ -39,18 +40,12 @@ function unmentioned(input: string): string {
   return input.replaceAll("@", `@${ZWSP}`);
 }
 
-// Appends tokens whole, so a cut never splits an escape or a surrogate pair, and ends a cut text
-// with an ellipsis. The result is at most `limit` long.
+// Keeps tokens whole, so a cut never splits an escape or a surrogate pair, and ends between
+// words where it can, with an ellipsis. The result is at most `limit` long.
 function fit(tokens: readonly string[], limit: number): string {
-  const full = tokens.join("");
-  if (full.length <= limit) return full;
-  let out = "";
-  for (const token of tokens) {
-    if (out.length + token.length > limit - ELLIPSIS.length) break;
-    out += token;
-  }
-  out = out.trimEnd();
-  return out === "" ? "" : `${out}${ELLIPSIS}`;
+  const { count, ellipsis } = clipTokens(tokens, limit);
+  const out = tokens.slice(0, count).join("");
+  return ellipsis ? `${out}${ELLIPSIS}` : out;
 }
 
 function escapedTokens(text: string): string[] {
