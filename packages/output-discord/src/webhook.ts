@@ -47,6 +47,8 @@ async function webhookUrl(ctx: OutputContext, secretName: string): Promise<strin
   }
   // Discord then answers only once the message is stored, with the message itself.
   url.searchParams.set("wait", "true");
+  // A webhook no application owns drops a message's buttons unless the request asks to keep them.
+  url.searchParams.set("with_components", "true");
   return url.href;
 }
 

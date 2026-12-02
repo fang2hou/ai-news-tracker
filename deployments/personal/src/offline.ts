@@ -42,9 +42,9 @@ export const WEBHOOKS = {
   maintainer: "https://discord.com/api/webhooks/200/offline-maintainer-token",
 } as const;
 
-// Where the Discord output posts: the webhook with `wait=true`.
+// Where the Discord output posts: the webhook with `wait=true` and `with_components=true`.
 export function postUrl(webhook: string): string {
-  return `${webhook}?wait=true`;
+  return `${webhook}?wait=true&with_components=true`;
 }
 
 export const OFFLINE_SECRETS: Readonly<Record<string, string>> = {

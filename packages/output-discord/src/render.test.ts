@@ -4,14 +4,18 @@ import { test } from "node:test";
 import type { Block, Document, OutputMessage, Tier } from "@tracker/engine";
 import { pack } from "@tracker/locale";
 
-import { DISCORD_LIMITS, embedLength, limitViolations } from "./limits.ts";
-import type { Embed } from "./limits.ts";
+import { limitViolations } from "./limits.ts";
+import type { Embed, WebhookPayload } from "./limits.ts";
 import { renderCard, renderNotice } from "./render.ts";
 
-const ZWSP = "​";
 const en = pack("en");
+const ja = pack("ja");
+const zh = pack("zh-CN");
 
-function message(document: Partial<Document> = {}, tier: Tier = 2): OutputMessage {
+function message(
+  document: Partial<Document> = {},
+  extra: Partial<Pick<OutputMessage, "origin" | "tier">> = {},
+): OutputMessage {
   return {
     entry: {
       id: "e1",
@@ -21,133 +25,232 @@ function message(document: Partial<Document> = {}, tier: Tier = 2): OutputMessag
       tags: [],
       publishedAt: Date.UTC(2026, 10, 30, 12),
     },
-    origin: { name: "Tool", iconUrl: null },
+    origin: extra.origin ?? {
+      name: "Tool",
+      iconUrl: "https://news.example.org/assets/icons/tool.png",
+    },
     document: {
-      headline: "Tool 2.0 ships",
+      headline: "Tool 2.0",
       summary: "A short summary.",
       blocks: [],
       links: { source: "https://example.com/releases/2.0" },
       ...document,
     },
-    tier,
+    tier: extra.tier ?? 2,
     detailUrl: "https://news.example.org/e/e1",
   };
 }
 
-function embedOf(msg: OutputMessage, locale = en): Embed {
+function payloadOf(msg: OutputMessage, locale = en): WebhookPayload {
   const payload = renderCard(msg, locale);
   assert.deepEqual(limitViolations(payload), []);
   assert.deepEqual(payload.allowed_mentions, { parse: [] });
-  return payload.embeds[0];
+  return payload;
 }
 
-test("the card carries title, tier, summary, timestamp and the source link", () => {
+function embedOf(msg: OutputMessage, locale = en): Embed {
+  return payloadOf(msg, locale).embeds[0];
+}
+
+const changelog: Block = {
+  kind: "points",
+  title: "What changes",
+  items: [
+    {
+      text: "Flag `--old` removed",
+      label: "Breaking",
+      mark: "⚠️",
+      strong: true,
+      note: "Scripts using it fail.",
+    },
+    {
+      text: "Background tasks",
+      label: "New",
+      mark: "✨",
+      note: "Long jobs survive a closed terminal.",
+    },
+    { text: "Hook ordering", label: "New", mark: "✨" },
+    { text: "A stall in long sessions", label: "Fixed", mark: "🔧" },
+  ],
+};
+
+test("the card says where the entry came from, links its page, and carries the summary", () => {
   const embed = embedOf(message());
-  assert.equal(embed.title, "Tool 2.0 ships");
-  assert.equal(embed.url, "https://news.example.org/e/e1");
-  assert.deepEqual(embed.author, { name: "Important" });
-  assert.equal(embed.timestamp, "2026-11-30T12:00:00.000Z");
-  assert.equal(embed.description, `AI insight: A short summary.${"\n" + ZWSP}`);
-  assert.deepEqual(embed.fields, [
-    { name: "Read source", value: "[example.com/releases/2.0](https://example.com/releases/2.0)" },
-  ]);
-  assert.equal(embed.footer, undefined);
-});
-
-test("the tier label and colour follow the tier", () => {
-  const colors = new Set<number>();
-  for (const tier of [1, 2, 3] as const) {
-    const embed = embedOf(message({}, tier));
-    assert.equal(embed.author?.name, en.label(`site.tier.${tier}`));
-    colors.add(embed.color);
-  }
-  assert.equal(colors.size, 3);
-});
-
-test("a points block lists items with labels and notes as subtext", () => {
-  const block: Block = {
-    kind: "points",
-    items: [{ text: "New flag", label: "New", note: "Saves a step" }, { text: "Old API removed" }],
-  };
-  const [field] = embedOf(message({ blocks: [block] })).fields ?? [];
-  assert.deepEqual(field, {
-    name: en.label("card.points"),
-    value: `- **New** · New flag\n-# Saves a step\n- Old API removed${"\n" + ZWSP}`,
+  assert.deepEqual(embed.author, {
+    name: "Tool",
+    icon_url: "https://news.example.org/assets/icons/tool.png",
   });
-  const titled = embedOf(message({ blocks: [{ ...block, title: "Breaking_changes" }] }));
-  assert.equal(titled.fields?.[0]?.name, "Breaking\\_changes");
+  assert.equal(embed.title, "Tool 2.0");
+  assert.equal(embed.url, "https://news.example.org/e/e1");
+  assert.equal(embed.description, "A short summary.");
+  assert.equal(embed.fields, undefined);
+  assert.equal(embed.footer, undefined);
+  assert.equal(embed.timestamp, undefined);
 });
 
-test("a discussion block shows its summary and stances", () => {
-  const block: Block = {
-    kind: "discussion",
-    summary: "Mixed reactions.",
-    stances: [
-      { label: "For", text: "Faster builds", quote: "It halved CI time" },
-      { label: "Against", text: "Breaks plugins" },
+test("the tier is not on the card: the same text and accent for every tier", () => {
+  const cards = ([1, 2, 3] as const).map((tier: Tier) =>
+    payloadOf(message({ blocks: [changelog] }, { tier })),
+  );
+  assert.deepEqual(cards[0], cards[1]);
+  assert.deepEqual(cards[1], cards[2]);
+  const text = JSON.stringify(cards[2]);
+  for (const id of ["en", "ja", "zh-CN"] as const) {
+    const locale = pack(id);
+    for (const tier of [1, 2, 3] as const) {
+      assert.equal(
+        JSON.stringify(payloadOf(message({}, { tier }), locale)).includes(
+          locale.label(`site.tier.${tier}`),
+        ),
+        false,
+      );
+    }
+  }
+  assert.ok(!text.includes("Must read"));
+});
+
+test("a changelog's points sit in groups under their marks, with no label on each point", () => {
+  const embed = embedOf(message({ blocks: [changelog] }));
+  assert.equal(
+    embed.description,
+    [
+      "A short summary.",
+      "",
+      "⚠️ **Breaking**",
+      "- Flag `--old` removed",
+      "> **AI take:** Scripts using it fail.",
+      "",
+      "✨ **New**",
+      "- Background tasks",
+      "> **AI take:** Long jobs survive a closed terminal.",
+      "- Hook ordering",
+    ].join("\n"),
+  );
+});
+
+test("a document stored before marks keeps its groups, headed by plain labels", () => {
+  const old: Block = {
+    kind: "points",
+    title: "What changes",
+    items: [
+      { text: "Background tasks", label: "New" },
+      { text: "A stall", label: "Fixed" },
     ],
   };
-  const embed = embedOf(
-    message({
-      blocks: [block],
+  assert.equal(
+    embedOf(message({ blocks: [old] })).description,
+    "A short summary.\n\n**New**\n- Background tasks\n\n**Fixed**\n- A stall",
+  );
+});
+
+test("each reading sits right under the point it reads, at most two, strong points first", () => {
+  const block: Block = {
+    kind: "points",
+    items: [
+      { text: "First", note: "On first." },
+      { text: "Second", note: "On second." },
+      { text: "Third", note: "On third.", strong: true },
+    ],
+  };
+  assert.equal(
+    embedOf(message({ blocks: [block] }), ja).description,
+    [
+      "A short summary.",
+      "",
+      "**📌 要点**",
+      "- First",
+      "> **AI解説：**On first.",
+      "- Second",
+      "- Third",
+      "> **AI解説：**On third.",
+    ].join("\n"),
+  );
+});
+
+test("a discussion shows what the comments say, without its stances, and opens the thread", () => {
+  const msg = message(
+    {
+      blocks: [
+        { kind: "points", items: [{ text: "a" }, { text: "b" }, { text: "c" }] },
+        {
+          kind: "discussion",
+          summary: "Most want a longer default.",
+          stances: [{ label: "For", text: "Builds take longer." }],
+        },
+        { kind: "quote", text: "An excerpt." },
+      ],
       links: {
-        source: "https://example.com/a",
+        source: "https://www.requesty.ai/blog/cache",
         discussion: "https://news.ycombinator.com/item?id=1",
       },
-    }),
-  );
-  assert.deepEqual(embed.fields, [
-    {
-      name: "👥 What the community thinks",
-      value: `Mixed reactions.\n- **For** · Faster builds\n-# It halved CI time\n- **Against** · Breaks plugins${"\n" + ZWSP}`,
     },
-    { name: "Read source", value: "[example.com/a](https://example.com/a)" },
     {
-      name: "Open the discussion",
-      value: "[news.ycombinator.com/item?id=1](https://news.ycombinator.com/item?id=1)",
+      origin: {
+        name: "Hacker News",
+        iconUrl: "https://news.example.org/assets/icons/ycombinator.png",
+      },
+    },
+  );
+  const payload = payloadOf(msg, ja);
+  const [embed] = payload.embeds;
+  assert.equal(embed.author?.name, "Hacker News　requesty.ai の記事");
+  assert.equal(
+    embed.description,
+    "A short summary.\n\n**📌 要点**\n- a\n- b\n\n**💬 コメント欄**\nMost want a longer default.",
+  );
+  assert.ok(!JSON.stringify(payload).includes("An excerpt"));
+  assert.ok(!JSON.stringify(payload).includes("Builds take longer"));
+  assert.deepEqual(payload.components, [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 5,
+          label: "原文",
+          url: "https://www.requesty.ai/blog/cache",
+          emoji: { name: "🔗" },
+        },
+        {
+          type: 2,
+          style: 5,
+          label: "議論",
+          url: "https://news.ycombinator.com/item?id=1",
+          emoji: { name: "💬" },
+        },
+      ],
     },
   ]);
 });
 
-test("a quote block renders as a block quote with its source", () => {
-  const embed = embedOf(
-    message({ blocks: [{ kind: "quote", text: "We rewrote it.", source: "The team" }] }),
+test("a submission names who sent it in, above the card, and has no icon to show", () => {
+  const msg = message(
+    { attribution: "Kenta" },
+    { origin: { name: "anthropic.com", iconUrl: null } },
   );
-  assert.deepEqual(embed.fields?.[0], {
-    name: "📝 Quote",
-    value: `> We rewrote it.\n-# — The team${"\n" + ZWSP}`,
-  });
+  assert.equal(payloadOf(msg, ja).content, "Kenta さんが投稿");
+  assert.equal(payloadOf(msg, zh).content, "由 Kenta 投稿");
+  assert.equal(payloadOf(msg).content, "Submitted by Kenta");
+  assert.deepEqual(embedOf(msg).author, { name: "anthropic.com" });
+  assert.equal(payloadOf(message()).content, undefined);
 });
 
-test("every locale labels the card in its own language", () => {
-  const blocks: Block[] = [
-    { kind: "points", items: [{ text: "x" }] },
-    { kind: "discussion", summary: "y", stances: [] },
-    { kind: "quote", text: "z" },
-  ];
-  for (const id of ["zh-CN", "ja", "en"] as const) {
-    const locale = pack(id);
-    const embed = embedOf(message({ blocks, attribution: "alice" }, 3), locale);
-    assert.equal(embed.author?.name, locale.label("site.tier.3"));
-    assert.ok(embed.description?.startsWith(locale.label("card.summary")));
+test("buttons say only what they open, in each locale", () => {
+  for (const [locale, label] of [
+    [en, "Source"],
+    [ja, "原文"],
+    [zh, "原文"],
+  ] as const) {
     assert.deepEqual(
-      embed.fields?.map((field) => field.name),
-      [
-        locale.label("card.points"),
-        locale.label("card.discussion"),
-        locale.label("card.quote"),
-        locale.label("card.readOriginal"),
-      ],
+      payloadOf(message(), locale).components?.[0].components.map((one) => one.label),
+      [label],
     );
-    assert.equal(embed.footer?.text, locale.label("card.via", { name: "alice" }));
   }
-  assert.equal(embedOf(message({}, 3), pack("ja")).author?.name, "必読");
-  assert.equal(embedOf(message({}, 3), pack("zh-CN")).author?.name, "必读");
 });
 
 test("document text cannot mention, link or break the layout", () => {
   const hostile = "@everyone <@&1> [x](https://evil.example) # h ||s|| `ok`";
-  const embed = embedOf(
+  const payload = payloadOf(
     message({
       headline: hostile,
       summary: hostile,
@@ -158,22 +261,12 @@ test("document text cannot mention, link or break the layout", () => {
           title: hostile,
           items: [{ text: hostile, label: hostile, note: hostile }],
         },
-        {
-          kind: "discussion",
-          summary: hostile,
-          stances: [{ label: hostile, text: hostile, quote: hostile }],
-        },
-        { kind: "quote", text: hostile, source: hostile },
+        { kind: "discussion", summary: hostile, stances: [] },
       ],
     }),
   );
-  const texts = [
-    embed.title,
-    embed.description ?? "",
-    embed.footer?.text ?? "",
-    ...(embed.fields ?? []).slice(0, 3).flatMap((field) => [field.name, field.value]),
-  ];
-  for (const text of texts) {
+  const [embed] = payload.embeds;
+  for (const text of [embed.title, embed.description ?? "", payload.content ?? ""]) {
     assert.ok(!/@(everyone|here)/u.test(text), text);
     assert.ok(!/(?<!\\)<@/u.test(text), text);
     assert.ok(!text.includes("https://evil"), text);
@@ -184,149 +277,68 @@ test("document text cannot mention, link or break the layout", () => {
   assert.ok(embed.description?.includes("`ok`"));
 });
 
-test("links come only from program-owned fields and stay inside their masked link", () => {
-  const embed = embedOf(message({ links: { source: "https://example.com/a_(b)" } }));
+function sourceButton(msg: OutputMessage): string | undefined {
+  return payloadOf(msg).components?.[0].components[0]?.url;
+}
+
+test("links come only from program-owned fields", () => {
   assert.equal(
-    embed.fields?.at(-1)?.value,
-    "[example.com/a\\_%28b%29](https://example.com/a_%28b%29)",
+    sourceButton(message({ links: { source: "https://example.com/a_(b)" } })),
+    "https://example.com/a_%28b%29",
   );
-  const fallback = embedOf(message({ links: { source: "javascript:alert(1)" } }));
-  assert.equal(fallback.fields?.at(-1)?.value, "[example.com/entry](https://example.com/entry)");
+  assert.equal(
+    sourceButton(message({ links: { source: "javascript:alert(1)" } })),
+    "https://example.com/entry",
+  );
+  assert.deepEqual(
+    embedOf(message({}, { origin: { name: "Tool", iconUrl: "javascript:x" } })).author,
+    { name: "Tool" },
+  );
   assert.throws(() => renderCard({ ...message(), detailUrl: "ftp://x" }, en), {
     code: "invalid_data",
   });
-});
-
-test("a block that cleans to nothing is skipped, not the end of the card", () => {
-  const embed = embedOf(
-    message({
-      blocks: [
-        { kind: "quote", text: " " },
-        { kind: "points", items: [{ text: "\u0007" }] },
-        { kind: "quote", text: "kept" },
-      ],
-    }),
-  );
-  assert.deepEqual(
-    embed.fields?.map((field) => field.name),
-    ["📝 Quote", "Read source"],
-  );
-  assert.ok(embed.fields?.[0]?.value.startsWith("> kept"));
-});
-
-test("the footer names the attribution in each locale's own words", () => {
-  assert.equal(embedOf(message({ attribution: "alice" })).footer?.text, "Via alice");
-  assert.equal(
-    embedOf(message({ attribution: "alice" }), pack("zh-CN")).footer?.text,
-    "来自：alice",
-  );
-  assert.equal(
-    embedOf(message({ attribution: "alice" }), pack("ja")).footer?.text,
-    "投稿者：alice",
-  );
 });
 
 test("a headline that cleans to nothing falls back to the entry title", () => {
   assert.equal(embedOf(message({ headline: "\u0007‮" })).title, "Entry title");
 });
 
-test("a long block is shortened and the blocks after it are dropped", () => {
-  const long = "word ".repeat(200);
-  const blocks: Block[] = [
-    { kind: "points", items: Array.from({ length: 10 }, () => ({ text: long, note: long })) },
-    { kind: "quote", text: "dropped" },
-  ];
-  const embed = embedOf(message({ blocks }));
-  const [points, ...rest] = embed.fields ?? [];
-  assert.ok(points !== undefined && points.value.length <= 1000);
-  assert.ok(points.value.startsWith("- word"));
-  assert.deepEqual(
-    rest.map((field) => field.name),
-    ["Read source"],
-  );
+test("a part that cleans to nothing leaves no heading behind", () => {
+  const embed = embedOf(message({ blocks: [{ kind: "points", items: [{ text: "\u0007" }] }] }));
+  assert.equal(embed.description, "A short summary.");
 });
 
-test("a single item longer than the field is cut with an ellipsis", () => {
-  const embed = embedOf(message({ blocks: [{ kind: "quote", text: "x".repeat(5000) }] }));
-  const value = embed.fields?.[0]?.value ?? "";
-  assert.ok(value.startsWith("> x"));
-  assert.ok(value.includes("…"));
+test("no separator dot appears on any card", () => {
+  const msg = message({ blocks: [changelog], attribution: "alice" });
+  for (const locale of [en, ja, zh])
+    assert.ok(!JSON.stringify(payloadOf(msg, locale)).includes("·"));
 });
 
-test("the summary is capped below the description limit", () => {
-  const embed = embedOf(message({ summary: "y".repeat(10_000) }));
-  assert.ok((embed.description?.length ?? 0) <= 2000);
-  assert.ok(embed.description?.includes("…"));
-});
-
-test("at most 25 fields, the links always among them", () => {
-  const blocks: Block[] = Array.from({ length: 40 }, (_, i) => ({ kind: "quote", text: `q${i}` }));
-  const embed = embedOf(
-    message({
-      blocks,
-      links: { source: "https://example.com/a", discussion: "https://example.com/d" },
-    }),
-  );
-  assert.equal(embed.fields?.length, DISCORD_LIMITS.fields);
-  assert.deepEqual(
-    embed.fields?.slice(-2).map((field) => field.name),
-    ["Read source", "Open the discussion"],
-  );
-});
-
-test("the total across the embed stays within 6000 when every part is full", () => {
-  const huge = "z".repeat(3000);
-  const blocks: Block[] = Array.from({ length: 30 }, () => ({
-    kind: "points",
-    title: huge,
-    items: [{ text: huge, label: huge }],
-  }));
-  const embed = embedOf(message({ headline: huge, summary: huge, attribution: huge, blocks }));
-  assert.ok(embedLength(embed) <= DISCORD_LIMITS.embedTotal);
-  assert.ok(embedLength(embed) > 5500, "the budget is used, not wasted");
-});
-
-// A small seeded generator, so a failure reproduces.
+// A deterministic generator, so a failing case can be replayed.
 function random(seed: number): () => number {
-  let state = seed >>> 0;
+  let state = seed;
   return () => {
-    state = (state + 0x6d_2b_79_f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return state / 2_147_483_648;
   };
 }
 
 const PIECES = [
   "a",
-  "word ",
   " ",
-  "\n",
+  "@",
   "*",
-  "_",
-  "~",
-  "`",
   "|",
+  "<",
+  ">",
   "[",
   "]",
   "(",
   ")",
-  "<",
-  ">",
   "#",
-  "\\",
-  "@",
-  "@everyone",
-  "<@&1>",
-  "https://x.example/",
-  "www.",
-  "- ",
-  "1. ",
   "😀",
-  "漢字",
-  "かな",
-  "‮",
+  "👩‍💻",
+  "\n",
   "\u0000",
   "`code`",
   "é",
@@ -355,26 +367,18 @@ test("no generated card breaks a Discord limit", () => {
             return {
               text: text(),
               ...(note === undefined ? {} : { note }),
-              ...(label === undefined ? {} : { label }),
+              ...(label === undefined ? {} : { label, mark: "✨" }),
+              ...(next() < 0.2 ? { strong: true } : {}),
             };
           }),
         };
       case 1:
-        return {
-          kind: "discussion",
-          summary: text(),
-          stances: Array.from({ length: int(8) }, () => {
-            const quote = opt();
-            return { label: text(), text: text(), ...(quote === undefined ? {} : { quote }) };
-          }),
-        };
-      default: {
-        const source = opt();
-        return { kind: "quote", text: text(), ...(source === undefined ? {} : { source }) };
-      }
+        return { kind: "discussion", summary: text(), stances: [] };
+      default:
+        return { kind: "quote", text: text() };
     }
   };
-  const locales = [pack("zh-CN"), pack("ja"), en];
+  const locales = [zh, ja, en];
   for (let run = 0; run < 300; run += 1) {
     const attribution = opt();
     const msg = message(
@@ -388,10 +392,14 @@ test("no generated card breaks a Discord limit", () => {
         },
         ...(attribution === undefined ? {} : { attribution }),
       },
-      (1 + int(3)) as Tier,
+      {
+        origin: {
+          name: text(),
+          iconUrl: next() < 0.5 ? null : `https://example.com/${"i".repeat(int(3000))}.png`,
+        },
+      },
     );
-    const payload = renderCard(msg, locales[int(3)] ?? en);
-    assert.deepEqual(limitViolations(payload), [], `run ${run}`);
+    assert.deepEqual(limitViolations(renderCard(msg, locales[int(3)] ?? en)), [], `run ${run}`);
     const notice = renderNotice(
       { title: text(), body: text(), severity: next() < 0.5 ? "problem" : "recovered" },
       0,

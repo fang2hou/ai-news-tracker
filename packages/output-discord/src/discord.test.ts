@@ -13,7 +13,7 @@ import { discord } from "./discord.ts";
 const TOKEN = "s3cr3t-T0KEN-abcdefghijklmnop";
 const WEBHOOK = `https://discord.com/api/webhooks/123/${TOKEN}`;
 
-const POST_URL = `${WEBHOOK}?wait=true`;
+const POST_URL = `${WEBHOOK}?wait=true&with_components=true`;
 
 // A canned answer, or a function for what the canned fake cannot express: a body that fails
 // while it is read, or an error that is not an AppError.
@@ -96,7 +96,7 @@ test("send posts the card and returns the created message id", async () => {
   assert.deepEqual(result, { providerMessageId: "1234567890" });
   const [call] = calls;
   assert.ok(call !== undefined);
-  assert.equal(call.url, `${WEBHOOK}?wait=true`);
+  assert.equal(call.url, POST_URL);
   assert.equal(call.init?.method, "POST");
   assert.equal(call.init?.headers?.["content-type"], "application/json");
   const body = JSON.parse(call.init?.body ?? "") as {
@@ -114,7 +114,7 @@ test("an existing thread_id on the webhook is kept", async () => {
     memorySecrets({ DISCORD_NEWS: `${WEBHOOK}?thread_id=9` }),
   );
   await output.send(message, ctx);
-  assert.equal(calls[0]?.url, `${WEBHOOK}?thread_id=9&wait=true`);
+  assert.equal(calls[0]?.url, `${WEBHOOK}?thread_id=9&wait=true&with_components=true`);
 });
 
 test("the secret is read by name on every call", async () => {
