@@ -10,6 +10,7 @@ import {
   nothing,
   notice,
   postForm,
+  prose,
   codeBlock,
   copyButton,
   nameList,
@@ -96,7 +97,8 @@ function recentRow(
   const status = statusOf(row.entry);
   const anchor = rowAnchor(row.entry.id);
   const current = row.entry.key === focus;
-  const title = titleOf(row);
+  const headline = row.reading?.document?.headline;
+  const title = headline === undefined ? titleOf(row) : prose(headline);
   const name = row.facts?.submitter?.name ?? null;
   const at = row.entry.firstSeenAt;
   return html`<li class="recent-row${current ? " recent-current" : ""}" id="${anchor}">

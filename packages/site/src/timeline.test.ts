@@ -426,7 +426,14 @@ test("the first sentence is cut at the locale's sentence boundary", () => {
 test("the first sentence never ends inside a code span", () => {
   assert.equal(firstSentence("en", "Run `a. b` to start. Then more."), "Run `a. b` to start.");
   assert.equal(firstSentence("en", "Set `x`. Then `y`."), "Set `x`.");
-  assert.equal(firstSentence("en", "A stray ` here. And more."), "A stray ` here. And more.");
+  assert.equal(firstSentence("en", "Run ``a. b`c`` now. More."), "Run ``a. b`c`` now.");
+  assert.equal(firstSentence("en", "Run ```a. b``c``` now. More."), "Run ```a. b``c``` now.");
+});
+
+test("a backtick that opens no span does not stretch the first sentence", () => {
+  assert.equal(firstSentence("en", "A stray ` here. And more."), "A stray ` here.");
+  assert.equal(firstSentence("en", "Don`t stop. Then more."), "Don`t stop.");
+  assert.equal(firstSentence("en", "Blank `  ` span. More."), "Blank `  ` span.");
 });
 
 test("the timeline sets a headline's and a summary's code spans as code, and escapes inside them", async () => {

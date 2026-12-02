@@ -2,6 +2,7 @@ import { entryPath } from "@tracker/engine";
 import type { Document, EngineStore, Entry, PanelBody, Reading, Source } from "@tracker/engine";
 import { formatClock, formatDay } from "@tracker/locale";
 import {
+  codeRanges,
   embedSafeHtml,
   html,
   nothing,
@@ -86,12 +87,14 @@ export function firstSentence(locale: string, text: string): string {
     segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
     sentences.set(locale, segmenter);
   }
-  let sentence = "";
+  const spans = codeRanges(text);
+  let end = 0;
   for (const { segment } of segmenter.segment(text)) {
-    sentence += segment;
-    if (sentence.trim() !== "" && sentence.split("`").length % 2 === 1) break;
+    end += segment.length;
+    const inside = spans.some((span) => span.start < end && end < span.end);
+    if (!inside && text.slice(0, end).trim() !== "") return text.slice(0, end).trim();
   }
-  return sentence.trim();
+  return text.trim();
 }
 
 async function withReadings(store: EngineStore, entries: readonly Entry[]): Promise<Item[]> {

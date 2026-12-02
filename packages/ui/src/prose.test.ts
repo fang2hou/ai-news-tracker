@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { html, renderToString } from "./html.ts";
-import { prose, proseSpans, proseText } from "./prose.ts";
+import { codeRanges, prose, proseSpans, proseText } from "./prose.ts";
 
 const render = (text: string): Promise<string> => renderToString(prose(text));
 
@@ -108,4 +108,43 @@ test("plain text drops the backticks of a span and keeps a stray one", () => {
 
 test("prose nests in markup as markup", async () => {
   assert.equal(await renderToString(html`<p>${prose("`a<b`")}</p>`), "<p><code>a&lt;b</code></p>");
+});
+
+test("a span never crosses any kind of line break", async () => {
+  for (const separator of ["\r", "\r\n", "\u2028", "\u2029"]) {
+    const text = `a \`b${separator}c\` d`;
+    assert.equal(await render(text), text.replaceAll("&", "&amp;"), JSON.stringify(separator));
+  }
+});
+
+test("the length limit counts characters, not UTF-16 code units", async () => {
+  const fits = "😀".repeat(200);
+  assert.equal(await render(`\`${fits}\``), `<code>${fits}</code>`);
+  const long = "😀".repeat(201);
+  assert.equal(await render(`\`${long}\``), `\`${long}\``);
+  const cjk = "字".repeat(200);
+  assert.equal(await render(`\`${cjk}\``), `<code>${cjk}</code>`);
+});
+
+test("the closing run of a blank span opens nothing", async () => {
+  assert.equal(await render("`   ` x `y`"), "`   ` x <code>y</code>");
+  assert.equal(await render("a ` ` b `c` d"), "a ` ` b <code>c</code> d");
+  assert.equal(await render("`` `` x ``y``"), "`` `` x <code>y</code>");
+  assert.equal(
+    await render("`   ` then `y` and `z`"),
+    "`   ` then <code>y</code> and <code>z</code>",
+  );
+});
+
+test("a too long span uses up its closing run too", async () => {
+  const long = "x".repeat(201);
+  assert.equal(await render(`\`${long}\` then \`y\``), `\`${long}\` then <code>y</code>`);
+});
+
+test("code ranges give each span's place, backticks included", () => {
+  assert.deepEqual(codeRanges("a `b` ``c`` `"), [
+    { start: 2, end: 5, code: "b" },
+    { start: 6, end: 11, code: "c" },
+  ]);
+  assert.deepEqual(codeRanges("no code ` here"), []);
 });

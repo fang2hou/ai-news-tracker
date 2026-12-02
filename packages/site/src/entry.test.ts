@@ -53,6 +53,11 @@ function source(explain?: Source<unknown, unknown>["explain"]): Source<unknown, 
 const echo: NonNullable<Source<unknown, unknown>["explain"]> = ({ verdict }) =>
   verdict.reasons.map((reason) => ({ label: `Reason ${String(verdict.tier)}`, value: reason }));
 
+const withCode: NonNullable<Source<unknown, unknown>["explain"]> = ({ verdict }) => [
+  ...verdict.reasons.map(() => ({ label: "Why", value: "Uses `a --b` and `<i>x</i>`" })),
+  { label: "Fit", value: "Run `x & y`", meter: { value: 2, max: 3 } },
+];
+
 interface Seed {
   readonly tier: Tier | null;
   readonly verdicts?: readonly Partial<Omit<Verdict, "seq">>[];
@@ -139,6 +144,21 @@ test("the reasons panel shows the tier, the source's rows, and a sent notificati
   assert.match(body, /<a href="\/" aria-current="page" >Timeline<\/a/u);
   assert.match(body, /<dd><svg class="icon icon-bell"/u);
   assert.match(body, /<span class="edge-figure latin">2\.4\.0<\/span>/u);
+});
+
+test("a source's row text sets its code spans as code, in a meter row too", async () => {
+  const store = memoryStore();
+  const id = await seed(store, {
+    tier: 2,
+    verdicts: [{ outcome: "notify", tier: 2, reasons: ["fresh"] }],
+  });
+  const { body } = await why(store, id, NOON, { sources: [source(withCode)] });
+  assert.match(
+    body,
+    /<span>Uses <code>a --b<\/code> and <code>&lt;i&gt;x&lt;\/i&gt;<\/code><\/span>/u,
+  );
+  assert.match(body, /<span class="visually-hidden">Run <code>x &amp; y<\/code><\/span>/u);
+  assert.doesNotMatch(body, /<i>x/u);
 });
 
 test("the rows come from the latest verdict that placed the entry, not from the last one", async () => {

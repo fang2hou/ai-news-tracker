@@ -14,6 +14,7 @@ export const pages = `
 .incident-stage { font-weight: 600; min-width: 6rem; }
 .incident-since { color: var(--muted); }
 code { margin: 0 0.1em; padding: 0.0625em 0.3em; border-radius: 0.375em; background: var(--wash); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.875em; font-weight: 500; font-variant-ligatures: none; line-height: 1; overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.hero code, .on-gold code { background: rgba(104, 82, 24, 0.14); box-shadow: inset 0 0 0 1px rgba(104, 82, 24, 0.22); }
 
 .error-page { max-width: 40rem; padding: 2rem 0; }
 .error-page h1 { font-size: clamp(1.75rem, 5vw, 2.5rem); }

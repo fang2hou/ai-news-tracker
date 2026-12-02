@@ -152,10 +152,14 @@ export function notificationState(
   return { state: "none", at: null };
 }
 
+// A source's row text can carry the model's own words, with code in them.
+const shown = (value: Html | string): Html | string =>
+  typeof value === "string" ? prose(value) : value;
+
 function reasonRow(label: string, value: Html | string, icon: Html = nothing): Html {
   return html`<div class="why-row">
     <dt>${label}</dt>
-    <dd>${icon}<span>${value}</span></dd>
+    <dd>${icon}<span>${shown(value)}</span></dd>
   </div>`;
 }
 
@@ -169,7 +173,7 @@ function meterRow(row: ExplainRow & { readonly meter: { value: number; max: numb
     <dt>${row.label}</dt>
     <dd>
       <span class="meter" aria-hidden="true">${segments}</span
-      ><span class="visually-hidden">${row.value}</span>
+      ><span class="visually-hidden">${prose(row.value)}</span>
     </dd>
   </div>`;
 }

@@ -6,9 +6,9 @@ Server-rendered layout and components for the reader site and for source pages.
 
 `prose(text)` sets model prose and verbatim source text on a page, and `proseText(text)` gives it as plain text for a `<title>`, an Open Graph tag or a description. The text is escaped as any interpolated string is, inside a code span and outside it; no markup is read except the span.
 
-A code span is a run of backticks closed by a run of the same length, with at most 200 characters between them, all on one line: `` `claude auth login` `` and ``` ``a`b`` ```. One space of padding on both sides is dropped. A lone backtick, a run that never closes, an empty or blank span and a span longer than 200 characters stay as written. Backticks pair from the left, as in CommonMark. Stored model prose keeps only balanced single-backtick spans (`cleanModelText`), and the Discord and Slack outputs read the same spans.
+A code span is a run of backticks closed by a run of the same length, with at most 200 characters (counted as characters, not UTF-16 code units) between them, all on one line (a line break is `\n`, `\r`, U+2028 or U+2029): `` `claude auth login` `` and ``` ``a`b`` ```. One space of padding on both sides is dropped. A lone backtick, a run that never closes, an empty or blank span and a span longer than 200 characters stay as written; a blank or over-long span still uses up its closing run, so that run opens nothing. `codeRanges` gives each span's place in the text, for code that cuts prose (the timeline's first sentence never ends inside one). Backticks pair from the left, as in CommonMark. Stored model prose keeps only balanced single-backtick spans (`cleanModelText`), and the Discord and Slack outputs read the same spans.
 
-The blocks, the entry page's headline and summary, the timeline's headlines and first sentences, and a score's reason use `prose`. Labels, attributions, quote sources, an entry's own title and everything the deployment writes stay plain.
+The blocks, the entry page's headline and summary, the timeline's headlines and first sentences, and a score's reason, a source's reason rows on the entry page and a submission's headline use `prose`. Labels, attributions, quote sources, an entry's own title and everything the deployment writes stay plain.
 
 ## Shared static files
 

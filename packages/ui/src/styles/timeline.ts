@@ -65,6 +65,7 @@ a.figure-row:hover { color: var(--white); }
 @media (hover: hover) {
   .row:hover::before { opacity: 1; }
   .row:hover .spark-end { transform: scale(1.75); }
+  .row:hover code { background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
 }
 .row:has(.row-link:focus-visible)::before { opacity: 1; outline: 3px solid var(--gold-6); }
 .row-time { color: var(--muted); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
