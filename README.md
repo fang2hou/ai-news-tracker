@@ -2,13 +2,13 @@
 
 # AI News Tracker Next
 
-A judged feed of AI tooling news for engineers, published to a reader site and to chat channels.
+A judged feed of AI tooling news for engineers, published to a reader site and chat channels.
 
 [Quick Start](#-quick-start) | [Features](#-features) | [Development](#-development)
 
 </div>
 
-AI News Tracker Next turns scattered signals (tool changelogs, GitHub projects, Hacker News, reader submissions) into a judged feed: what happened, why it is worth an engineer's time, and where the original is. It restructures [AI News Tracker](https://github.com/fang2hou/ai-news-tracker), which it replaces.
+AI News Tracker Next turns scattered signals (tool changelogs, GitHub projects, Hacker News, reader submissions) into a judged feed: what happened, why it is worth an engineer's time, and where the original is. It restructures and replaces [AI News Tracker](https://github.com/fang2hou/ai-news-tracker).
 
 ## 🚀 Quick Start
 
@@ -20,12 +20,12 @@ pnpm install
 mise run serve
 ```
 
-The site is served at <http://127.0.0.1:8787/> with demo content in Japanese. Stop it with Ctrl-C.
+The server starts at <http://127.0.0.1:8787/> with demo content in Japanese. Stop it with Ctrl-C.
 
 | Variable | Effect |
 | --- | --- |
 | `LOCALE` | Language of the demo content: `ja` (default), `zh-CN` or `en`. |
-| `SEED=offline` | Serve what the pipeline made of the saved fixtures with the offline model, instead of the demo content. |
+| `SEED=offline` | Run the pipeline over the saved fixtures with the offline model instead of serving demo content. |
 | `PORT` | Port to listen on (default `8787`). |
 
 ## ✨ Features
@@ -36,15 +36,15 @@ Each source watches one kind of upstream and owns its path from collection to ju
 
 ### `2` Explainable verdicts
 
-A model reads each entry and the source's rule decides whether it is discarded, listed on the timeline, or sent as a notification at a tier. The rule, its version and its exact inputs are stored, so every decision can be explained and judged again.
+A model reads each entry, and the source's rule decides whether to discard it, list it on the timeline, or notify at a tier. The engine stores the rule, its version and its exact inputs, so every decision can be explained and judged again.
 
 ### `3` Reader site
 
-Server-rendered timeline, entry and status pages that work without JavaScript, plus any page a source mounts. The site can be served under a path prefix.
+Timeline, entry and status pages render on the server and work without JavaScript, alongside any page a source mounts. The site can also run under a path prefix.
 
 ### `4` Notification channels
 
-Discord and Slack outputs. Each route from a source to a channel has its own tier floor, pacing, quiet hours and expiry, so one busy source never delays another.
+Outputs deliver to Discord and Slack. Each route from a source to a channel sets its own tier floor, pacing, quiet hours and expiry, so one busy source never delays another.
 
 ### `5` Platform-neutral core
 

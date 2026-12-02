@@ -1,10 +1,10 @@
 # Development
 
-How to change the code in this repository, for humans and agents alike. [README.md](README.md) introduces the project; [ARCHITECTURE.md](ARCHITECTURE.md) explains the design.
+This guide covers local setup, commands, coding rules and validation for humans and agents working in this repository. [README.md](README.md) introduces the project; [ARCHITECTURE.md](ARCHITECTURE.md) explains the design.
 
 ## Setup
 
-All tools are managed by mise and pnpm:
+Install the toolchain and workspace dependencies with mise and pnpm:
 
 ```bash
 mise install
@@ -20,18 +20,18 @@ pnpm install
 | oxfmt | Formatting (Markdown is not formatted) | `pnpm-workspace.yaml` `catalog` |
 | Wrangler | Bundling and deploying the Cloudflare Worker | `deployments/personal/package.json` |
 
-Never use eslint, prettier or biome. Third-party versions are pinned once in the `catalog` of `pnpm-workspace.yaml` and referenced as `catalog:`.
+Never use eslint, prettier or biome. Pin third-party versions once under `catalog` in `pnpm-workspace.yaml` and reference them as `catalog:`.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
-| `mise run check` | Format check, lint (type-aware), import boundary fixtures, typecheck (the Worker module against the official Workers types too). What CI runs first. |
-| `mise run test` | All tests, offline. |
-| `mise run test deployments/personal` | The tests of one package. |
+| `mise run check` | Run format check, type-aware lint, import boundary fixtures and typecheck (including the Worker module against the official Workers types). CI runs this first. |
+| `mise run test` | Run all tests offline. |
+| `mise run test deployments/personal` | Run tests for one package. |
 | `mise run fix` | Apply lint fixes and format. |
-| `mise run serve` | Serve the personal deployment's reader site locally and offline (see below). |
-| `mise run format-check`, `lint`, `boundaries`, `typecheck` | The parts of `check`, one at a time. |
+| `mise run serve` | Serve the personal deployment's reader site locally and offline (see [Running the site locally](#running-the-site-locally)). |
+| `mise run format-check`, `lint`, `boundaries`, `typecheck` | Run each step of `check` individually. |
 
 `mise tasks` lists every task.
 
@@ -39,7 +39,7 @@ Never use eslint, prettier or biome. Third-party versions are pinned once in the
 
 1. Branch from `main`.
 2. Make the smallest complete change. Keep each source's changes inside its own package.
-3. Run the tests of the packages you touched, for example `mise run test packages/source-hn`.
+3. Run tests for the packages you changed, for example `mise run test packages/source-hn`.
 4. Run `mise run check` and `mise run test`. Both must pass.
 5. Commit with a Conventional Commits message in English.
 6. Open a pull request as described in [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -53,22 +53,22 @@ Never use eslint, prettier or biome. Third-party versions are pinned once in the
 | `deployments/` | Composition files: `personal`, the Cloudflare deployment. |
 | `tooling/` | The scripts behind `mise run boundaries` and `mise run test`, and the boundary fixtures. |
 
-Which package may import which is fixed by the dependency rule in [ARCHITECTURE.md](ARCHITECTURE.md#dependency-rule), and lint enforces it.
+The dependency rule in [ARCHITECTURE.md](ARCHITECTURE.md#dependency-rule) defines which packages may import each other, and lint enforces it.
 
 ## Adding a package
 
-Every package is `@tracker/<directory name>`, with the `platform-` or `deployment-` prefix outside `packages/`, and has:
+Name every package `@tracker/<directory name>` (prefixed with `platform-` or `deployment-` outside `packages/`) and include:
 
 - `package.json`: `"private": true`, `"type": "module"`, `"exports": { ".": "./src/index.ts" }` (plus subpaths such as `./testing` when a package needs them), workspace dependencies as `workspace:*`, third-party versions as `catalog:`.
-- `tsconfig.json`: `{ "extends": "../../tsconfig.base.json", "include": ["src"] }`. A deployment that runs as a Worker excludes `src/worker.ts` there and typechecks it alone in `tsconfig.worker.json` against the official Workers types, through a `typecheck:worker` script that `mise run check` runs.
+- `tsconfig.json`: `{ "extends": "../../tsconfig.base.json", "include": ["src"] }`. A Worker deployment excludes `src/worker.ts` from `tsconfig.json` and typechecks it separately in `tsconfig.worker.json` against the official Workers types via a `typecheck:worker` script invoked by `mise run check`.
 - `src/`: the code, with each test beside it as `<name>.test.ts`.
 
-A source package also has the files listed in [AGENTS.md](AGENTS.md#project-conventions), its `fixtures/` and a `README.md`. Root tooling discovers packages by glob, so a new package changes no root file except `pnpm-lock.yaml`. A package under `packages/` with a name the dependency table does not list may import no workspace package until the table and `.oxlintrc.json` list it.
+A source package also includes the files listed in [AGENTS.md](AGENTS.md#project-conventions), `fixtures/` and a `README.md`. Root tooling discovers packages by glob, so a new package changes no root file except `pnpm-lock.yaml`. An unlisted package under `packages/` may not import any workspace package until you add it to both the dependency table and `.oxlintrc.json`.
 
 ## Coding standards
 
-- TypeScript runs directly on Node: erasable syntax only (no enums, namespaces or parameter properties) and relative imports that end in `.ts`. The compiler options in `tsconfig.base.json` enforce both.
-- Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`. Throw `AppError` with a code from `ERROR_KINDS`; the code fixes the kind (`retryable`, `permanent`, `ambiguous`).
+- TypeScript runs directly on Node: use erasable syntax only (no enums, namespaces or parameter properties) and end relative imports in `.ts`. `tsconfig.base.json` enforces both.
+- Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`. Throw `AppError` with a code from `ERROR_KINDS`; the code determines the error kind (`retryable`, `permanent`, `ambiguous`).
 - Log through the `Logger` you are given, never `console`.
 - Comments are sparse: only the why at non-obvious logic. Configuration files carry no comments.
 - Do not add what nothing uses yet.
@@ -76,24 +76,24 @@ A source package also has the files listed in [AGENTS.md](AGENTS.md#project-conv
 ## Testing
 
 - Tests use `node:test` and sit beside their code as `<name>.test.ts`.
-- `mise run test` runs each package's test files in one process (`--test-isolation=none`) under Node's permission model: reads only inside the repository, writes only under a temporary `os.tmpdir()`, no child processes. Tests also make no network requests.
+- `mise run test` runs each package's test files in one process (`--test-isolation=none`) under Node's permission model: reads only inside the repository, writes only under a temporary directory in `os.tmpdir()`, no child processes and no network requests.
 - `tooling/boundary-fixtures` holds imports that must fail lint and imports that must pass; `mise run boundaries` checks both.
 - The engine ships in-memory reference stores (`@tracker/engine/memory`) and the contract suites every platform's stores must pass (`@tracker/engine/testing`). The end-to-end test in `deployments/personal` runs the whole flow on the memory platform with an offline model and a fake output.
 
 ## Running the site locally
 
-`mise run serve` serves the personal deployment's reader site at <http://127.0.0.1:8787/>, offline, on the memory platform, with the static assets served as the Worker would. It needs no account, network or secrets.
+`mise run serve` runs the personal deployment's reader site offline at <http://127.0.0.1:8787/> on the memory platform, serving static assets with the same rules as the Worker. It needs no account, network or secrets.
 
 | Variable | Effect |
 | --- | --- |
 | `LOCALE` | Language of the demo content: `ja` (default), `zh-CN` or `en`. |
-| `SEED=offline` | Run the pipeline once over the saved fixtures with the offline model, instead of writing the demo content. |
+| `SEED=offline` | Run the pipeline once over the saved fixtures with the offline model instead of writing the demo content. |
 | `PORT` | Port to listen on (default `8787`). |
 
 ## Validation
 
-`mise run check` and `mise run test` are the validation entry points. CI (`.github/workflows/ci.yml`) runs the same two commands on every pull request and push to `main`, then bundles the Worker with `wrangler deploy --dry-run`, with no Cloudflare credentials.
+`mise run check` and `mise run test` are the validation entry points. CI (`.github/workflows/ci.yml`) runs both commands on every pull request and push to `main`, then bundles the Worker via `wrangler deploy --dry-run` without Cloudflare credentials.
 
 ## Deployment
 
-Merging to `main` deploys the `personal` deployment to Cloudflare through GitHub Actions; a preview version is uploaded only from a manual run. The runbook, the secrets and the rollback steps are in [deployments/personal/README.md](deployments/personal/README.md). Every step there that changes the Cloudflare account or the repository settings needs the owner's confirmation.
+Merging to `main` deploys the `personal` deployment to Cloudflare through GitHub Actions; a manual workflow run uploads a preview version. See [deployments/personal/README.md](deployments/personal/README.md) for the runbook, secrets and rollback steps. Every step there that changes the Cloudflare account or repository settings requires the owner's confirmation.

@@ -1,14 +1,14 @@
 ## What
 
-<!-- The purpose of the change. -->
+<!-- Purpose of the change. -->
 
 ## Why
 
-<!-- The context or background that motivated it. -->
+<!-- Context or background behind it. -->
 
 ## Impact
 
-<!-- What it changes for the deployments, the stored data, or other packages. -->
+<!-- Affected deployments, stored data, or other packages. -->
 
 ## Risks
 
@@ -16,7 +16,7 @@
 
 ## Verification
 
-<!-- The commands run and their results, and anything checked by hand. -->
+<!-- Commands run, their results, and any manual checks. -->
 
 - [ ] `mise run check`
 - [ ] `mise run test`

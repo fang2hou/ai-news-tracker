@@ -20,7 +20,7 @@ Use `pnpm`, never `npm` or `npx`. Call Wrangler as `pnpm --dir deployments/perso
 
 ## Engineering Standards
 
-This project follows the shared engineering guidelines: <https://github.com/fang2hou/ai-coding-guidelines/blob/main/PORTAL.md>. Read the portal's reading recipe for the task before starting. This file and the repository's documents take precedence over the guidelines and over remembered summaries.
+This project follows the shared engineering guidelines: <https://github.com/fang2hou/ai-coding-guidelines/blob/main/PORTAL.md>. Follow the portal's reading recipe for your task before starting. This file and the repository's documents take precedence over the guidelines and remembered summaries.
 
 Project-specific overrides:
 
@@ -45,14 +45,14 @@ Project-specific overrides:
 
 Always:
 
-- Keep imports within the dependency table in `ARCHITECTURE.md` (Dependency rule); `mise run check` enforces it from directory names. A package under `packages/` whose name the table does not list may import no workspace package until the table and `.oxlintrc.json` say otherwise.
+- Keep imports within the dependency table in `ARCHITECTURE.md` (Dependency rule); `mise run check` enforces it from directory names. An unlisted package under `packages/` may not import any workspace package until you add it to both that table and `.oxlintrc.json`.
 - Keep relative imports inside their own package.
 - Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`, and throw `AppError` with a code from `ERROR_KINDS`.
 - Keep tests offline: no network, no child processes, no reads outside the repository, writes only under `os.tmpdir()`. `mise run test` runs them under Node's permission model.
 
 Never:
 
-- Deploy, create cloud resources, or handle secret values. Commands marked **☁ OWNER CONFIRMS** in a runbook need the owner's yes first.
+- Deploy, create cloud resources, or handle secret values. Commands marked **☁ OWNER CONFIRMS** in a runbook require the owner's confirmation first.
 - Add a company name, an internal host, or any email address other than this repository's configured git identity.
 - Add co-author or contributor lines to commits.
 - Add what nothing uses yet: no plugin loader, registry, workflow engine or empty package.
@@ -77,7 +77,7 @@ Do not infer the UI locale from the conversation language.
 
 ## Project Conventions
 
-- Every package is `@tracker/<directory name>` (with the `platform-` or `deployment-` prefix outside `packages/`), with `package.json`, `tsconfig.json` and `src/` laid out as in [DEVELOPMENT.md](DEVELOPMENT.md#adding-a-package). Root tooling discovers packages by glob, so adding one changes no root file except `pnpm-lock.yaml`.
+- Every package is named `@tracker/<directory name>` (prefixed with `platform-` or `deployment-` outside `packages/`) and follows the `package.json`, `tsconfig.json` and `src/` layout in [DEVELOPMENT.md](DEVELOPMENT.md#adding-a-package). Root tooling discovers packages by glob, so adding one changes no root file except `pnpm-lock.yaml`.
 - A Worker deployment typechecks `src/worker.ts` alone in `tsconfig.worker.json` through a `typecheck:worker` script.
 - Every source package has the same files in `src/`: `index.ts` (factory), `config.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, `poll.ts` when it polls, optional `pages/` and `actions/`, an optional `offline.ts` with its offline stand-ins, plus `fixtures/` and a `README.md` at the package root.
 - TypeScript runs directly on Node: relative imports end in `.ts`.
