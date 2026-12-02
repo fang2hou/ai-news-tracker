@@ -39,9 +39,9 @@ a:has(> .badge) { text-decoration: none; }
 .story-actions .read-original { background: var(--reading-gold); }
 .story-actions .read-discussion { background: var(--reading-grey); }
 .data-table tr:has(details.story) { cursor: pointer; }
-.data-table tr:has(.story) td.lead::before { content: ""; position: absolute; z-index: -1; inset: 0.5rem -1rem; border-radius: var(--row-radius); corner-shape: squircle; pointer-events: none; }
+.data-table tr:has(details.story) td.lead::before { content: ""; position: absolute; z-index: -1; inset: 0.5rem -1rem; border-radius: var(--row-radius); corner-shape: squircle; pointer-events: none; }
 @media (hover: hover) {
-  .data-table tr:hover td.lead::before { background: var(--wash); }
+  .data-table tr:hover:where(:has(details.story)) td.lead::before { background: var(--wash); }
   .story-actions .read-original:hover { background: var(--gold-wash); }
   .story-actions .read-discussion:hover { background: var(--wash); }
 }
@@ -110,6 +110,6 @@ a:has(> .badge) { text-decoration: none; }
   .board-left tbody tr:first-child { border-top: 2px solid var(--ink); }
   .board-left td.num { flex-basis: 100%; }
   .board-left td.lead { flex: 0 0 calc(100% - 3.25rem); margin: 0.375rem 0 0 3.25rem; }
-  .data-table tr:has(.story) td.lead::before { inset: 0.25rem -0.75rem; }
+  .data-table tr:has(details.story) td.lead::before { inset: 0.25rem -0.75rem; }
 }
 `;

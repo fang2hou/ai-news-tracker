@@ -39,13 +39,13 @@ export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 
 .board .figure-list::-webkit-scrollbar { display: none; }
 .board .figure-list li { border-bottom: 1px solid var(--muted); }
 .figure-row { display: grid; grid-template: "icon name figure" auto "icon time figure" auto / auto minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: 0.75rem; min-height: 4.1875rem; margin: 0 -0.5rem; padding: 0.5rem; border-radius: var(--row-radius); corner-shape: squircle; color: var(--paper); text-decoration: none; }
-.figure-row:focus-visible { outline-offset: -3px; border-radius: var(--figure-radius, var(--row-radius)); background: #36342e; color: var(--gold-3); }
+.figure-row:focus-visible { outline-offset: -3px; border-radius: var(--figure-radius, var(--row-radius)); background: var(--board-hover); color: var(--gold-3); }
 .figure-row .tile { grid-area: icon; width: 2.125rem; height: 2.125rem; border-radius: 0.5rem; }
 .figure-row .figure { grid-area: figure; font-family: var(--font-latin); font-size: 1.3125rem; font-weight: 600; line-height: 1.75rem; text-align: right; }
 .figure-label { grid-area: name; font-family: var(--font-latin); font-size: 1.0625rem; font-weight: 500; line-height: 1.375rem; }
 .figure-row time { grid-area: time; color: var(--line); font-size: 0.75rem; line-height: 1rem; }
 @media (hover: hover) {
-  a.figure-row:hover { background: #36342e; color: var(--gold-3); }
+  a.figure-row:hover { background: var(--board-hover); color: var(--gold-3); }
 }
 
 .stream { position: relative; margin-top: 2.625rem; }

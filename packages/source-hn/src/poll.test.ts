@@ -1304,7 +1304,7 @@ test("each new sample adds to a story's display history, which follows it off th
 
   // Off the board it is followed, and its line keeps growing while its numbers move.
   assert.ok(row);
-  const oldPoint = [START - 25 * HOUR, 10, 5] as const;
+  const oldPoint = [START + 6 * STEP - 24 * HOUR, 10, 5] as const;
   await h.state.put(PUBLISHED, storyKey(1), { ...row, line: [oldPoint, ...row.line] });
   h.up.state.board = [2, 3];
   h.up.set(1, { points: 260, comments: 130, publishedAt: posted, updatedAt: START + 6 * STEP });

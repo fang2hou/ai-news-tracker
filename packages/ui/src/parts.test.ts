@@ -3,13 +3,7 @@ import { test } from "node:test";
 
 import { pillLink, readButton } from "./button.ts";
 import { renderToString } from "./html.ts";
-import {
-  bellIcon,
-  chevronRightIcon,
-  flameIcon,
-  messageSquareIcon,
-  trendingUpIcon,
-} from "./icons.ts";
+import { bellIcon, flameIcon, messageSquareIcon, trendingUpIcon } from "./icons.ts";
 import { originMark } from "./origin.ts";
 import { stylesheet } from "./styles.ts";
 import { motion } from "./styles/motion.ts";
@@ -134,7 +128,7 @@ test("reading buttons leave the site only for http(s) with no referrer chain, an
 });
 
 test("the icons are decorative inline SVG in the text colour", async () => {
-  for (const icon of [bellIcon, trendingUpIcon, flameIcon, messageSquareIcon, chevronRightIcon]) {
+  for (const icon of [bellIcon, trendingUpIcon, flameIcon, messageSquareIcon]) {
     const out = await renderToString(icon);
     assert.match(out, /^<svg\s+class="icon icon-[a-z-]+"/u);
     assert.match(out, /stroke="currentColor"/u);

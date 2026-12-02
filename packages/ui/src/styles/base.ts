@@ -9,6 +9,7 @@ export const base = `:root {
   --line: #d4d1c9;
   --wash: #ebe8e1;
   --board-rule: #5a564c;
+  --board-hover: #36342e;
   --gold-1: #fff9eb;
   --gold-2: #ffecbd;
   --gold-3: #f6da97;
