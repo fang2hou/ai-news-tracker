@@ -56,6 +56,13 @@ function calls(run: OfflineRun, webhook: string) {
   return run.fetch.calls.filter((call) => call.url === postUrl(webhook));
 }
 
+// Every entry on the timeline that notifies: on these routes, each is posted to the news webhook
+// exactly once.
+async function notified(run: OfflineRun): Promise<number> {
+  const timeline = await run.platform.store.listTimeline({ limit: 50 });
+  return timeline.entries.filter((entry) => entry.outcome === "notify").length;
+}
+
 const reads = (run: OfflineRun, title: string): number =>
   run.model.titles.filter((one) => one === title).length;
 
@@ -80,33 +87,35 @@ function severity(call: FetchCall | undefined): string {
   return "unknown";
 }
 
-test("the personal composition, from a new release to a dry run, an edit, and a failing page", async () => {
+test("the personal composition, from a new release to a live send, an edit, and a failing page", async () => {
   const log = recordingLogger();
   const run = offlineRun({ log });
   const route = routeId(run.deployment.routes[0] ?? assert.fail("no route"));
 
   // Cold start: each page and repository offers its newest dated release. Every fresh one is
-  // planned on the dry-run route and paced ten minutes apart.
+  // planned on the route, paced ten minutes apart, and posted to the news webhook.
   await run.minutes(90);
   const cold = await run.platform.store.listTimeline({ limit: 50 });
   assert.equal(cold.entries.length, 7);
   const icons = new Set<string>(Object.values(ICONS));
+  let announced = 0;
   for (const entry of cold.entries) {
     assert.ok(entry.origin.icon !== null && icons.has(entry.origin.icon), entry.key);
     const planned = await deliveries(run, entry.id);
     if (entry.outcome === "notify") {
       assert.deepEqual(
         planned.map((one) => [one.route, one.state, one.dryRun]),
-        [[route, "sent", true]],
+        [[route, "sent", false]],
         entry.key,
       );
+      announced += 1;
     } else {
       assert.equal(entry.outcome, "timeline", entry.key);
       assert.deepEqual(planned, [], entry.key);
     }
   }
 
-  // A new release is collected, read, judged, listed and sent as a dry run exactly once.
+  // A new release is collected, read, judged, listed and sent exactly once.
   run.fetch.on(PAGE_URLS.claudeCode, { body: claudeCodePage() });
   await run.minutes(45);
   const id = await entryId("changelog", NEW_KEY);
@@ -134,9 +143,10 @@ test("the personal composition, from a new release to a dry run, an edit, and a 
   const sent = await deliveries(run, id);
   assert.deepEqual(
     sent.map((one) => [one.route, one.state, one.dryRun, one.tier]),
-    [[route, "sent", true, 2]],
+    [[route, "sent", false, 2]],
   );
-  assert.equal(calls(run, WEBHOOKS.news).length, 0);
+  assert.equal(calls(run, WEBHOOKS.news).length, announced + 1);
+  assert.ok(String(calls(run, WEBHOOKS.news).at(-1)?.init?.body).includes(NEW_TITLE));
 
   // The same page again: nothing new is proposed, read or planned.
   const titles = run.model.titles.length;
@@ -156,9 +166,9 @@ test("the personal composition, from a new release to a dry run, an edit, and a 
   assert.equal(reads(run, NEW_TITLE), 2);
   assert.deepEqual(
     (await deliveries(run, id)).map((one) => [one.state, one.dryRun]),
-    [["sent", true]],
+    [["sent", false]],
   );
-  assert.equal(calls(run, WEBHOOKS.news).length, 0);
+  assert.equal(calls(run, WEBHOOKS.news).length, announced + 1);
   assert.ok((await run.page("/status")).html.includes(zh.label("site.status.allHealthy")));
 
   // A failing page raises an incident on the status page, announced once to the maintainer.
@@ -187,8 +197,8 @@ test("the personal composition, from a new release to a dry run, an edit, and a 
   await run.minutes(90);
   assert.equal(calls(run, WEBHOOKS.maintainer).length, 2);
 
-  // Nothing was ever sent to the news channel, and nothing failed along the way.
-  assert.equal(calls(run, WEBHOOKS.news).length, 0);
+  // Each notified release reached the news channel once, and nothing failed along the way.
+  assert.equal(calls(run, WEBHOOKS.news).length, announced + 1);
   assert.deepEqual(
     log.records.filter((record) => record.level === "error").map((record) => record.event),
     [],
@@ -228,7 +238,7 @@ async function heatUp(
 const sparklines = (html: string): string[] =>
   [...html.matchAll(/<svg[^>]*aria-label="([^"]*)"/gu)].map((match) => match[1] ?? "");
 
-test("Hacker News in the personal composition: a hot story qualifies, is read with its discussion, is listed, shows its line on the trend page, and is sent once as a dry run", async () => {
+test("Hacker News in the personal composition: a hot story qualifies, is read with its discussion, is listed, shows its line on the trend page, and is sent once", async () => {
   const log = recordingLogger();
   const run = offlineRun({ log });
   const route = routeFrom(run, "hn");
@@ -278,11 +288,11 @@ test("Hacker News in the personal composition: a hot story qualifies, is read wi
   assert.match(sparklines(row)[0] ?? "", /^热度从 \d+ 升至 \d+$/u);
   assert.ok(row.slice(0, row.indexOf("</tr>")).includes(`/e/${id}`));
 
-  // Sent once, as a dry run.
+  // Sent once, to the news webhook.
   const sent = await run.platform.store.listDeliveries(id);
   assert.deepEqual(
     sent.map((one) => [one.route, one.state, one.dryRun]),
-    [[route, "sent", true]],
+    [[route, "sent", false]],
   );
 
   // It leaves the front page: it is still followed, and listed below the board with its line.
@@ -297,7 +307,12 @@ test("Hacker News in the personal composition: a hot story qualifies, is read wi
 
   await run.minutes(60);
   assert.equal((await run.platform.store.listDeliveries(id)).length, 1);
-  assert.equal(calls(run, WEBHOOKS.news).length, 0);
+  const news = calls(run, WEBHOOKS.news);
+  assert.equal(news.length, await notified(run));
+  assert.equal(
+    news.filter((call) => String(call.init?.body).includes(`coding agent ${hot}`)).length,
+    1,
+  );
   assert.ok((await run.page("/status")).html.includes(zh.label("site.status.allHealthy")));
   assert.deepEqual(
     log.records.filter((record) => record.level === "error").map((record) => record.event),
@@ -331,7 +346,7 @@ test("a burst of Hacker News stories does not delay a changelog release on its o
   const release = await run.platform.store.listDeliveries(await entryId("changelog", NEW_KEY));
   assert.deepEqual(
     release.map((one) => [one.route, one.state, one.dryRun]),
-    [[changelogRoute, "sent", true]],
+    [[changelogRoute, "sent", false]],
   );
   const [sentRelease] = release;
   assert.ok(sentRelease !== undefined);
@@ -353,7 +368,7 @@ test("a burst of Hacker News stories does not delay a changelog release on its o
     assert.ok((sent[index] ?? 0) - (sent[index - 1] ?? 0) >= 10 * MINUTE);
   }
   assert.ok((sent[0] ?? 0) < sentRelease.updatedAt && sentRelease.updatedAt < (sent.at(-1) ?? 0));
-  assert.equal(calls(run, WEBHOOKS.news).length, 0);
+  assert.equal(calls(run, WEBHOOKS.news).length, await notified(run));
 });
 
 const KEYBOARD = "https://diary.example.com/new-keyboard";
@@ -422,7 +437,7 @@ test("submissions in the personal composition: submitted on the form, declined w
   }
   assert.ok(!card.includes("还是要推送"));
 
-  // A second link is published and sent once, as a dry run.
+  // A second link is published and sent once.
   await run.post("/s/submissions/submit", { url: REVIEW, passphrase });
   await run.minutes(15);
   const review = await run.platform.store.getEntry(await entryId("submissions", REVIEW));
@@ -436,7 +451,7 @@ test("submissions in the personal composition: submitted on the form, declined w
       one.state,
       one.dryRun,
     ]),
-    [[route, "sent", true]],
+    [[route, "sent", false]],
   );
   assert.ok((await run.page("/")).html.includes(`/e/${review.id}`));
 
@@ -469,7 +484,7 @@ test("submissions in the personal composition: submitted on the form, declined w
       one.state,
       one.dryRun,
     ]),
-    [[route, "sent", true]],
+    [[route, "sent", false]],
   );
   const entryPage = await run.page(`/e/${keyboard.id}`);
   assert.ok(
@@ -498,7 +513,7 @@ test("submissions in the personal composition: submitted on the form, declined w
   );
   assert.equal((await mcp("Bearer wrong")).status, 401);
 
-  assert.equal(calls(run, WEBHOOKS.news).length, 0);
+  assert.equal(calls(run, WEBHOOKS.news).length, await notified(run));
   assert.deepEqual(
     log.records.filter((record) => record.level === "error").map((record) => record.event),
     [],
