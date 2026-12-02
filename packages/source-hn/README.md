@@ -7,7 +7,7 @@ hn({}); // every option has the predecessor's default
 hn({ top: 30, productReleases: false, push: { minImportance: 3 } }); // override only what you need
 ```
 
-The engine sees two calls. `ctx.entries.propose` fires when a story qualifies, and `ctx.entries.revise` fires when a published story deserves a fresh reading. Everything else lives in this package and in its private state: the samples, the title screen's verdicts, and the ranked board.
+The engine sees two calls. `ctx.entries.propose` fires when a story qualifies, and `ctx.entries.revise` fires when a published story runs hotter than its entry's facts or its discussion grows. Everything else lives in this package and in its private state: the samples, the title screen's verdicts, and the ranked board.
 
 The options are validated when the source is built. An invalid configuration throws `invalid_config` at startup, and unknown keys are rejected.
 
@@ -78,7 +78,9 @@ A story the scan found and that was never on the board is not followed: the scan
 7. **Score.** Score each tracked story read this poll (see [Scoring](#scoring)), whether or not it gained a sample, then apply the first rule that matches:
    - The story qualifies: it is proposed and its row moves to `published`.
    - Otherwise its row is written back when it gained a sample, a verdict, or a place on the board, or when it left the board or came back to it.
-8. **Refresh.** Test every published story read this poll against the refresh rule (see [Refresh](#refresh)).
+
+   Score each published story that gained a sample too, and raise its entry when it runs hotter (see [Raise](#raise)).
+8. **Refresh.** Test every published story read this poll, except one raised this poll, against the refresh rule (see [Refresh](#refresh)).
 9. **Finish.** Write the ranked board, and log one `hn.polled` line (see [Requests](#requests)).
 
 ### Deadline
@@ -99,7 +101,7 @@ Each row is written alone, so whatever a cut-short poll wrote is consistent. A c
 | `origin` | "Hacker News", with the `icon` option |
 | `figure` | None |
 
-The facts never change afterwards: a refreshed reading is judged against the score the story qualified with. Proposing a key that already has an entry changes nothing.
+The facts only go up afterwards, through a [raise](#raise) or a [refresh](#refresh). Proposing a key that already has an entry changes nothing.
 
 ## Scoring
 
@@ -196,7 +198,17 @@ A published story is revised (`reason: "discussion_grew"`) when all of these hol
 - it has at least `refresh.minNewComments` more comments than that reading saw;
 - its entry is `listed`. An entry being read, waiting for a reading, or discarded is not revised.
 
-When `revise` refuses because the entry is being read, the next poll tries again. The revised entry waits as `queued` until it is read, so it is never revised twice for the same growth.
+When `revise` refuses because the entry is being read, the next poll tries again. The revised entry waits as `queued` until it is read, so it is never revised twice for the same growth. The revision carries the facts the story has earned (see [Raise](#raise)) when they are hotter than the entry's.
+
+## Raise
+
+A story's facts record how hot it ran when it qualified, and `decide` reads them: a story that qualified through the product-release gate alone needs an engagement gate or the product-release floor, a borderline score needs `push.borderlineMinHeatLevel`, and the tier is the level. A published story that runs hotter afterwards earns new facts, and its entry is revised with them (`reason: "heat_rose"`) and read again, so the reading is judged on them.
+
+- **Earned facts.** Each poll that adds a sample to a published story at most `gates.burst.maxAgeHours` (24) old scores it as a tracked story is scored, with the verdict it qualified with. Every gate it opens joins the earned facts' gates, a higher level replaces their level and heat, and the sample's points and comments come along. Nothing in them ever goes down. `relevance` and `qualifiedAt` stay as they were, and `productRelease` turns false once any gate is open.
+- **When it is revised.** The earned facts must open the first gate or reach a higher level than the entry's facts. When the newest reading recorded its rubric, `decide` over the earned facts with that rubric must also move the verdict up (`notify` over `timeline`, or a higher tier). Only an entry at rest on the site (`listed`) is revised: one being read or waiting is tried again at a later poll, and a discarded one never is.
+- **Once.** A revision hands the earned facts to the entry, so the same heat never revises it again. Each story is revised at most once for its first gate and once for each higher level. The engine plans a delivery only on a route with none for the entry and never sends one twice, so a raise sends an entry at most once, and a raise after it was sent only changes its tier on the site.
+- **Bounds.** Past 24 hours old, or once the poll stops reading the story (off the board and no longer followed, or its row expired), it is never scored for a raise again. A story whose row predates the raise reads its entry's facts once, when a sample first reaches a gate or a level; a reading that predates the rubric field counts as one that would move the verdict.
+- **Cost.** A raise is a new `deep` reading, so the verdict also rests on that reading's rubric: a reading that scores the story lower leaves it where it stands, because the engine never demotes an entry.
 
 ## Reading
 
@@ -283,7 +295,7 @@ What the reader site shows for a story, without knowing it came from Hacker News
 
 | To change | Edit | Effect |
 | --- | --- | --- |
-| What gets read | `gates.*` floors, `heatLevels`, `relevance.coreWeight` / `unrelatedWeight`, `productReleases` | New qualifications only. Proposed entries keep their facts. |
+| What gets read | `gates.*` floors, `heatLevels`, `relevance.coreWeight` / `unrelatedWeight`, `productReleases` | New qualifications, and the raises of published stories from the next poll. Facts already on an entry are not lowered. |
 | What gets sent | `push.*` | The rule version changes. Stored verdicts are judged again only by the engine's explicit re-judge command. |
 | How often a story is re-read | `refresh.*` | Takes effect on the next poll. |
 | Cost of a reading | `read.*` | Changes the input hash, so the next reading of an entry is a new one. |
@@ -300,8 +312,8 @@ All rows live in `ctx.state`. The engine namespaces them by source. Every value 
 | Partition | Key | Value | Written by | Bound |
 | --- | --- | --- | --- | --- |
 | `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), the display history, `leftAt`, `belowBoard` | Poll, with `ifVersion`, when the story gains a sample, a verdict or a place on the board, or `leftAt` changes | The board (`top`), at most `followLimit` followed stories, and the scan's candidates (at most 100). A story off the board past `gates.burst.maxAgeHours` (24 h), past the follow limit, or no longer returned by the scan is dropped, and a dead or deleted story at once. |
-| `published` | Story id, padded | As `track`, plus `proposedAt` | Poll, with `ifVersion`, when the story gains a sample or `leftAt` changes | Stories proposed or sampled in the last `sampleRetentionHours` |
-| `reading` | `<padded id>:<6-digit revision>` | Revision, time, comment count seen, comment ids sent, summary, point texts, discussion summary | Read | One per reading. Expires an hour after the refresh age (25 h after the story was posted). |
+| `published` | Story id, padded | As `track`, plus `proposedAt`, the entry's `facts` as the poll last handed them, and the `earned` facts (see [Raise](#raise)); both null on rows stored before them | Poll, with `ifVersion`, when the story gains a sample, `leftAt` changes, or its facts or earned facts change | Stories proposed or sampled in the last `sampleRetentionHours` |
+| `reading` | `<padded id>:<6-digit revision>` | Revision, time, comment count seen, comment ids sent, summary, point texts, discussion summary, the rubric (null on rows stored before it) | Read | One per reading. Expires an hour after the refresh age (25 h after the story was posted). |
 | `url` | SHA-256 of the canonical page address | The story that first claimed it | Poll, create-only (`ifVersion: 0`) | One per story with a link. Expires `sampleRetentionHours` after the story was posted. |
 | `meta` | `board` | The latest completed poll's ranked list: id, rank, title, links, points, comments, heat, level, the heats of the display history, relevance, published. Then `left`: the most recently proposed published stories off the board, with the same fields, `proposedAt` and `leftAt` | Poll, only when the poll completes | One row, at most `top` entries in each list |
 

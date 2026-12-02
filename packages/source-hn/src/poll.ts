@@ -11,6 +11,7 @@ import type { BulkStory } from "./bulk.ts";
 import type { HnConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { relevanceSchema, relevanceSystem } from "./prompt.ts";
+import { entryFacts, raisable, raiseEntry, raiseFacts } from "./raise.ts";
 import { judge, selectBatch } from "./relevance.ts";
 import type { Candidate, Verdict } from "./relevance.ts";
 import {
@@ -22,22 +23,21 @@ import {
   scaleByActivity,
   scoreStory,
 } from "./scoring.ts";
-import type { Sampled, Sample, Scoring } from "./scoring.ts";
+import type { ProductRelease, Sampled, Sample, Score, Scoring } from "./scoring.ts";
 import {
   BOARD_KEY,
   META,
   PUBLISHED,
-  READING,
   TRACK,
   URLS,
   getRow,
   extendLine,
   keepSamples,
   lastHeat,
+  latestReading,
   pulseOf,
   publishedRowSchema,
   readRow,
-  readingRowSchema,
   storyKey,
   toSamples,
   toTuple,
@@ -452,6 +452,28 @@ function leftAtOf(one: Observed, sampledAt: number): number | null {
   return row.samples.some(([, rank]) => rank !== null) ? sampledAt : null;
 }
 
+// The score of a story's newest sample, its gates measured over the samples before it.
+function scoreOf(
+  one: Observed,
+  scoring: Scoring,
+  config: HnConfig,
+  relevance: Relevance | null,
+  productRelease: ProductRelease | null,
+): Score {
+  const weight = relevanceWeight(relevance, config.relevance);
+  return scoreStory({
+    features: one.sampled.sample,
+    history: {
+      heat: one.sampled.history.map((features) => heatOf(features, scoring, weight)),
+      ranks: one.sampled.history.map((features) => features.rank),
+    },
+    scoring,
+    relevance,
+    productRelease,
+    productGate: config.productReleases,
+  });
+}
+
 const round = (heat: number): number => Math.round(heat * 10) / 10;
 
 const heats = (line: readonly LinePoint[]): number[] => line.map(([, heat]) => heat);
@@ -592,8 +614,9 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
 
   const board: Board["stories"] = [];
   let proposed = 0;
+  let revised = 0;
   let dropped = 0;
-  const refreshable: Observed[] = [];
+  const refreshable: { readonly one: Observed; readonly earned: Facts | null }[] = [];
   const written = new Map<number, PublishedRow>();
 
   // A story found only by the scan that the scan no longer returns has fallen below its floors,
@@ -650,8 +673,33 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
     let isPublished = watched.kind === "published";
 
     if (watched.kind === "published") {
-      const value = { ...fields, proposedAt: watched.row.value.proposedAt };
-      const changed = one.appended || watched.row.value.leftAt !== fields.leftAt;
+      const row = watched.row.value;
+      const raised =
+        one.appended && raisable(config, story, sampledAt)
+          ? await raiseEntry(
+              ctx,
+              config,
+              story,
+              {
+                ...scoreOf(one, scoring, config, relevance, null),
+                points: story.points,
+                comments: story.comments,
+              },
+              row,
+            )
+          : { facts: row.facts, earned: row.earned, revised: false };
+      if (raised.revised) revised += 1;
+      const value = {
+        ...fields,
+        proposedAt: row.proposedAt,
+        facts: raised.facts,
+        earned: raised.earned,
+      };
+      const changed =
+        one.appended ||
+        row.leftAt !== fields.leftAt ||
+        row.facts !== raised.facts ||
+        row.earned !== raised.earned;
       const fresh =
         !changed ||
         (await ctx.state.put(PUBLISHED, key, value, {
@@ -659,21 +707,18 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
           expiresAt: expiry(config, sampledAt),
         }));
       if (changed && fresh) written.set(story.id, value);
-      if (fresh) refreshable.push(one);
+      // A story raised this poll is already waiting for its reading.
+      if (fresh && !raised.revised) refreshable.push({ one, earned: raised.earned });
     } else {
       const belowBoard = probeOnly(one);
       const nominated = externalLink(story.url) && verdict?.nominated === true;
-      const score = scoreStory({
-        features: sampled.sample,
-        history: {
-          heat: sampled.history.map((features) => heatOf(features, scoring, weight)),
-          ranks: sampled.history.map((features) => features.rank),
-        },
+      const score = scoreOf(
+        one,
         scoring,
+        config,
         relevance,
-        productRelease: belowBoard || nominated ? { nominated, probeOnly: belowBoard } : null,
-        productGate: config.productReleases,
-      });
+        belowBoard || nominated ? { nominated, probeOnly: belowBoard } : null,
+      );
       let qualifies = score.gates.length > 0;
       let productOnly = false;
       if (!qualifies && score.productQualified && sampled.sample.ageH > 0 && story.url !== null) {
@@ -682,27 +727,28 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
         productOnly = qualifies;
       }
       if (qualifies) {
+        const facts: Facts = {
+          storyId: story.id,
+          heat: score.heat,
+          level: score.level,
+          relevance,
+          gates: [...score.gates],
+          productRelease: productOnly,
+          points: story.points,
+          comments: story.comments,
+          qualifiedAt: sampledAt,
+        };
         const { created } = await ctx.entries.propose({
           key: String(story.id),
           url: proposalUrl(story),
           title: story.title,
           publishedAt: story.publishedAt,
           tags: relevance === null ? [] : [relevance],
-          facts: {
-            storyId: story.id,
-            heat: score.heat,
-            level: score.level,
-            relevance,
-            gates: [...score.gates],
-            productRelease: productOnly,
-            points: story.points,
-            comments: story.comments,
-            qualifiedAt: sampledAt,
-          },
+          facts,
           origin: { name: "Hacker News", icon: config.icon },
           figure: null,
         });
-        const value = { ...fields, proposedAt: sampledAt };
+        const value = { ...fields, proposedAt: sampledAt, facts, earned: facts };
         await ctx.state.put(PUBLISHED, key, value, {
           ifVersion: 0,
           expiresAt: expiry(config, sampledAt),
@@ -752,13 +798,12 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
     }
   }
 
-  let revised = 0;
-  for (const one of refreshable) {
+  for (const { one, earned } of refreshable) {
     if (ctx.now() >= ctx.deadline) {
       cutShort = true;
       break;
     }
-    if (await refresh(ctx, config, one.story, sampledAt)) revised += 1;
+    if (await refresh(ctx, config, one.story, earned, sampledAt)) revised += 1;
   }
 
   if (!cutShort) {
@@ -803,28 +848,18 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
   return summary;
 }
 
-// The newest reading of a story, which the refresh rule measures from.
-async function latestReading(state: SourceState, id: number) {
-  const prefix = storyKey(id);
-  const [stored] = await state.list(READING, {
-    from: `${prefix}:`,
-    to: `${prefix};`,
-    reverse: true,
-    limit: 1,
-  });
-  return stored === undefined ? null : readRow(readingRowSchema, stored, "hn reading row").value;
-}
-
 /**
  * Revises a published story whose discussion grew by `minNewComments` since its last reading, at
  * least `intervalMinutes` after it, while the story is younger than `maxAgeHours`. Only an entry
  * at rest on the site is revised; one being read, waiting to be read, or discarded is not. A
- * refused revision is tried again next poll.
+ * refused revision is tried again next poll. The revision carries the facts the story has earned,
+ * so the new reading is judged on the hottest the story has run.
  */
 async function refresh(
   ctx: Ctx,
   config: HnConfig,
   story: Story,
+  earned: Facts | null,
   sampledAt: number,
 ): Promise<boolean> {
   const rule = config.refresh;
@@ -836,7 +871,13 @@ async function refresh(
   const key = String(story.id);
   const entry = await ctx.entries.get(key);
   if (entry?.status !== "listed") return false;
-  const revised = await ctx.entries.revise(key, { title: story.title, reason: "discussion_grew" });
+  const carried = entryFacts(entry);
+  const facts = earned === null || carried === null ? null : raiseFacts(carried, earned);
+  const revised = await ctx.entries.revise(key, {
+    title: story.title,
+    reason: "discussion_grew",
+    ...(facts === null ? {} : { facts }),
+  });
   ctx.log.info(revised ? "hn.revised" : "hn.revision_deferred", {
     id: story.id,
     comments: story.comments,

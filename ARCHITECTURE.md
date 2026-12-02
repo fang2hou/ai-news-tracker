@@ -172,7 +172,7 @@ Three ingestion shapes fit this one contract without special cases:
 | Scheduled list | Hacker News, GitHub releases, X accounts | `poll` lists upstream, updates private tracking state, proposes entries when they qualify |
 | Reader action | Submissions | No `poll`; an `action` proposes the entry |
 
-Hacker News is the reason `poll` returns nothing and talks to `ctx` instead. A story is tracked and scored for hours before it qualifies, most tracked stories never become entries, and a published story is revised when its discussion grows. All of that is private to `source-hn`; the engine sees only `propose` and `revise`.
+Hacker News is the reason `poll` returns nothing and talks to `ctx` instead. A story is tracked and scored for hours before it qualifies, most tracked stories never become entries, and a published story is revised when it runs hotter than it qualified or its discussion grows. All of that is private to `source-hn`; the engine sees only `propose` and `revise`.
 
 ### Entry facts
 
