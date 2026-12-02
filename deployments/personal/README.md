@@ -1,6 +1,6 @@
 # @tracker/deployment-personal
 
-The owner's personal deployment: Simplified Chinese, on Cloudflare, with the changelog, Hacker News and reader-submission sources. It is one production Worker, `ai-news-tracker`, served at <https://ai-news-tracker.fang2hou.com>, and it posts to the news channel for real. GitHub Actions deploys it on every push to `main`. It replaces the predecessor ([fang2hou/ai-news-tracker](https://github.com/fang2hou/ai-news-tracker)), whose Workers, database, bucket and queues the owner has deleted.
+The owner's personal deployment: Simplified Chinese, on Cloudflare, with the changelog, Hacker News and reader-submission sources. It is one production Worker, `ai-news-tracker`, served at <https://ai-news-tracker.fang2hou.com>, and it posts to the news channel for real. GitHub Actions deploys it on every push to `main`. It replaces the predecessor, an earlier implementation whose repository, Workers, database, bucket and queues the owner has deleted.
 
 | File | Holds |
 | --- | --- |

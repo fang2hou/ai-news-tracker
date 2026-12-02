@@ -395,7 +395,7 @@ On a platform that caps subrequests per invocation, `bulk: false` costs the most
 
 ## Fixtures
 
-- **`fixtures/series.json`.** A recorded sample series: 22 stories over 24 polls five minutes apart, as a board would rank them. It holds a burst, a discussion that outruns its points, a story sustained near the top, an unrelated and an unjudged hot story, a sparse off-board story, and one older than a day. It also holds the predecessor's features, heat, level and gates for every sample, computed by the predecessor's own scoring code (`fang2hou/ai-news-tracker` pull request 93 head, `bce6527`) with its defaults.
+- **`fixtures/series.json`.** A recorded sample series: 22 stories over 24 polls five minutes apart, as a board would rank them. It holds a burst, a discussion that outruns its points, a story sustained near the top, an unrelated and an unjudged hot story, a sparse off-board story, and one older than a day. It also holds the predecessor's features, heat, level and gates for every sample, computed by the predecessor's own scoring code (pull request 93 head, `bce6527`, of the deleted predecessor repository) with its defaults.
   - `scoring.test.ts` replays the series through this package's scoring, from capped samples, and requires the same numbers.
   - `poll.test.ts` runs it through real polls and requires the same proposals and board heats.
 - **`fixtures/api/`.** Hacker News API answers in the shapes recorded from the live API on 2026-12-01 (story, text post, job, dead and deleted story, comment, dead and deleted comment, top stories), with the text replaced.

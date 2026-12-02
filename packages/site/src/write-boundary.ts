@@ -1,5 +1,5 @@
 // The one boundary every action request crosses before the action runs, from the predecessor's
-// write boundary (fang2hou/ai-news-tracker pull request 94). The site sends no CORS headers, so a
+// write boundary (pull request 94 of the deleted predecessor repository). The site sends no CORS headers, so a
 // page on another site can reach an action only with what a browser sends without asking first:
 // a form post in one of the types below. Such a post must carry this site's own `Origin`, which
 // browsers set on every form post. A JSON body needs a preflight the site never grants, so a

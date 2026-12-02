@@ -1,6 +1,6 @@
 # Agent guide
 
-AI News Tracker Next judges AI tooling news from several sources and publishes it to a reader site and chat channels. Read [ARCHITECTURE.md](ARCHITECTURE.md) at the start of a session; it links to the detailed contracts and design in `docs/`. Report any conflict with them instead of resolving it silently.
+AI News Tracker judges AI tooling news from several sources and publishes it to a reader site and chat channels. Read [ARCHITECTURE.md](ARCHITECTURE.md) at the start of a session; it links to the detailed contracts and design in `docs/`. Report any conflict with them instead of resolving it silently.
 
 ## Commands
 
