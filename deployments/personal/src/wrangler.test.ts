@@ -119,6 +119,7 @@ test("the real composition, with its real model targets, is a valid deployment",
     [
       ["changelog", "news", true],
       ["hn", "news", true],
+      ["submissions", "news", true],
     ],
   );
 });

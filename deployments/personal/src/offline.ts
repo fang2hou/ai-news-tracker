@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { createEngine } from "@tracker/engine";
-import type { Deployment, Engine, GuardedFetch, Llm } from "@tracker/engine";
+import type { Deployment, Engine, GuardedFetch, Identity, Llm } from "@tracker/engine";
 import { manualClock } from "@tracker/engine/memory";
 import type { ManualClock } from "@tracker/engine/memory";
 import { fakeFetch } from "@tracker/engine/testing";
@@ -52,6 +52,8 @@ export const OFFLINE_SECRETS: Readonly<Record<string, string>> = {
   [SECRETS.news]: WEBHOOKS.news,
   [SECRETS.maintainer]: WEBHOOKS.maintainer,
   [SECRETS.github]: "offline-github-token",
+  [SECRETS.submissionsPassphrase]: "offline passphrase",
+  [SECRETS.submissionsMcpToken]: "offline-mcp-token",
 };
 
 export function fixture(name: string): string {
@@ -226,6 +228,12 @@ export function offlineHackerNews(clock: ManualClock): OfflineHackerNews {
 
 const releasePrompt = z.object({ title: z.string(), notes: z.string() });
 const screenPrompt = z.object({ stories: z.array(z.object({ id: z.string() })) });
+const submissionPrompt = z.object({
+  url: z.string(),
+  title: z.string().nullable(),
+  text: z.string().nullable(),
+  note: z.string().nullable(),
+});
 const storyPrompt = z.object({
   title: z.string(),
   piece: z.object({ text: z.string() }).nullable(),
@@ -260,6 +268,8 @@ export interface OfflineModel extends Llm {
   readonly stories: string[];
   // The id of every story the title screen asked about, in order.
   readonly screened: string[];
+  // The address of every submission it was asked to read, in order.
+  readonly submissions: string[];
 }
 
 function answer<T>(schema: z.ZodType<T>, value: unknown) {
@@ -275,17 +285,21 @@ function answer<T>(schema: z.ZodType<T>, value: unknown) {
 /**
  * A model that needs no network. On the Hacker News title screen it calls every story core. On
  * a Hacker News story it restates the page and the first comment, and scores a first-hand piece
- * in focus. On a changelog release it restates the first three list items of the notes as
- * points. Every summary says it is an offline reading.
+ * in focus. On a submission it restates the text or the note, and scores a piece about a
+ * keyboard as off topic and anything else as a first-hand piece in focus. On a changelog release
+ * it restates the first three list items of the notes as points. Every summary says it is an
+ * offline reading.
  */
 export function offlineModel(): OfflineModel {
   const titles: string[] = [];
   const stories: string[] = [];
   const screened: string[] = [];
+  const submitted: string[] = [];
   return {
     titles,
     stories,
     screened,
+    submissions: submitted,
     async object(request) {
       const prompt: unknown = JSON.parse(request.prompt);
       const screen = screenPrompt.safeParse(prompt);
@@ -320,6 +334,31 @@ export function offlineModel(): OfflineModel {
                   stances: [{ side: "context", text: first.text.slice(0, 190), quote: null }],
                 },
           rubric: { fit: 3, impact: 2, substance: 2, evidence: 3 },
+        });
+      }
+      const submission = submissionPrompt.safeParse(prompt);
+      if (submission.success) {
+        const { url, title, text, note } = submission.data;
+        submitted.push(url);
+        const body = (text ?? note ?? url).slice(0, 170);
+        const offTopic = /keyboard/iu.test(`${title ?? ""} ${body}`);
+        return answer(request.schema, {
+          headline: `离线示例：${(title ?? url).slice(0, 120)}`,
+          summary: `离线示例：${body.slice(0, 120)}`,
+          points: [{ text: body, implication: null }],
+          rubric: offTopic
+            ? {
+                fit: { score: 1, why: "离线示例：不是 AI 开发的话题" },
+                impact: { score: 0, why: "离线示例：不会改变工作方式" },
+                substance: { score: 1, why: "离线示例：以个人感想为主" },
+                evidence: { score: 2, why: "离线示例：基于亲身经历" },
+              }
+            : {
+                fit: { score: 3, why: "离线示例：AI 开发的一手信息" },
+                impact: { score: 2, why: "离线示例：可供团队参考" },
+                substance: { score: 3, why: "离线示例：有实测数据" },
+                evidence: { score: 3, why: "离线示例：步骤可以复现" },
+              },
         });
       }
       const release = parse(releasePrompt, prompt, "offline model prompt");
@@ -357,12 +396,19 @@ export interface OfflineRun {
   minutes(count: number): Promise<void>;
   // GETs a path on the reader site.
   page(path: string): Promise<{ readonly status: number; readonly html: string }>;
+  // POSTs a form to a path on the reader site, as a browser on the site would.
+  post(
+    path: string,
+    fields: Readonly<Record<string, string>>,
+  ): Promise<{ readonly status: number; readonly location: string | null }>;
 }
 
 export interface OfflineOptions {
   readonly log?: Logger;
   // Keep only these sources, and the routes from them.
   readonly sources?: readonly string[];
+  // Who sent a request: the memory platform identifies nobody unless given this.
+  readonly identify?: (request: Request) => Promise<Identity | null>;
 }
 
 export function offlineRun(options: OfflineOptions = {}): OfflineRun {
@@ -385,7 +431,12 @@ export function offlineRun(options: OfflineOptions = {}): OfflineRun {
           sources: full.sources.filter((source) => keep.includes(source.id)),
           routes: full.routes.filter((route) => keep.includes(route.from)),
         };
-  const platform = memoryPlatform({ clock, fetch, secrets: OFFLINE_SECRETS });
+  const platform = memoryPlatform({
+    clock,
+    fetch,
+    secrets: OFFLINE_SECRETS,
+    ...(options.identify === undefined ? {} : { identify: options.identify }),
+  });
   const engine = createEngine(deployment, platform, options.log ? { log: options.log } : {});
   const site = createSite({
     store: platform.store,
@@ -397,6 +448,8 @@ export function offlineRun(options: OfflineOptions = {}): OfflineRun {
     sources: deployment.sources,
     routes: deployment.routes,
     state: (source) => platform.state(source),
+    ...(platform.identify === undefined ? {} : { identify: platform.identify.bind(platform) }),
+    actions: (source, identity) => engine.actionContext(source, identity),
   });
 
   const drain = async (): Promise<void> => {
@@ -427,6 +480,19 @@ export function offlineRun(options: OfflineOptions = {}): OfflineRun {
     async page(path) {
       const response = await site(new Request(new URL(path, deployment.siteOrigin)));
       return { status: response.status, html: await response.text() };
+    },
+    async post(path, fields) {
+      const response = await site(
+        new Request(new URL(path, deployment.siteOrigin), {
+          method: "POST",
+          headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            origin: new URL(deployment.siteOrigin).origin,
+          },
+          body: new URLSearchParams(fields).toString(),
+        }),
+      );
+      return { status: response.status, location: response.headers.get("location") };
     },
   };
 }

@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { entryId, routeId } from "@tracker/engine";
+import type { Identity } from "@tracker/engine";
 import { recordingLogger } from "@tracker/engine/testing";
 import { pack } from "@tracker/locale";
 import { renderNotice } from "@tracker/output-discord";
 import type { FetchCall } from "@tracker/engine/testing";
 
-import { ICONS } from "./composition.ts";
+import { ICONS, SECRETS } from "./composition.ts";
 
 import {
   OFFLINE_EPOCH,
+  OFFLINE_SECRETS,
   PAGE_URLS,
   WEBHOOKS,
   fixture,
@@ -352,4 +354,153 @@ test("a burst of Hacker News stories does not delay a changelog release on its o
   }
   assert.ok((sent[0] ?? 0) < sentRelease.updatedAt && sentRelease.updatedAt < (sent.at(-1) ?? 0));
   assert.equal(calls(run, WEBHOOKS.news).length, 0);
+});
+
+const KEYBOARD = "https://diary.example.com/new-keyboard";
+const REVIEW = "https://blog.example.com/agent-review";
+const html = (body: string) => ({ headers: { "content-type": "text/html; charset=utf-8" }, body });
+
+test("submissions in the personal composition: submitted on the form, declined with its card, published and sent once, and published anyway only by someone identified", async () => {
+  const log = recordingLogger();
+  let asking: Identity | null = null;
+  const run = offlineRun({ log, identify: () => Promise.resolve(asking) });
+  const route = routeFrom(run, "submissions");
+  const passphrase = OFFLINE_SECRETS[SECRETS.submissionsPassphrase] ?? assert.fail("no passphrase");
+  run.fetch.on(
+    KEYBOARD,
+    html(
+      `<html><head><title>I bought a new keyboard</title></head><body><article><p>I bought a new keyboard, and these are my feelings about typing on it.</p></article></body></html>`,
+    ),
+  );
+  run.fetch.on(
+    REVIEW,
+    html(
+      `<html><head><title>Letting an agent review its own pull requests</title></head><body><article><p>We measured review latency for six weeks after an agent became the first reviewer.</p></article></body></html>`,
+    ),
+  );
+
+  // A wrong passphrase proposes nothing.
+  const wrong = await run.post("/s/submissions/submit", { url: KEYBOARD, passphrase: "wrong" });
+  assert.equal(wrong.status, 303);
+  assert.match(wrong.location ?? "", /^\/s\/submissions\/\?error=passphrase&url=/u);
+  assert.equal(await run.platform.store.getEntry(await entryId("submissions", KEYBOARD)), null);
+
+  // Submitted through the action, then read with the offline model on the engine's normal path:
+  // declined, with its review on the page.
+  const submitted = await run.post("/s/submissions/submit", {
+    url: `${KEYBOARD}?utm_source=chat#top`,
+    note: "Worth a look?",
+    passphrase,
+  });
+  assert.equal(submitted.status, 303);
+  const back = submitted.location ?? assert.fail("no location");
+  assert.match(
+    back,
+    /^\/s\/submissions\/\?url=https%3A%2F%2Fdiary\.example\.com%2Fnew-keyboard#s-[0-9a-f]{16}$/u,
+  );
+  await run.minutes(2);
+  const keyboard = await run.platform.store.getEntry(await entryId("submissions", KEYBOARD));
+  assert.ok(keyboard !== null);
+  assert.equal(keyboard.status, "discarded");
+  assert.equal(keyboard.outcome, "discard");
+  assert.deepEqual(keyboard.origin, { name: "diary.example.com", icon: null });
+  assert.deepEqual(run.model.submissions, [KEYBOARD]);
+  assert.deepEqual(await run.platform.store.listDeliveries(keyboard.id), []);
+  const declined = await run.page(back);
+  assert.equal(declined.status, 200);
+  const card = declined.html.replaceAll(/\s+/gu, " ");
+  for (const text of [
+    "未收录</summary>",
+    `<p class="card-title">未收录的原因</p>`,
+    `<p class="card-reason">判断对开发的影响较小。</p>`,
+    "<dt>主题相关度</dt>",
+    "离线示例：不会改变工作方式",
+    "收录门槛：3 及以上",
+    `<details class="status-toggle" open>`,
+  ]) {
+    assert.ok(card.includes(text), text);
+  }
+  assert.ok(!card.includes("还是要推送"));
+
+  // A second link is published and sent once, as a dry run.
+  await run.post("/s/submissions/submit", { url: REVIEW, passphrase });
+  await run.minutes(15);
+  const review = await run.platform.store.getEntry(await entryId("submissions", REVIEW));
+  assert.ok(review !== null);
+  assert.equal(review.status, "listed");
+  assert.equal(review.outcome, "notify");
+  assert.equal(review.tier, 3);
+  assert.deepEqual(
+    (await run.platform.store.listDeliveries(review.id)).map((one) => [
+      one.route,
+      one.state,
+      one.dryRun,
+    ]),
+    [[route, "sent", true]],
+  );
+  assert.ok((await run.page("/")).html.includes(`/e/${review.id}`));
+
+  // Publishing anyway is refused without an identity, and changes nothing.
+  const verdicts = (await run.platform.store.listVerdicts(keyboard.id)).length;
+  const refused = await run.post("/s/submissions/force", { url: KEYBOARD });
+  assert.equal(refused.status, 403);
+  assert.equal((await run.platform.store.getEntry(keyboard.id))?.status, "discarded");
+  assert.equal((await run.platform.store.listVerdicts(keyboard.id)).length, verdicts);
+
+  // With a test identity the card offers it, and it publishes and sends the entry once.
+  asking = { id: "owner", name: "Owner" };
+  const offered = await run.site(new Request(new URL(back, run.deployment.siteOrigin)));
+  assert.equal(offered.headers.get("cache-control"), "private, no-store");
+  assert.ok((await offered.text()).includes("还是要推送"));
+  const forced = await run.post("/s/submissions/force", { url: KEYBOARD });
+  assert.equal(forced.status, 303);
+  const promoted = await run.platform.store.getEntry(keyboard.id);
+  assert.equal(promoted?.status, "listed");
+  assert.equal(promoted.outcome, "notify");
+  assert.deepEqual((await run.platform.store.listVerdicts(keyboard.id)).at(-1)?.inputs, {
+    by: { id: "owner", name: "Owner" },
+  });
+  await run.minutes(15);
+  await run.post("/s/submissions/force", { url: KEYBOARD });
+  await run.minutes(15);
+  assert.deepEqual(
+    (await run.platform.store.listDeliveries(keyboard.id)).map((one) => [
+      one.route,
+      one.state,
+      one.dryRun,
+    ]),
+    [[route, "sent", true]],
+  );
+  const entryPage = await run.page(`/e/${keyboard.id}`);
+  assert.ok(
+    entryPage.html
+      .replaceAll(/\s+/gu, " ")
+      .includes("<dt>决定推送的人</dt> <dd><span>Owner</span></dd>"),
+  );
+  asking = null;
+
+  // The MCP endpoint answers through the site with the bearer token, and only with it.
+  const mcp = (authorization: string) =>
+    run.site(
+      new Request(new URL("/s/submissions/mcp", run.deployment.siteOrigin), {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+    );
+  const token = OFFLINE_SECRETS[SECRETS.submissionsMcpToken] ?? assert.fail("no token");
+  const listed = (await (await mcp(`Bearer ${token}`)).json()) as {
+    result: { tools: { name: string }[] };
+  };
+  assert.deepEqual(
+    listed.result.tools.map((tool) => tool.name),
+    ["submit_item", "list_submissions", "get_submission"],
+  );
+  assert.equal((await mcp("Bearer wrong")).status, 401);
+
+  assert.equal(calls(run, WEBHOOKS.news).length, 0);
+  assert.deepEqual(
+    log.records.filter((record) => record.level === "error").map((record) => record.event),
+    [],
+  );
 });

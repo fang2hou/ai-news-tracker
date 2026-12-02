@@ -20,6 +20,7 @@
     "@tracker/site": "workspace:*",
     "@tracker/source-changelog": "workspace:*",
     "@tracker/source-hn": "workspace:*",
+    "@tracker/source-submissions": "workspace:*",
     "@tracker/ui": "workspace:*",
     "zod": "catalog:"
   },
