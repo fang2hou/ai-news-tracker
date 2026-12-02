@@ -13,7 +13,7 @@ import { discord } from "./discord.ts";
 const TOKEN = "s3cr3t-T0KEN-abcdefghijklmnop";
 const WEBHOOK = `https://discord.com/api/webhooks/123/${TOKEN}`;
 
-const POST_URL = `${WEBHOOK}?wait=true&with_components=true`;
+const POST_URL = `https://discord.com/api/v10/webhooks/123/${TOKEN}?wait=true&with_components=true`;
 
 // A canned answer, or a function for what the canned fake cannot express: a body that fails
 // while it is read, or an error that is not an AppError.
@@ -114,7 +114,28 @@ test("an existing thread_id on the webhook is kept", async () => {
     memorySecrets({ DISCORD_NEWS: `${WEBHOOK}?thread_id=9` }),
   );
   await output.send(message, ctx);
-  assert.equal(calls[0]?.url, `${WEBHOOK}?thread_id=9&wait=true&with_components=true`);
+  assert.equal(
+    calls[0]?.url,
+    `https://discord.com/api/v10/webhooks/123/${TOKEN}?thread_id=9&wait=true&with_components=true`,
+  );
+});
+
+test("every request names API v10, waits for the stored message and keeps the buttons", async () => {
+  for (const secret of [WEBHOOK, `https://discord.com/api/v9/webhooks/123/${TOKEN}`]) {
+    const { ctx, calls } = context(
+      () => Response.json({ id: "1" }),
+      memorySecrets({ DISCORD_NEWS: secret }),
+    );
+    await output.send(message, ctx);
+    const url = new URL(calls[0]?.url ?? "");
+    // Without a version, Discord routes to a deprecated default that does not document
+    // `with_components`.
+    assert.equal(url.pathname, `/api/v10/webhooks/123/${TOKEN}`, secret);
+    // Without it, a webhook no application owns drops the link buttons and still answers success.
+    assert.equal(url.searchParams.get("with_components"), "true", secret);
+    // Without it, Discord answers 204 with no message id, even for a message it did not save.
+    assert.equal(url.searchParams.get("wait"), "true", secret);
+  }
 });
 
 test("the secret is read by name on every call", async () => {
@@ -127,7 +148,7 @@ test("the secret is read by name on every call", async () => {
   await output.send(message, ctx);
   assert.deepEqual(
     calls.map((call) => new URL(call.url).pathname),
-    ["/api/webhooks/123/" + TOKEN, "/api/webhooks/456/other-token"],
+    ["/api/v10/webhooks/123/" + TOKEN, "/api/v10/webhooks/456/other-token"],
   );
 });
 
@@ -140,6 +161,7 @@ test("a missing secret or a webhook that is not Discord's fails permanently befo
     `https://evil.example/api/webhooks/1/${TOKEN}`,
     `https://discord.com.evil.example/api/webhooks/1/${TOKEN}`,
     `https://discord.com/api/users/${TOKEN}`,
+    `https://discord.com/api/vx/webhooks/1/${TOKEN}`,
     `https://user:pw@discord.com/api/webhooks/1/${TOKEN}`,
     TOKEN,
   ]) {

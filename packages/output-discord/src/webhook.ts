@@ -6,6 +6,12 @@ import type { WebhookPayload } from "./limits.ts";
 
 const TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 64 * 1024;
+// The webhook path, with or without an API version; Discord hands out URLs without one.
+const WEBHOOK_PATH = /^\/api(?:\/v\d{1,2})?\/webhooks\/(.+)$/u;
+// Discord routes a path without a version to its default, a deprecated version that does not
+// document `with_components`, so every request names this one.
+const API_VERSION = 10;
+
 const WEBHOOK_HOSTS = new Set([
   "discord.com",
   "ptb.discord.com",
@@ -30,6 +36,7 @@ async function webhookUrl(ctx: OutputContext, secretName: string): Promise<strin
     );
   }
   const url = URL.parse(secret);
+  const path = url === null ? null : WEBHOOK_PATH.exec(url.pathname);
   if (
     url === null ||
     url.protocol !== "https:" ||
@@ -38,16 +45,19 @@ async function webhookUrl(ctx: OutputContext, secretName: string): Promise<strin
     url.username !== "" ||
     url.password !== "" ||
     url.hash !== "" ||
-    !url.pathname.startsWith("/api/webhooks/")
+    path === null
   ) {
     throw new AppError(
       "invalid_config",
       `The secret "${secretName}" is not a Discord webhook URL.`,
     );
   }
-  // Discord then answers only once the message is stored, with the message itself.
+  url.pathname = `/api/v${API_VERSION}/webhooks/${path[1] ?? ""}`;
+  // Discord then answers only once the message is stored, with the message itself: its id is
+  // recorded on the delivery, and without it a message Discord failed to save still answers 204.
   url.searchParams.set("wait", "true");
-  // A webhook no application owns drops a message's buttons unless the request asks to keep them.
+  // A webhook no application owns silently drops a message's components, its link buttons, unless
+  // the request asks to keep them. Discord still answers with success.
   url.searchParams.set("with_components", "true");
   return url.href;
 }
