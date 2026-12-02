@@ -1,10 +1,6 @@
 import { AppError } from "@tracker/kernel";
+import type { Resolver, Transport } from "@tracker/engine/egress";
 import { z } from "zod";
-
-/** Every address a hostname resolves to, A and AAAA together. */
-export type Resolver = (hostname: string, signal: AbortSignal) => Promise<readonly string[]>;
-
-export type Transport = typeof globalThis.fetch;
 
 const DOH_ENDPOINT = "https://cloudflare-dns.com/dns-query";
 const NOERROR = 0;

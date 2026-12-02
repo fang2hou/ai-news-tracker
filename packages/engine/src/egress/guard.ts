@@ -1,15 +1,18 @@
 import { AppError, isAppError } from "@tracker/kernel";
-import type { GuardedFetch, GuardedFetchInit } from "@tracker/engine";
 
-import { dohResolver } from "./dns.ts";
-import type { Resolver, Transport } from "./dns.ts";
-import { isPublicAddress, literalAddress } from "./public-address.ts";
+import type { GuardedFetch, GuardedFetchInit } from "../ports.ts";
+import { isPublicAddress, literalAddress } from "./address.ts";
+
+/** Every address a hostname resolves to, A and AAAA together. */
+export type Resolver = (hostname: string, signal: AbortSignal) => Promise<readonly string[]>;
+
+export type Transport = typeof globalThis.fetch;
 
 export interface EgressOptions {
-  // The Worker's own fetch. It is only ever called with `redirect: "manual"`.
+  // The platform's own fetch. It is only ever called with `redirect: "manual"`.
   readonly transport: Transport;
-  // Defaults to DNS over HTTPS through the transport.
-  readonly resolve?: Resolver;
+  // How the platform resolves a hostname. Every address it returns must be public.
+  readonly resolve: Resolver;
   readonly timeoutMs?: number;
   readonly maxBytes?: number;
   readonly maxRedirects?: number;
@@ -153,13 +156,12 @@ function tooLarge(response: Response, maxBytes: number): boolean {
 }
 
 /**
- * `GuardedFetch` for a Worker. A Worker cannot connect to an address of its choosing, so every
- * hop's host is resolved first and refused unless all of its addresses are public; the request
- * then goes out by hostname. Redirects are followed by hand, one checked hop at a time.
+ * `GuardedFetch` over a platform's transport and resolver. Every hop's host is resolved first
+ * and refused unless all of its addresses are public; the request then goes out by hostname
+ * through the transport. Redirects are followed by hand, one checked hop at a time.
  */
 export function guardedFetch(options: EgressOptions): GuardedFetch {
-  const transport = options.transport;
-  const resolve = options.resolve ?? dohResolver(transport);
+  const { transport, resolve } = options;
   const maxRedirects = options.maxRedirects ?? EGRESS_DEFAULTS.maxRedirects;
 
   return async (url: string, init: GuardedFetchInit = {}) => {
