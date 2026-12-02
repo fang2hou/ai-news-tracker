@@ -259,9 +259,18 @@ test("the filters are plain links, one per source by its title, and keep to that
   await seed(store, { key: "b0", source: "beta", listedAt: tokyo(1, 6) });
   const handler = site(store);
   const all = await get(handler, "/");
-  assert.match(all.body, /<a class="filter" href="\/" aria-current="page"\s*>All<\/a/u);
-  assert.match(all.body, /<a class="filter" href="\/\?source=alpha"\s*>Releases<\/a/u);
-  assert.match(all.body, /<a class="filter" href="\/\?source=beta"\s*>Community<\/a/u);
+  assert.match(
+    all.body,
+    /<a class="filter" href="\/" aria-current="page"\s*><span class="filter-label">All<\/span><\/a/u,
+  );
+  assert.match(
+    all.body,
+    /<a class="filter" href="\/\?source=alpha"\s*><span class="filter-label">Releases<\/span><\/a/u,
+  );
+  assert.match(
+    all.body,
+    /<a class="filter" href="\/\?source=beta"\s*><span class="filter-label">Community<\/span><\/a/u,
+  );
 
   const beta = await get(handler, "/?source=beta");
   assert.deepEqual(rowHeadlines(beta.body), ["Headline b0"]);

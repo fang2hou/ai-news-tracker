@@ -4,9 +4,11 @@
 //
 // Pages change through the browser's cross-document view transition: the header stays, the
 // body fades out and the new one rises in. Elements present on both sides of a transition (the
-// hero and the panel when a filter changes) stay put while the list cross-fades and the chosen
-// filter slides. A page reached through a transition is marked `revealed` by the script before
-// its first paint, so its own entrance does not play a second time.
+// hero and the panel when a filter changes) stay put while the list cross-fades. The chosen
+// filter's dark background slides sideways on a light spring, drawn by its transition group so
+// its height and corners never scale, under the filter labels, which stay where they are. A
+// page reached through a transition is marked `revealed` by the script before its first paint,
+// so its own entrance does not play a second time.
 export const motion = `@media (prefers-reduced-motion: no-preference) {
   .read { transition: background-color 200ms ease-out; }
   .page-scroll { transition: opacity 180ms ease-out; }
@@ -45,8 +47,12 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .board { view-transition-name: board; }
   .stream { view-transition-name: stream; }
   .filter[aria-current="page"] { view-transition-name: filter-current; }
+  .filters li:nth-child(1) .filter-label { view-transition-name: filter-label-1; } .filters li:nth-child(2) .filter-label { view-transition-name: filter-label-2; } .filters li:nth-child(3) .filter-label { view-transition-name: filter-label-3; } .filters li:nth-child(4) .filter-label { view-transition-name: filter-label-4; } .filters li:nth-child(5) .filter-label { view-transition-name: filter-label-5; } .filters li:nth-child(6) .filter-label { view-transition-name: filter-label-6; } .filters li:nth-child(7) .filter-label { view-transition-name: filter-label-7; } .filters li:nth-child(8) .filter-label { view-transition-name: filter-label-8; }
   ::view-transition-group(*) { animation-duration: 180ms; animation-timing-function: ease-out; }
   ::view-transition-new(page-main), ::view-transition-new(hero):only-child, ::view-transition-new(board):only-child, ::view-transition-new(stream):only-child { animation-name: rise; }
+  ::view-transition-group(filter-current) { z-index: 1; border-radius: 999px; background: var(--ink); animation-duration: 420ms; animation-timing-function: linear(0, 0.2 6%, 0.55 13%, 0.86 21%, 1.03 30%, 1.07 37%, 1.05 45%, 1.01 58%, 0.995 72%, 1); }
+  ::view-transition-old(filter-current), ::view-transition-new(filter-current) { animation: none; opacity: 0; }
+  ::view-transition-group(filter-label-1), ::view-transition-group(filter-label-2), ::view-transition-group(filter-label-3), ::view-transition-group(filter-label-4), ::view-transition-group(filter-label-5), ::view-transition-group(filter-label-6), ::view-transition-group(filter-label-7), ::view-transition-group(filter-label-8) { z-index: 2; }
 }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 @keyframes spark-draw { from { stroke-dashoffset: 1; } }

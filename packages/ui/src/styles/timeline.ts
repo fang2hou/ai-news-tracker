@@ -1,7 +1,9 @@
 // The timeline: the hero and the panel beside it, the filters, the day groups and their rows.
 // The panel's list scrolls inside a frame the board's height sets, down on wide screens and
 // across on narrow ones, and fades each edge that has more to show while the script runs. A row
-// lights up as one rounded block, a little wider than its content, and its link covers it.
+// lights up as one rounded block, a little wider than its content, and its link covers it. The
+// panel's names, times, count and rules end on the content's right edge, like the rows below;
+// a row's hover arrow sits just outside that edge, in the panel's margin.
 export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 780fr) minmax(0, 372fr); gap: 3rem; margin-top: 1.25rem; }
 .top-panel { grid-template-columns: minmax(0, 1fr); }
 .top:not(:has(.board)) { grid-template-columns: minmax(0, 1fr); }
@@ -34,13 +36,13 @@ export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 
 .top-panel .board .figure-list { height: auto; max-height: 24rem; }
 .board .figure-list::-webkit-scrollbar { display: none; }
 .board .figure-list li { border-bottom: 1px solid var(--muted); }
-.figure-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 1.5rem; grid-template-rows: auto auto; column-gap: 0.5rem; align-items: start; margin: 0 -0.5rem; padding: 0.5rem 0.5rem 0.9375rem; border-radius: 0.875rem; color: var(--white); text-decoration: none; }
+.figure-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 0.5rem; align-items: start; margin: 0 -0.5rem; padding: 0.5rem 0.5rem 0.9375rem; border-radius: 0.875rem; color: var(--white); text-decoration: none; }
 a.figure-row:hover { color: var(--white); }
 .figure-row:focus-visible { outline-offset: -3px; border-radius: 0.875rem; }
 .board .figure { grid-row: 1 / 3; padding-right: 0.5rem; color: var(--white); font-family: var(--font-latin); font-size: 2.125rem; font-weight: 600; line-height: 2.75rem; }
 .board .figure-label { grid-column: 2; margin-top: 0.125rem; font-family: var(--font-latin); font-size: 0.9375rem; font-weight: 500; line-height: 1.375rem; text-align: right; }
 .board time { grid-column: 2; color: var(--soft); font-size: 0.8125rem; line-height: 1.25rem; text-align: right; }
-.figure-arrow { grid-column: 3; grid-row: 1 / 3; align-self: center; justify-self: end; display: flex; width: 0.875rem; height: 1rem; color: var(--gold-3); opacity: 0; }
+.figure-arrow { position: absolute; top: calc(50% - 0.5rem); right: -0.375rem; display: flex; width: 0.75rem; height: 1rem; color: var(--gold-3); opacity: 0; }
 .figure-arrow .icon { width: 100%; height: 100%; stroke-width: 2.5; }
 @media (hover: hover) {
   a.figure-row:hover .figure-arrow { opacity: 1; }

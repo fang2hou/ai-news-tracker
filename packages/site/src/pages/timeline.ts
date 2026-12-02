@@ -305,7 +305,7 @@ function filters(ctx: PageContext, deps: TimelineDeps, query: TimelineQuery): Ht
               class="filter"
               href="${ctx.sitePath(item.href)}"
               ${item.current ? html`aria-current="page"` : nothing}
-              >${item.label}</a
+              ><span class="filter-label">${item.label}</span></a
             >
           </li>`,
       )}
