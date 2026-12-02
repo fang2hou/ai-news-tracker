@@ -49,8 +49,8 @@ export const entry = `.edge-label { position: relative; justify-self: start; dis
 .why dt { color: var(--muted); font-size: 0.8125rem; line-height: 1.375rem; }
 .why dd { display: flex; align-items: center; gap: 0.5625rem; margin: 0.125rem 0 0; font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
 .why .icon { flex: none; width: 1.0625rem; height: 1.0625rem; color: var(--gold-6); }
-.meter { display: flex; align-items: center; gap: 0.5rem; height: 1.5rem; }
-.meter i { display: block; width: 2.75rem; height: 0.4375rem; border-radius: 0.21875rem; background: var(--wash); }
+.meter { display: flex; flex: 1 1 auto; align-items: center; gap: 0.5rem; width: 100%; height: 1.5rem; }
+.meter i { display: block; flex: 0 1 2.75rem; min-width: 0; height: 0.4375rem; border-radius: 0.21875rem; background: var(--wash); }
 .meter i.on { background: var(--gold-6); }
 
 @supports (corner-shape: squircle) {

@@ -82,7 +82,11 @@ a:has(> .badge) { text-decoration: none; }
   .story-actions .read-long { display: none; }
   .story-actions .read-short { display: inline; }
   .rank { font-size: 1.5rem; line-height: 1.75rem; }
-  .heat svg { width: 7.5rem; height: 2rem; }
+  .data-table .heat { display: flex; flex: 1 1 auto; min-width: 0; gap: 0.75rem; }
+  .heat .sparkline { flex: 1 1 auto; min-width: 0; }
+  .heat svg { width: 100%; height: 2rem; }
+  .heat .sparkline-empty { display: flex; align-items: center; min-height: 2rem; line-height: 1.25rem; }
+  .heat-value { flex: none; text-align: right; }
   .cell-list { justify-items: center; }
   .board-left tbody tr:first-child td { border-top: 0; }
   .board-left tbody tr:first-child { border-top: 2px solid var(--ink); }

@@ -291,6 +291,8 @@ What the reader site shows for a story, without knowing it came from Hacker News
 | `product_release.below_floor` | 製品リリースとして拾ったが、その基準には届かず、タイムラインにのみ掲載 | 作为产品发布收录，但未达到相应标准，只收录到时间线 | Found as a product release but below the bar for one, so on the timeline only |
 | `rubric.not_publishable` | 掲載するほどの内容はないと判断 | 判定为没有值得收录的内容 | Nothing in it worth publishing |
 
+The editorial score row also carries `meter: { value: importance, max: 5 }`, which the entry page draws as five segments; the value above stays its text.
+
 ## Tuning
 
 | To change | Edit | Effect |

@@ -100,7 +100,7 @@ test("explain shows the editorial score and each dimension with its reason, in e
     createdAt: 0,
   };
   assert.deepEqual(explainSubmission({ verdict, locale: pack("ja") }), [
-    { label: "内容の評価", value: "1 / 5" },
+    { label: "内容の評価", value: "1 / 5", meter: { value: 1, max: 5 } },
     { label: "テーマとの関連", value: "1 / 3・Because of its fit." },
     { label: "開発への影響", value: "0 / 3・Because of its impact." },
     { label: "内容の濃さ", value: "1 / 3・Because of its substance." },

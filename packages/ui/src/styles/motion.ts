@@ -20,6 +20,8 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .spark-end { animation: spark-end 160ms ease-out 520ms backwards; }
   .spark-wait .spark-line { animation: none; stroke-dashoffset: 1; }
   .spark-wait .spark-end { animation: none; opacity: 0; }
+  .sparkline-fit .spark-line { stroke-dasharray: none; animation: spark-reveal 600ms ease-out backwards; }
+  .sparkline-fit.spark-wait .spark-line { animation: none; clip-path: inset(0 100% 0 0); }
 
   :root:not(.revealed) :is(.hero, .board, .submit-page > .edge-title, .form-card, .submit-section, .side-panel) { animation: rise 180ms ease-out backwards; }
 
@@ -48,6 +50,7 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
 }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 @keyframes spark-draw { from { stroke-dashoffset: 1; } }
+@keyframes spark-reveal { from { clip-path: inset(0 100% 0 0); } }
 @keyframes spark-end { from { opacity: 0; transform: scale(0); } }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 @keyframes bar-rise { from { transform: scaleY(0.2); } }

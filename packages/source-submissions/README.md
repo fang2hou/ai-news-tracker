@@ -133,6 +133,8 @@ Model errors, including `ai_paused`, pass through, and the engine puts the readi
 | `evidence` | 根拠の確かさ | 依据可靠性 | Evidence |
 | Dimension value | `{score} / 3・{why}` | `{score} / 3 · {why}` | `{score} / 3 · {why}` |
 
+The editorial score row also carries `meter: { value: importance, max: 5 }`, which the entry page draws as five segments; the value above stays its text.
+
 ## The page
 
 The source mounts its index page at `/s/submissions/`, listed in the site navigation as 投稿, 投稿 or Submit (`src/pages/submit.ts`). It is built from `@tracker/ui` (`edgeTitle`, `textField`, `textArea`, `postForm`, `dotList`, `statusCard`, `scoreRow`, `scoreBand`) and matches the design's 07 投稿.

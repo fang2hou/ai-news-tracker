@@ -4,6 +4,7 @@ import { DECISION_REASONS, EXPLAIN_LABELS, HEAT_REASONS } from "./labels.ts";
 import type { DecisionReason, HeatReason } from "./labels.ts";
 
 const IMPORTANCE_REASON = /^importance\.([1-5])$/u;
+const MAX_IMPORTANCE = 5;
 
 const isHeat = (reason: string): reason is HeatReason =>
   (HEAT_REASONS as readonly string[]).includes(reason);
@@ -29,6 +30,7 @@ export function explainStory(input: {
     rows.push({
       label: labels.importance,
       value: labels.importanceValue.replace("{importance}", importance),
+      meter: { value: Number(importance), max: MAX_IMPORTANCE },
     });
   }
   const heat = reasons.find(isHeat);

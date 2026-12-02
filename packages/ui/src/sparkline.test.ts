@@ -88,3 +88,23 @@ test("hostile values cannot break the markup: text is escaped and numbers that a
   );
   assert.equal(empty, '<span class="sparkline sparkline-empty">&lt;b&gt;none&lt;/b&gt;</span>');
 });
+
+test("a fitted line stretches with its box while its stroke and end dot keep their size, on the line's last point", async () => {
+  const out = await render({ values: [10, 40, 25], fit: true });
+  assert.match(out, /^<span class="sparkline sparkline-normal sparkline-fit"/u);
+  assert.match(out, /preserveAspectRatio="none"/u);
+  assert.match(out, /<polyline[^>]*vector-effect="non-scaling-stroke"/u);
+  assert.doesNotMatch(out, /<circle/u);
+  const last = /points="([^"]*)"/u.exec(out)?.[1]?.split(" ").at(-1)?.replace(",", " ");
+  assert.ok(last !== undefined);
+  assert.match(
+    out,
+    new RegExp(
+      `<path\\s+d="M${last}h0"\\s+class="spark-end"[^>]*stroke-width="8"\\s+stroke-linecap="round"\\s+vector-effect="non-scaling-stroke"`,
+      "u",
+    ),
+  );
+  const plain = await render({ values: [10, 40, 25] });
+  assert.match(plain, /<circle/u);
+  assert.doesNotMatch(plain, /sparkline-fit|preserveAspectRatio|vector-effect/u);
+});

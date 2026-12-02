@@ -237,6 +237,7 @@ function heatCell(labels: TrendLabels, story: Story | Left, quiet: boolean): Htm
     width: 150,
     height: 40,
     tone: quiet || story.heat < WARM ? "quiet" : story.heat >= HOT ? "strong" : "normal",
+    fit: true,
   });
   return html`<span class="heat"
     >${line}<span class="heat-value">${String(Math.round(story.heat))}</span></span
