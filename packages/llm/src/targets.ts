@@ -1,12 +1,12 @@
 import { AppError, parse } from "@tracker/kernel";
 import { z } from "zod";
 
-import { PROVIDERS } from "./providers.ts";
-import type { Connection, LlmApi } from "./providers.ts";
+import { connectionProvider, PROVIDERS } from "./providers.ts";
+import type { LlmApi, LlmProvider } from "./providers.ts";
 
 /**
- * A model target as a deployment declares it. A known provider needs only `provider` and
- * `model`; any other provider gives all three connection fields.
+ * A model target as a deployment declares it. A known or injected provider needs only `provider`
+ * and `model`; any other provider gives all three connection fields.
  */
 export interface LlmTarget {
   readonly provider: string;
@@ -27,12 +27,17 @@ export interface ResolvedTarget {
   readonly name: string;
   readonly provider: string;
   readonly model: string;
-  readonly connection: Connection;
+  readonly implementation: LlmProvider;
 }
+
+// Providers a deployment passes to `models()`, by the name its targets use.
+export type InjectedProviders = Readonly<Record<string, LlmProvider>>;
+
+const providerName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/u);
 
 const targetSchema = z
   .object({
-    provider: z.string().regex(/^[a-z0-9][a-z0-9-]*$/u),
+    provider: providerName,
     model: z.string().min(1),
     api: z.enum(["openai-compatible", "anthropic"]).optional(),
     baseUrl: z.url({ protocol: /^https$/u }).optional(),
@@ -51,7 +56,25 @@ function isKnown(provider: string): provider is keyof typeof PROVIDERS {
   return Object.hasOwn(PROVIDERS, provider);
 }
 
-function resolve(declared: z.infer<typeof targetSchema>): ResolvedTarget {
+function checkInjected(injected: InjectedProviders): void {
+  for (const [name, provider] of Object.entries(injected)) {
+    if (!providerName.safeParse(name).success) {
+      throw new AppError("invalid_config", `Injected provider name ${name} is not a slug`);
+    }
+    // A known provider's name stays bound to its host and key.
+    if (isKnown(name)) {
+      throw new AppError("invalid_config", `Injected provider ${name} has a known provider's name`);
+    }
+    if (typeof provider?.model !== "function") {
+      throw new AppError("invalid_config", `Injected provider ${name} has no model function`);
+    }
+  }
+}
+
+function resolve(
+  declared: z.infer<typeof targetSchema>,
+  injected: InjectedProviders,
+): ResolvedTarget {
   const { provider, model, api, baseUrl, secret } = declared;
   const name = `${provider}/${model}`;
   const given = [api, baseUrl, secret].filter((field) => field !== undefined).length;
@@ -60,7 +83,22 @@ function resolve(declared: z.infer<typeof targetSchema>): ResolvedTarget {
     if (given > 0) {
       throw new AppError("invalid_config", `Model target ${name} overrides a known provider`);
     }
-    return { name, provider, model, connection: PROVIDERS[provider] };
+    return {
+      name,
+      provider,
+      model,
+      implementation: connectionProvider(provider, PROVIDERS[provider]),
+    };
+  }
+  const implementation = Object.hasOwn(injected, provider) ? injected[provider] : undefined;
+  if (implementation !== undefined) {
+    if (given > 0) {
+      throw new AppError(
+        "invalid_config",
+        `Model target ${name} gives connection fields to an injected provider`,
+      );
+    }
+    return { name, provider, model, implementation };
   }
   if (api === undefined || baseUrl === undefined || secret === undefined) {
     throw new AppError(
@@ -68,12 +106,19 @@ function resolve(declared: z.infer<typeof targetSchema>): ResolvedTarget {
       `Model target ${name} names an unknown provider without api, baseUrl and secret`,
     );
   }
-  return { name, provider, model, connection: { api, baseUrl, secret } };
+  return {
+    name,
+    provider,
+    model,
+    implementation: connectionProvider(provider, { api, baseUrl, secret }),
+  };
 }
 
 export function resolveModels(
   models: RoleTargets,
+  injected: InjectedProviders = {},
 ): Readonly<Record<Role, readonly ResolvedTarget[]>> {
+  checkInjected(injected);
   let parsed: z.infer<typeof modelsSchema>;
   try {
     parsed = parse(modelsSchema, models, "model targets");
@@ -85,5 +130,6 @@ export function resolveModels(
       error.details === undefined ? {} : { details: error.details },
     );
   }
-  return { deep: parsed.deep.map(resolve), fast: parsed.fast.map(resolve) };
+  const each = (declared: z.infer<typeof targetSchema>) => resolve(declared, injected);
+  return { deep: parsed.deep.map(each), fast: parsed.fast.map(each) };
 }

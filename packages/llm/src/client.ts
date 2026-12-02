@@ -6,14 +6,16 @@ import type { z } from "zod";
 
 import { classify } from "./errors.ts";
 import { sdkFetch } from "./fetch.ts";
-import { languageModel } from "./providers.ts";
 import { resolveModels } from "./targets.ts";
-import type { ResolvedTarget, RoleTargets } from "./targets.ts";
+import type { InjectedProviders, ResolvedTarget, RoleTargets } from "./targets.ts";
 
 export const DEFAULT_TIMEOUT_MS = 120_000;
 
 export interface LlmOptions extends LlmDeps {
   readonly models: RoleTargets;
+  // Providers the targets may name besides the known ones, such as one that signs its requests
+  // instead of sending a key.
+  readonly providers?: InjectedProviders;
 }
 
 function usage(reported: LanguageModelUsage): Usage | null {
@@ -29,7 +31,7 @@ function usage(reported: LanguageModelUsage): Usage | null {
  */
 export function createLlm(options: LlmOptions): Llm {
   const { secrets, clock, log } = options;
-  const roles = resolveModels(options.models);
+  const roles = resolveModels(options.models, options.providers);
   // The SDK would otherwise write its warnings to stderr; they are logged per call below.
   globalThis.AI_SDK_LOG_WARNINGS = false;
 
@@ -38,10 +40,9 @@ export function createLlm(options: LlmOptions): Llm {
     request: { readonly system: string; readonly prompt: string; readonly schema: z.ZodType<T> },
     remainingMs: number,
   ): Promise<{ readonly value: T; readonly model: string; readonly usage: Usage | null }> => {
-    const key = await secrets.get(target.connection.secret);
     const fetch = sdkFetch(options.fetch, remainingMs);
     const result = await generateText({
-      model: languageModel(target.provider, target.model, target.connection, key, fetch),
+      model: await target.implementation.model(target.model, { secrets, fetch }),
       instructions: request.system,
       prompt: request.prompt,
       output: Output.object({ schema: request.schema }),
@@ -94,8 +95,17 @@ export function createLlm(options: LlmOptions): Llm {
 /**
  * A deployment's `llm`: the client for these targets, which the engine builds from the
  * platform's parts. The targets are checked here, so a bad one fails when the deployment loads.
+ * `providers` adds the deployment's own providers, which its targets name like a known one.
  */
-export function models(targets: RoleTargets): (deps: LlmDeps) => Llm {
-  resolveModels(targets);
-  return (deps) => createLlm({ ...deps, models: targets });
+export function models(
+  targets: RoleTargets,
+  options: { readonly providers?: InjectedProviders } = {},
+): (deps: LlmDeps) => Llm {
+  resolveModels(targets, options.providers);
+  return (deps) =>
+    createLlm({
+      ...deps,
+      models: targets,
+      ...(options.providers === undefined ? {} : { providers: options.providers }),
+    });
 }

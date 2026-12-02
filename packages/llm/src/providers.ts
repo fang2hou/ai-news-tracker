@@ -1,5 +1,6 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import type { Secrets } from "@tracker/engine";
 import type { LanguageModel } from "ai";
 
 export type LlmApi = "openai-compatible" | "anthropic";
@@ -43,7 +44,24 @@ export const PROVIDERS = {
 
 export type ProviderName = keyof typeof PROVIDERS;
 
-export function languageModel(
+/** What a provider gets to build its model for one call. */
+export interface ProviderContext {
+  readonly secrets: Secrets;
+  // The platform's guarded egress in the shape the SDK calls, bounded by the time the call has
+  // left. Every request a provider makes goes through it.
+  readonly fetch: typeof globalThis.fetch;
+}
+
+/**
+ * Builds the model a target names, for one call. The known providers and the connection fields on
+ * a target are implementations of it; a deployment can pass its own to `models()`. Trying targets
+ * in order, the deadline and the error classification stay with the client either way.
+ */
+export interface LlmProvider {
+  model(model: string, ctx: ProviderContext): LanguageModel | Promise<LanguageModel>;
+}
+
+function languageModel(
   provider: string,
   model: string,
   connection: Connection,
@@ -63,4 +81,14 @@ export function languageModel(
     supportsStructuredOutputs: true,
     ...(body === undefined ? {} : { transformRequestBody: (args) => ({ ...args, ...body }) }),
   })(model);
+}
+
+/** The provider behind a connection: its key is read from `secrets` only when a target is tried. */
+export function connectionProvider(name: string, connection: Connection): LlmProvider {
+  return {
+    async model(model, ctx) {
+      const key = await ctx.secrets.get(connection.secret);
+      return languageModel(name, model, connection, key, ctx.fetch);
+    },
+  };
 }
