@@ -61,7 +61,7 @@ llm: models(
 ),
 ```
 
-- `model(model, ctx)` returns an AI SDK `LanguageModel` (re-exported as a type) for one call. `ctx.secrets` is the platform's secrets; `ctx.fetch` is the platform's guarded egress in the shape the SDK calls, already bounded by the time the call has left. A provider that sends every request through `ctx.fetch` keeps the egress rules.
+- `model(model, ctx)` returns an AI SDK `LanguageModel` (re-exported as a type) for one call. `ctx.secrets` is the platform's secrets; `ctx.fetch` is the platform's guarded egress in the shape the SDK calls, already bounded by the time the call has left. It takes a URL with `init`, or a `Request` (as signing code usually builds one), whose method, headers and text body are sent unless `init` overrides them. A provider that sends every request through `ctx.fetch` keeps the egress rules.
 - Everything under Calls below applies to an injected provider as it does to a known one: the order, the deadline, the classification, and the logging. An `AppError` it throws keeps its code; an SDK error is classified as in the table; anything else is `internal`.
 - An injected name must be a slug and may not be a known provider's name. A target that names an injected provider gives no `api`, `baseUrl` or `secret`.
 - The known providers and the connection fields are implementations of the same `LlmProvider`, so the client has one path for every target.

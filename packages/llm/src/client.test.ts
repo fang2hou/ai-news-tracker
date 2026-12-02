@@ -499,3 +499,37 @@ test("an injected provider cannot take a known name or connection fields", () =>
     assert.throws(() => models(targets, { providers: injected }), { code: "invalid_config" });
   }
 });
+
+test("an injected provider may fetch a Request it built, and it is sent as built", async () => {
+  const providers: Readonly<Record<string, LlmProvider>> = {
+    signed: {
+      model: (model, ctx) =>
+        createOpenAICompatible({
+          name: "signed",
+          baseURL: "https://signed.example.com/v1",
+          // Signing code commonly signs a Request and fetches it, with no init.
+          fetch: async (input, init) => {
+            const request = new Request(input, init);
+            request.headers.set("x-signature", "signed-request");
+            return ctx.fetch(request);
+          },
+          supportsStructuredOutputs: true,
+        })(model),
+    },
+  };
+  const targets: RoleTargets = { deep: [{ provider: "signed", model: "deep-s" }], fast };
+  const { llm, calls } = harness(
+    [chat('{"title":"t","tier":1}')],
+    targets,
+    models(targets, { providers }),
+  );
+  assert.equal((await llm.object(ask)).model, "signed/deep-s");
+  const call = calls[0];
+  assert.equal(call?.url, "https://signed.example.com/v1/chat/completions");
+  assert.equal(call?.init?.method, "POST");
+  assert.equal(call?.init?.headers?.["x-signature"], "signed-request");
+  assert.equal(call?.init?.headers?.["content-type"], "application/json");
+  const body = JSON.parse(call?.init?.body ?? "{}") as Record<string, unknown>;
+  assert.equal(body["model"], "deep-s");
+  assert.equal(call?.init?.redirect, "error");
+});
