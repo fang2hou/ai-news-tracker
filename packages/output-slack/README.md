@@ -64,7 +64,7 @@ The renderer shows the engine's `outline(document)`, the same rule on every chan
 | Comments | `card.comments` in bold, then the discussion's summary. Its stances are on the entry page |
 | Buttons | 📖 `card.details` (primary) to `message.detailUrl`, 🔗 `card.source` to `document.links.source` (or `entry.url` when that cannot be shown), and 💬 `card.thread` to `document.links.discussion` |
 
-- A message shows at most three points, two beside a discussion, and at most two readings, breaking points first. A quote block is never shown: a message carries no excerpt.
+- A message shows at most three points, two beside a discussion, and at most two readings, breaking points first.
 - Each part is its own `rich_text` block, and every part but the last ends on an empty line. Inside a container, blocks sit flush against each other.
 - Without the container, the title comes first, then the source, its icon and the subtitle as a context line, then the same blocks.
 - The top-level `text`, the fallback that notifications and screen readers use, is the headline and the summary.

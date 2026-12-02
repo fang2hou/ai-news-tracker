@@ -8,7 +8,6 @@ import { prose } from "./prose.ts";
 export interface BlockCopy {
   readonly points: string;
   readonly discussion: string;
-  readonly quote: string;
 }
 
 // A strong item's label is set dark, so it reads before the others.
@@ -42,11 +41,6 @@ function discussion(block: Extract<Block, { kind: "discussion" }>, copy: BlockCo
       html`<li class="stance">
         <p class="stance-label">${stance.label}</p>
         <p class="stance-text">${prose(stance.text)}</p>
-        ${
-          stance.quote === undefined
-            ? nothing
-            : html`<blockquote class="stance-quote"><p>${prose(stance.quote)}</p></blockquote>`
-        }
       </li>`,
   );
   return html`<section class="block block-discussion">
@@ -62,16 +56,6 @@ function discussion(block: Extract<Block, { kind: "discussion" }>, copy: BlockCo
   </section>`;
 }
 
-function quote(block: Extract<Block, { kind: "quote" }>, copy: BlockCopy): Html {
-  return html`<section class="block block-quote">
-    <h2>${copy.quote}</h2>
-    <figure>
-      <blockquote><p>${prose(block.text)}</p></blockquote>
-      ${block.source === undefined ? nothing : html`<figcaption>${block.source}</figcaption>`}
-    </figure>
-  </section>`;
-}
-
 /** One block. A new block kind fails to compile here until it has a renderer. */
 export function renderBlock(block: Block, copy: BlockCopy): Html {
   switch (block.kind) {
@@ -79,8 +63,6 @@ export function renderBlock(block: Block, copy: BlockCopy): Html {
       return points(block, copy);
     case "discussion":
       return discussion(block, copy);
-    case "quote":
-      return quote(block, copy);
     default: {
       const unhandled: never = block;
       return unhandled;

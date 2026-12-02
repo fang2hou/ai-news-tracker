@@ -32,10 +32,6 @@ export const entry = `.edge-label { position: relative; justify-self: start; dis
 .stance-label { color: var(--muted); font-size: 0.875rem; font-weight: 700; line-height: 1.5rem; }
 .stance:first-child .stance-label { color: var(--deep); }
 .stance-text { margin-top: 0.5rem; font-size: 1rem; line-height: 1.875rem; }
-.stance-quote, .block-quote blockquote { margin: 0.75rem 0 0; padding-left: 1rem; border-left: 3px solid var(--gold-4); color: var(--muted); }
-.block-quote figure { margin: 0.75rem 0 0; }
-.block-quote blockquote { margin: 0; color: var(--ink); font-size: 1.0625rem; line-height: 1.875rem; }
-.block-quote figcaption { margin-top: 0.5rem; padding-left: 1.1875rem; color: var(--soft); font-size: 0.875rem; }
 
 .rail-actions { display: grid; gap: 0.75rem; }
 .rail-actions .read { min-height: 3.5rem; font-size: 1.0625rem; line-height: 1.625rem; }

@@ -25,7 +25,6 @@ export const siteEn = {
   "site.entry.summary": "In short",
   "site.entry.points": "Key points",
   "site.entry.discussion": "What the community thinks",
-  "site.entry.quote": "Quote",
   "site.entry.readOriginal": "Read the source",
   "site.entry.openDiscussion": "Open the discussion",
   "site.entry.published": "Published {time}",

@@ -56,7 +56,6 @@ export function offlineRelease(
     answer: {
       summary: SUMMARY[locale](title.slice(0, 120)),
       points,
-      quotes: [],
       impact: points.length === 0 ? 0 : 2,
     },
   };

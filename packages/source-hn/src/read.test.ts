@@ -41,7 +41,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "14fe7492285b82d6f33b2e634a14df7f4db7fc10179e21c754880c9fe5a03258";
+const GOLDEN_DEEP_HASH = "a714e8f8904aa3ae388f86850a4c791860b9b291dcffb4c3d52b4152cb8ae3e4";
 const GOLDEN_RELEVANCE_HASH = "8cc2eb77a576c53dbf9e16c78b1e48948ab3ec62925c34a4fa6a052d7f612936";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -130,17 +130,9 @@ function answer(over: Partial<DeepAnswer> = {}): DeepAnswer {
     discussion: {
       summary: "Most welcome it; some worry about speed on large repositories.",
       stances: [
-        {
-          side: "for",
-          text: "It catches regressions early.",
-          quote: "It caught a regression for me on the first day.",
-        },
-        { side: "against", text: "It is slow on big repositories.", quote: null },
-        {
-          side: "context",
-          text: "One user found a flaky test with it.",
-          quote: "words nobody wrote in the thread",
-        },
+        { side: "for", text: "It catches regressions early." },
+        { side: "against", text: "It is slow on big repositories." },
+        { side: "context", text: "One user found a flaky test with it." },
       ],
     },
     rubric: RUBRIC,
@@ -214,18 +206,9 @@ test("a reading becomes a document with a points block and a discussion block, l
         kind: "discussion",
         summary: "Most welcome it; some worry about speed on large repositories.",
         stances: [
-          {
-            label: "For",
-            text: "It catches regressions early.",
-            quote: "It caught a regression for me on the first day.",
-          },
+          { label: "For", text: "It catches regressions early." },
           { label: "Against", text: "It is slow on big repositories." },
-          // The quote is not in the thread, and it is kept: this source does not check quotes.
-          {
-            label: "Context",
-            text: "One user found a flaky test with it.",
-            quote: "words nobody wrote in the thread",
-          },
+          { label: "Context", text: "One user found a flaky test with it." },
         ],
       },
     ],
@@ -334,15 +317,10 @@ test("hostile model text is cleaned of links, markup, mentions and citations eve
       discussion: {
         summary: "# Mostly positive <@123>",
         stances: [
-          {
-            side: "for",
-            text: "Good [link](https://evil.example/c)",
-            quote: "visit www.evil.example now",
-          },
+          { side: "for", text: "Good [link](https://evil.example/c)" },
           {
             side: "against",
             text: "![chart](https://evil.example/i.png) Slow on big repositories",
-            quote: null,
           },
         ],
       },
@@ -360,7 +338,7 @@ test("hostile model text is cleaned of links, markup, mentions and citations eve
     kind: "discussion",
     summary: "Mostly positive",
     stances: [
-      { label: "For", text: "Good link", quote: "visit now" },
+      { label: "For", text: "Good link" },
       { label: "Against", text: "chart Slow on big repositories" },
     ],
   });
@@ -370,9 +348,7 @@ test("hostile model text is cleaned of links, markup, mentions and citations eve
     ...document.blocks.flatMap((block) =>
       block.kind === "points"
         ? block.items.flatMap((item) => [item.text, item.note ?? ""])
-        : block.kind === "discussion"
-          ? [block.summary, ...block.stances.flatMap((stance) => [stance.text, stance.quote ?? ""])]
-          : [block.text],
+        : [block.summary, ...block.stances.map((stance) => stance.text)],
     ),
   ];
   for (const text of prose) assert.ok(!/https?:|www\.|evil\.example|<|\*\*|\[/u.test(text), text);
@@ -399,7 +375,7 @@ test("prose that runs past its length loses whole sentences, never ends mid-clau
       points: [{ text: RUN_ON.point, implication: null }],
       discussion: {
         summary: RUN_ON.discussion,
-        stances: [{ side: "against", text: RUN_ON.stance, quote: null }],
+        stances: [{ side: "against", text: RUN_ON.stance }],
       },
     }),
   });

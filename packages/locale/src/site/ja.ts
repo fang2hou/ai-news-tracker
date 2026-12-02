@@ -26,7 +26,6 @@ export const siteJa = {
   "site.entry.summary": "ひとことで",
   "site.entry.points": "要点",
   "site.entry.discussion": "コミュニティの反応",
-  "site.entry.quote": "引用",
   "site.entry.readOriginal": "原文を読む",
   "site.entry.openDiscussion": "議論を見る",
   "site.entry.published": "{time} 公開",

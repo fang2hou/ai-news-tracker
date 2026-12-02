@@ -165,8 +165,6 @@ function pointsBlock(answer: DeepAnswer, locale: string): Block | null {
   return items.length === 0 ? null : { kind: "points", items };
 }
 
-// Stance quotes are kept as the model gave them, cleaned like any other model text: this source
-// does not check them against the comments, and a quote never holds a reading back.
 function discussionBlock(answer: DeepAnswer, ctx: ReadContext): Block | null {
   if (answer.discussion === null) return null;
   const locale = ctx.locale.id;
@@ -178,14 +176,7 @@ function discussionBlock(answer: DeepAnswer, ctx: ReadContext): Block | null {
   const stances = answer.discussion.stances.slice(0, MAX_STANCES).flatMap((stance) => {
     const text = cleanModelText(stance.text, { limit: PROSE_LIMITS.stance, locale });
     if (text === null) return [];
-    const quote = stance.quote === null ? null : cleanModelText(stance.quote);
-    return [
-      {
-        label: stanceLabel(locale, stance.side),
-        text,
-        ...(quote === null ? {} : { quote }),
-      },
-    ];
+    return [{ label: stanceLabel(locale, stance.side), text }];
   });
   return { kind: "discussion", summary, stances };
 }

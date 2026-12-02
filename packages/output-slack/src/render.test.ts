@@ -196,7 +196,6 @@ test("a discussion shows what the comments say, without its stances, and the thr
             summary: "Most want a longer default.",
             stances: [{ label: "For", text: "Builds take longer." }],
           },
-          { kind: "quote", text: "An excerpt." },
         ],
         links: {
           source: "https://www.requesty.ai/blog/cache",
@@ -213,7 +212,6 @@ test("a discussion shows what the comments say, without its stances, and the thr
   assert.deepEqual(lines(box.child_blocks[2]), ["*📌 要点*", "- a", "- b", "\n"]);
   assert.deepEqual(lines(box.child_blocks[3]), ["*💬 コメント欄*", "Most want a longer default."]);
   const text = JSON.stringify(payload);
-  assert.ok(!text.includes("An excerpt"));
   assert.ok(!text.includes("Builds take longer"));
   assert.deepEqual(buttons(box.child_blocks), [
     {
@@ -395,7 +393,7 @@ test("no generated message breaks a Slack limit", () => {
   };
   const opt = (): string | undefined => (next() < 0.5 ? text() : undefined);
   const block = (): Block => {
-    switch (int(3)) {
+    switch (int(2)) {
       case 0:
         return {
           kind: "points",
@@ -411,10 +409,8 @@ test("no generated message breaks a Slack limit", () => {
             };
           }),
         };
-      case 1:
-        return { kind: "discussion", summary: text(), stances: [] };
       default:
-        return { kind: "quote", text: text() };
+        return { kind: "discussion", summary: text(), stances: [] };
     }
   };
   const locales = [zh, ja, en];

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { pack } from "../pack.ts";
 
 const zhCNDirective =
-  "Write every prose field in Simplified Chinese, naturally, as a writer of that language would. Keep identifiers, commands, product names, version strings and URLs exactly as they appear in the source. Citation quotes are the exception: leave them in their original language, unchanged.";
+  "Write every prose field in Simplified Chinese, naturally, as a writer of that language would. Keep identifiers, commands, product names, version strings and URLs exactly as they appear in the source.";
 const zhCNRules = [
   "用直接的动词，不要用“进行、加以、予以、作出、开展、实现”套一个名词（写“重建索引”，不写“对索引进行重建”）。",
   "不要用“在……的背景下”“在……的情况下”“通过……的方式”“对于……而言”这类从英文搬过来的框架；按中文的话题—评论顺序直接说。",
@@ -14,7 +14,7 @@ const zhCNRules = [
 ];
 
 const jaDirective =
-  "Write every prose field in Japanese, naturally, as a writer of that language would. Keep identifiers, commands, product names, version strings and URLs exactly as they appear in the source. Citation quotes are the exception: leave them in their original language, unchanged.";
+  "Write every prose field in Japanese, naturally, as a writer of that language would. Keep identifiers, commands, product names, version strings and URLs exactly as they appear in the source.";
 const jaRules = [
   "文体は常体（だ・である調）に統一し、です・ます調を混ぜない。要点の箇条書きは体言止めでもよい。",
   "「〜を行う」「〜を実施する」「〜において」「〜に関して」のような名詞化や回りくどい言い回しを避け、具体的な動詞で書く（「インデックスの再構築を行う」ではなく「インデックスを再構築する」）。",
@@ -24,7 +24,7 @@ const jaRules = [
 ];
 
 const enDirective =
-  "Write every prose field in English, naturally, as a writer of that language would. Keep identifiers, commands, product names, version strings and URLs exactly as they appear in the source. Citation quotes are the exception: leave them in their original language, unchanged.";
+  "Write every prose field in English, naturally, as a writer of that language would. Keep identifiers, commands, product names, version strings and URLs exactly as they appear in the source.";
 const enRules = [
   "Use direct verbs and plain technical language. Name what changed and who it affects.",
   "Keep sentences short and make one point per sentence.",

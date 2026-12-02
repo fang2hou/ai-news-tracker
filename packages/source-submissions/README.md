@@ -98,8 +98,6 @@ The `mcp` action is a Model Context Protocol endpoint at `/s/submissions/mcp`, m
 
 **Cleaning.** All model text goes through the kernel's `cleanModelText`. A point that cleans to nothing is dropped. A summary, every point, or any of the four reasons cleaning to nothing is a model slip: the reading fails with the retryable `invalid_response`.
 
-**Quotes** are not asked for, so none are checked.
-
 **Hashes.** The `inputHash` is the SHA-256 of the user prompt, which holds all of the evidence. The user prompt is also pinned as a blob, and that blob is the `evidenceRef`. A golden test pins the prompt hash.
 
 Model errors, including `ai_paused`, pass through, and the engine puts the reading back.

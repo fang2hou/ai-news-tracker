@@ -95,7 +95,7 @@ What must remain true:
 - **Egress is guarded once, in the engine.** Every request goes through `guardedFetch`, which refuses non-public addresses on every hop.
 - **Pages never write; actions pass one write boundary.** A page render gets no model, fetch, secrets or blobs. Every action passes one shared check for origin, media type and body size. An action's own response is served `private, no-store`; a refusal or a failure is a bare `no-store` response.
 - **Readers see only program-owned links and locale text.** Model prose is cleaned of URLs and markup before it is stored; reader-facing text comes from a locale pack, a source's term table, or verbatim source content. Code, logs, errors and repository documents are English.
-- **The block set is closed.** Documents use only `points`, `discussion` and `quote`; adding a block is a deliberate change to every renderer.
+- **The block set is closed.** Documents use only `points` and `discussion`; adding a block is a deliberate change to every renderer.
 - **A prompt's version is its hash.** The hash covers the system text, shared text and the response schema, so editing shared text invalidates every reading that used it.
 - **No speculative machinery.** No plugin loader, workflow engine, admin UI or configuration database.
 

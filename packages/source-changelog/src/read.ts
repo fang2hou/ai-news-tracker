@@ -1,13 +1,6 @@
 import { documentSchema, promptHash } from "@tracker/engine";
 import type { Block, Document, Entry, LocalePack, ReadContext, ReadOutcome } from "@tracker/engine";
-import {
-  AppError,
-  cleanModelText,
-  parse,
-  publicLink,
-  quoteAppearsIn,
-  sha256Hex,
-} from "@tracker/kernel";
+import { AppError, cleanModelText, parse, publicLink, sha256Hex } from "@tracker/kernel";
 
 import type { ChangelogConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
@@ -50,20 +43,6 @@ function pointsBlock(response: Response, locale: LocalePack): Block | null {
       ...(category === "breaking" ? { strong: true } : {}),
     }));
   return items.length === 0 ? null : { kind: "points", title: POINTS_TITLES[locale.id], items };
-}
-
-// A quote is shown as the notes' own words, so it is kept only when it is in the notes and
-// carries nothing the cleaner would have to take out of it; it is never edited.
-function quoteBlocks(response: Response, notes: string): { blocks: Block[]; dropped: number } {
-  const seen = new Set<string>();
-  const blocks: Block[] = [];
-  for (const quote of response.quotes) {
-    const text = quote.replace(/\s+/gu, " ").trim();
-    if (seen.has(text) || cleanModelText(text) !== text || !quoteAppearsIn(text, notes)) continue;
-    seen.add(text);
-    blocks.push({ kind: "quote", text });
-  }
-  return { blocks, dropped: response.quotes.length - blocks.length };
 }
 
 // Where a release came from, as the prompt names it and the document links it: a watched page,
@@ -143,13 +122,9 @@ export async function readRelease(
   if (source === null) {
     throw new AppError("internal", `The page of ${entry.key} has no public link`);
   }
-  const quotes = quoteBlocks(value, notes);
-  if (quotes.dropped > 0) {
-    ctx.log.info("changelog.quotes_dropped", { key: entry.key, dropped: quotes.dropped });
-  }
   const document: Document = parse(
     documentSchema,
-    { headline: entry.title, summary, blocks: [points, ...quotes.blocks], links: { source } },
+    { headline: entry.title, summary, blocks: [points], links: { source } },
     "changelog document",
   );
   return {

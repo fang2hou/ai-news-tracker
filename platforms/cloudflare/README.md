@@ -113,6 +113,8 @@ Each value is bound as a string, a number or null. Booleans are stored as 0 and 
 
 A migration is never edited once it is deployed. Any change is a new migration.
 
+The one exception was a reset: on 2026-12-02 the four migrations deployed until then (`0001` to `0004`) were folded into `0001_engine_store`, because the production database was recreated empty. A database that still records `0002_incident_announcements`, `0003_incident_subjects` or `0004_entry_presentation` is refused as ahead of the code.
+
 ### Schema
 
 Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the default `BINARY` collation, so `source_state` keys sort by UTF-8 bytes, which is code point order.

@@ -247,7 +247,7 @@ The capture is `wrangler tail --format json` output: one indented JSON object pe
    jq -n '[inputs | select(.event.cron? == "* * * * *")] | length' $TAIL
    ```
 
-   The migrations ran: this lists every migration id (`0001_engine_store` and the later ones).
+   The migrations ran: this lists every migration id, starting with `0001_engine_store`.
 
    ```sh
    d1 execute … --command "SELECT id, datetime(applied_at / 1000, 'unixepoch') FROM tracker_migrations"

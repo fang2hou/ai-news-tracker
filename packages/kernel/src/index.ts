@@ -14,5 +14,4 @@ export type { PageText } from "./page-text.ts";
 export { parse } from "./parse.ts";
 export { URL_IN_TEXT_SOURCE, publicLink, urlsInText } from "./public-link.ts";
 export type { UrlInText } from "./public-link.ts";
-export { containsWords, normalizeForMatch, quoteAppearsIn } from "./quote-match.ts";
 export { sameSecret } from "./secret.ts";
