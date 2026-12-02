@@ -119,7 +119,7 @@ async function get(handler: (request: Request) => Promise<Response>, path: strin
 }
 
 const heroHeadline = (body: string): string | null =>
-  /<span class="hero-headline">([^<]*)<\/span>/u.exec(body)?.[1] ?? null;
+  /<h2 class="hero-title">([^<]*)<\/h2>/u.exec(body)?.[1] ?? null;
 
 const rowHeadlines = (body: string): string[] =>
   [...body.matchAll(/<a class="row-link" href="[^"]+">([^<]*)<\/a>/gu)].map((m) => m[1] ?? "");
@@ -145,9 +145,9 @@ test("the hero is the newest entry of the highest tier listed today, and it leav
     "Headline two-old",
     "Headline three-yesterday",
   ]);
-  assert.match(body, /<p class="hero-date">Fri, Jan 2<\/p>/u);
+  assert.match(body, /<span class="hero-date">Fri, Jan 2<\/span>/u);
   assert.match(body, /<p class="hero-summary">First of two-new\.<\/p>/u);
-  assert.match(body, /class="hero-kicker"><span class="signal signal-2"/u);
+  assert.match(body, /class="hero-kicker"> <span class="signal signal-2"/u);
 });
 
 test("without a tiered entry today, the hero is the newest tier-3 entry of the last 24 hours", async () => {
@@ -166,7 +166,7 @@ test("without a tiered entry today, the hero is the newest tier-3 entry of the l
   assert.deepEqual(rowHeadlines(body), ["Headline two-recent", "Headline three-old"]);
 });
 
-test("the hero shows the origin and figure as its first line, and links to the entry and the original", async () => {
+test("the hero names its origin and figure above the headline, and links to the entry and the original", async () => {
   const store = memoryStore();
   const id = await seed(store, {
     key: "tool",
@@ -177,11 +177,14 @@ test("the hero shows the origin and figure as its first line, and links to the e
     url: "https://example.com/release",
   });
   const { body } = await get(site(store), "/");
-  assert.match(body, /<span class="hero-origin latin">Tool 2\.4\.0<\/span>/u);
-  assert.ok(body.includes(`<a class="pill pill-primary" href="/e/${id}">Read the key points</a>`));
   assert.match(
     body,
-    /href="https:\/\/example.com\/source" rel="noopener noreferrer"\s*>Open the original</u,
+    /<p class="hero-source"><span class="origin"\s*><span class="tile"\s*><\/span\s*><span class="origin-name">Tool 2\.4\.0<\/span><\/span\s*><\/p> <h2 class="hero-title">/u,
+  );
+  assert.ok(body.includes(`<a class="read read-inside" href="/e/${id}">Read the key points</a>`));
+  assert.match(
+    body,
+    /<a class="read read-original" href="https:\/\/example.com\/source" rel="noopener noreferrer">Read the source<\/a>/u,
   );
 });
 
@@ -256,9 +259,18 @@ test("the filters are plain links, one per source by its title, and keep to that
   await seed(store, { key: "b0", source: "beta", listedAt: tokyo(1, 6) });
   const handler = site(store);
   const all = await get(handler, "/");
-  assert.match(all.body, /<a class="filter" href="\/" aria-current="page"\s*>All<\/a/u);
-  assert.match(all.body, /<a class="filter" href="\/\?source=alpha"\s*>Releases<\/a/u);
-  assert.match(all.body, /<a class="filter" href="\/\?source=beta"\s*>Community<\/a/u);
+  assert.match(
+    all.body,
+    /<a class="filter" href="\/" aria-current="page"\s*><span class="filter-label">All<\/span><\/a/u,
+  );
+  assert.match(
+    all.body,
+    /<a class="filter" href="\/\?source=alpha"\s*><span class="filter-label">Releases<\/span><\/a/u,
+  );
+  assert.match(
+    all.body,
+    /<a class="filter" href="\/\?source=beta"\s*><span class="filter-label">Community<\/span><\/a/u,
+  );
 
   const beta = await get(handler, "/?source=beta");
   assert.deepEqual(rowHeadlines(beta.body), ["Headline b0"]);

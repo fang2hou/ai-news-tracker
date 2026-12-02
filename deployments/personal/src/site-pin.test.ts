@@ -10,12 +10,12 @@ import { offlineRun } from "./offline.ts";
 // and is pinned again on purpose. The composition also has Hacker News, which adds its page to
 // the navigation, so the pin is taken from the composition with the changelog source alone.
 const PINNED: Readonly<Record<string, string>> = {
-  timeline: "12adcf6ee1fc89cad95a76fb4248ff2f0357a93e42af0b375504923057f8a06c",
-  status: "caab5e7dc3940f2718bd367b472aa8b87b3cd36be05396c8ea66c9d25710c428",
-  entry: "73779775d8a7e7e3e1fd7997ed6ee7497f95d3cdf0e3d2ca1176df59f3f4e9ff",
-  stylesheet: "1a957e9e3542e905b46133285464183fad9b8b27b2600dbd6f1366d5cc5412df",
-  notFound: "20654586d027a23536f976a4d68256fbe81267a9a11d805e99ab61e05fd2ebd3",
-  sourcePage: "20654586d027a23536f976a4d68256fbe81267a9a11d805e99ab61e05fd2ebd3",
+  timeline: "316440f82272d077bf9f7acbd88c0aa7294f5327bf9cc5a6899c5124072a7991",
+  status: "bf59aeba833c96933df7815438ecead6f60ae6afc0d9381023c2b008420dc36c",
+  entry: "72a6b8ee37ce6e6c61edca1bd3352f9228c10d12eba9d98c67eb0ff18fed0f57",
+  stylesheet: "65e2326efddc4f17c959b37ad86cb5f6d41066e68e5fd6c02b728298a43dcf7d",
+  notFound: "ef029afbf631b6257cd65662d05eaa792086cda4611c4ac2117439bf1aebfb65",
+  sourcePage: "ef029afbf631b6257cd65662d05eaa792086cda4611c4ac2117439bf1aebfb65",
   head: "8488f8dcad5a67644ad926d961c6ccc7d8e01984472b95c502b24090ae62c628",
   post: "c1b115a3fcc5263048d53986cabcc91605a89b80e0d2738775b9ca3d9c968522",
 };

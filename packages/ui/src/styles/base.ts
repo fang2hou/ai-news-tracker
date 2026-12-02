@@ -15,6 +15,7 @@ export const base = `:root {
   --gold-4: #e0c47d;
   --gold-5: #c2a765;
   --gold-6: #aa8c40;
+  --gold-wash: #f2e9d3;
   --deep: #685218;
   --bg: var(--paper);
   --surface: var(--white);
@@ -38,6 +39,8 @@ export const base = `:root {
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:root.page-scroll-ready { scrollbar-width: none; }
+:root.page-scroll-ready::-webkit-scrollbar { display: none; }
 body {
   margin: 0;
   background: var(--paper);

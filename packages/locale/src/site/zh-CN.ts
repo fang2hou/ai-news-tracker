@@ -15,7 +15,6 @@ export const siteZhCN = {
   "site.timeline.yesterday": "昨天",
   "site.timeline.hero": "今日必读",
   "site.timeline.readPoints": "阅读要点",
-  "site.timeline.openOriginal": "打开原文",
   "site.pulse.value": "热度 {value}",
   "site.pulse.rising": "热度从 {first} 升至 {latest}",
   "site.pulse.steady": "热度基本持平，从 {first} 到 {latest}",

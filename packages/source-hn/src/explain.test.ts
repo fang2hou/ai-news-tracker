@@ -30,17 +30,17 @@ const explain = (id: LocaleId, reasons: readonly string[]) =>
 test("a pushed story is explained by its score, its heat and the rule that sent it", () => {
   const reasons = ["importance.4", "heat.h2", "push.importance"];
   assert.deepEqual(explain("ja", reasons), [
-    { label: "内容の評価", value: "4 / 5" },
+    { label: "内容の評価", value: "4 / 5", meter: { value: 4, max: 5 } },
     { label: "勢い", value: "強い" },
     { label: "判断", value: "内容の評価が通知の基準に達した" },
   ]);
   assert.deepEqual(explain("zh-CN", reasons), [
-    { label: "内容评分", value: "4 / 5" },
+    { label: "内容评分", value: "4 / 5", meter: { value: 4, max: 5 } },
     { label: "热度", value: "很高" },
     { label: "判定", value: "内容评分达到推送标准" },
   ]);
   assert.deepEqual(explain("en", ["importance.3", "heat.none", "product_release.below_floor"]), [
-    { label: "Editorial score", value: "3 / 5" },
+    { label: "Editorial score", value: "3 / 5", meter: { value: 3, max: 5 } },
     { label: "Heat", value: "Below the heat levels" },
     {
       label: "Decision",

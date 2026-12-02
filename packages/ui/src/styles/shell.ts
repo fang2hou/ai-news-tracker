@@ -16,22 +16,22 @@ export const shell = `.skip-link {
 .brand { display: inline-flex; align-items: center; gap: 0.75rem; color: var(--ink); text-decoration: none; font-family: var(--font-latin); font-size: 1.25rem; font-weight: 600; line-height: 2rem; }
 .brand:hover { color: var(--ink); }
 .brand-mark { display: block; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 0.5625rem; background: var(--ink); }
-.site-nav ul { display: flex; margin: 0; padding: 0; list-style: none; }
-.site-nav li { width: 7.5rem; }
-.site-nav li + li { margin-left: 0.75rem; }
-.site-nav a { position: relative; display: block; padding: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.5rem; text-align: center; text-decoration: none; }
+.site-nav ul { display: flex; margin: 0 -0.75rem 0 0; padding: 0; list-style: none; }
+.site-nav a { position: relative; display: block; padding: 0.5rem 0.75rem; color: var(--muted); font-size: 0.9375rem; line-height: 1.5rem; text-align: center; text-decoration: none; }
 .site-nav a:hover { color: var(--ink); }
 .site-nav a[aria-current="page"] { color: var(--ink); font-weight: 700; }
-.site-nav a[aria-current="page"]::after { content: ""; position: absolute; left: calc(50% - 1rem); bottom: -0.5625rem; width: 2rem; height: 3px; border-radius: 2px; background: var(--gold-6); }
+.site-nav a[aria-current="page"]::after { content: ""; position: absolute; left: calc(50% - 1rem); bottom: -0.0625rem; width: 2rem; height: 3px; border-radius: 2px; background: var(--gold-6); }
+
+.page-scroll { position: fixed; z-index: 40; top: 0; right: 0.5rem; width: 4px; height: 0; border-radius: 2px; background: var(--muted); opacity: 0; pointer-events: none; }
+.page-scroll.shown { opacity: 0.72; }
 
 main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: min(var(--content), 100% - 2 * var(--gutter)); margin-inline: auto; padding-bottom: 6rem; }
 body { overflow-x: clip; }
 
 @media (max-width: 720px) {
   .site-nav { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: var(--white); padding-bottom: env(safe-area-inset-bottom); }
-  .site-nav ul { justify-content: space-around; }
-  .site-nav li { width: auto; flex: 1; }
-  .site-nav li + li { margin-left: 0; }
+  .site-nav ul { justify-content: space-around; margin: 0; }
+  .site-nav li { flex: 1; }
   .site-nav a { padding: 1.875rem 0 1.75rem; color: var(--soft); font-size: 0.8125rem; line-height: 1.375rem; }
   .site-nav a[aria-current="page"]::after { top: 0.75rem; bottom: auto; }
   main { padding-bottom: calc(8rem + env(safe-area-inset-bottom)); }

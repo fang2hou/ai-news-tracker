@@ -82,6 +82,13 @@ export const PANEL_TITLES: Readonly<Record<LocaleId, string>> = {
   "zh-CN": "关注的工具",
 };
 
+// How many tools the panel shows: `{count}` is the number.
+export const PANEL_COUNTS: Readonly<Record<LocaleId, string>> = {
+  en: "{count} tracked",
+  ja: "{count} 件",
+  "zh-CN": "{count} 个",
+};
+
 // The filter label for this source's entries.
 export const SOURCE_TITLES: Readonly<Record<LocaleId, string>> = {
   en: "Releases",

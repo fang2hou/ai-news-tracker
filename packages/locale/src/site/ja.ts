@@ -16,7 +16,6 @@ export const siteJa = {
   "site.timeline.yesterday": "昨日",
   "site.timeline.hero": "今日の必読",
   "site.timeline.readPoints": "要点を読む",
-  "site.timeline.openOriginal": "原文を開く",
   "site.pulse.value": "勢い {value}",
   "site.pulse.rising": "勢いは{first}から{latest}に上昇",
   "site.pulse.steady": "勢いは横ばい（{first}から{latest}）",

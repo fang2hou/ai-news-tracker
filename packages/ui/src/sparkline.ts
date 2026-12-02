@@ -27,6 +27,9 @@ export interface SparklineProps {
   readonly height?: number;
   // How strongly the line is drawn: `strong` and `normal` in gold, `quiet` in grey.
   readonly tone?: "strong" | "normal" | "quiet";
+  // Drawn to fill whatever box the page gives it: the line stretches across while its stroke
+  // and the end dot keep their size and shape.
+  readonly fit?: boolean;
 }
 
 export type Trend = "rising" | "steady" | "falling";
@@ -101,6 +104,8 @@ export function sparkline(props: SparklineProps): Html {
   };
   const points = values.map((value, index) => `${coordinate(x(index))},${coordinate(y(value))}`);
   const last = values.length - 1;
+  const fit = props.fit === true;
+  const stroke = fit ? html` vector-effect="non-scaling-stroke"` : nothing;
   const line =
     values.length > 1
       ? html`<polyline
@@ -112,25 +117,35 @@ export function sparkline(props: SparklineProps): Html {
           stroke-width="2"
           stroke-linejoin="round"
           stroke-linecap="round"
+          ${stroke}
         />`
       : nothing;
-  return html`<span class="sparkline sparkline-${props.tone ?? "normal"}"
+  const endX = coordinate(x(last));
+  const endY = coordinate(y(values[last] ?? 0));
+  // A circle would stretch with the line; a round cap on a stroke of no length stays a dot.
+  const end = fit
+    ? html`<path
+        d="M${endX} ${endY}h0"
+        class="spark-end"
+        stroke="currentColor"
+        stroke-width="8"
+        stroke-linecap="round"
+        vector-effect="non-scaling-stroke"
+      />`
+    : html`<circle cx="${endX}" cy="${endY}" r="4" class="spark-end" fill="currentColor" />`;
+  const kind = `sparkline-${props.tone ?? "normal"}${fit ? " sparkline-fit" : ""}`;
+  return html`<span class="sparkline ${kind}"
     ><svg
       viewBox="0 0 ${String(width)} ${String(height)}"
       width="${String(width)}"
       height="${String(height)}"
+      ${fit ? html` preserveAspectRatio="none"` : nothing}
       role="img"
       aria-label="${label}"
       focusable="false"
     >
       <title>${label}</title>
-      ${line}
-      <circle
-        cx="${coordinate(x(last))}"
-        cy="${coordinate(y(values[last] ?? 0))}"
-        r="4"
-        class="spark-end"
-        fill="currentColor"
-      /></svg
-  ></span>`;
+      ${line}${end}
+    </svg></span
+  >`;
 }

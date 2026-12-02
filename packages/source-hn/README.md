@@ -291,6 +291,8 @@ What the reader site shows for a story, without knowing it came from Hacker News
 | `product_release.below_floor` | 製品リリースとして拾ったが、その基準には届かず、タイムラインにのみ掲載 | 作为产品发布收录，但未达到相应标准，只收录到时间线 | Found as a product release but below the bar for one, so on the timeline only |
 | `rubric.not_publishable` | 掲載するほどの内容はないと判断 | 判定为没有值得收录的内容 | Nothing in it worth publishing |
 
+The editorial score row also carries `meter: { value: importance, max: 5 }`, which the entry page draws as five segments; the value above stays its text.
+
 ## Tuning
 
 | To change | Edit | Effect |
@@ -340,15 +342,16 @@ The `track` partition is bounded by the configuration, not by traffic: at most `
 
 The source mounts one page, `/s/hn/trend` (`src/pages/trend.ts`), listed in the site navigation. It answers one question: what is on the front page right now, how hot each story is, and what the tracker did with it.
 
-- **Rows.** One per ranked story of the latest completed poll's board (`meta/board`), in rank order: rank, the title linking to the story (or to its discussion for a text post) with a link to the discussion, points, comments, the heat score and level with the heat line, and the relevance label.
+- **Rows.** One per ranked story of the latest completed poll's board (`meta/board`), in rank order: rank, the title with its points (a flame) and comments (a speech bubble), the heat score and level with the heat line, and the relevance label. The icons are decorative; each number keeps the locale's word for assistive technology.
+- **Where to read.** A story opens in place (a `<details>` around the title and numbers, opened from its summary, or from anywhere on the row while the page's script runs) to show only the ways to read it that exist: the summary and analysis on this site when the timeline lists it, the original when the story links out, and its discussion.
 - **Heat line.** A sparkline of the story's display history beside its heat (`sparkline` from `@tracker/ui`): inline SVG with no script, on a fixed 0 to 100 scale so rows compare, with a dot on the latest point. Its text alternative states the trend in words with the first and latest heat: rising, steady (a change of at most 5), or falling; one point and no point have their own sentences.
-- **Left the front page.** Below the board, the published stories that have left it and are on the timeline, from the board's `left` list, most recently proposed first: when it left the board (in the rank column, as 「{time} に圏外」, 「{time} 跌出首页」 or "Left {time}", with the locale's date and time; nothing when it is not known), the title and links, points, comments, heat with its line, and the timeline link. The section is left out when there is none.
+- **Left the front page.** Below the board, the published stories that have left it and are on the timeline, from the board's `left` list, most recently proposed first: when it left the board (in the rank column, as 「{time} に圏外」, 「{time} 跌出首页」 or "Left {time}", with the locale's date and time; nothing when it is not known), the title, points and comments with the same ways to read it, heat with its line, and the timeline state. The section is left out when there is none.
 - **Three statuses, kept apart.**
 
   | Column | Shows | From |
   | --- | --- | --- |
   | Qualified | Qualified, or not yet | The board's `published` flag |
-  | Timeline | On the timeline (a link to the entry page), being read, read and not listed, reading failed, or not listed | The entry: `listedAt` first, then its status |
+  | Timeline | On the timeline, being read, read and not listed, reading failed, or not listed. A state only: the way to the entry page is in the opened story. | The entry: `listedAt` first, then its status |
   | Notification | Per delivery row: planned, sending, dry run (not posted), posted, accepted (not confirmed as posted), outcome unknown, failed with its error code, expired unsent, or skipped with the reason. Not planned when there is no row. | The delivery rows. A `sent` row is "posted" only with a provider message id; a dry-run row never is. Rows are named by output when there are several. |
 
 - **Stale.** When the board is older than two poll intervals (`2 × pollEveryMinutes`), a notice says so with the board's time.

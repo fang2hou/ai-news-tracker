@@ -111,10 +111,15 @@ export interface DecideInput<Facts, Judgment> {
   readonly judgment: Judgment;
 }
 
-/** One row a reader sees under "why this was selected": a label and its value, both localized. */
+/**
+ * One row a reader sees under "why this was selected": a label and its value, both localized.
+ * A value that is a score on a short scale also gives it as `meter`, which the site draws as
+ * segments; `value` stays its text.
+ */
 export interface ExplainRow {
   readonly label: string;
   readonly value: string;
+  readonly meter?: { readonly value: number; readonly max: number };
 }
 
 export interface Source<Facts, Judgment> {

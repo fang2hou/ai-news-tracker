@@ -441,33 +441,39 @@ for (const locale of LOCALES) {
       assert.equal(cells[labels.columns.timeline], expected.timeline, `timeline ${id}`);
       assert.equal(cells[labels.columns.notification], expected.notification, `notified ${id}`);
       const listed = expected.timeline === labels.timeline.listed;
-      const entryLink = `<a href="/e/${await entryId("hn", String(id))}">`;
+      const entryLink = `<a class="read read-inside" href="/e/${await entryId("hn", String(id))}"><span class="read-long">${labels.read.inside}</span><span class="read-short">${labels.readShort.inside}</span></a>`;
       assert.equal(row.raw.includes(entryLink), listed, `entry link ${id}`);
+      assert.equal(row.raw.match(/href="\/e\//gu)?.length ?? 0, listed ? 1 : 0, `one way in ${id}`);
     }
   });
 }
 
-test("the trend page shows each story's line and heat, its counts, and its links", async () => {
+test("the trend page shows each story's line and heat, its counts beside their icons, and where to read it", async () => {
   const { ctx } = await seeded("en");
   const found = rows(String((await page.render(ctx, { url: TREND_URL })).html));
   const [first, second] = found;
   assert.equal(first?.cells["Momentum"], "Momentum falling from 40 to 12 12");
   assert.equal(second?.cells["Momentum"], "Momentum rising from 40 to 62 62");
-  assert.match(first?.raw ?? "", /class="sparkline sparkline-quiet"/u);
-  assert.match(second?.raw ?? "", /class="sparkline sparkline-normal"/u);
-  assert.equal(first?.cells["Story"], "Story 101121 points · 41 comments");
-  assert.match(first?.raw ?? "", /<span class="story-title"/u);
-  assert.match(second?.raw ?? "", /<span class="story-title story-warm"/u);
+  assert.match(first?.raw ?? "", /class="sparkline sparkline-quiet sparkline-fit"/u);
+  assert.match(second?.raw ?? "", /class="sparkline sparkline-normal sparkline-fit"/u);
   assert.match(first?.raw ?? "", /<span class="rank">1<\/span>/u);
-  assert.ok(
-    first?.raw.includes(
-      `<a href="https://example.com/story/101" rel="noopener noreferrer">Story 101</a>`,
-    ),
+  const raw = (first?.raw ?? "").replace(/\s+/gu, " ");
+  const summary = /<summary>([^]*?)<\/summary>/u.exec(raw)?.[1] ?? assert.fail("no summary");
+  assert.equal(text(summary), "Story 101 121 points 41 comments");
+  assert.match(summary, /^<span class="story-title" >Story 101<\/span >/u);
+  assert.doesNotMatch(summary, /<a /u);
+  assert.match(
+    summary,
+    /<span class="stat" ><svg class="icon icon-flame"[^]*?aria-hidden="true"[^]*?<\/svg><span class="stat-number" >121<\/span ><span class="visually-hidden"> points<\/span><\/span >/u,
   );
-  assert.ok(
-    first?.raw.includes(
-      `<a href="https://news.ycombinator.com/item?id=101" rel="noopener noreferrer">41</a>`,
-    ),
+  assert.match(
+    summary,
+    /<span class="stat" ><svg class="icon icon-message-square"[^]*?<\/svg><span class="stat-number" >41<\/span ><span class="visually-hidden"> comments<\/span><\/span >/u,
+  );
+  assert.match(second?.raw.replace(/\s+/gu, " ") ?? "", /<span class="story-title story-warm" >/u);
+  assert.match(
+    raw,
+    /<\/summary> <p class="read-actions story-actions"><a class="read read-original" href="https:\/\/example.com\/story\/101" rel="noopener noreferrer"><span class="read-long">Read the source<\/span><span class="read-short">Source<\/span><\/a><a class="read read-discussion" href="https:\/\/news.ycombinator.com\/item\?id=101" rel="noopener noreferrer"><span class="read-long">Open the discussion<\/span><span class="read-short">Discussion<\/span><\/a><\/p> <\/details>/u,
   );
 });
 
@@ -496,7 +502,7 @@ test("on a site mounted under a path, the board's own links are under it", async
   for (const path of local) assert.ok(path.startsWith("/news/"), path);
 });
 
-test("a text post links its title to the discussion", async () => {
+test("a text post opens to its discussion alone", async () => {
   const board: Board = {
     at: NOW,
     stories: [story({ id: 201, url: null, title: "Ask HN: something" }, 1)],
@@ -504,8 +510,14 @@ test("a text post links its title to the discussion", async () => {
   };
   const { ctx } = await seeded("en", { board });
   const [row] = rows(String((await page.render(ctx, { url: TREND_URL })).html));
-  assert.equal(row?.cells["Story"], "Ask HN: something121 points · 41 comments");
-  assert.ok(row?.raw.includes(`<a href="https://news.ycombinator.com/item?id=201"`));
+  assert.ok(row?.cells["Story"]?.startsWith("Ask HN: something 121 points 41 comments"));
+  assert.deepEqual(
+    [...(row?.raw ?? "").matchAll(/<a class="read ([a-z-]+)" href="([^"]+)"/gu)].map((m) => [
+      m[1],
+      m[2],
+    ]),
+    [["read-discussion", "https://news.ycombinator.com/item?id=201"]],
+  );
 });
 
 test("hostile story titles are escaped and a script address is never a link", async () => {
@@ -576,7 +588,7 @@ function lines(markup: string): { readonly label: string; readonly points: numbe
       const label = /aria-label="([^"]*)"/u.exec(inner)?.[1] ?? text(inner);
       const points =
         /points="([^"]*)"/u.exec(inner)?.[1]?.split(" ").length ??
-        (inner.includes("<circle") ? 1 : 0);
+        (inner.includes('class="spark-end"') ? 1 : 0);
       return { label: text(label), points };
     },
   );
@@ -618,7 +630,7 @@ for (const locale of LOCALES) {
     );
     for (const row of departed) {
       assert.equal(row.cells[labels.columns.timeline], labels.timeline.listed);
-      assert.ok(row.raw.includes('<a href="/e/'));
+      assert.ok(row.raw.includes('<a class="read read-inside" href="/e/'));
     }
     assert.ok(departed[0]?.cells[labels.columns.story]?.includes(formatCount(locale, 300)));
     assert.equal(departed[0]?.cells[labels.columns.qualified], "—");

@@ -45,8 +45,23 @@ export interface TrendLabels {
   readonly empty: string;
   readonly caption: string;
   readonly columns: Readonly<Record<TrendColumn, string>>;
-  // Under a story's title: `{points}` and `{comments}`.
-  readonly storyMeta: string;
+  // Under a story's title, each beside its icon: `{count}` is the number. The words are read
+  // out but not shown.
+  readonly points: string;
+  readonly comments: string;
+  // Where an opened story can be read: the summary and analysis on this site, the original,
+  // and the discussion.
+  readonly read: {
+    readonly inside: string;
+    readonly original: string;
+    readonly discussion: string;
+  };
+  // The same, as short names for the narrow layout, where the three sit in one row.
+  readonly readShort: {
+    readonly inside: string;
+    readonly original: string;
+    readonly discussion: string;
+  };
   // `unrelated`: the title screen judged it off topic, so it can never qualify.
   readonly qualified: { readonly yes: string; readonly no: string; readonly unrelated: string };
   readonly timeline: Readonly<Record<TimelineState, string>>;
@@ -82,7 +97,14 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
       timeline: "Timeline",
       notification: "Notification",
     },
-    storyMeta: "{points} points · {comments} comments",
+    points: "{count} points",
+    comments: "{count} comments",
+    read: {
+      inside: "Read the summary and analysis",
+      original: "Read the source",
+      discussion: "Open the discussion",
+    },
+    readShort: { inside: "Summary", original: "Source", discussion: "Discussion" },
     qualified: { yes: "Reached", no: "Watching", unrelated: "Off topic" },
     timeline: {
       listed: "Listed",
@@ -136,7 +158,10 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
       timeline: "タイムライン",
       notification: "通知",
     },
-    storyMeta: "{points} ポイント　{comments} コメント",
+    points: "{count} ポイント",
+    comments: "{count} コメント",
+    read: { inside: "要約・分析を読む", original: "原文を読む", discussion: "議論を見る" },
+    readShort: { inside: "要約・分析", original: "原文", discussion: "議論" },
     qualified: { yes: "到達", no: "観測中", unrelated: "対象外" },
     timeline: {
       listed: "掲載",
@@ -188,7 +213,10 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
       timeline: "时间线",
       notification: "推送",
     },
-    storyMeta: "{points} 分　{comments} 条评论",
+    points: "{count} 分",
+    comments: "{count} 条评论",
+    read: { inside: "阅读摘要与分析", original: "阅读原文", discussion: "查看讨论" },
+    readShort: { inside: "摘要与分析", original: "原文", discussion: "讨论" },
     qualified: { yes: "达到", no: "观察中", unrelated: "无关" },
     timeline: {
       listed: "已收录",

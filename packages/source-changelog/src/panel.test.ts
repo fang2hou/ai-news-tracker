@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { LocaleId, PageContext } from "@tracker/engine";
+import type { Entry, LocaleId, PageContext, Reading } from "@tracker/engine";
 import { manualClock, memorySourceState } from "@tracker/engine/memory";
-import { recordingLogger, testLocale } from "@tracker/engine/testing";
+import { entryRow, readingRow, recordingLogger, testLocale } from "@tracker/engine/testing";
 
 import { github, page, parseConfig } from "./config.ts";
 import { recordLatest } from "./latest.ts";
@@ -20,7 +20,10 @@ const config = parseConfig({
   ],
 });
 
-function setup(locale: LocaleId = "ja") {
+function setup(
+  locale: LocaleId = "ja",
+  entries: Readonly<Record<string, { entry: Entry; reading: Reading | null }>> = {},
+) {
   const clock = manualClock(NOW);
   const state = memorySourceState(clock)("changelog");
   const log = recordingLogger();
@@ -29,12 +32,12 @@ function setup(locale: LocaleId = "ja") {
     locale: testLocale(locale),
     timeZone: "Asia/Tokyo",
     log,
-    sitePath: (path) => path,
+    sitePath: (path) => `/news${path}`,
     state,
     identity: null,
     entries: {
-      get: () => Promise.resolve(null),
-      reading: () => Promise.resolve(null),
+      get: (key) => Promise.resolve(entries[key]?.entry ?? null),
+      reading: (key) => Promise.resolve(entries[key]?.reading ?? null),
       deliveries: () => Promise.resolve([]),
     },
   };
@@ -72,6 +75,42 @@ test("the panel lists the six most recently seen tools, newest first, under thei
   assert.ok(panel.html.includes(`<span class="figure-label">Codex</span>`));
   assert.ok(panel.html.includes(`datetime="${new Date(NOW - HOUR).toISOString()}"`));
   assert.ok(!panel.html.includes("9.9"));
+  assert.ok(panel.html.includes(`<p class="figure-count">6 件</p>`));
+});
+
+test("a row opens its release's entry only when the timeline lists it with a document", async () => {
+  const listed = entryRow({ source: "changelog", key: "listed", listedAt: NOW });
+  const { state, ctx } = setup("en", {
+    listed: { entry: listed, reading: readingRow({ entryId: listed.id }) },
+    unlisted: { entry: entryRow({ source: "changelog", key: "unlisted" }), reading: null },
+    empty: {
+      entry: entryRow({ source: "changelog", key: "empty", listedAt: NOW }),
+      reading: readingRow({ document: null, nothingReason: "nothing" }),
+    },
+  });
+  const rows: readonly [string, string | undefined][] = [
+    ["claude-code", "listed"],
+    ["openai/codex", "unlisted"],
+    ["acme/a", "empty"],
+    ["acme/b", "unknown"],
+    ["acme/c", undefined],
+  ];
+  for (const [i, [watch, key]] of rows.entries()) {
+    await recordLatest(state, watch, {
+      figure: `1.${i}`,
+      ...(key === undefined ? {} : { key }),
+      publishedAt: null,
+      seenAt: NOW - i * HOUR,
+    });
+  }
+  const panel = await latestPanel(config).render(ctx);
+  assert.ok(panel !== null);
+  const links = [...panel.html.matchAll(/<a class="figure-row" href="([^"]+)"/gu)].map(
+    (match) => match[1],
+  );
+  assert.deepEqual(links, [`/news/e/${listed.id}`]);
+  assert.equal(panel.html.match(/<span class="figure-row">/gu)?.length, 4);
+  assert.ok(panel.html.includes(`<p class="figure-count">5 tracked</p>`));
 });
 
 test("a row the panel cannot read is skipped and logged", async () => {

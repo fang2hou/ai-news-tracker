@@ -6,6 +6,7 @@ import { judgmentSchema, scoresOf } from "./judgment.ts";
 import { DIMENSION_LABELS, EXPLAIN_LABELS, fill } from "./labels.ts";
 
 const inputsSchema = z.object({ judgment: judgmentSchema });
+const MAX_IMPORTANCE = 5;
 
 /**
  * The rubric behind a verdict in the locale's words: the editorial score, then each dimension
@@ -20,10 +21,12 @@ export function explainSubmission(input: {
   const { judgment } = inputs.data;
   const labels = EXPLAIN_LABELS[input.locale.id];
   const dimensions = DIMENSION_LABELS[input.locale.id];
+  const importance = rubricImportance(scoresOf(judgment));
   return [
     {
       label: labels.importance,
-      value: fill(labels.importanceValue, { importance: rubricImportance(scoresOf(judgment)) }),
+      value: fill(labels.importanceValue, { importance }),
+      meter: { value: importance, max: MAX_IMPORTANCE },
     },
     ...RUBRIC_DIMENSIONS.map((dimension) => ({
       label: dimensions[dimension],

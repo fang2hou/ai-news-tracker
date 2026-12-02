@@ -6,11 +6,13 @@ import {
   badge,
   dataTable,
   edgeTitle,
+  flameIcon,
   html,
-  link,
+  messageSquareIcon,
   nothing,
   notice,
   pillLink,
+  readButton,
   sparkline,
   timeDisplay,
   toSafeHtml,
@@ -154,28 +156,74 @@ function notificationCell(labels: TrendLabels, deliveries: readonly Delivery[]):
   </ul>`;
 }
 
-function timelineCell(ctx: PageContext, labels: TrendLabels, entry: Entry | null): Html {
+// What became of the story on the timeline. Only a state: an opened story links to its entry.
+function timelineCell(labels: TrendLabels, entry: Entry | null): Html {
   const state = timeline(entry);
-  const shown = badge(labels.timeline[state], TIMELINE_TONE[state]);
-  return state === "listed" && entry !== null
-    ? html`<a href="${ctx.sitePath(entryPath(entry.id))}">${shown}</a>`
-    : shown;
+  return badge(labels.timeline[state], TIMELINE_TONE[state]);
 }
 
-function storyCell(ctx: PageContext, labels: TrendLabels, story: Story | Left): Html {
-  const title = link(story.url ?? story.discussionUrl, story.title);
-  // Every locale names the points before the comments.
-  const [before = "", rest = ""] = labels.storyMeta.split("{points}");
-  const [between = "", after = ""] = rest.split("{comments}");
-  const comments = formatCount(ctx.locale.id, story.comments);
-  return html`<span class="${story.heat >= WARM ? "story-title story-warm" : "story-title"}"
-      >${title}</span
-    ><span class="cell-note"
-      >${before}${formatCount(ctx.locale.id, story.points)}${between}${link(
-        story.discussionUrl,
-        comments,
-      )}${after}</span
+// A number beside its icon, with the locale's words around it for assistive technology alone.
+function stat(
+  locale: PageContext["locale"]["id"],
+  template: string,
+  icon: Html,
+  count: number,
+): Html {
+  const [before = "", after = ""] = template.split("{count}");
+  return html`<span class="stat"
+    >${icon}${before === "" ? nothing : html`<span class="visually-hidden">${before}</span>`}<span
+      class="stat-number"
+      >${formatCount(locale, count)}</span
+    >${after === "" ? nothing : html`<span class="visually-hidden">${after}</span>`}</span
+  >`;
+}
+
+// Where the story can be read: its entry when the timeline lists it, the original when it links
+// out, and its discussion.
+function readings(
+  ctx: PageContext,
+  labels: TrendLabels,
+  story: Story | Left,
+  entry: Entry | null,
+): Html[] {
+  const inside =
+    entry !== null && timeline(entry) === "listed" ? ctx.sitePath(entryPath(entry.id)) : null;
+  return [
+    readButton(inside, labels.read.inside, "inside", labels.readShort.inside),
+    readButton(story.url, labels.read.original, "original", labels.readShort.original),
+    readButton(
+      story.discussionUrl,
+      labels.read.discussion,
+      "discussion",
+      labels.readShort.discussion,
+    ),
+  ].filter((button) => button !== null);
+}
+
+// The story's title and numbers. With anywhere to read it, they open in place to show where.
+function storyCell(
+  ctx: PageContext,
+  labels: TrendLabels,
+  story: Story | Left,
+  entry: Entry | null,
+): Html {
+  const head = html`<span class="${story.heat >= WARM ? "story-title story-warm" : "story-title"}"
+      >${story.title}</span
+    ><span class="story-stats"
+      >${stat(ctx.locale.id, labels.points, flameIcon, story.points)}${stat(
+        ctx.locale.id,
+        labels.comments,
+        messageSquareIcon,
+        story.comments,
+      )}</span
     >`;
+  const buttons = readings(ctx, labels, story, entry);
+  return buttons.length === 0
+    ? html`<div class="story">${head}</div>`
+    : html`<details class="story">
+        <summary>${head}</summary>
+        <p class="read-actions story-actions">${buttons}</p>
+      </details>`;
 }
 
 // The line of how the heat moved, on the 0 to 100 scale every row shares, then the current heat.
@@ -189,6 +237,7 @@ function heatCell(labels: TrendLabels, story: Story | Left, quiet: boolean): Htm
     width: 150,
     height: 40,
     tone: quiet || story.heat < WARM ? "quiet" : story.heat >= HOT ? "strong" : "normal",
+    fit: true,
   });
   return html`<span class="heat"
     >${line}<span class="heat-value">${String(Math.round(story.heat))}</span></span
@@ -206,10 +255,10 @@ function cells(ctx: PageContext, labels: TrendLabels, row: Row): Record<TrendCol
   const { story, entry, deliveries } = row;
   return {
     rank: html`<span class="rank">${String(story.rank)}</span>`,
-    story: storyCell(ctx, labels, story),
+    story: storyCell(ctx, labels, story, entry),
     heat: heatCell(labels, story, false),
     qualified: qualifiedCell(labels, story),
-    timeline: timelineCell(ctx, labels, entry),
+    timeline: timelineCell(labels, entry),
     notification: notificationCell(labels, deliveries),
   };
 }
@@ -257,10 +306,10 @@ async function leftSection(ctx: PageContext, labels: TrendLabels, board: Board):
     columns: COLUMNS.map((column) => ({ ...column, label: labels.columns[column.key] })),
     rows: listed.map(({ story, entry, deliveries }) => ({
       rank: leftAtCell(ctx, labels, story),
-      story: storyCell(ctx, labels, story),
+      story: storyCell(ctx, labels, story, entry),
       heat: heatCell(labels, story, true),
       qualified: badge(DASH, "muted"),
-      timeline: timelineCell(ctx, labels, entry),
+      timeline: timelineCell(labels, entry),
       notification: notificationCell(labels, deliveries),
     })),
   });

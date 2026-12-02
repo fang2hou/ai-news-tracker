@@ -155,8 +155,10 @@ What the reader site shows for an entry, without knowing it is a release:
 | Impact label | 影響の大きさ | 影响程度 | Impact |
 | Impact value | `{impact} / 3` | `{impact} / 3` | `{impact} / 3` |
 
-- **Timeline panel** (`panels.timeline`): titled ウォッチ中のツール, 关注的工具 or Watched tools. It lists the watched tools with the latest version seen for each and when it was seen, newest first, at most six, under each watch's current label. It is left out until a release with a figure has been seen. The markup is `figureList` from `@tracker/ui`.
-  - The poll keeps one row per watch in the `latest` partition: the figure, the release date and `seenAt`. The partition holds at most one row per watch ever configured.
+The impact row also carries `meter: { value: impact, max: 3 }`, which the entry page draws as three segments; the value above stays its text.
+
+- **Timeline panel** (`panels.timeline`): titled ウォッチ中のツール, 关注的工具 or Watched tools. It lists the watched tools with the latest version seen for each and when it was seen, newest first, at most six, under each watch's current label. It is left out until a release with a figure has been seen. It says how many tools it shows (「{count} 件」, 「{count} 个」 or "{count} tracked"). A row opens its release's entry page when the timeline lists that entry with a document; any other row links nowhere. The markup is `figureList` from `@tracker/ui`.
+  - The poll keeps one row per watch in the `latest` partition: the figure, the entry's key, the release date and `seenAt`. Rows written before the key was kept have none and link nowhere. The partition holds at most one row per watch ever configured.
   - The row is written when a new entry with a figure is proposed. An older release published late (dated before the recorded one) does not replace it.
   - A watch removed from the configuration keeps its row, but the panel no longer shows it.
 

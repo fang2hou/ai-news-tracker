@@ -193,6 +193,7 @@ test("a release shows its product and version, and becomes the product's latest"
   assert.deepEqual([first?.origin, first?.figure], [{ name: "Claude Code", icon }, "2.1.332"]);
   assert.deepEqual((await h.state.get("latest", "claude-code"))?.value, {
     figure: "2.1.332",
+    key: "page/claude-code/2.1.332",
     publishedAt: day(11, 25),
     seenAt: NOW,
   });
@@ -202,6 +203,7 @@ test("a release shows its product and version, and becomes the product's latest"
   await h.poll();
   assert.deepEqual((await h.state.get("latest", "claude-code"))?.value, {
     figure: "2.1.333",
+    key: "page/claude-code/2.1.333",
     publishedAt: day(11, 30),
     seenAt: NOW + HOUR,
   });

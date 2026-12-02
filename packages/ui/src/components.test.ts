@@ -90,7 +90,7 @@ test("the shell sets language, landmarks, skip link, stylesheet and current page
   assert.doesNotMatch(out, /<footer/u);
   assert.match(out, /<img\s+class="brand-mark"\s+src="\/assets\/app\/icon-180.png"\s+alt=""/u);
   assert.match(out, /<link rel="stylesheet" href="\/assets\/site\.abc\.css" \/>/u);
-  assert.match(out, /<script src="\/assets\/site\.def\.js" defer><\/script>/u);
+  assert.match(out, /<script src="\/assets\/site\.def\.js"><\/script>/u);
   assert.match(out, /<link rel="canonical" href="https:\/\/news\.example\.org\/" \/>/u);
   assert.match(out, /<a href="\/" aria-current="page"\s*>Timeline<\/a/u);
   assert.match(out, /<a href="\/status"\s*>Status<\/a/u);

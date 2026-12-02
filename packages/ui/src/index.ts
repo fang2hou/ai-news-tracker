@@ -1,6 +1,7 @@
 export { ASSETS } from "./assets.ts";
 export { badge } from "./badge.ts";
-export { externalButton, pillLink } from "./button.ts";
+export { pillLink, readButton } from "./button.ts";
+export type { ReadKind } from "./button.ts";
 export { codeBlock, copyButton, nameList } from "./code.ts";
 export type { BadgeTone } from "./badge.ts";
 export { renderBlock } from "./blocks.ts";
@@ -10,7 +11,13 @@ export { dotList, hiddenField, postForm, textArea, textField } from "./form.ts";
 export type { FieldProps } from "./form.ts";
 export type { FigureListItem } from "./figure-list.ts";
 export { M_PLUS_1P_WEIGHTS, fontFaces, fontFiles } from "./fonts.ts";
-export { bellIcon, externalLinkIcon, trendingUpIcon } from "./icons.ts";
+export {
+  bellIcon,
+  chevronRightIcon,
+  flameIcon,
+  messageSquareIcon,
+  trendingUpIcon,
+} from "./icons.ts";
 export { html, nothing, renderToString } from "./html.ts";
 export type { Html } from "./html.ts";
 export { displayHost, link, safeHref } from "./link.ts";

@@ -7,6 +7,7 @@ import {
   nothing,
   originMark,
   pillLink,
+  readButton,
   safeHref,
   signal,
   sparkline,
@@ -256,31 +257,25 @@ function hero(ctx: PageContext, { entry, reading }: Item): Html {
   const label = ctx.pack.label.bind(ctx.pack);
   const document = reading?.document ?? null;
   const original = safeHref(document?.links.source) ?? safeHref(entry.url);
+  const source =
+    entry.figure === null
+      ? entry.origin
+      : { ...entry.origin, name: `${entry.origin.name} ${entry.figure}` };
   return html`<article class="hero on-gold">
-    <p class="hero-date">${formatDay(ctx.pack.id, ctx.now, ctx.timeZone)}</p>
-    <p class="hero-kicker">${signal(entry.tier)}<span>${label("site.timeline.hero")}</span></p>
-    <h2 class="hero-title">
-      ${
-        entry.figure === null
-          ? nothing
-          : html`<span class="hero-origin latin">${entry.origin.name} ${entry.figure}</span>`
-      }
-      <span class="hero-headline">${document?.headline ?? entry.title}</span>
-    </h2>
+    <p class="hero-kicker">
+      ${signal(entry.tier)}<span>${label("site.timeline.hero")}</span
+      ><span class="hero-date">${formatDay(ctx.pack.id, ctx.now, ctx.timeZone)}</span>
+    </p>
+    <p class="hero-source">${originMark(source)}</p>
+    <h2 class="hero-title">${document?.headline ?? entry.title}</h2>
     ${
       document === null
         ? nothing
         : html`<p class="hero-summary">${firstSentence(ctx.pack.id, document.summary)}</p>`
     }
-    <p class="hero-actions">
-      ${pillLink(ctx.sitePath(entryPath(entry.id)), label("site.timeline.readPoints"), "primary")}
-      ${
-        original === null
-          ? nothing
-          : html`<a class="hero-original" href="${original}" rel="noopener noreferrer"
-              >${label("site.timeline.openOriginal")}</a
-            >`
-      }
+    <p class="hero-actions read-actions">
+      ${readButton(ctx.sitePath(entryPath(entry.id)), label("site.timeline.readPoints"), "inside") ?? nothing}
+      ${readButton(original, label("site.entry.readOriginal"), "original") ?? nothing}
     </p>
   </article>`;
 }
@@ -310,7 +305,7 @@ function filters(ctx: PageContext, deps: TimelineDeps, query: TimelineQuery): Ht
               class="filter"
               href="${ctx.sitePath(item.href)}"
               ${item.current ? html`aria-current="page"` : nothing}
-              >${item.label}</a
+              ><span class="filter-label">${item.label}</span></a
             >
           </li>`,
       )}
