@@ -382,9 +382,9 @@ The first deployment (changelog only) is verified above. This section deploys th
 ### Deploy
 
 1. Run step 1 on that `main`.
-2. Run step 6. The binding table is the same as before.
+2. Run step 6. The binding table is the same as before. `wrangler deploy --env dev` may print the three queue names as `inherited` in that table, while `--dry-run` prints `ai-news-tracker-next-{poll,read,deliver}-dev`. Go by the `Producer for` and `Consumer for` trigger lists.
 3. Start a log capture as at the end of step 8, writing to a new file: `pnpm exec wrangler tail --env dev --format json > ../../../tail-personal-dev-hn.jsonl`.
-4. **☁ OWNER CONFIRMS: deploy**, exactly as in step 7.
+4. **☁ OWNER CONFIRMS: deploy**, exactly as in step 7. The note on `inherited` queue names in step 2 applies to its binding table too.
 5. Record the version: the latest in `pnpm exec wrangler deployments list --env dev`.
 
 ### Checks
@@ -408,15 +408,15 @@ jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == 
    ```
 
 2. **The trend page fills.**
-   - `curl -s -o /dev/null -w '%{http_code}\n' $SITE/s/hn/trend` prints `200`.
-   - `curl -s $SITE/s/hn/trend | grep -o '<td data-label="排名"' | wc -l` prints `30`: one rank cell per story on the board. The rank column is only in the board's table.
-   - `curl -s $SITE/s/hn/trend | grep -o 'role="img"' | wc -l` counts the heat lines: at least `30`, one per board story, plus one per story in the section below the board. A story's first poll already gives it one point, so a story new to the board shows a dot with the sentence `热度 …，目前只有一次记录` (in the image's label); `暂无热度变化记录` appears only for a story with no point at all, which a healthy poll does not leave. After the first hour, the lines show how each story's heat moved.
-   - The page's "首页快照时间" is within the last ten minutes, and it shows no stale-board notice.
+   - `curl -s -o /dev/null -w '%{http_code}\n' "$SITE/s/hn/trend?all=1"` prints `200`. Without `?all=1` the page shows only the first 8 stories of the board.
+   - `curl -s "$SITE/s/hn/trend?all=1" | grep -o '<td data-label="排名"' | wc -l` prints `30`: one rank cell per story on the board. The rank column is only in the board's table.
+   - `curl -s "$SITE/s/hn/trend?all=1" | grep -o 'role="img"' | wc -l` counts the heat lines: at least `30`, one per board story, plus one per story in the section below the board. A story's first poll already gives it one point, so a story new to the board shows a dot with the sentence `热度 …，目前只有一次记录` (in the image's label); `暂无热度变化记录` appears only for a story with no point at all, which a healthy poll does not leave. After the first hour, the lines show how each story's heat moved.
+   - The page's "数据更新于 X分钟前" shows at most ten minutes, and it shows no stale-board notice.
    - Once a published story leaves the front page, the page gains the section `已离开首页的帖子` below the board.
 3. **The title-screen calls succeed.**
    - `grep -c 'hn.relevance.judged' $TAIL` is at least `1`.
    - `grep -c 'hn.relevance.failed' $TAIL` prints `0`.
-   - Most rows on the trend page show a relevance label (`核心`, `相关` or `无关`) rather than `未判定`. At most 10 stories are screened per poll, so the first board is fully judged within three polls.
+   - The "门槛" column of the trend page shows `达到`, `观察中` or `无关`. `无关` marks a story judged unrelated, `达到` one that qualified, and `观察中` every other story, including one not yet judged, so the column alone cannot tell the two apart. The labels `core`, `adjacent` and `unrelated` exist only in the stored `verdict.label` (see the query below). At most 10 stories are screened per poll, so the first board is fully judged within three polls: confirm it with the query below, where `judged` reaches `tracked`.
    - The verdicts are stored:
 
      ```sh
