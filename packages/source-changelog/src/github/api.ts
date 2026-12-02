@@ -82,9 +82,17 @@ function header(response: Response, name: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+// A time header too large for a number still asks for a long pause, which the cap bounds.
+function timeHeader(response: Response, name: string): number | null {
+  const value = response.headers.get(name);
+  if (value === null || value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
 function pauseUntil(response: Response, now: number): number {
-  const retryAfter = header(response, "retry-after");
-  const reset = header(response, "x-ratelimit-reset");
+  const retryAfter = timeHeader(response, "retry-after");
+  const reset = timeHeader(response, "x-ratelimit-reset");
   // Whole milliseconds within bounds, so the stored run state always reads back. A delay is
   // rounded before it is added: the epoch has no room left for its fraction.
   const until =
@@ -158,7 +166,8 @@ export function createGitHubApi(
         "x-github-api-version": API_VERSION,
       };
       if (options.token !== null) headers["authorization"] = `Bearer ${options.token}`;
-      if (etag !== null) headers["if-none-match"] = etag;
+      // A row stored before ETags were checked may hold one that is not an entity tag.
+      if (etag !== null && ENTITY_TAG.test(etag)) headers["if-none-match"] = etag;
       const response = await ctx.fetch(`${API}/repos/${repo}/${path}`, {
         headers,
         timeoutMs: TIMEOUT_MS,

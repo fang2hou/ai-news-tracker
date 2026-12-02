@@ -78,7 +78,8 @@ function fakeGitHub() {
     if (resource === undefined) {
       return new Response(fixture("not-found.json"), { status: 404, headers: rateHeaders() });
     }
-    if (init?.headers?.["if-none-match"] === resource.etag) {
+    const ifNoneMatch = init?.headers?.["if-none-match"];
+    if (ifNoneMatch === resource.etag || ifNoneMatch === "*") {
       return new Response(null, {
         status: 304,
         headers: { ...rateHeaders(), etag: resource.etag },
@@ -395,6 +396,8 @@ test("a pause GitHub asks for is stored as whole milliseconds within an hour, an
     [{ "retry-after": "100.0005" }, START + 100_001],
     [{ "retry-after": "100.0000001" }, START + 100_001],
     [{ "retry-after": "1e13" }, START + HOUR],
+    [{ "retry-after": "1e309" }, START + HOUR],
+    [{ "x-ratelimit-reset": "1e309" }, START + HOUR],
     [{ "retry-after": "-5" }, START + MINUTE],
     [
       { "x-ratelimit-reset": String((START + 30 * MINUTE) / 1000 + 0.25) },
@@ -437,6 +440,25 @@ test("an ETag the repository state cannot hold is dropped, and the repository is
     await h.poll();
     assert.deepEqual(h.created(), ["github/acme/one/v1.0.0", "github/acme/one/v1.1.0"]);
   }
+});
+
+test("a stored ETag that is not an entity tag is not sent back, so the repository is read again", async () => {
+  const h = harness({ watch: [github("acme/one")] });
+  h.gh.set(url.releases("acme/one"), [release("v1.0.0", START)]);
+  await h.poll();
+  const row = await h.state.get("github", "acme/one");
+  const stored = row?.value as { validators: Record<string, unknown> };
+  await h.state.put(
+    "github",
+    "acme/one",
+    { ...stored, validators: { ...stored.validators, releases: "*" } },
+    { ifVersion: row?.version ?? 0 },
+  );
+
+  h.gh.set(url.releases("acme/one"), [release("v1.1.0", START + HOUR), release("v1.0.0", START)]);
+  h.clock.advance(HOUR);
+  await h.poll();
+  assert.deepEqual(h.created(), ["github/acme/one/v1.0.0", "github/acme/one/v1.1.0"]);
 });
 
 test("each run spends only its share of requests, and the next run starts where it stopped", async () => {
