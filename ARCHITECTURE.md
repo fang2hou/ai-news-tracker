@@ -316,7 +316,7 @@ Server-rendered HTML from the same handler on every platform. No client framewor
 
 - Entry pages carry their own title and description, so a link pasted into a chat unfurls as the entry.
 - Pages work without JavaScript; small scripts are progressive.
-- The site may be mounted under a path. A path after the origin in `siteOrigin`, such as `https://example.org/news`, is the base: the handler answers only below it (the base without its slash redirects to it), and every page, action, hashed stylesheet and script, link, form action, redirect, canonical URL and link an output sends is under it. Paths in code stay site-relative (`/e/<id>`, `/s/<source>/<page>`), and a page or an action writes them through `sitePath`. Files the deployment serves itself (the app icon, the fonts, source icons) keep the root paths it gives them, so a platform can serve them from a separate static host. The origin check on actions compares the origin alone.
+- The site may be mounted under a path. A path after the origin in `siteOrigin`, such as `https://example.org/news`, is the base: the handler answers only below it (the base without its slash redirects to it), and every page, action, hashed stylesheet and script, link, form action, redirect, canonical URL and link an output sends is under it. Paths in code stay site-relative (`/e/<id>`, `/s/<source>/<page>`), and a page or an action writes them through `sitePath`. Files the deployment serves itself (the app icon, the fonts, source icons) keep the root paths it gives them, so a platform can serve them from a separate static host. The app icon and the fonts are the same for every deployment, so they live in `@tracker/ui`'s `public/` (`UI_PUBLIC_DIR`), and a deployment serves them beside its own source icons without reaching into another deployment. The origin check on actions compares the origin alone.
 - Generic pages: timeline, entry, status. A source may mount its own pages, built from the shared `ui` components.
 
 ## Failures
@@ -357,6 +357,8 @@ The site's parts are the engine's, not each platform's. `SiteParts`, `SiteFactor
 Thresholds and watch lists live in this file, validated per source at build time. Changing one is a commit and a deploy. Two runtime switches, pause AI and pause notifications, are platform variables.
 
 A downstream that runs on another platform adds `platforms/<name>` and `deployments/<name>` and edits nothing else. Root tooling discovers both by glob.
+
+Egress is guarded once, in the engine. `guardedFetch({ transport, resolve })` from `@tracker/engine/egress` implements `GuardedFetch` over a platform's own fetch and its own resolver: each hop's host is resolved and refused unless every address it returns is public (`isPublicAddress`), redirects are followed by hand one checked hop at a time, and one timeout and one byte cap cover resolving, every hop and the body. A platform supplies the transport and the resolver (the Cloudflare platform resolves over DNS over HTTPS); it does not reimplement the rules.
 
 ## Repository layout
 

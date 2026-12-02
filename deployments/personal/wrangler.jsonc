@@ -6,7 +6,8 @@
   "workers_dev": true,
   "preview_urls": true,
   "routes": [{ "pattern": "ai-news-tracker.fang2hou.com", "custom_domain": true }],
-  "assets": { "directory": "./public" },
+  "build": { "command": "node src/build-assets.ts" },
+  "assets": { "directory": "./out/public" },
   "observability": { "enabled": true },
   "triggers": { "crons": ["* * * * *"] },
   "vars": {

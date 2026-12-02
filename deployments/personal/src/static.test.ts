@@ -1,18 +1,35 @@
 import assert from "node:assert/strict";
-import { existsSync, globSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 
-import { ASSETS, fontFaces, fontFiles } from "@tracker/ui";
+import { ASSETS, fontFiles } from "@tracker/ui";
+import { UI_PUBLIC_DIR } from "@tracker/ui/public";
 
 import { ICONS } from "./composition.ts";
-import { PUBLIC_DIR, matches, parseHeaders, staticAssets } from "./static.ts";
+import {
+  PUBLIC_DIR,
+  assembleAssets,
+  assetFiles,
+  matches,
+  parseHeaders,
+  staticAssets,
+} from "./static.ts";
 
 const exists = (path: string): boolean => existsSync(new URL(`.${path}`, PUBLIC_DIR));
 
-const files = globSync("**/*", { cwd: fileURLToPath(PUBLIC_DIR) })
+// Every served file: configuration files such as `_headers` are not served.
+const files = [...assetFiles().keys()]
   .filter((name) => !name.split("/").some((part) => /^[._]/u.test(part)))
-  .filter((name) => /\.[a-z0-9]+$/u.test(name))
   .map((name) => `/${name}`);
 
 const rules = parseHeaders(readFileSync(new URL("_headers", PUBLIC_DIR), "utf8"));
@@ -21,29 +38,34 @@ test("every icon the composition names is a file in the deployment's assets", ()
   for (const path of Object.values(ICONS)) assert.ok(exists(path), path);
 });
 
-test("the app icons and every font file the stylesheet names, in every locale, are assets", () => {
+test("the shared app icons and fonts come from @tracker/ui, and no root shadows another", () => {
+  const all = assetFiles();
   for (const path of [ASSETS.touchIcon, ASSETS.favicon]) {
-    assert.ok(exists(path), path);
+    assert.equal(all.get(path.slice(1))?.href, new URL(`.${path}`, UI_PUBLIC_DIR).href, path);
   }
-  for (const locale of ["ja", "zh-CN", "en"] as const) {
-    const urls = [...fontFaces(locale).matchAll(/url\(([^)]+)\)/gu)].map((match) => match[1]);
-    assert.ok(urls.length > 0);
-    for (const url of urls) assert.ok(url !== undefined && exists(url), url);
-    for (const file of fontFiles(locale)) assert.ok(exists(`${ASSETS.fonts}/${file}`), file);
+  for (const file of fontFiles("ja")) {
+    const path = `${ASSETS.fonts}/${file}`.slice(1);
+    assert.ok(all.get(path)?.href.startsWith(UI_PUBLIC_DIR.href), path);
   }
+  assert.ok(all.has("_headers"));
+  assert.ok(all.has("assets/fonts/outfit/OFL.txt"));
+  assert.throws(() => assetFiles([PUBLIC_DIR, PUBLIC_DIR]), /_headers is in both/u);
 });
 
-test("only Japanese pages name M PLUS 1p, and each font file has its license beside it", () => {
-  assert.ok(fontFaces("ja").includes('"M PLUS 1p"'));
-  assert.ok(!fontFaces("zh-CN").includes("M PLUS 1p"));
-  assert.ok(!fontFaces("en").includes("M PLUS 1p"));
-  for (const family of ["outfit", "m-plus-1p"]) {
-    const license = readFileSync(new URL(`assets/fonts/${family}/OFL.txt`, PUBLIC_DIR), "utf8");
-    assert.match(license, /SIL Open Font License, Version 1\.1/u);
-  }
-  for (const font of files.filter((name) => name.endsWith(".woff2"))) {
-    assert.ok(fontFiles("ja").includes(font.slice(`${ASSETS.fonts}/`.length)), font);
-  }
+test("the build step copies every root into one directory and replaces what was there", () => {
+  const out = pathToFileURL(`${mkdtempSync(join(tmpdir(), "assets-"))}/public/`);
+  mkdirSync(new URL("stale/", out), { recursive: true });
+  writeFileSync(new URL("stale/old.txt", out), "old");
+  const count = assembleAssets(out);
+  const copied = readdirSync(fileURLToPath(out), { recursive: true, withFileTypes: true })
+    .filter((found) => found.isFile())
+    .map((found) => relative(fileURLToPath(out), join(found.parentPath, found.name)))
+    .map((path) => path.split(sep).join("/"))
+    .toSorted();
+  assert.deepStrictEqual(copied, [...assetFiles().keys()].toSorted());
+  assert.equal(count, copied.length);
+  const icon = ICONS.hackerNews.slice(1);
+  assert.deepStrictEqual(readFileSync(new URL(icon, out)), readFileSync(new URL(icon, PUBLIC_DIR)));
 });
 
 test("every asset gets its headers from exactly one _headers rule, with the security headers", () => {
