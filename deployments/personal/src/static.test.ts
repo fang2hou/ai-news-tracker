@@ -35,7 +35,11 @@ const files = [...assetFiles().keys()]
 const rules = parseHeaders(readFileSync(new URL("_headers", PUBLIC_DIR), "utf8"));
 
 test("every icon the composition names is a file in the deployment's assets", () => {
-  for (const path of Object.values(ICONS)) assert.ok(exists(path), path);
+  for (const path of Object.values(ICONS)) {
+    assert.ok(exists(path), path);
+    // Outputs send these icons to chat clients, which show no SVG.
+    assert.doesNotMatch(path, /\.svg$/u, path);
+  }
 });
 
 test("the shared app icons and fonts come from @tracker/ui, and no root shadows another", () => {
@@ -84,9 +88,11 @@ test("the local run serves a file with its headers and leaves every other path t
   const serve = staticAssets();
   const icon = serve(ICONS.hackerNews);
   assert.ok(icon !== null);
-  assert.equal(icon.headers.get("content-type"), "image/svg+xml");
+  assert.equal(icon.headers.get("content-type"), "image/png");
   assert.equal(icon.headers.get("x-content-type-options"), "nosniff");
-  assert.match(await icon.text(), /<svg/u);
+  // Chat clients show only raster images, and outputs link these icons.
+  const bytes = new Uint8Array(await icon.arrayBuffer());
+  assert.deepEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const font = serve(`${ASSETS.fonts}/${fontFiles("ja").at(-1) ?? ""}`);
   assert.equal(font?.headers.get("content-type"), "font/woff2");
   assert.equal(font?.headers.get("cache-control"), "public, max-age=31536000, immutable");

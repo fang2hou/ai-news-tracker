@@ -5,7 +5,7 @@ import type { Document } from "../document.ts";
 import type { Output, OutputMessage, Route } from "../output.ts";
 import { quietOverlap, releaseAt } from "../quiet.ts";
 import type { Delivery, Entry } from "../records.ts";
-import { entryUrl } from "../site.ts";
+import { assetUrl, entryUrl } from "../site.ts";
 import { recordFailure, recordSuccess } from "./incidents.ts";
 import { asAppError, now, outputContext, retryDelay } from "./runtime.ts";
 import type { Runtime } from "./runtime.ts";
@@ -67,6 +67,13 @@ function message(job: Delivering, entry: Entry, document: Document, row: Deliver
       title: entry.title,
       tags: entry.tags,
       publishedAt: entry.publishedAt,
+    },
+    origin: {
+      name: entry.origin.name,
+      iconUrl:
+        entry.origin.icon === null
+          ? null
+          : assetUrl(job.rt.deployment.siteOrigin, entry.origin.icon),
     },
     document,
     tier: entry.tier ?? row.tier,

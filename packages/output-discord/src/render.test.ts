@@ -21,6 +21,7 @@ function message(document: Partial<Document> = {}, tier: Tier = 2): OutputMessag
       tags: [],
       publishedAt: Date.UTC(2026, 10, 30, 12),
     },
+    origin: { name: "Tool", iconUrl: null },
     document: {
       headline: "Tool 2.0 ships",
       summary: "A short summary.",
@@ -70,7 +71,7 @@ test("a points block lists items with labels and notes as subtext", () => {
   };
   const [field] = embedOf(message({ blocks: [block] })).fields ?? [];
   assert.deepEqual(field, {
-    name: "💬 What it says",
+    name: en.label("card.points"),
     value: `- **New** · New flag\n-# Saves a step\n- Old API removed${"\n" + ZWSP}`,
   });
   const titled = embedOf(message({ blocks: [{ ...block, title: "Breaking_changes" }] }));
