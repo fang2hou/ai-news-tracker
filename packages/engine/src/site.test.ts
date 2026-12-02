@@ -1,24 +1,48 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { entryPath, entryUrl } from "./site.ts";
+import { entryPath, entryUrl, siteAddress, sitePath, siteUrl } from "./site.ts";
 import { fakeHash } from "./testing/rows.ts";
 
-test("entryUrl is the entry's page under the site's origin", () => {
+test("entryUrl is the entry's page at the root of the site's origin", () => {
   const id = fakeHash("entry");
-  for (const origin of [
-    "https://news.example.com",
-    "https://news.example.com/",
-    "https://news.example.com/ignored/path?q=1#top",
-  ]) {
+  for (const origin of ["https://news.example.com", "https://news.example.com/"]) {
     assert.equal(entryUrl(origin, id), `https://news.example.com/e/${id}`);
   }
   assert.equal(entryUrl("http://localhost:8787", id), `http://localhost:8787/e/${id}`);
   assert.equal(entryPath(id), `/e/${id}`);
 });
 
-test("entryUrl refuses an origin that is not http or https", () => {
-  for (const origin of ["news.example.com", "javascript:alert(1)", "ftp://example.com"]) {
-    assert.throws(() => entryUrl(origin, "x"), { code: "invalid_config" });
+test("a path in siteOrigin is the base the site is mounted under", () => {
+  const id = fakeHash("entry");
+  for (const origin of ["https://example.org/news", "https://example.org/news/"]) {
+    assert.deepEqual(siteAddress(origin), { origin: "https://example.org", base: "/news" });
+    assert.equal(entryUrl(origin, id), `https://example.org/news/e/${id}`);
+  }
+  const deep = siteAddress("https://example.org:8443/apps/news-1/site");
+  assert.deepEqual(deep, { origin: "https://example.org:8443", base: "/apps/news-1/site" });
+  assert.equal(sitePath(deep, "/"), "/apps/news-1/site/");
+  assert.equal(sitePath(deep, "/s/hn/trend"), "/apps/news-1/site/s/hn/trend");
+  assert.equal(siteUrl(deep, "/status"), "https://example.org:8443/apps/news-1/site/status");
+  const root = siteAddress("https://example.org");
+  assert.equal(sitePath(root, "/"), "/");
+  assert.equal(siteUrl(root, "/status"), "https://example.org/status");
+  assert.throws(() => sitePath(root, "status"), { code: "internal" });
+});
+
+test("siteOrigin refuses what is not an http or https origin and a plain path", () => {
+  for (const origin of [
+    "news.example.com",
+    "javascript:alert(1)",
+    "ftp://example.com",
+    "https://example.org/news?q=1",
+    "https://example.org/news#top",
+    "https://user:pass@example.org/news",
+    "https://example.org/a%20b",
+    "https://example.org//news",
+    "https://example.org/.hidden",
+  ]) {
+    assert.throws(() => siteAddress(origin), { code: "invalid_config" }, origin);
+    assert.throws(() => entryUrl(origin, "x"), { code: "invalid_config" }, origin);
   }
 });

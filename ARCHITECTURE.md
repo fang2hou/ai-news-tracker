@@ -104,6 +104,7 @@ export interface PageContext {
   readonly locale: LocalePack;
   readonly timeZone: string;
   readonly log: Logger;
+  sitePath(path: string): string;              // a path on the site as the browser requests it: under the base
   // Read-only view of this source's private state: get and list only.
   readonly state: Pick<SourceState, "get" | "list">;
   readonly identity: Identity | null;          // who is asking, when the platform knows; null on a panel
@@ -135,7 +136,8 @@ export interface ActionContext {
   now(): number;
   readonly locale: LocalePack;
   readonly log: Logger;
-  readonly siteOrigin: string;
+  readonly siteOrigin: string;                 // scheme, host and port only
+  sitePath(path: string): string;              // as on a page; an absolute URL is siteOrigin + sitePath(path)
   readonly state: SourceState;                 // read and write, this source's namespace
   readonly secrets: Secrets;
   readonly identity: Identity | null;          // who is asking, when the platform knows
@@ -314,6 +316,7 @@ Server-rendered HTML from the same handler on every platform. No client framewor
 
 - Entry pages carry their own title and description, so a link pasted into a chat unfurls as the entry.
 - Pages work without JavaScript; small scripts are progressive.
+- The site may be mounted under a path. A path after the origin in `siteOrigin`, such as `https://example.org/news`, is the base: the handler answers only below it (the base without its slash redirects to it), and every page, action, hashed stylesheet and script, link, form action, redirect, canonical URL and link an output sends is under it. Paths in code stay site-relative (`/e/<id>`, `/s/<source>/<page>`), and a page or an action writes them through `sitePath`. Files the deployment serves itself (the app icon, the fonts, source icons) keep the root paths it gives them, so a platform can serve them from a separate static host. The origin check on actions compares the origin alone.
 - Generic pages: timeline, entry, status. A source may mount its own pages, built from the shared `ui` components.
 
 ## Failures

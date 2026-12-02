@@ -60,7 +60,9 @@ export interface Route {
 export interface Deployment {
   // A pack, not an id: the engine hands it to sources and outputs and may not import the packs.
   readonly locale: LocalePack;
-  // Where the reader site is served, such as `https://news.example.com`.
+  // Where the reader site is served, such as `https://news.example.com`. A path after the origin,
+  // such as `https://example.org/news`, is the base the site is mounted under: its pages,
+  // actions and links, and the links outputs send, all sit under it.
   readonly siteOrigin: string;
   // The IANA zone the reader site shows absolute times in.
   readonly timeZone: string;

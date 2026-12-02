@@ -5,15 +5,19 @@ import type { SubmissionsConfig } from "../config.ts";
 import type { Facts } from "../facts.ts";
 
 export const FORM_TYPE = "application/x-www-form-urlencoded";
-// Where the source's page is mounted: its index.
+// Where the source's page is mounted on the site, before the site's base: its index.
 export const PAGE_PATH = "/s/submissions/";
 
 export type FormError = "url" | "passphrase" | "unavailable";
 
 /** The page again, showing one submission or a form error: a 303, so a reload never posts again. */
-export function backToPage(params: Readonly<Record<string, string>>, anchor?: string): Response {
+export function backToPage(
+  ctx: ActionContext<Facts>,
+  params: Readonly<Record<string, string>>,
+  anchor?: string,
+): Response {
   const query = new URLSearchParams(params).toString();
-  const location = `${PAGE_PATH}${query === "" ? "" : `?${query}`}${anchor === undefined ? "" : `#${anchor}`}`;
+  const location = `${ctx.sitePath(PAGE_PATH)}${query === "" ? "" : `?${query}`}${anchor === undefined ? "" : `#${anchor}`}`;
   return new Response(null, { status: 303, headers: { location } });
 }
 

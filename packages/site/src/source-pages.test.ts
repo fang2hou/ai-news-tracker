@@ -261,6 +261,7 @@ test("a page reads only its own source's state and entries, and gets nothing tha
     "locale",
     "log",
     "now",
+    "sitePath",
     "state",
     "timeZone",
   ]);

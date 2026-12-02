@@ -24,7 +24,12 @@ export interface ActionContext<Facts = Json> {
   now(): number;
   readonly locale: LocalePack;
   readonly log: Logger;
+  // The site's origin: scheme, host and port, never a path. The absolute URL of a path on the site
+  // is `siteOrigin + sitePath(path)`.
   readonly siteOrigin: string;
+  // The path a browser requests for a path on the site, such as `/s/<source>/`: under the base
+  // the site is mounted at, if any. Every link and redirect an action answers goes through it.
+  sitePath(path: string): string;
   // Read and write, this source's namespace.
   readonly state: SourceState;
   readonly secrets: Secrets;

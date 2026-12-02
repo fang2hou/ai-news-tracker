@@ -239,6 +239,7 @@ test("an action context holds the source's own state, the secrets, the locale an
   const ctx = h.engine.actionContext("alpha", SATO);
   assert.equal(ctx.now(), h.clock.now());
   assert.equal(ctx.siteOrigin, "https://news.example.com");
+  assert.equal(ctx.sitePath("/s/alpha/"), "/s/alpha/");
   assert.equal(ctx.locale.id, "en");
   assert.deepEqual(ctx.identity, SATO);
   assert.equal(h.engine.actionContext("alpha", null).identity, null);

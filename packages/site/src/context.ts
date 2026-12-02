@@ -13,7 +13,11 @@ const OG_LOCALES: Readonly<Record<Pack["id"], string>> = {
 /** What every page needs: copy, time formatting and the shared shell. */
 export interface PageContext {
   readonly pack: Pack;
+  // Scheme, host and port only.
   readonly origin: string;
+  // The path a browser requests for a path on the site: under the base the site is mounted at.
+  // Paths stay unprefixed through routing and navigation, and go through this when written out.
+  readonly sitePath: (path: string) => string;
   readonly stylesheet: string;
   readonly script: string;
   readonly now: number;
@@ -47,7 +51,7 @@ export function blockCopy(ctx: PageContext): BlockCopy {
 }
 
 export function canonical(ctx: PageContext, path: string): string {
-  return new URL(path, ctx.origin).href;
+  return `${ctx.origin}${ctx.sitePath(path)}`;
 }
 
 // The navigation item the page belongs to, by its path: "/", a source page's path, or null for
@@ -68,7 +72,11 @@ export function page(ctx: PageContext, props: PageProps): Html {
   const items: NavItem[] = [
     { href: "/", label: ctx.pack.label("site.nav.timeline") },
     ...ctx.sourceNav,
-  ].map((item) => ({ ...item, current: props.section === item.href }));
+  ].map((item) => ({
+    href: ctx.sitePath(item.href),
+    label: item.label,
+    current: props.section === item.href,
+  }));
   const url = props.path === null ? null : canonical(ctx, props.path);
   return documentShell({
     lang: ctx.pack.id,
@@ -88,6 +96,7 @@ export function page(ctx: PageContext, props: PageProps): Html {
     stylesheet: ctx.stylesheet,
     script: ctx.script,
     siteName: ctx.pack.label("site.name"),
+    home: ctx.sitePath("/"),
     skipLink: ctx.pack.label("site.skipLink"),
     nav: { label: ctx.pack.label("site.nav.label"), items },
     main: props.main,

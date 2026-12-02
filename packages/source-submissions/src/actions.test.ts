@@ -42,6 +42,7 @@ function fake(identity: Identity | null, secrets: Record<string, string> = {}): 
     locale: testLocale("ja"),
     log,
     siteOrigin: ORIGIN,
+    sitePath: (path) => path,
     state: memorySourceState(clock)("submissions"),
     secrets: memorySecrets(secrets),
     identity,
@@ -118,6 +119,20 @@ test("a submission with the passphrase is proposed under its kept address and th
     },
   ]);
   assert.deepEqual(await recentSubmissions(ctx.state, 10), [{ key: kept, at: TEST_EPOCH }]);
+});
+
+test("on a site mounted under a path, every action sends the reader back under it", async () => {
+  const { ctx: root } = fake({ id: "id-editor-0001", name: "編集者" }, secrets);
+  const ctx = { ...root, sitePath: (path: string) => `/news${path}` };
+  const kept = "https://blog.example.com/posts/agents";
+  const sent = location(await submit().handle(ctx, form({ url: kept, passphrase: PASSPHRASE })));
+  assert.equal(sent.pathname, "/news/s/submissions/");
+  assert.equal(sent.searchParams.get("url"), kept);
+  const refused = location(await submit().handle(ctx, form({ url: kept, passphrase: "wrong" })));
+  assert.equal(refused.pathname, "/news/s/submissions/");
+  assert.equal(refused.searchParams.get("error"), "passphrase");
+  const forced = location(await forceAction().handle(ctx, form({ url: kept })));
+  assert.equal(forced.pathname, "/news/s/submissions/");
 });
 
 test("the same link again is not proposed as new, is not remembered twice, and shows the first", async () => {

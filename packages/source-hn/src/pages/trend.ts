@@ -154,11 +154,11 @@ function notificationCell(labels: TrendLabels, deliveries: readonly Delivery[]):
   </ul>`;
 }
 
-function timelineCell(labels: TrendLabels, entry: Entry | null): Html {
+function timelineCell(ctx: PageContext, labels: TrendLabels, entry: Entry | null): Html {
   const state = timeline(entry);
   const shown = badge(labels.timeline[state], TIMELINE_TONE[state]);
   return state === "listed" && entry !== null
-    ? html`<a href="${entryPath(entry.id)}">${shown}</a>`
+    ? html`<a href="${ctx.sitePath(entryPath(entry.id))}">${shown}</a>`
     : shown;
 }
 
@@ -209,7 +209,7 @@ function cells(ctx: PageContext, labels: TrendLabels, row: Row): Record<TrendCol
     story: storyCell(ctx, labels, story),
     heat: heatCell(labels, story, false),
     qualified: qualifiedCell(labels, story),
-    timeline: timelineCell(labels, entry),
+    timeline: timelineCell(ctx, labels, entry),
     notification: notificationCell(labels, deliveries),
   };
 }
@@ -260,7 +260,7 @@ async function leftSection(ctx: PageContext, labels: TrendLabels, board: Board):
       story: storyCell(ctx, labels, story),
       heat: heatCell(labels, story, true),
       qualified: badge(DASH, "muted"),
-      timeline: timelineCell(labels, entry),
+      timeline: timelineCell(ctx, labels, entry),
       notification: notificationCell(labels, deliveries),
     })),
   });

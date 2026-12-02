@@ -111,6 +111,7 @@ async function setup(seeds: readonly Seed[], recentOnly = seeds) {
     locale: pack(locale),
     timeZone: "Asia/Tokyo",
     log: recordingLogger(),
+    sitePath: (path) => path,
     state,
     identity,
     entries: {
@@ -438,4 +439,26 @@ test("the MCP panel shows the configuration for this site's endpoint and only th
     mcpServers: { "ai-news-tracker": { url: "https://news.example.com/s/submissions/mcp" } },
   });
   assert.ok(!(await render(PASSPHRASE, context())).includes("side-panel"));
+});
+
+test("on a site mounted under a path, every link and form on the page is under it", async () => {
+  const { context } = await setup(DESIGN);
+  const withToken: SubmissionsOptions = {
+    access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE", mcpTokenSecret: "SUBMISSIONS_MCP_TOKEN" },
+  };
+  const ctx: PageContext = {
+    ...context("ja", { id: "id-editor-0001", name: "編集者" }),
+    sitePath: (path) => `/news${path}`,
+  };
+  const markup = await render(withToken, ctx);
+  const local = [...markup.matchAll(/\b(?:href|action)="(\/[^"]*)"/gu)].map((match) => match[1]);
+  assert.ok(local.includes("/news/s/submissions/submit"));
+  assert.ok(local.includes("/news/s/submissions/force"));
+  assert.ok(local.some((path) => /^\/news\/e\/[0-9a-f]{64}$/u.test(path ?? "")));
+  for (const path of local) assert.ok(path?.startsWith("/news/"), path);
+  assert.equal(
+    (code(markup) as { mcpServers: Record<string, { url: string }> }).mcpServers["ai-news-tracker"]
+      ?.url,
+    "https://news.example.com/news/s/submissions/mcp",
+  );
 });

@@ -134,6 +134,7 @@ export interface PageDeps {
   readonly timeZone: string;
   readonly now: () => number;
   readonly logger: Logger | undefined;
+  readonly sitePath: (path: string) => string;
 }
 
 /**
@@ -157,6 +158,7 @@ export function sourcePageContext(
     locale: deps.locale,
     timeZone: deps.timeZone,
     log: deps.logger?.child({ source, page: part }) ?? silent,
+    sitePath: deps.sitePath,
     state: readOnly(deps.state(source)),
     identity,
     entries: Object.freeze({

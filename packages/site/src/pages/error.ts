@@ -16,7 +16,7 @@ export function errorPage(ctx: PageContext, kind: "notFound" | "generic"): Html 
       <h1>${message}</h1>
       ${
         kind === "notFound"
-          ? html`<p>${pillLink("/", label("site.entry.back"), "outline")}</p>`
+          ? html`<p>${pillLink(ctx.sitePath("/"), label("site.entry.back"), "outline")}</p>`
           : nothing
       }
     </div>`,

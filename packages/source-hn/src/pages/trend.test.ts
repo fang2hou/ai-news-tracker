@@ -350,6 +350,7 @@ async function seeded(
     locale: testLocale(locale),
     timeZone: TIME_ZONE,
     log: recordingLogger(),
+    sitePath: (path) => path,
     state: {
       get: (partition, key) => {
         reads.state += 1;
@@ -482,6 +483,17 @@ test("the board shows eight stories and a link to the rest, and every story with
   const all = String((await page.render(ctx, { url: TREND_URL })).html);
   assert.equal(rows(all).length, CASES.length);
   assert.ok(!all.includes("pill-outline"));
+});
+
+test("on a site mounted under a path, the board's own links are under it", async () => {
+  const { ctx: root } = await seeded("en");
+  const ctx: PageContext = { ...root, sitePath: (path) => `/news${path}` };
+  const url = new URL("https://news.example.com/news/s/hn/trend");
+  const markup = String((await page.render(ctx, { url })).html);
+  const local = [...markup.matchAll(/\bhref="(\/[^"]*)"/gu)].map((match) => match[1] ?? "");
+  assert.ok(local.some((path) => /^\/news\/e\/[0-9a-f]{64}$/u.test(path)));
+  assert.ok(local.includes("/news/s/hn/trend?all=1"));
+  for (const path of local) assert.ok(path.startsWith("/news/"), path);
 });
 
 test("a text post links its title to the discussion", async () => {

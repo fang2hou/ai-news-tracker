@@ -91,7 +91,8 @@ export type {
 } from "./records.ts";
 export { assertDistinctRoutes, routeId, routesFor } from "./routing.ts";
 export { ruleVersion } from "./rule.ts";
-export { entryPath, entryUrl } from "./site.ts";
+export { entryPath, entryUrl, siteAddress, sitePath, siteUrl } from "./site.ts";
+export type { SiteAddress } from "./site.ts";
 export type {
   BaseContext,
   DecideInput,

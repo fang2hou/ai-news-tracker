@@ -74,6 +74,7 @@ function shell(overrides: Partial<ShellProps> = {}): ShellProps {
       ],
     },
     main: html`<h1>Hello</h1>`,
+    home: "/",
     ...overrides,
   };
 }
@@ -93,6 +94,9 @@ test("the shell sets language, landmarks, skip link, stylesheet and current page
   assert.match(out, /<link rel="canonical" href="https:\/\/news\.example\.org\/" \/>/u);
   assert.match(out, /<a href="\/" aria-current="page"\s*>Timeline<\/a/u);
   assert.match(out, /<a href="\/status"\s*>Status<\/a/u);
+  assert.match(out, /<a class="brand" href="\/"/u);
+  const mounted = await renderToString(documentShell(shell({ home: "/news/" })));
+  assert.match(mounted, /<a class="brand" href="\/news\/"/u);
   assert.doesNotMatch(out, /<script(?! src="\/assets\/site\.)|style="|robots|og:/u);
 });
 
