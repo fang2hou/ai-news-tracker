@@ -5,8 +5,9 @@ import { HEAT_LEVELS } from "./config.ts";
 
 const count = z.int().nonnegative();
 
-// What an entry records about a story when it qualified. Later polls never change it, so the
-// verdict on a refreshed reading is judged against the score the story qualified with.
+// What an entry records about a story: how hot it ran when it qualified, raised by later polls
+// while the story is young (see raise.ts). Facts only ever go up, so a later reading is judged
+// against the hottest the story has run.
 export const factsSchema = z.strictObject({
   storyId: z.int().positive(),
   // The weighted heat and its level at the sample that qualified the story.

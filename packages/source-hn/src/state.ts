@@ -7,6 +7,8 @@ import { z } from "zod";
 
 import { HEAT_LEVELS } from "./config.ts";
 import type { HnConfig } from "./config.ts";
+import { factsSchema } from "./facts.ts";
+import { judgmentSchema } from "./judgment.ts";
 import type { Sample } from "./scoring.ts";
 
 const HOUR_MS = 3_600_000;
@@ -85,6 +87,12 @@ export type TrackRow = z.infer<typeof trackRowSchema>;
 export const publishedRowSchema = z.strictObject({
   ...storyFields,
   proposedAt: epochMs,
+  // The facts the entry carries, as far as this source knows. Null until a poll needs them, and
+  // on rows stored before the field.
+  facts: factsSchema.nullable().default(null),
+  // The hottest the story has run since it was proposed: `facts` with every gate it has opened
+  // and the highest level it has reached. It never goes down.
+  earned: factsSchema.nullable().default(null),
 });
 export type PublishedRow = z.infer<typeof publishedRowSchema>;
 
@@ -98,6 +106,8 @@ export const readingRowSchema = z.strictObject({
   summary: z.string(),
   points: z.array(z.string()),
   discussion: z.string().nullable(),
+  // The rubric the reading gave; null on rows stored before the field.
+  rubric: judgmentSchema.nullable().default(null),
 });
 export type ReadingRow = z.infer<typeof readingRowSchema>;
 
@@ -206,6 +216,18 @@ export function keepSamples(samples: readonly Sample[], next: Sample, config: Hn
   const since = next.at - config.sampleRetentionHours * HOUR_MS;
   const kept = [...samples.filter((sample) => sample.at < next.at && sample.at >= since), next];
   return kept.slice(-sampleCap(config));
+}
+
+/** The newest reading of a story, or null when it has none. */
+export async function latestReading(state: SourceState, id: number): Promise<ReadingRow | null> {
+  const prefix = storyKey(id);
+  const [stored] = await state.list(READING, {
+    from: `${prefix}:`,
+    to: `${prefix};`,
+    reverse: true,
+    limit: 1,
+  });
+  return stored === undefined ? null : readRow(readingRowSchema, stored, "hn reading row").value;
 }
 
 export interface Row<T> {

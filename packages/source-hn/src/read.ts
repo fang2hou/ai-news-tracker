@@ -250,6 +250,7 @@ export async function readHnStory(
       summary: summary ?? "",
       points: points?.kind === "points" ? points.items.map((item) => item.text) : [],
       discussion: discussion?.kind === "discussion" ? discussion.summary : null,
+      rubric: value.rubric,
     },
     { expiresAt: story.publishedAt + (config.refresh.maxAgeHours + 1) * HOUR_MS },
   );
