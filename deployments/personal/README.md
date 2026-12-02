@@ -22,7 +22,7 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 
 ## What it carries from the predecessor
 
-These values come from the predecessor's `tools/local/seed.ts` and the configuration defaults it relies on (`packages/contracts/src/config.ts`):
+These values come from the predecessor's `tools/local/seed.ts` and the configuration defaults it relies on (`packages/contracts/src/config.ts`), except the models row, which is this deployment's own choice:
 
 | Setting | Value | Predecessor |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ These values come from the predecessor's `tools/local/seed.ts` and the configura
 | Hacker News | Every 5 minutes, the top 30, every scoring, gate, relevance, refresh and push threshold at its default (the predecessor's). The search API, `followLimit` and the product-release scan floors are this source's own: see `packages/source-hn/README.md`. | The `hn-top` source (`poll_interval_sec: 300`, `top_n`), `hn.*` and `push.*` defaults. `track_limit` has no equivalent: the rotation it sized is gone. |
 | Hacker News route | Tier 1 and up, 10 minutes apart, quiet 23:00–07:00 Asia/Tokyo, expires after 6 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `delivery.quiet_hours`, `expiry_hours.hn` |
 | Submissions route | Every tier, 10 minutes apart, quiet 23:00–07:00 Asia/Tokyo, expires after 24 hours, **live** | `expiry_hours.submission` |
-| Models, both roles | `commandcode` `deepseek/deepseek-v4.1-flash`, then `commandcode-anthropic` `claude-haiku-5-5` | The `commandcode` seed profile |
+| Models, both roles | `commandcode` `z-ai/glm-5.3-flash`, then `commandcode` `deepseek/deepseek-v4.1-flash` | Not carried over: the seed's `commandcode` profile used DeepSeek, then Haiku. This order is the personal deployment's own choice. |
 
 The owner still has to decide three things:
 
@@ -308,14 +308,14 @@ These behaviors could not be verified offline. Record the result of each check i
 | The planner uses the partial indexes | `d1 execute … --command "EXPLAIN QUERY PLAN SELECT id FROM deliveries WHERE route = 'changelog>news' AND state = 'pending' ORDER BY tier DESC, created_at, id LIMIT 1"`, and the same for `SELECT id FROM entries WHERE source = 'changelog' AND wake_at IS NOT NULL AND wake_at <= 0 ORDER BY wake_at, id LIMIT 10` | `USING INDEX deliveries_route_pending`, then `USING INDEX entries_due` |
 | D1 queries per invocation | `grep -ci 'too many\|D1_ERROR' $TAIL` | `0` |
 | Keys containing NUL survive D1's binding | No current source writes such a key, so nothing can exercise it yet | Record it as open |
-| Secrets are found by name (`Object.hasOwn(env, name)`) | `grep -c secret_missing $TAIL`, and `d1 execute … --command "SELECT model FROM readings LIMIT 5"` | `0`, and models named `commandcode/…` or `commandcode-anthropic/…` |
+| Secrets are found by name (`Object.hasOwn(env, name)`) | `grep -c secret_missing $TAIL`, and `d1 execute … --command "SELECT model, COUNT(*) FROM readings WHERE created_at >= <CHECK_START_MS> GROUP BY model"`, where `<CHECK_START_MS>` is the epoch milliseconds noted before the check began (`date +%s000`) | `0`, and a non-empty result whose models are only `commandcode/z-ai/glm-5.3-flash` and `commandcode/deepseek/deepseek-v4.1-flash`. Older readings from earlier models do not count. |
 | Every text binding is redacted in logs | `grep -c 'discord.com/api/webhooks\|github_pat_\|ghp_' $TAIL` | `0` |
 | One `env` per isolate | Per queue, compare the batches with the batches that logged `worker.ready` (the command below the table). Do not compare `worker.ready` with all invocations: fetches and cron runs land on other isolates than queue batches. | For each queue, far fewer `worker.ready` than batches, because consecutive batches reuse an isolate |
 | Queue names reach `batch.queue` as configured | `grep -c worker.queue.unknown $TAIL` | `0` |
 | Log lines are searchable by field | In the dashboard, open Workers & Pages, then `ai-news-tracker`, then Logs, and filter on the field `event` = `worker.ready` | Report whether the field filter works, or only a text search does |
 | CPU fits the ChatGPT page poll and a read | `grep -c exceededCpu $TAIL` | `0` |
 | A compressed page under the 16 MiB cap, and timeouts during a body read | `grep -c 'response_too_large\|"timeout"' $TAIL` | `0`. A non-zero count goes in the report with its source. |
-| The model answers through Command Code | `grep -c llm.target_failed $TAIL` and the readings query above | `0`, or only on the first target |
+| The model answers through Command Code | `grep -c llm.target_failed $TAIL` and the readings query above, scoped to the check | `0`, or only on the first target |
 | GitHub with the token, within its rate limit | `d1 execute … --command "SELECT key, status FROM entries WHERE key LIKE 'github/%'"` and `grep -c rate_limited $TAIL` | Three `listed` entries, and `0` |
 | The news channel receives real posts | Step 8.4 | One card per `sent` row, and `discord.sent` in `$TAIL` |
 | The maintainer channel receives a real notice | Only when an incident has been open 30 minutes or failed three times. Check the channel if step 8.5 showed an incident. Otherwise the owner may choose to raise one on purpose: see [Rehearsing a maintainer notice](#rehearsing-a-maintainer-notice). | One card per incident, and one recovery card when it clears |
