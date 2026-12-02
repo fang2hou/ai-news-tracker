@@ -396,3 +396,7 @@ The tests also carry the predecessor's checks:
 - **`hn-tracking-check`:** the failed poll, and dead, deleted and unreadable stories. The rotation it also checked is gone: stories off the board are followed through the search API instead.
 - **`hn-refresh-check`:** the comment threshold, the age limit, and the interval.
 - **`hn-deep-check`:** the outcomes of six stories.
+
+## Offline
+
+`src/offline.ts` holds this source's stand-ins for end-to-end tests and local runs without a network: `offlineScreen(role, prompt)`, `offlineStory(prompt, locale)` and `offlineHackerNews(clock, start)` (the official and search APIs, story pages and comments over a front page a test can change). A model answer is written in the given locale, says it is an offline reading, and fits this source's response schema (its test checks every locale); a prompt that is not this source's gets `null`. A deployment combines them into one model with `answeringLlm` from `@tracker/engine/testing`.

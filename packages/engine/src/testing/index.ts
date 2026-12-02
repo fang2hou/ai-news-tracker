@@ -1,3 +1,5 @@
+export { answeringLlm } from "./answering.ts";
+export type { AnsweredRequest } from "./answering.ts";
 export { blobStoreContract } from "./blob-store-contract.ts";
 export type { Make } from "./concurrency.ts";
 export { engineStoreContract } from "./engine-store-contract.ts";
