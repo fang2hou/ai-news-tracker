@@ -1,6 +1,6 @@
 # Agent guide
 
-AI News Tracker Next judges AI tooling news from several sources and publishes it to a reader site and chat channels. Read [ARCHITECTURE.md](ARCHITECTURE.md) at the start of a session; it links the detailed contracts and design in `docs/`. Report a conflict with them instead of resolving it silently.
+AI News Tracker Next judges AI tooling news from several sources and publishes it to a reader site and chat channels. Read [ARCHITECTURE.md](ARCHITECTURE.md) at the start of a session; it links to the detailed contracts and design in `docs/`. Report any conflict with them instead of resolving it silently.
 
 ## Commands
 
@@ -46,10 +46,10 @@ Project-specific overrides:
 Always:
 
 - Run `git config user.email` before the first commit and stop if it is not the personal address configured for this repository.
-- Keep imports within the [dependency rule](ARCHITECTURE.md#dependency-rule); `mise run check` enforces it. A new package under `packages/` with a name the table does not list may import no workspace package until the table and `.oxlintrc.json` list it.
+- Keep imports within the [dependency rule](ARCHITECTURE.md#dependency-rule); `mise run check` enforces it. An unlisted package under `packages/` may not import any workspace package until you add it to both that table and `.oxlintrc.json`.
 - Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`, and throw `AppError` with a code from `ERROR_KINDS`.
 - Keep tests offline: no network, no child processes, no reads outside the repository, writes only under `os.tmpdir()`. `mise run test` enforces this with Node's permission model.
-- Land every change through a pull request, as in [CONTRIBUTING.md](CONTRIBUTING.md): green CI, then a blind review by another model family or harness, then `gh pr merge --squash --author-email "$(git config user.email)"`, then check the author email of the commit on `main`.
+- Land every change through a pull request ([CONTRIBUTING.md](CONTRIBUTING.md)): get green CI and a blind review from another model family or harness, squash-merge with `gh pr merge --squash --author-email "$(git config user.email)"`, and verify the commit's author email on `main`.
 
 Never:
 

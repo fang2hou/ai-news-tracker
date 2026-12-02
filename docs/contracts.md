@@ -1,6 +1,6 @@
 # Contracts
 
-The interfaces between the engine, sources, outputs, platforms and deployments. [ARCHITECTURE.md](../ARCHITECTURE.md) gives the overview and the invariants; [design.md](design.md) describes how the engine behaves around these contracts. The code in `@tracker/engine` is the source of truth when the two differ, and a difference is a documentation bug to fix.
+Every source, output, platform and deployment integrates with the engine through explicit TypeScript contracts. [ARCHITECTURE.md](../ARCHITECTURE.md) gives the overview and invariants; [design.md](design.md) describes how the engine behaves around these contracts. When this reference and `@tracker/engine` differ, `@tracker/engine` is the source of truth and the difference is a documentation bug.
 
 ## What a source owns
 
@@ -41,7 +41,7 @@ type ReadOutcome<Judgment> =
   | { kind: "nothing"; reason: string; inputHash: string; promptHash: string; model: string; usage: Usage | null };
 ```
 
-A source may mount its own pages on the reader site (Hacker News mounts its trend board), and accept requests that change something (the submission form).
+A source may also mount its own pages on the reader site (such as the Hacker News trend board) and handle write actions (such as the submission form).
 
 ```ts
 // on Source
@@ -74,7 +74,7 @@ export interface PageContext {
 }
 ```
 
-A page render never writes anything. It gets no model, no fetch, no secrets and no blobs. It builds its markup from `@tracker/ui`'s components, and `toSafeHtml` from `@tracker/ui` is the one function that makes `SafeHtml`. The site serves each page inside the shared layout with the same headers and caching as its own pages, and lists the pages that declare `nav` in its navigation. A page rendered for an identified request is served `private, no-store`, so no cache hands it to anyone else.
+A page render never writes anything. It gets no model, no fetch, no secrets and no blobs. It builds its markup from `@tracker/ui`'s components, and `toSafeHtml` from `@tracker/ui` is the one function that makes `SafeHtml`. The site serves each page inside the shared layout with the same headers and caching as its own pages, and lists the pages that declare `nav` in its navigation. A page rendered for an identified request is served `private, no-store`, so no cache serves it to anyone else.
 
 ### Actions and identity
 
@@ -110,16 +110,16 @@ export interface ActionContext {
 identify?(request: Request): Promise<Identity | null>;   // absent: nobody is ever identified
 ```
 
-- **An action records and returns.** It gets no model and no fetch: reading a link and judging it happen in the source's `read`, on the engine's normal path. `propose` is the poll's own: a new key is stored and its first read enqueued, a known key changes nothing.
-- **The engine builds the context.** The platform hands the site the engine's `actionContext(source, identity)` and its own `identify`, so the site never reaches a queue, a secret or the store's writes itself. GET and HEAD always go to pages; an action path without a page answers them 405.
-- **One write boundary** comes before every action, from the predecessor's pull request 94, and reads headers only until it passes:
-  - a request the browser marks `Sec-Fetch-Site: cross-site` is 403;
-  - an `Origin` other than the site's own is 403, `null` included;
-  - a body whose media type the action does not declare is 415;
-  - a form type a page can post without a preflight (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`) also needs the site's own `Origin`, which browsers send on every form post. A JSON body needs a preflight the site never grants, so a client that is not a browser may send it without one;
-  - a body over 64 KiB is 413, counted as it streams whatever its declared length.
-- Every answer to an action is `private, no-store`. An action that throws answers a bare 500 and is logged; nothing of the error reaches the client.
-- **Identity** is the platform's to establish. An identity that does not parse, or a failure to identify, is nobody. The Cloudflare and memory platforms identify nobody; a test or a local run can give the memory platform an `identify`.
+- **An action records and returns.** It gets no model and no fetch: reading and judging a link happen in the source's `read`, on the engine's normal path. `propose` works the same way as in `poll`: a new key is stored and its first read is enqueued; a known key changes nothing.
+- **The engine builds the context.** The platform passes the engine's `actionContext(source, identity)` and its own `identify` to the site, so the site never touches queues, secrets or store writes directly. GET and HEAD always route to pages; an action path without a page returns 405.
+- **One write boundary** runs before every action (from the predecessor's pull request 94) and checks headers before reading any of the body:
+  - A request marked `Sec-Fetch-Site: cross-site` returns 403.
+  - Any `Origin` header other than the site's own (including `null`) returns 403.
+  - A media type not listed in the action's `accepts` returns 415.
+  - Form media types that browsers can post without a preflight (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`) require the site's own `Origin`, which browsers include on every form post. A JSON body requires a preflight that the site never grants, so non-browser clients may omit `Origin`.
+  - A body larger than 64 KiB returns 413, counted as bytes stream regardless of the declared length.
+- Every action response carries `private, no-store`. An action that throws logs the error and returns a bare 500 without exposing error details to the client.
+- **Identity** comes from the platform. If identification fails or returns an invalid value, the request is treated as anonymous (`null`). The Cloudflare and memory platforms identify nobody by default; tests and local runs can pass an `identify` function to the memory platform.
 
 Three ingestion shapes fit this one contract without special cases:
 
@@ -129,7 +129,7 @@ Three ingestion shapes fit this one contract without special cases:
 | Scheduled list | Hacker News, GitHub releases, X accounts | `poll` lists upstream, updates private tracking state, proposes entries when they qualify |
 | Reader action | Submissions | No `poll`; an `action` proposes the entry |
 
-Hacker News is the reason `poll` returns nothing and talks to `ctx` instead. A story is tracked and scored for hours before it qualifies, most tracked stories never become entries, and a published story is revised when it runs hotter than it qualified or its discussion grows. All of that is private to `source-hn`; the engine sees only `propose` and `revise`.
+Hacker News is the reason `poll` returns nothing and talks to `ctx` instead. A story is tracked and scored for hours before it qualifies, most tracked stories never become entries, and a published story is revised when it runs hotter than when it qualified or its discussion grows. All of that is private to `source-hn`; the engine sees only `propose` and `revise`.
 
 ### Entry facts
 
@@ -172,7 +172,7 @@ export interface PanelBody { readonly title: string; readonly html: SafeHtml }
 
 ## Data
 
-Two stores with different jobs.
+Two stores handle structured state, alongside content-addressed blobs.
 
 **Engine store.** Fixed tables that every deployment has, implemented once per platform and held to one contract test suite:
 
@@ -225,7 +225,7 @@ type Block =
 
 - A point's `text` is what the source says. Its `note` is the model's reading of that one point, and renderers show it next to that point, never as a comment on the whole entry.
 - `label` names a point's kind in the reader's words, such as a changelog's category. Outputs group consecutive points with the same label under one heading.
-- `mark` is one pictographic emoji (`⚠️`, `✨`), optionally with a variation selector, a skin-tone modifier or a ZWJ sequence, at most 16 UTF-16 code units; flags, keycaps and text are refused. Outputs show it before such a group's heading. A source fills it from its own table, the same in every locale. It is presentation only: the site does not show it, and a document without it renders its headings as plain text.
+- `mark` is one pictographic emoji (`⚠️`, `✨`), optionally with a variation selector, a skin-tone modifier or a ZWJ sequence, at most 16 UTF-16 code units; flags, keycaps and text are refused. Outputs show it before the group's heading. A source fills it from its own table, the same in every locale. It is presentation only: the site does not show it, and a document without it renders its headings as plain text.
 - `strong` marks a point the reader needs before the others, such as a breaking change.
 
 The set of sources is open. The set of blocks is closed on purpose: adding a block is a deliberate change to every renderer.
@@ -234,7 +234,7 @@ Every link shown to a reader comes from a field the program owns. Model prose is
 
 ## Platforms and deployments
 
-A platform provides the engine store, source state, blobs, queues, secrets, guarded egress, the entry points and, when it can, who sent a request. A deployment composes everything with explicit imports, in two short files. The composition holds what the deployment is; the platform module hands it to a platform together with the site, which a platform may not import itself:
+A platform provides the engine store, source state, blobs, queues, secrets, guarded egress, entry points and optional request identity. A deployment wires these together with explicit imports in two short files: `composition.ts` defines the deployment, and the entry module passes it to the platform adapter alongside the site (which a platform may not import directly):
 
 ```ts
 // composition.ts
@@ -261,7 +261,7 @@ export default cloudflare(composition(), { site: createSite });
 
 The end-to-end test builds the same composition on the memory platform, so the test cannot drift from what is deployed.
 
-The site's parts are the engine's, not each platform's. `SiteParts`, `SiteFactory` and `siteParts(deployment, platform, engine, logger)` live in `@tracker/engine`, and `@tracker/site` checks `createSite` against `SiteFactory`, so a change to what the site needs fails typecheck wherever a platform builds it instead of drifting.
+The engine defines what the site receives, not each platform. `SiteParts`, `SiteFactory` and `siteParts(deployment, platform, engine, logger)` live in `@tracker/engine`, and `@tracker/site` checks `createSite` against `SiteFactory`, so a change to what the site needs fails typecheck wherever a platform builds it instead of drifting.
 
 Thresholds and watch lists live in this file, validated per source at build time. Changing one is a commit and a deploy. Two runtime switches, pause AI and pause notifications, are platform variables.
 

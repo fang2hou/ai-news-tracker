@@ -1,6 +1,6 @@
 # Capabilities
 
-What is built, what is planned, and what is deliberately left out. This record replaces the original build order; [ARCHITECTURE.md](../ARCHITECTURE.md) holds the design, and each package's `README.md` holds its own behavior in detail.
+This page tracks what is built, what is planned, and what is deliberately left out, replacing the original build-order checklist. [ARCHITECTURE.md](../ARCHITECTURE.md) covers the system design, and each package's `README.md` documents its own behavior.
 
 ## Built
 
@@ -15,7 +15,7 @@ What is built, what is planned, and what is deliberately left out. This record r
 | Reader site | `site`, `ui` | Built: timeline, entry and status pages, source pages and panels, mounting under a path prefix, the write boundary for actions. |
 | Memory platform | `platforms/memory` | Built: tests, the offline run and `mise run serve`. |
 | Cloudflare platform | `platforms/cloudflare` | Built: one Worker with D1, R2 and three queues; identifies nobody. |
-| Personal deployment | `deployments/personal` | Built and deployed by CI on every push to `main`; see its runbook. |
+| Personal deployment | `deployments/personal` | Built and deployed by CI on every push to `main`; see [its runbook](../deployments/personal/README.md). |
 
 The original build order (skeleton, first changelog slice, Cloudflare and the first deployment, the rest of the changelog family, Hacker News, timeline and visual design, X accounts, submissions) is complete except for X accounts.
 
@@ -23,11 +23,11 @@ The original build order (skeleton, first changelog slice, Cloudflare and the fi
 
 - **X accounts** (`source-x`). Blocked on the first open question below. The design already fits it: a scheduled-list source with no special case in the engine.
 - **Judging stored inputs again under a new rule.** The design calls for an explicit operator command with a time bound and a preview; it does not exist yet, and nothing re-judges on deploy.
-- **Identity on Cloudflare.** `Platform.identify` exists, and the memory platform accepts one for tests; the Cloudflare platform identifies nobody, so `force` answers 403 there.
+- **Identity on Cloudflare.** `Platform.identify` exists, and the memory platform accepts an implementation for tests; the Cloudflare platform identifies nobody, so `force` returns 403 there.
 
 ## Deliberately not built
 
-Translation and polish stages, per-language documents, a configuration database and its admin and drift tooling, a generic item state machine, clustering, budgets, update alerts, more than one storage adapter before a second platform exists, and Discord as an event source.
+The following are out of scope by design: translation and polish stages, per-language documents, a configuration database with admin and drift tooling, a generic item state machine, clustering, budgets, update alerts, multiple storage adapters before a second platform exists, and Discord as an event source.
 
 ## Open questions
 

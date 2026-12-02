@@ -18,7 +18,7 @@ This guide covers the steps and requirements for landing a change in this reposi
 5. Open a pull request whose title follows Conventional Commits in English (`<type>(<scope>): <subject>`), and fill in the [pull request template](.github/pull_request_template.md).
 6. Own the pull request until every CI check is green.
 7. Get a blind review from another model family or harness (see [Cross-family review](#cross-family-review)), and resolve every finding.
-8. Squash-merge it with `gh pr merge --squash --author-email "$(git config user.email)"`. The title becomes the commit message on `main`.
+8. Squash-merge the pull request with `gh pr merge --squash --author-email "$(git config user.email)"`. Its title becomes the commit message on `main`.
 9. Check the author email of the resulting commit on `main`.
 
 Merging to `main` deploys the `personal` deployment. Ask the owner before merging a pull request that adds a database migration, because migrations never roll back; every other pull request merges once steps 6 and 7 are done.
@@ -53,13 +53,13 @@ Fill in every section of the pull request template:
 - **Why**: context or background behind it.
 - **Impact**: affected deployments, stored data, or other packages.
 - **Risks**: known gaps, what was not verified, and what could go wrong.
-- **Verification**: commands run, their results, any manual checks, and the cross-family review's reviewer and result.
+- **Verification**: commands run, their results, any manual checks, and the cross-family reviewer and result.
 
 Keep `.github/pull_request_template.md` in sync with this list.
 
 ## Cross-family review
 
-Routine human review is replaced by an isolated review from a different model family or harness than the one that wrote the change (for example, a Claude-authored change reviewed by Codex or Gemini, or the reverse).
+An isolated review from a different model family or harness replaces routine human review (for example, Codex or Gemini reviewing a Claude-authored change, or the reverse).
 
 - The reviewer starts fresh: it gets the pull request diff and the repository, not the author's conversation or reasoning.
 - It runs `mise run check` and `mise run test` itself and checks that each pull request:

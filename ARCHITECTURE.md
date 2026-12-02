@@ -64,7 +64,7 @@ The engine knows three steps: poll, read, deliver, each on its own queue. Whatev
 | `platforms/cloudflare` | Workers, D1, R2 and Queues |
 | `deployments/personal` | The owner's composition, on Cloudflare |
 
-A source package keeps the same files (factory, config, read, prompt, judgment, decide, facts, poll when it polls, optional pages, actions and offline stand-ins), its fixtures and a README.
+Every source package uses the same layout (factory, config, read, prompt, judgment, decide, facts, poll when it polls, optional pages, actions and offline stand-ins), plus its fixtures and a README.
 
 ### Dependency rule
 
@@ -79,7 +79,7 @@ A source package keeps the same files (factory, config, read, prompt, judgment, 
 | `platforms/*` | `kernel`, `engine` |
 | `deployments/*` | anything |
 
-A source never imports another source, an output, a platform or a deployment. Lint enforces the table per workspace package, and a fixture that breaks it must fail.
+A source never imports another source, an output, a platform or a deployment. Lint enforces the table per workspace package, and boundary fixtures verify that forbidden imports fail.
 
 ## Invariants
 
@@ -87,13 +87,13 @@ What must remain true:
 
 - **A source is one package.** Changing how one upstream is collected, read or judged touches only its `source-<id>`. The engine never branches on which source an entry came from, and the site shows per-entry data only through generic presentation fields.
 - **Sources cannot interfere with each other.** Each poll runs in its own invocation, re-readings are released with a per-source cap, and pacing is per route, so one source or route never holds up another.
-- **Every publishing decision is explainable and repeatable.** A verdict stores the rule id, its version and the exact inputs. `decide` is pure, and an entry's outcome only moves up automatically.
+- **Every publishing decision is explainable and repeatable.** A verdict stores the rule id, its version and the exact inputs. `decide` is pure, and automatic updates can only promote an entry's outcome, never demote it.
 - **Never twice.** A delivery is unique per entry and output; `sent` and `unknown` are final, and an ambiguous send is never retried.
 - **The store is the source of truth.** Ids are deterministic, so every write is idempotent under at-least-once queues; a queue message is only a wake-up that the tick can rediscover.
 - **Core code never names a platform.** A platform implements the stores, `SourceState`, blobs, queues, secrets, egress and entry points once; a second platform is one added folder plus a deployment, and no source writes SQL.
 - **A deployment is a short composition file.** Thresholds, watch lists and routes live there and change by commit and deploy; only pause AI and pause notifications are runtime switches.
 - **Egress is guarded once, in the engine.** Every request goes through `guardedFetch`, which refuses non-public addresses on every hop.
-- **Pages never write; actions pass one write boundary.** A page render gets no model, fetch, secrets or blobs. Every action goes through the same origin, media type and size checks, and answers `private, no-store`.
+- **Pages never write; actions pass one write boundary.** A page render gets no model, fetch, secrets or blobs. Every action passes one shared check for origin, media type and body size, and responds with `private, no-store`.
 - **Readers see only program-owned links and locale text.** Model prose is cleaned of URLs and markup before it is stored; reader-facing text comes from a locale pack, a source's term table, or verbatim source content. Code, logs, errors and repository documents are English.
 - **The block set is closed.** Documents use only `points`, `discussion` and `quote`; adding a block is a deliberate change to every renderer.
 - **A prompt's version is its hash.** The hash covers the system text, shared text and the response schema, so editing shared text invalidates every reading that used it.
@@ -101,4 +101,4 @@ What must remain true:
 
 ## Decisions
 
-Contracts and their reasons are in [docs/contracts.md](docs/contracts.md) and [docs/design.md](docs/design.md). A change to an invariant above, or to a contract, updates these documents in the same pull request.
+Contracts and the reasoning behind them live in [docs/contracts.md](docs/contracts.md) and [docs/design.md](docs/design.md). Update these documents in the same pull request whenever you change a contract or an invariant above.
