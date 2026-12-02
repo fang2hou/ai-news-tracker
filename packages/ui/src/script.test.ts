@@ -444,24 +444,25 @@ test("the current filter and a modified click fetch nothing", async () => {
   assert.deepEqual(page.fetched, []);
 });
 
-test("going back to a switched filter swaps the list again, without a new history entry", async () => {
+test("a step through history to another address swaps its list in, whatever its state, and one to the same address fetches nothing", async () => {
   let parts: Record<string, FakeElement> = {};
   const page = load({
     href: `${ORIGIN}/news/?source=hn`,
     answer: html(),
-    parsed: nextPage(),
+    parsed: nextPage("all"),
     setup: (document) => {
       parts = timeline(document, () => `${ORIGIN}/news/`);
     },
   });
-  page.dispatch("popstate", { state: null });
+  page.dispatch("popstate", { state: { trackerFilter: true } });
   await settled();
   assert.equal(page.fetched.length, 0);
-  page.dispatch("popstate", { state: { trackerFilter: true } });
+  page.go(`${ORIGIN}/news/`);
+  page.dispatch("popstate", { state: null });
   await settled();
   assert.deepEqual(
     page.fetched.map((one) => one.url),
-    [`${ORIGIN}/news/?source=hn`],
+    [`${ORIGIN}/news/`],
   );
   assert.deepEqual(page.pushed, []);
   assert.equal(parts["body"]?.replacement !== null, true);
@@ -601,11 +602,12 @@ function racing(transitions: boolean | "manual" = false) {
 
 test("choosing the filter that still looks current during a step back loads it, and the late step is dropped", async () => {
   const { page, answers, pages, part } = racing();
-  part("hn").setAttribute("aria-current", "page");
-  part("all").removeAttribute("aria-current");
-  page.go(HN);
+  page.dispatchDocument("click", click(part("hn")));
+  answers.open(HN);
+  await settled();
   page.go(ALL);
   page.dispatch("popstate", { state: { trackerFilter: true } });
+  assert.equal(part("hn").getAttribute("aria-current"), "page");
   page.dispatchDocument("click", click(part("hn")));
   answers.open(HN);
   await settled();
@@ -613,9 +615,9 @@ test("choosing the filter that still looks current during a step back loads it, 
   await settled();
   assert.deepEqual(
     page.fetched.map((one) => one.url),
-    [ALL, HN],
+    [HN, ALL, HN],
   );
-  assert.deepEqual(page.pushed, [HN]);
+  assert.deepEqual(page.pushed, [HN, HN]);
   assert.equal(part("body").replacement, pages[HN]?.querySelector(".stream-body"));
   assert.equal(part("hn").getAttribute("aria-current"), "page");
   assert.equal(part("all").getAttribute("aria-current"), null);
@@ -747,5 +749,49 @@ test("a page restored from the cache after a switch was cut short keeps the list
   assert.equal(part("body").replacement, null);
   assert.equal(part("all").getAttribute("aria-current"), "page");
   assert.deepEqual(page.pushed, []);
+  assert.deepEqual(page.assigned, []);
+});
+
+test("jumping back past a fragment to the first entry, whose state is empty, shows that entry's list", async () => {
+  const { page, answers, pages, part } = racing();
+  page.dispatchDocument("click", click(part("hn")));
+  answers.open(HN);
+  await settled();
+  page.go(`${HN}#main`);
+  page.dispatch("popstate", { state: null });
+  page.go(HN);
+  page.dispatch("popstate", { state: { trackerFilter: true } });
+  page.go(`${HN}#main`);
+  page.dispatch("popstate", { state: null });
+  await settled();
+  assert.deepEqual(
+    page.fetched.map((one) => one.url),
+    [HN],
+    "a step that changes only the fragment fetches nothing",
+  );
+  page.go(ALL);
+  page.dispatch("popstate", { state: null });
+  answers.open(ALL);
+  await settled();
+  assert.deepEqual(
+    page.fetched.map((one) => one.url),
+    [HN, ALL],
+  );
+  assert.equal(part("body").replacement, pages[ALL]?.querySelector(".stream-body"));
+  assert.equal(part("all").getAttribute("aria-current"), "page");
+  assert.deepEqual(page.pushed, [HN]);
+  assert.deepEqual(page.assigned, []);
+});
+
+test("stepping back to the shown address while another step loads cancels it", async () => {
+  const { page, answers, part } = racing();
+  page.go(HN);
+  page.dispatch("popstate", { state: { trackerFilter: true } });
+  page.go(ALL);
+  page.dispatch("popstate", { state: null });
+  answers.open(HN);
+  await settled();
+  assert.equal(part("body").replacement, null);
+  assert.equal(part("all").getAttribute("aria-current"), "page");
   assert.deepEqual(page.assigned, []);
 });

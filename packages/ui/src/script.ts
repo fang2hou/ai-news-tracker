@@ -16,8 +16,9 @@
 //   the list lands at its top. Any surprise in the answer loads the page normally instead. A
 //   newer choice, a step through history or leaving the page cancels the switch in flight, and
 //   only the newest switch may change the page, its address or its transition marks. A page
-//   restored from the back-forward cache with a step through history cut short shows the list
-//   for its address again.
+//   restored from the back-forward cache with a step through history cut short, or any step
+//   through history to another address, whatever its state, shows the list for its address;
+//   a step that changes only the fragment fetches nothing.
 // - A title followed from a list into its entry, or back, glides between the two places. The
 //   leaving page names the title and leaves a short-lived note for browsers that cannot say
 //   where a page was reached from; the arriving page names its own title from that note.
@@ -283,9 +284,10 @@ export const script = `(() => {
     }
     load(url.href, !here);
   });
-  addEventListener("popstate", (event) => {
-    if (!event.state || !event.state.trackerFilter) return;
-    load(location.href, false);
+  addEventListener("popstate", () => {
+    if (!document.querySelector(".stream-body")) return;
+    if (shown === unhashed(location.href)) cancel();
+    else load(location.href, false);
   });
 
   function scrollIndicator() {
