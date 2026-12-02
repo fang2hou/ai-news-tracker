@@ -1,5 +1,5 @@
 {
-  "about": "Recorded Hacker News sample series, one sample per story per poll as [at, rank, points, comments], and the predecessor's features, heat, level and gates for every sample, computed by its own scoring code (fang2hou/ai-news-tracker, pull request 93 head bce6527) with its default configuration. Numbers are rounded to 1e-9.",
+  "about": "Recorded Hacker News sample series, one sample per story per poll as [at, rank, points, comments], and the predecessor's features, heat, level and gates for every sample, computed by its own scoring code (pull request 93 head bce6527 of the deleted predecessor repository) with its default configuration. Numbers are rounded to 1e-9.",
   "start": 1796029200000,
   "pollMinutes": 5,
   "stories": [

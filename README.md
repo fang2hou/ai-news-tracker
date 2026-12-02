@@ -1,6 +1,6 @@
 <div align="center">
 
-# AI News Tracker Next
+# AI News Tracker
 
 A judged feed of AI tooling news for engineers, published to a reader site and chat channels.
 
@@ -8,7 +8,7 @@ A judged feed of AI tooling news for engineers, published to a reader site and c
 
 </div>
 
-AI News Tracker Next turns scattered signals (tool changelogs, GitHub projects, Hacker News, reader submissions) into a judged feed: what happened, why it is worth an engineer's time, and where the original is. It restructures and replaces [AI News Tracker](https://github.com/fang2hou/ai-news-tracker).
+AI News Tracker turns scattered signals (tool changelogs, GitHub projects, Hacker News, reader submissions) into a judged feed: what happened, why it is worth an engineer's time, and where the original is.
 
 ## 🚀 Quick Start
 

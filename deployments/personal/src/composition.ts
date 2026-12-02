@@ -9,7 +9,7 @@ import { submissions } from "@tracker/source-submissions";
 
 // The owner's personal deployment: Simplified Chinese, on Cloudflare. The watch list, the
 // thresholds and the model targets are the predecessor's personal seed
-// (fang2hou/ai-news-tracker, tools/local/seed.ts and the defaults it relies on).
+// (the deleted predecessor repository, tools/local/seed.ts and the defaults it relies on).
 
 // The routes' shared delivery policy: the predecessor's `delivery.min_interval_minutes` and
 // `delivery.quiet_hours`.

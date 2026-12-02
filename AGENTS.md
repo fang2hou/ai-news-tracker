@@ -1,6 +1,6 @@
 # Agent guide
 
-AI News Tracker Next judges AI tooling news from several sources and publishes it to a reader site and chat channels. Read [ARCHITECTURE.md](ARCHITECTURE.md) at the start of a session; it links to the detailed contracts and design in `docs/`. Report any conflict with them instead of resolving it silently.
+AI News Tracker judges AI tooling news from several sources and publishes it to a reader site and chat channels. Read [ARCHITECTURE.md](ARCHITECTURE.md) at the start of a session; it links to the detailed contracts and design in `docs/`. Report any conflict with them instead of resolving it silently.
 
 ## Commands
 
@@ -84,6 +84,6 @@ Do not infer the UI locale from the conversation language.
 - Log through the `Logger` you are given.
 - Tests use `node:test`, sit beside their code as `<name>.test.ts`, and share one process per package.
 - Comments are sparse: only the why at non-obvious logic. Configuration files carry no comments.
-- These rules are for `fang2hou/ai-news-tracker-next` (the `origin` remote). A copy of this tree keeps its own rules file for its identity, content, pull requests and deployments.
+- These rules are for `fang2hou/ai-news-tracker` (the `origin` remote). A copy of this tree keeps its own rules file for its identity, content, pull requests and deployments.
 
 Depth: [DEVELOPMENT.md](DEVELOPMENT.md) for workflow and toolchain, [CONTRIBUTING.md](CONTRIBUTING.md) for pull requests and review, [ARCHITECTURE.md](ARCHITECTURE.md) for the design and invariants, [docs/](docs/) for contracts, design and capability status, and each package's `README.md` for its own behavior.

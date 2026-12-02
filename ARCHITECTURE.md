@@ -1,8 +1,8 @@
 # Architecture
 
-AI News Tracker Next turns scattered signals (tool changelogs, GitHub projects, Hacker News, reader submissions, and later selected X accounts) into a judged feed: what happened, why it is worth an engineer's time, and where the original is. It publishes to a server-rendered reader site and to notification channels.
+AI News Tracker turns scattered signals (tool changelogs, GitHub projects, Hacker News, reader submissions, and later selected X accounts) into a judged feed: what happened, why it is worth an engineer's time, and where the original is. It publishes to a server-rendered reader site and to notification channels.
 
-The `personal` deployment runs as one Cloudflare Worker: a cron tick every minute, three queues (poll, read, deliver), D1 for the stores, R2 for blobs, static assets beside the Worker, and the reader site with its source pages and the submissions MCP endpoint on the same origin. The predecessor, [AI News Tracker](https://github.com/fang2hou/ai-news-tracker), is a reference for tuned behavior and content only; its structure is not carried over.
+The `personal` deployment runs as one Cloudflare Worker: a cron tick every minute, three queues (poll, read, deliver), D1 for the stores, R2 for blobs, static assets beside the Worker, and the reader site with its source pages and the submissions MCP endpoint on the same origin. The predecessor, an earlier implementation of this project whose repository has since been deleted, is a reference for tuned behavior and content only; its structure is not carried over.
 
 | Read next | For |
 | --- | --- |

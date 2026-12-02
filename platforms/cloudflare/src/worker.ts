@@ -53,7 +53,7 @@ export interface WorkerHandlers<Env extends CloudflareEnv> {
 
 /**
  * The job kind a queue carries, from its name: the one hyphen-separated part of the name that
- * is a stage, as in `tracker-next-poll-dev`. Anything else is `invalid_config`.
+ * is a stage, as in `tracker-poll-dev`. Anything else is `invalid_config`.
  */
 export function queueStage(name: string): Stage {
   const stages = name.split("-").filter((part) => stageSchema.safeParse(part).success);

@@ -122,7 +122,7 @@ test("fetch hands the site the deployment's sources and each source's own state 
   const bindings = env();
   await handlers.scheduled(controller, bindings);
   await handlers.queue(
-    batch("tracker-next-poll-dev", { m1: { kind: "poll", source: "alpha" } }),
+    batch("tracker-poll-dev", { m1: { kind: "poll", source: "alpha" } }),
     bindings,
   );
   await handlers.fetch(new Request("https://news.example.com/"), bindings);
@@ -149,7 +149,7 @@ test("a failed migration is logged at error level, fails the invocation, and run
   assert.ok(lines.some(({ level, line }) => level === "error" && line.includes("migrate_failed")));
   assert.equal(bindings.POLL_QUEUE.sent.length, 0);
 
-  const failed = batch("tracker-next-poll-dev", { m1: { kind: "poll", source: "alpha" } });
+  const failed = batch("tracker-poll-dev", { m1: { kind: "poll", source: "alpha" } });
   await assert.rejects(handlers.queue(failed, bindings));
   assert.deepEqual([failed.acked, failed.retried], [[], []]);
   const response = await handlers.fetch(new Request("https://news.example.com/"), bindings);
@@ -171,7 +171,7 @@ test("queue handles each job, acknowledges what settled and what can never succe
     garbage: { nope: true },
     misrouted: { kind: "deliver", route: "alpha:news" },
   };
-  const first = batch("tracker-next-poll-dev", jobs);
+  const first = batch("tracker-poll-dev", jobs);
   await handlers.queue(first, bindings);
   assert.deepEqual(first.acked.toSorted(), ["garbage", "misrouted", "poll"]);
   assert.deepEqual(first.retried, []);
@@ -184,7 +184,7 @@ test("queue retries only the jobs whose handling rejected", async () => {
   const bindings = env();
   await handlers.scheduled(controller, bindings);
   bindings.DB.failing = true;
-  const failing = batch("tracker-next-poll-dev", {
+  const failing = batch("tracker-poll-dev", {
     m1: { kind: "poll", source: "alpha" },
     m2: "not a job",
   });
@@ -196,17 +196,17 @@ test("queue retries only the jobs whose handling rejected", async () => {
 test("a queue whose name names no stage is loud and acknowledges nothing", async () => {
   const { handlers, lines } = worker();
   const bindings = env();
-  const lost = batch("tracker-next-jobs", { m1: { kind: "poll", source: "alpha" } });
+  const lost = batch("tracker-jobs", { m1: { kind: "poll", source: "alpha" } });
   await assert.rejects(handlers.queue(lost, bindings), { code: "invalid_config" });
   assert.deepEqual([lost.acked, lost.retried], [[], []]);
   assert.ok(lines.some(({ level, line }) => level === "error" && line.includes("queue.unknown")));
 });
 
 test("queueStage reads the one stage in a queue's name", () => {
-  assert.equal(queueStage("tracker-next-poll-dev"), "poll");
+  assert.equal(queueStage("tracker-poll-dev"), "poll");
   assert.equal(queueStage("read"), "read");
   assert.equal(queueStage("x-deliver"), "deliver");
-  for (const name of ["polls", "poll-read", "tracker-next", "deliver_dev"]) {
+  for (const name of ["polls", "poll-read", "tracker", "deliver_dev"]) {
     assert.throws(() => queueStage(name), { code: "invalid_config" });
   }
 });
@@ -231,7 +231,7 @@ test("log lines are JSON with every text binding redacted", async () => {
   const bindings = env();
   await handlers.scheduled(controller, bindings);
   await handlers.queue(
-    batch("tracker-next-poll-dev", { m1: { kind: "poll", source: "alpha" } }),
+    batch("tracker-poll-dev", { m1: { kind: "poll", source: "alpha" } }),
     bindings,
   );
   const polled = lines.map(({ line }) => JSON.parse(line)).find((r) => r.event === "alpha.polled");

@@ -3,7 +3,7 @@ import { AppError } from "@tracker/kernel";
 
 const API = "https://api.github.com";
 const API_VERSION = "2022-11-28";
-const USER_AGENT = "ai-news-tracker-next";
+const USER_AGENT = "ai-news-tracker";
 // A release list with many binary assets runs to megabytes: the Codex list is about 400 kB a
 // release.
 const MAX_BYTES = 16 * 1024 * 1024;
