@@ -70,3 +70,7 @@ mise run test
 | `personal` | Cloudflare Workers, D1, R2, Queues | [deployments/personal/README.md](deployments/personal/README.md) |
 
 </details>
+
+## 📄 License
+
+[MIT](LICENSE)

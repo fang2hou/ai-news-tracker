@@ -42,7 +42,7 @@ Never use eslint, prettier or biome. Pin third-party versions once under `catalo
 3. Run tests for the packages you changed, for example `mise run test packages/source-hn`.
 4. Run `mise run check` and `mise run test`. Both must pass.
 5. Commit with a Conventional Commits message in English.
-6. Open a pull request as described in [CONTRIBUTING.md](CONTRIBUTING.md).
+6. Open a pull request, get a cross-family review and merge it as described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Layout
 

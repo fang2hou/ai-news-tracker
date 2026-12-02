@@ -1,0 +1,270 @@
+# Contracts
+
+The interfaces between the engine, sources, outputs, platforms and deployments. [ARCHITECTURE.md](../ARCHITECTURE.md) gives the overview and the invariants; [design.md](design.md) describes how the engine behaves around these contracts. The code in `@tracker/engine` is the source of truth when the two differ, and a difference is a documentation bug to fix.
+
+## What a source owns
+
+A source owns its upstream client, what "new" means, its private observation state, its evidence, its prompt and response schema, its judgment, its decision rule, its configuration schema, and any page that only makes sense for it (the Hacker News trend board, the submission form).
+
+The engine owns entries, readings, verdicts, deliveries, scheduling, leases, retries and routing. It never branches on which source an entry came from.
+
+### Source contract
+
+```ts
+export interface Source<Facts, Judgment> {
+  readonly id: string;                         // "changelog", "hn", "x", "submissions"
+  readonly pollEveryMinutes: number | null;    // null: entries arrive by action, not by poll
+  readonly facts: z.ZodType<Facts>;            // schema of the source-owned payload on an entry
+  readonly judgment: z.ZodType<Judgment>;
+  readonly rule: { id: string; version: string };
+  readonly title: Readonly<Record<LocaleId, string>>;   // filter label for this source's entries
+
+  // Observe upstream. Keeps private state in ctx.state and reports entries through
+  // ctx.entries.propose (new) and ctx.entries.revise (changed enough to read again).
+  poll?(ctx: PollContext<Facts>): Promise<void>;
+
+  // Read one entry revision: gather evidence, call the model, write the document.
+  read(ctx: ReadContext, entry: Entry<Facts>): Promise<ReadOutcome<Judgment>>;
+
+  // Pure. The engine stores its inputs, so any entry can be judged again offline.
+  decide(input: DecideInput<Facts, Judgment>): VerdictDraft;
+
+  // Pure, over the stored verdict alone: the source's reasons in the locale's words.
+  // A score on a short scale also comes as `meter`, which the site draws as segments.
+  explain?(input: { verdict: Verdict; locale: LocalePack }): readonly ExplainRow[];
+}
+
+type ReadOutcome<Judgment> =
+  | { kind: "document"; document: Document; judgment: Judgment; inputHash: string; promptHash: string;
+      model: string; evidenceRef: string | null; usage: Usage | null }
+  // The read succeeded and found nothing worth publishing.
+  | { kind: "nothing"; reason: string; inputHash: string; promptHash: string; model: string; usage: Usage | null };
+```
+
+A source may mount its own pages on the reader site (Hacker News mounts its trend board), and accept requests that change something (the submission form).
+
+```ts
+// on Source
+readonly pages?: Readonly<Record<string, SourcePage>>;   // served at /s/<sourceId>/<pageName>; "" at /s/<sourceId>/
+
+export type SafeHtml = string & { readonly __safeHtml: true };   // produced only by @tracker/ui
+
+export interface SourcePage {
+  // Label in the site navigation, per locale. Omit to leave the page out of the navigation.
+  readonly nav?: Readonly<Record<LocaleId, string>>;
+  render(ctx: PageContext, request: { readonly url: URL }): Promise<PageBody>;
+}
+export interface PageBody { readonly title: string; readonly html: SafeHtml }
+
+export interface PageContext {
+  now(): number;
+  readonly locale: LocalePack;
+  readonly timeZone: string;
+  readonly log: Logger;
+  sitePath(path: string): string;              // a path on the site as the browser requests it: under the base
+  // Read-only view of this source's private state: get and list only.
+  readonly state: Pick<SourceState, "get" | "list">;
+  readonly identity: Identity | null;          // who is asking, when the platform knows; null on a panel
+  // Read-only view of this source's entries, their current readings and their deliveries.
+  readonly entries: {
+    get(key: string): Promise<Entry | null>;
+    reading(key: string): Promise<Reading | null>;
+    deliveries(key: string): Promise<readonly Delivery[]>;
+  };
+}
+```
+
+A page render never writes anything. It gets no model, no fetch, no secrets and no blobs. It builds its markup from `@tracker/ui`'s components, and `toSafeHtml` from `@tracker/ui` is the one function that makes `SafeHtml`. The site serves each page inside the shared layout with the same headers and caching as its own pages, and lists the pages that declare `nav` in its navigation. A page rendered for an identified request is served `private, no-store`, so no cache hands it to anyone else.
+
+### Actions and identity
+
+```ts
+// on Source
+readonly actions?: Readonly<Record<string, SourceAction>>;   // served at /s/<sourceId>/<actionName>, every method but GET and HEAD
+
+export interface Identity { readonly id: string; readonly name: string }   // id never shown, name may be
+
+export interface SourceAction {
+  readonly accepts: readonly string[];         // request media types it reads; the site refuses others
+  handle(ctx: ActionContext, request: Request): Promise<Response>;
+}
+
+export interface ActionContext {
+  now(): number;
+  readonly locale: LocalePack;
+  readonly log: Logger;
+  readonly siteOrigin: string;                 // scheme, host and port only
+  sitePath(path: string): string;              // as on a page; an absolute URL is siteOrigin + sitePath(path)
+  readonly state: SourceState;                 // read and write, this source's namespace
+  readonly secrets: Secrets;
+  readonly identity: Identity | null;          // who is asking, when the platform knows
+  readonly entries: {
+    propose(seed: EntrySeed<Facts>): Promise<{ readonly created: boolean; readonly entry: Entry<Facts> }>;
+    get(key: string): Promise<Entry<Facts> | null>;
+    reading(key: string): Promise<Reading | null>;   // the entry's current reading, read only
+    promote(key: string, by: Identity): Promise<boolean>;
+  };
+}
+
+// on Platform
+identify?(request: Request): Promise<Identity | null>;   // absent: nobody is ever identified
+```
+
+- **An action records and returns.** It gets no model and no fetch: reading a link and judging it happen in the source's `read`, on the engine's normal path. `propose` is the poll's own: a new key is stored and its first read enqueued, a known key changes nothing.
+- **The engine builds the context.** The platform hands the site the engine's `actionContext(source, identity)` and its own `identify`, so the site never reaches a queue, a secret or the store's writes itself. GET and HEAD always go to pages; an action path without a page answers them 405.
+- **One write boundary** comes before every action, from the predecessor's pull request 94, and reads headers only until it passes:
+  - a request the browser marks `Sec-Fetch-Site: cross-site` is 403;
+  - an `Origin` other than the site's own is 403, `null` included;
+  - a body whose media type the action does not declare is 415;
+  - a form type a page can post without a preflight (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`) also needs the site's own `Origin`, which browsers send on every form post. A JSON body needs a preflight the site never grants, so a client that is not a browser may send it without one;
+  - a body over 64 KiB is 413, counted as it streams whatever its declared length.
+- Every answer to an action is `private, no-store`. An action that throws answers a bare 500 and is logged; nothing of the error reaches the client.
+- **Identity** is the platform's to establish. An identity that does not parse, or a failure to identify, is nobody. The Cloudflare and memory platforms identify nobody; a test or a local run can give the memory platform an `identify`.
+
+Three ingestion shapes fit this one contract without special cases:
+
+| Shape | Example | How |
+| --- | --- | --- |
+| Page diff | Changelog pages | `poll` fetches the page, compares with marks in `ctx.state`, proposes one entry per new release |
+| Scheduled list | Hacker News, GitHub releases, X accounts | `poll` lists upstream, updates private tracking state, proposes entries when they qualify |
+| Reader action | Submissions | No `poll`; an `action` proposes the entry |
+
+Hacker News is the reason `poll` returns nothing and talks to `ctx` instead. A story is tracked and scored for hours before it qualifies, most tracked stories never become entries, and a published story is revised when it runs hotter than it qualified or its discussion grows. All of that is private to `source-hn`; the engine sees only `propose` and `revise`.
+
+### Entry facts
+
+An entry carries `facts`: a source-owned JSON value validated by the source's schema (a release's version and notes reference, a story's score at qualification). The engine stores it opaquely. There is no shared union of per-source shapes to extend when a source is added.
+
+An entry also carries `tags: string[]` set by the source from its configuration (the product name, the account). Routes may match on tags.
+
+### Presentation
+
+The site never branches on which source an entry came from, so everything it shows per entry arrives as generic presentation data that any source fills in:
+
+```ts
+interface Origin { name: string; icon: string | null }   // "Hacker News", "openai/codex", "Claude Code"
+interface Pulse { values: number[]; at: number }         // 0–100, oldest first, 1 to 48 points
+
+// on EntrySeed and Entry
+origin: Origin;          // icon: a site-relative path the deployment serves, or null for the generic tile
+figure: string | null;   // a short figure shown large on the row, such as a version: at most 16 characters
+// on Entry only
+pulse: Pulse | null;     // how attention moved: display only, never read by a rule
+
+// on PollContext.entries
+pulse(key: string, pulse: Pulse): Promise<void>;
+```
+
+- `propose` sets `origin` and `figure`, and `revise` may change them. The schemas bound every field. An icon path is plain segments under `/`, with no scheme, host, dot segment, query or fragment.
+- `pulse` is outside revisions: it starts no new reading and does not change `version` or `updatedAt`. The store's `setEntryPulse` writes `pulse` alone, so it never makes a concurrent compare-and-set or reading claim fail. An unknown key is ignored.
+  - A compare-and-set writes the whole row, `pulse` included. A pulse set while an entry is being read therefore reverts to the one the read claimed, until the next pulse.
+- `Source.title` is the filter label for the source's entries. It is per locale, like a page's `nav`.
+- `explain` turns a stored verdict's reasons and inputs into the rows a reader sees under "why this was selected", in the locale's words: `{ label, value, meter? }`. A value that is a score on a short scale (a release's impact, 0 to 3) also gives `meter: { value, max }`; the site draws it as segments and keeps `value` as its text. The site adds the generic rows itself: tier, notification state and time.
+- A source may fill a panel on a generic page. A panel renders under the rules of a source page and returns `null` when it has nothing to show:
+
+```ts
+// on Source
+readonly panels?: { readonly timeline?: SourcePanel };
+
+export interface SourcePanel { render(ctx: PageContext): Promise<PanelBody | null> }
+export interface PanelBody { readonly title: string; readonly html: SafeHtml }
+```
+
+## Data
+
+Two stores with different jobs.
+
+**Engine store.** Fixed tables that every deployment has, implemented once per platform and held to one contract test suite:
+
+| Table | Key | Notes |
+| --- | --- | --- |
+| `entries` | `hash(source, key)` | url, title, publishedAt, revision, tags, facts, origin, figure, pulse, status, current outcome, listedAt |
+| `readings` | `hash(entry, revision, inputHash, promptHash)` | document or the reason there is none, judgment, model, usage; the first reading stored under a key is kept, so a replay is free |
+| `verdicts` | append-only per entry | reading id, rule id and version, inputs, outcome, tier, reasons |
+| `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id |
+| `schedule` | source id | next poll, poll slot claim, consecutive failures |
+| `incidents` | subject and stage | open failures for the status page; the subject is the source for polling and reading, the output for delivery |
+
+**Source state.** One generic partitioned key-value store that sources use for private state:
+
+```ts
+interface SourceState {
+  get(partition: string, key: string): Promise<Stored | null>;
+  put(partition: string, key: string, value: Json, opts?: { expiresAt?: number; ifVersion?: number }): Promise<boolean>;
+  delete(partition: string, key: string): Promise<void>;
+  list(partition: string, range?: { from?: string; to?: string; limit?: number; reverse?: boolean }): Promise<Stored[]>;
+}
+```
+
+The engine namespaces it by source id. It is a partition key and a sort key by construction, so it maps to one SQL table or to a DynamoDB-style table equally well. This is what keeps "a source owns its state" from turning into "every source needs a storage adapter on every platform": a platform implements `SourceState` once, and no source ever writes SQL.
+
+**Blobs.** Content-addressed storage for pinned evidence and long notes.
+
+Deterministic ids make every write idempotent under at-least-once queues. The store is the source of truth; a queue message is only a wake-up, and the tick can rediscover any work whose message was lost.
+
+## Document vocabulary
+
+Sources write documents from a small closed set of presentation blocks; outputs and the site render blocks and never look at the source.
+
+```ts
+interface Document {
+  headline: string;
+  summary: string;
+  blocks: Block[];                 // points | discussion | quote
+  links: { source: string; discussion?: string };
+  attribution?: string;            // a submitter, an author
+}
+```
+
+```ts
+type Block =
+  | { kind: "points"; title?: string; items: { text: string; note?: string; label?: string; mark?: string; strong?: boolean }[] }
+  | { kind: "discussion"; summary: string; stances: { label: string; text: string; quote?: string }[] }
+  | { kind: "quote"; text: string; source?: string };
+```
+
+- A point's `text` is what the source says. Its `note` is the model's reading of that one point, and renderers show it next to that point, never as a comment on the whole entry.
+- `label` names a point's kind in the reader's words, such as a changelog's category. Outputs group consecutive points with the same label under one heading.
+- `mark` is one pictographic emoji (`⚠️`, `✨`), optionally with a variation selector, a skin-tone modifier or a ZWJ sequence, at most 16 UTF-16 code units; flags, keycaps and text are refused. Outputs show it before such a group's heading. A source fills it from its own table, the same in every locale. It is presentation only: the site does not show it, and a document without it renders its headings as plain text.
+- `strong` marks a point the reader needs before the others, such as a breaking change.
+
+The set of sources is open. The set of blocks is closed on purpose: adding a block is a deliberate change to every renderer.
+
+Every link shown to a reader comes from a field the program owns. Model prose is cleaned of URLs and markup before it is stored.
+
+## Platforms and deployments
+
+A platform provides the engine store, source state, blobs, queues, secrets, guarded egress, the entry points and, when it can, who sent a request. A deployment composes everything with explicit imports, in two short files. The composition holds what the deployment is; the platform module hands it to a platform together with the site, which a platform may not import itself:
+
+```ts
+// composition.ts
+export const composition = (): Deployment => ({
+  locale: pack("zh-CN"),
+  siteOrigin: "https://news.example.com",
+  timeZone: "Asia/Tokyo",
+  llm: models({ deep: [/* targets */], fast: [/* targets */] }),
+  sources: [
+    changelog({ watch: [page("claude-code", { /* urls */ }), github("openai/codex")] }),
+    hn({ top: 30 }),
+  ],
+  outputs: { news: discord({ webhookSecret: "DISCORD_NEWS" }) },
+  routes: [
+    { from: "changelog", to: "news", minTier: 1, expiresAfterHours: 168 },
+    { from: "hn", to: "news", minTier: 2, paceMinutes: 10, expiresAfterHours: 6 },
+  ],
+  maintainer: discord({ webhookSecret: "DISCORD_MAINTAINER" }),
+});
+
+// worker.ts
+export default cloudflare(composition(), { site: createSite });
+```
+
+The end-to-end test builds the same composition on the memory platform, so the test cannot drift from what is deployed.
+
+The site's parts are the engine's, not each platform's. `SiteParts`, `SiteFactory` and `siteParts(deployment, platform, engine, logger)` live in `@tracker/engine`, and `@tracker/site` checks `createSite` against `SiteFactory`, so a change to what the site needs fails typecheck wherever a platform builds it instead of drifting.
+
+Thresholds and watch lists live in this file, validated per source at build time. Changing one is a commit and a deploy. Two runtime switches, pause AI and pause notifications, are platform variables.
+
+A downstream that runs on another platform adds `platforms/<name>` and `deployments/<name>` and edits nothing else. Root tooling discovers both by glob.
+
+Egress is guarded once, in the engine. `guardedFetch({ transport, resolve })` from `@tracker/engine/egress` implements `GuardedFetch` over a platform's own fetch and its own resolver: each hop's host is resolved and refused unless every address it returns is public (`isPublicAddress`), redirects are followed by hand one checked hop at a time, and one timeout and one byte cap cover resolving, every hop and the body. A platform supplies the transport and the resolver (the Cloudflare platform resolves over DNS over HTTPS); it does not reimplement the rules.

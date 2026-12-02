@@ -5,7 +5,7 @@ This guide covers the steps and requirements for landing a change in this reposi
 ## Ground rules
 
 - Make the smallest complete change that solves the requirement, and keep unrelated cleanup out of it.
-- Keep each source's changes inside its own package. Update [ARCHITECTURE.md](ARCHITECTURE.md) in the same pull request whenever you change a contract or invariant.
+- Keep each source's changes inside its own package. Update [ARCHITECTURE.md](ARCHITECTURE.md) or [docs/](docs/) in the same pull request whenever you change a contract or invariant.
 - Do not add a third-party dependency without stating the reason in the pull request; pin it once under `catalog` in `pnpm-workspace.yaml`.
 - Use public sources only: no company names, internal hosts, or email addresses other than this repository's git identity.
 
@@ -17,10 +17,11 @@ This guide covers the steps and requirements for landing a change in this reposi
 4. Commit with a Conventional Commits message in English. Do not add co-author or contributor lines.
 5. Open a pull request whose title follows Conventional Commits in English (`<type>(<scope>): <subject>`), and fill in the [pull request template](.github/pull_request_template.md).
 6. Own the pull request until every CI check is green.
-7. Squash-merge it with `gh pr merge --squash --author-email "$(git config user.email)"`. The title becomes the commit message on `main`.
-8. Check the author email of the resulting commit on `main`.
+7. Get a blind review from another model family or harness (see [Cross-family review](#cross-family-review)), and resolve every finding.
+8. Squash-merge it with `gh pr merge --squash --author-email "$(git config user.email)"`. The title becomes the commit message on `main`.
+9. Check the author email of the resulting commit on `main`.
 
-Merging to `main` deploys the `personal` deployment, so merge only with the owner's agreement.
+Merging to `main` deploys the `personal` deployment. Ask the owner before merging a pull request that adds a database migration, because migrations never roll back; every other pull request merges once steps 6 and 7 are done.
 
 ## Required checks
 
@@ -42,7 +43,7 @@ refactor(ui): serve the shared app icon and fonts from the ui package
 docs: align the project documents with the code
 ```
 
-No hook or CI job validates commit messages; review checks the pull request title, which becomes the squashed commit.
+No hook or CI job validates commit messages; the cross-family review checks the pull request title, which becomes the squashed commit.
 
 ## Pull request descriptions
 
@@ -52,15 +53,19 @@ Fill in every section of the pull request template:
 - **Why**: context or background behind it.
 - **Impact**: affected deployments, stored data, or other packages.
 - **Risks**: known gaps, what was not verified, and what could go wrong.
-- **Verification**: commands run, their results, and any manual checks.
+- **Verification**: commands run, their results, any manual checks, and the cross-family review's reviewer and result.
 
 Keep `.github/pull_request_template.md` in sync with this list.
 
-## Review expectations
+## Cross-family review
 
-Review checks that each pull request:
+Routine human review is replaced by an isolated review from a different model family or harness than the one that wrote the change (for example, a Claude-authored change reviewed by Codex or Gemini, or the reverse).
 
-- Implements the requested behavior and tests it offline
-- Leaves unrelated files, dependencies and scope untouched
-- Preserves the dependency rule and invariants in [ARCHITECTURE.md](ARCHITECTURE.md)
-- Introduces no secrets, company names or internal hosts
+- The reviewer starts fresh: it gets the pull request diff and the repository, not the author's conversation or reasoning.
+- It runs `mise run check` and `mise run test` itself and checks that each pull request:
+  - Implements the requested behavior and tests it offline
+  - Leaves unrelated files, dependencies and scope untouched
+  - Preserves the dependency rule and invariants in [ARCHITECTURE.md](ARCHITECTURE.md), and updates `ARCHITECTURE.md` or `docs/` when a contract changes
+  - Introduces no secrets, company names or internal hosts
+  - Has a Conventional Commits title
+- The author fixes or answers every finding, and records the reviewer's family or harness and its result under **Verification** in the pull request.
