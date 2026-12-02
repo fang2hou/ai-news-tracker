@@ -23,7 +23,9 @@
 // the navigation fixed to the bottom, so the brand, which draws the header's backdrop there, and
 // the navigation are named instead, and both stay above the gliding title.
 export const motion = `@media (prefers-reduced-motion: no-preference) {
-  .read { transition: background-color 160ms ease-out; }
+  a { transition: color 160ms ease-out, text-decoration-color 160ms ease-out; }
+  .read { transition: background-color 160ms ease-out, color 160ms ease-out; }
+  .pill { transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out; }
   .page-scroll { transition: opacity 180ms ease-out; }
   .figure-scroll::before, .figure-scroll::after { transition: opacity 120ms ease-out; }
   a.figure-row { transition: color 160ms ease-out; }
@@ -42,6 +44,7 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
 
   .row::before { transition: opacity 120ms ease-out; }
   .spark-end { transition: transform 120ms ease-out; }
+  .row code { transition: background-color 120ms ease-out, box-shadow 120ms ease-out; }
 
   .spark-line { stroke-dasharray: 1 1; animation: spark-draw 600ms ease-out backwards; }
   .spark-end { animation: spark-end 160ms ease-out 520ms backwards; }

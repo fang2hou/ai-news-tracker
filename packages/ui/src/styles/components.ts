@@ -11,7 +11,7 @@ export const components = `.signal { --on: var(--gold-6); --off: var(--line); di
 .tier-3 .tier-label { color: var(--deep); }
 
 .origin { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }
-.tile { position: relative; display: block; flex: none; width: 1.375rem; height: 1.375rem; overflow: hidden; border-radius: 0.34375rem; background: var(--wash); box-shadow: inset 0 0 0 1px var(--line); }
+.tile { --tile-size: 1.375rem; position: relative; display: block; flex: none; width: var(--tile-size); height: var(--tile-size); overflow: hidden; border-radius: calc(var(--tile-size) / 4); background: var(--wash); box-shadow: inset 0 0 0 1px var(--line); }
 .tile:has(img) { background: var(--white); }
 .tile img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
 .tile img::after { content: ""; position: absolute; inset: 0; background: var(--wash); box-shadow: inset 0 0 0 1px var(--line); }
@@ -49,7 +49,8 @@ export const components = `.signal { --on: var(--gold-6); --off: var(--line); di
 }
 
 @supports (corner-shape: squircle) {
-  .tile, .brand-mark { corner-shape: squircle; border-radius: 0.5rem; }
+  .tile, .brand-mark { corner-shape: squircle; }
+  .tile { border-radius: calc(var(--tile-size) * 4 / 11); }
   .brand-mark { border-radius: 0.8125rem; }
 }
 `;

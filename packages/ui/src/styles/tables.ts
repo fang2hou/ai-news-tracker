@@ -39,7 +39,7 @@ a:has(> .badge) { text-decoration: none; }
 .story-actions .read-original { background: var(--reading-gold); }
 .story-actions .read-discussion { background: var(--reading-grey); }
 .data-table tr:has(details.story) { cursor: pointer; }
-.data-table tr:has(details.story) td.lead::before { content: ""; position: absolute; z-index: -1; inset: 0.5rem -1rem; border-radius: var(--row-radius); corner-shape: squircle; pointer-events: none; }
+.data-table tr:has(details.story) td.lead::before { content: ""; position: absolute; z-index: -1; inset: 0.5rem calc(-1 * var(--row-overhang)); border-radius: var(--row-radius); corner-shape: squircle; pointer-events: none; }
 @media (hover: hover) {
   .data-table tr:hover:where(:has(details.story)) td.lead::before { background: var(--wash); }
   .story-actions .read-original:hover { background: var(--gold-wash); }

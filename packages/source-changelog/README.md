@@ -17,7 +17,7 @@ changelog({
       surfaces: ["Antigravity App", "Antigravity CLI"],
     }),
     page("chatgpt", {
-      label: "ChatGPT & Codex",
+      label: "Codex",
       pageUrl: "https://learn.chatgpt.com/docs/changelog",
       parser: "openai",
     }),

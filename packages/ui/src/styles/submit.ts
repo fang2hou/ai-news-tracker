@@ -32,8 +32,8 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .recent-row:last-child { border-bottom: 0; }
 .recent-current { border-radius: 0.875rem; background: var(--gold-1); box-shadow: -0.75rem 0 var(--gold-1), 0.75rem 0 var(--gold-1); }
 .recent-title { font-size: 1rem; font-weight: 700; line-height: 1.625rem; }
-.recent-title a { color: var(--ink); text-decoration: none; }
-.recent-title a:hover { text-decoration: underline; }
+.recent-title a { color: var(--ink); text-decoration: underline transparent; }
+.recent-title a:hover { text-decoration-color: currentColor; }
 .recent-meta { display: flex; flex-wrap: wrap; gap: 0 1rem; margin-top: 0.375rem; font-size: 0.8125rem; line-height: 1.375rem; }
 .recent-by { font-weight: 500; }
 .recent-meta time { color: var(--soft); }

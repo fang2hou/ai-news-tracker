@@ -83,7 +83,7 @@ interface DemoEntry {
 }
 
 const CLAUDE = { name: "Claude Code", icon: ICONS.claude };
-const OPENAI = { name: "ChatGPT & Codex", icon: ICONS.openai };
+const OPENAI = { name: "Codex", icon: ICONS.openai };
 const ANTIGRAVITY = { name: "Antigravity", icon: ICONS.antigravity };
 const OH_MY_PI = { name: "can1357/oh-my-pi", icon: ICONS.ohMyPi };
 const ORCA = { name: "stablyai/orca", icon: ICONS.orca };
