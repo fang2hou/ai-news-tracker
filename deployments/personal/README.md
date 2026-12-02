@@ -16,7 +16,7 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 | `src/demo.ts`, `src/demo.test.ts` | The demo content for `mise run serve`, written straight into the memory stores in the chosen locale. It holds the design's strings, a hero, the watched-tools panel, rows with a pulse, a figure and neither, a second page, the trend board, and deliveries that were sent, are waiting or were skipped below the route's floor. The test renders every page from it in all three locales. |
 | `public/` | This deployment's own static assets: a file at `public/<path>` is served at `/<path>`, before the Worker runs. `public/_headers` gives every static asset, shared ones included, the security headers and their caching; it is not served. `mise run serve` serves the same files with the same headers (`src/static.ts`). |
 | `src/build-assets.ts`, `out/public/` | Wrangler serves one directory, so its build step (`build.command` in `wrangler.jsonc`) copies `public/` and `@tracker/ui`'s `public/` (the app icon and the fonts) into `out/public/`, the `assets.directory`. A path in both is an error. `out/` is generated and ignored by git. |
-| `public/assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.png`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.png`.. `claude.svg` and `ycombinator.svg` stay for entries stored before the PNGs; nothing new names them. |
+| `public/assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.png`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.png`. `claude.svg` and `ycombinator.svg` stay for entries stored before the PNGs; nothing new names them. |
 | `src/static.test.ts` | Checks that every source icon the composition names exists, that the app icon and the fonts come from `@tracker/ui`, that the build step copies exactly the assets, that each asset gets the security headers from exactly one `_headers` rule, and that the local run serves nothing outside the asset roots. |
 | `../../.github/workflows/ci.yml` | Verifies every pull request and push with no Cloudflare credentials, deploys `main`, and uploads a preview version only when run by hand: see [Continuous deployment](#continuous-deployment). |
 
@@ -211,7 +211,7 @@ rm -rf dist
 - `Total Upload` is around 2.3 MiB, or 0.5 MiB gzipped.
 - The binding table lists `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE`, `DB` (`ai-news-tracker`), `BLOBS` (`ai-news-tracker-blobs`), `PAUSE_AI` and `PAUSE_NOTIFICATIONS`.
 - The command ends with `--dry-run: exiting now.`
-- It first prints `[custom build] Assembled 486 static files in …/out/public/`.
+- It first prints `[custom build] Assembled <n> static files in …/out/public/`.
 
 CI runs the same bundle on every pull request, with no Cloudflare credentials.
 
@@ -650,7 +650,7 @@ What the configuration relies on:
 - One Worker with every binding at the top level, and no `env` block: `wrangler deploy` and `wrangler versions upload` take no `--env`.
 - `preview_urls: true` gives each uploaded version a Preview URL, and `--preview-alias b-<branch>-<hash>` a stable one per branch (an alias starts with a lowercase letter, and with the Worker's name stays within 63 characters: at most 46 plus `-ai-news-tracker`). Preview URLs are served only on `workers.dev`, so `workers_dev` stays `true`. A preview runs one uploaded version against the production resources; the cron and the queues reach only the deployed version.
 - `routes: [{ "pattern": "ai-news-tracker.fang2hou.com", "custom_domain": true }]` attaches the custom domain on deploy, and Cloudflare creates its DNS record and certificate. It fails on a hostname that already has a CNAME record.
-- `assets` with `{ "directory": "./public" }`. A request that matches no file goes to the Worker, which serves the stylesheet at `/assets/site.<hash>.css` and every page. Headers from `_headers` apply only to responses served from the assets, never to the Worker's, and the file itself is not served.
+- `assets` with `{ "directory": "./out/public" }`, which the `build.command` assembles from `public/` and `@tracker/ui`'s `public/`. A request that matches no file goes to the Worker, which serves the stylesheet at `/assets/site.<hash>.css` and every page. Headers from `_headers` apply only to responses served from the assets, never to the Worker's, and the file itself is not served.
 - Queue consumers:
   - `max_batch_size` is 1 for polls, so each poll gets its own invocation and budget. It is 1 for reads, which make one model call each, and 10 for deliveries.
   - `max_retries` is 3, the default. A message that runs out of retries without a dead letter queue is deleted.

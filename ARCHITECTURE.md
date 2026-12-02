@@ -398,11 +398,11 @@ packages/
   engine/               vocabulary, contracts, tick/poll/read/deliver handlers, routing and pacing policy
   llm/                  model client and provider adapters
   locale/               packs: site copy, labels, writing rules
-  ui/                   server-rendered layout and components
+  ui/                   server-rendered layout and components, the shared app icon and fonts
   site/                 timeline, entry and status pages; mounts source pages
   source-changelog/     pages and GitHub projects
   source-hn/
-  source-x/
+  source-x/             planned (build order step 7)
   source-submissions/
   output-discord/
   output-slack/
@@ -451,6 +451,8 @@ Any deployment can build that test from shared parts:
 6. Timeline, status page and visual design.
 7. X accounts.
 8. Submissions.
+
+Every step but 7 is built; X accounts wait on the first open question below.
 
 ## Deliberately not built
 
