@@ -201,6 +201,9 @@ test("a 429 is retryable and carries Discord's delay", async () => {
   assert.equal(fromHeader.kind, "retryable");
   assert.equal(fromHeader.details?.["retryAfterMs"], 65_000);
 
+  const named = await failure({ status: 429, headers: { "retry-after": "Infinity" } });
+  assert.equal(named.details?.["retryAfterMs"], undefined);
+
   for (const body of ['{"retry_after":1e306}', '{"retry_after":1e309}']) {
     const huge = await failure({ status: 429, body, headers: { "retry-after": "2" } });
     assert.equal(huge.details?.["retryAfterMs"], Number.MAX_SAFE_INTEGER);

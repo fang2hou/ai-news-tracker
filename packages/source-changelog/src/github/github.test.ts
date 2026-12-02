@@ -402,6 +402,11 @@ test("a pause GitHub asks for is stored as whole milliseconds within an hour, an
       { "retry-after": "-1e309", "x-ratelimit-reset": String((START + 30 * MINUTE) / 1000) },
       START + 30 * MINUTE,
     ],
+    [{ "retry-after": "-1e309" }, START + 15 * MINUTE],
+    [
+      { "retry-after": "Infinity", "x-ratelimit-reset": String((START + 2 * MINUTE) / 1000) },
+      START + 2 * MINUTE,
+    ],
     [{ "retry-after": "-5" }, START + MINUTE],
     [
       { "x-ratelimit-reset": String((START + 30 * MINUTE) / 1000 + 0.25) },
@@ -447,22 +452,35 @@ test("an ETag the repository state cannot hold is dropped, and the repository is
 });
 
 test("a stored ETag that is not an entity tag is not sent back, so the repository is read again", async () => {
-  const h = harness({ watch: [github("acme/one")] });
-  h.gh.set(url.releases("acme/one"), [release("v1.0.0", START)]);
-  await h.poll();
-  const row = await h.state.get("github", "acme/one");
-  const stored = row?.value as { validators: Record<string, unknown> };
-  await h.state.put(
-    "github",
-    "acme/one",
-    { ...stored, validators: { ...stored.validators, releases: "*" } },
-    { ifVersion: row?.version ?? 0 },
-  );
+  for (const bad of ["*", "v1", 'W/"open']) {
+    const h = harness({ watch: [github("acme/one")] });
+    h.gh.set(url.releases("acme/one"), [release("v1.0.0", START)]);
+    await h.poll();
+    const row = await h.state.get("github", "acme/one");
+    const stored = row?.value as { validators: Record<string, unknown> };
+    await h.state.put(
+      "github",
+      "acme/one",
+      { ...stored, validators: { ...stored.validators, releases: bad } },
+      { ifVersion: row?.version ?? 0 },
+    );
 
-  h.gh.set(url.releases("acme/one"), [release("v1.1.0", START + HOUR), release("v1.0.0", START)]);
-  h.clock.advance(HOUR);
-  await h.poll();
-  assert.deepEqual(h.created(), ["github/acme/one/v1.0.0", "github/acme/one/v1.1.0"]);
+    h.gh.set(
+      url.releases("acme/one"),
+      [release("v1.1.0", START + HOUR), release("v1.0.0", START)],
+      'W/"fresh"',
+    );
+    h.clock.advance(HOUR);
+    const before = h.gh.calls.length;
+    await h.poll();
+    const asked = h.gh.calls.slice(before).find((call) => call.url === url.releases("acme/one"));
+    assert.equal(asked?.init?.headers?.["if-none-match"], undefined, bad);
+    assert.deepEqual(h.created(), ["github/acme/one/v1.0.0", "github/acme/one/v1.1.0"]);
+    const next = (await h.state.get("github", "acme/one"))?.value as {
+      validators: Record<string, unknown>;
+    };
+    assert.equal(next.validators["releases"], 'W/"fresh"');
+  }
 });
 
 test("each run spends only its share of requests, and the next run starts where it stopped", async () => {

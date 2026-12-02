@@ -54,8 +54,11 @@ async function slackError(response: Response): Promise<string | null> {
   return /^[a-z_]{1,64}$/u.test(trimmed) ? trimmed : null;
 }
 
+// Digits, not a word such as `Infinity`: only a number written out can overflow.
+const DECIMAL = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/iu;
+
 function retryAfterMs(header: string | null): number | null {
-  const seconds = header === null ? Number.NaN : Number(header);
+  const seconds = header === null || !DECIMAL.test(header) ? Number.NaN : Number(header);
   if (Number.isNaN(seconds) || seconds < 0) return null;
   // A wait too long to count in milliseconds is still a long wait; the engine caps it.
   return Math.min(Math.ceil(seconds * 1000), Number.MAX_SAFE_INTEGER);

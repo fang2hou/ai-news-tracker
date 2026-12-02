@@ -82,13 +82,17 @@ function header(response: Response, name: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+// Digits, not a word such as `Infinity`: only a number written out can overflow.
+const DECIMAL = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/iu;
+
 // A time header too large for a number still asks for a long pause, which the cap bounds. One
-// that overflows below zero says nothing, so the next header decides.
+// that overflows below zero, or is not a number written out, says nothing, so the next header
+// decides.
 function timeHeader(response: Response, name: string): number | null {
   const value = response.headers.get(name);
-  if (value === null || value.trim() === "") return null;
+  if (value === null || !DECIMAL.test(value)) return null;
   const parsed = Number(value);
-  return Number.isFinite(parsed) || parsed === Number.POSITIVE_INFINITY ? parsed : null;
+  return parsed === Number.NEGATIVE_INFINITY ? null : parsed;
 }
 
 function pauseUntil(response: Response, now: number): number {

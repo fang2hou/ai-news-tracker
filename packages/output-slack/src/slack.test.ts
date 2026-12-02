@@ -132,6 +132,8 @@ test("Slack's answers map to retryable, permanent or unknown outcomes", async ()
     const huge = await failure({ status: 429, headers: { "retry-after": header } });
     assert.equal(huge.details?.["retryAfterMs"], Number.MAX_SAFE_INTEGER);
   }
+  const named = await failure({ status: 429, headers: { "retry-after": "Infinity" } });
+  assert.equal(named.details?.["retryAfterMs"], undefined);
   const down = await failure({ status: 500, body: "rollup_error" });
   assert.equal(down.code, "upstream_unavailable");
   assert.equal(down.details?.["slackError"], "rollup_error");

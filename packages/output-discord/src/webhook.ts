@@ -72,12 +72,19 @@ function field(value: unknown, key: string): unknown {
     : undefined;
 }
 
+// Digits, not a word such as `Infinity`: only a number written out can overflow.
+const DECIMAL = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/iu;
+
 // Discord gives the wait as `retry_after` in seconds, with decimals, and in a `Retry-After`
 // header in whole seconds.
 function retryAfterMs(body: unknown, header: string | null): number | null {
   const fromBody = field(body, "retry_after");
   const seconds =
-    typeof fromBody === "number" ? fromBody : header === null ? Number.NaN : Number(header);
+    typeof fromBody === "number"
+      ? fromBody
+      : header === null || !DECIMAL.test(header)
+        ? Number.NaN
+        : Number(header);
   if (Number.isNaN(seconds) || seconds < 0) return null;
   // A wait too long to count in milliseconds is still a long wait; the engine caps it.
   return Math.min(Math.ceil(seconds * 1000), Number.MAX_SAFE_INTEGER);
