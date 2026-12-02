@@ -6,12 +6,21 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      mode:
+        description: deploy (main only) or preview (upload a version from the chosen branch)
+        required: true
+        default: deploy
+        type: choice
+        options:
+          - deploy
+          - preview
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.mode || github.event_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -40,10 +49,14 @@ jobs:
       - name: Bundle the Worker without uploading it
         run: pnpm --dir deployments/personal exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
 
+  # No job that a pull_request runs references a Cloudflare secret: the single Worker's previews
+  # share the production database, bucket, queues and secrets.
   deploy:
     name: Deploy to Cloudflare
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'fang2hou/ai-news-tracker-next'
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository == 'fang2hou/ai-news-tracker-next' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -74,6 +87,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # A rerun of an older run would put older code over newer main, which may predate the
+      # database's newest migration and then refuse to run.
+      - name: Check that this commit is still the head of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          head=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          if [[ "$head" != "$COMMIT" ]]; then
+            echo "::error::Not deploying ${COMMIT}: main is now at ${head}. Run the workflow for the newest main instead."
+            exit 1
+          fi
+
       - name: Deploy the Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -84,60 +110,66 @@ jobs:
   preview:
     name: Upload a preview version
     needs: verify
-    # Same-repository pull requests only: a fork's pull request gets no secrets.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview' && github.repository == 'fang2hou/ai-news-tracker-next'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: production
     concurrency:
-      group: preview-pr-${{ github.event.pull_request.number }}
+      group: preview-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-
-      # A preview version shares the production database, and its first request applies any new
-      # migration there, which the live version would then refuse to run against.
-      - name: Decide whether to upload
-        id: gate
+      - name: Check for Cloudflare credentials
         env:
           TOKEN_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
           ACCOUNT_ID_CONFIGURED: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: |
           if [[ "$TOKEN_CONFIGURED" != true || "$ACCOUNT_ID_CONFIGURED" != true ]]; then
-            echo 'Preview skipped: the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are not both set.' >> "$GITHUB_STEP_SUMMARY"
-          elif ! git diff --quiet HEAD^1 HEAD -- platforms/cloudflare/src/schema.ts; then
-            echo 'Preview skipped: this pull request changes the database migrations, which a preview would apply to the production database.' >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'upload=true' >> "$GITHUB_OUTPUT"
+            echo '::error::Set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to upload a preview.'
+            exit 1
+          fi
+
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # A preview runs against the production database and applies the migrations it carries on its
+      # first request, so its migrations must be exactly main's.
+      - name: Check that the migrations match main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          path=platforms/cloudflare/src/schema.ts
+          main=$(gh api "repos/${GITHUB_REPOSITORY}/contents/${path}?ref=main" --jq .sha)
+          here=$(git rev-parse "HEAD:${path}")
+          if [[ "$main" != "$here" ]]; then
+            echo "::error::Not uploading: ${path} differs from main, and a preview would run its migrations on the production database."
+            exit 1
           fi
 
       - name: Install the toolchain from mise.toml
-        if: steps.gate.outputs.upload == 'true'
         uses: jdx/mise-action@v5
 
       - name: Install dependencies
-        if: steps.gate.outputs.upload == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Upload the version
-        if: steps.gate.outputs.upload == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          COMMIT: ${{ github.event.pull_request.head.sha }}
+          COMMIT: ${{ github.sha }}
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/preview.ndjson
         run: |
+          # An alias is lowercase letters, digits and dashes, starts with a letter, and fits a DNS
+          # label together with "-ai-news-tracker".
+          slug=$(printf '%s' "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | tr -s '-')
+          alias=$(printf 'b-%s' "$slug" | cut -c1-46 | sed 's/-*$//')
           pnpm --dir deployments/personal exec wrangler versions upload \
-            --tag "pr-${PR_NUMBER}" --message "PR #${PR_NUMBER} ${COMMIT}" --preview-alias "pr-${PR_NUMBER}"
+            --tag "$alias" --message "${GITHUB_REF_NAME} ${COMMIT}" --preview-alias "$alias"
 
       - name: Publish the preview URL in the job summary
-        if: steps.gate.outputs.upload == 'true'
         env:
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/preview.ndjson
         run: |
           url=$(jq -er 'select(.type == "version-upload") | .preview_alias_url // .preview_url // error("Preview URLs must be enabled on ai-news-tracker")' "$WRANGLER_OUTPUT_FILE_PATH")
-          printf '### Preview\n\n[Open the preview](%s). It serves HTTP requests only, against the production bindings.\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Preview\n\n[Open the preview](%s). It serves HTTP requests only, against the production database, queues and secrets.\n' "$url" >> "$GITHUB_STEP_SUMMARY"

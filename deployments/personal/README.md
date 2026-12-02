@@ -18,7 +18,7 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 | `public/assets/app/` | The app icon, from the design's `app-icon.png`: 180 pixels square (the touch icon and the header's mark) and 64 (the favicon). |
 | `public/assets/fonts/` | Outfit (variable, Latin and Latin Extended) and M PLUS 1p (the Japanese subsets, weights 400, 500, 700 and 800), as WOFF2 files split by unicode range, from [Fontsource](https://fontsource.org) 5.3.0 (`@fontsource-variable/outfit`, `@fontsource/m-plus-1p`), which builds them from [Google Fonts](https://github.com/google/fonts). Both are under the SIL Open Font License 1.1; each family's `OFL.txt` holds its license and copyright. `@tracker/ui` names the files in its `@font-face` rules; only a Japanese site names M PLUS 1p. |
 | `src/static.test.ts` | Checks that every icon, app icon and font file the pages name exists, that each asset gets the security headers from exactly one `_headers` rule, and that the local run serves nothing outside `public/`. |
-| `../../.github/workflows/ci.yml` | Verifies every pull request and push, deploys `main`, and uploads a preview version for a pull request: see [Continuous deployment](#continuous-deployment). |
+| `../../.github/workflows/ci.yml` | Verifies every pull request and push with no Cloudflare credentials, deploys `main`, and uploads a preview version only when run by hand: see [Continuous deployment](#continuous-deployment). |
 
 ## What it carries from the predecessor
 
@@ -50,7 +50,7 @@ The owner still has to decide three things:
 | Worker | `ai-news-tracker` | |
 | Custom domain | `ai-news-tracker.fang2hou.com` (`SITE_ORIGIN`) | |
 | `workers.dev` | `ai-news-tracker.fang2hou.workers.dev` | |
-| Preview URLs | `<version>-ai-news-tracker.fang2hou.workers.dev`, and `pr-<number>-ai-news-tracker.fang2hou.workers.dev` for a pull request | |
+| Preview URLs | `<version>-ai-news-tracker.fang2hou.workers.dev`, and `b-<branch>-ai-news-tracker.fang2hou.workers.dev` for a preview uploaded by hand | |
 | D1 database | `ai-news-tracker` | `DB` |
 | R2 bucket | `ai-news-tracker-blobs` | `BLOBS` |
 | Queues | `ai-news-tracker-poll`, `ai-news-tracker-read`, `ai-news-tracker-deliver` | `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE` |
@@ -63,10 +63,10 @@ Every route is **live**: each delivery is posted to `DISCORD_NEWS_WEBHOOK`. Only
 **What each host serves.**
 
 - **The custom domain** is the site's origin: canonical links, the submission form's write boundary and the MCP snippet all name `SITE_ORIGIN`.
-- **`workers.dev`** serves the same Worker. Pages render, but a form post from that host answers 403, because the write boundary accepts only `SITE_ORIGIN`. It stays on because Preview URLs are served on `workers.dev`.
+- **`workers.dev`** serves the same Worker. Pages render, but a browser's form post from that host answers 403, because the write boundary checks the request's `Origin` against `SITE_ORIGIN`. It stays on because Preview URLs are served on `workers.dev`.
 - **Preview URLs** (`preview_urls`; Cloudflare's documentation now calls them [Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/), and its separate "Previews" feature with bindings of its own is not used here) serve an uploaded version that is not deployed. Only HTTP requests reach that version: the cron and the queue consumers always run the deployed one. It runs against **the production resources**: the same D1 database, bucket, queues and secrets. Its requests do not appear in `wrangler tail` or Workers Logs. So:
-  - A preview's first request applies any migration its code carries to the production database, after which the deployed version refuses to run ("The database has migrations this code does not know"). CI therefore never uploads a preview for a pull request that changes `platforms/cloudflare/src/schema.ts`; never upload one by hand either.
-  - A preview's form posts answer 403, like `workers.dev`. Its MCP endpoint works with the production token and writes to the production database.
+  - A preview's first request applies any migration its code carries to the production database. The deployed version then refuses to run ("The database has migrations this code does not know") and answers 503 until `main` catches up. So a preview is never uploaded for a pull request automatically, and the manual preview refuses a branch whose `platforms/cloudflare/src/schema.ts` differs from `main`'s (see [Continuous deployment](#continuous-deployment)).
+  - A browser's form post on a preview answers 403, like `workers.dev`: the check is on `Origin`. An MCP request with the production `SUBMISSIONS_MCP_TOKEN` sends no `Origin` and is accepted: it writes the submission to the production database and enqueues its read on the production queue, where the deployed version reads it and, if published, posts it to the news channel.
 
 ## First deployment runbook
 
@@ -180,16 +180,18 @@ When the Worker does not exist yet, the first `secret put` asks whether to creat
 
 ### 5. ☁ OWNER CONFIRMS: give GitHub Actions a Cloudflare token
 
-In the Cloudflare dashboard, create an API token (My Profile › API Tokens › Create Token) from the **Edit Cloudflare Workers** template, as [Cloudflare's GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) recommends, scoped to this account and to the zone `fang2hou.com`. The guide lists no further permission. This Worker also registers queue consumers and attaches a custom domain: if the first deploy fails with an authorization error, add the permission the error names (likely **Queues: Edit** on the account, or **DNS: Edit** on the zone) and run the workflow again.
+In the Cloudflare dashboard, create an API token (My Profile › API Tokens › Create Token) from the **Edit Cloudflare Workers** template, as [Cloudflare's GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) recommends, scoped to this account and to the zone `fang2hou.com`. Attaching the custom domain the first time needs **Workers Routes: Edit** on the zone, which the template includes; it needs no DNS permission. If a deploy still fails with an authorization error (for example on the queue consumers), add the permission the error names and run the workflow again.
 
-Then, in the GitHub repository (Settings › Secrets and variables › Actions › Repository secrets), or from a terminal with `gh secret set <name>`, which reads the value from a hidden prompt:
+Then store the two values as **secrets of the `production` environment** (Settings › Environments › New environment `production` › Environment secrets), or from a terminal with `gh secret set <name> --env production`, which reads the value from a hidden prompt. Only the `Deploy to Cloudflare` and `Upload a preview version` jobs name that environment, and neither runs for a pull request.
 
 | Secret | Value |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | The token above. |
 | `CLOUDFLARE_ACCOUNT_ID` | The account id from step 2. A secret, so that it is never in the repository or a log. |
 
-Nothing else is needed: the workflow's own `GITHUB_TOKEN` keeps `contents: read`, and the `production` environment is created on the first deploy. Optionally, add a deployment protection rule to `production` to approve each deploy by hand.
+Nothing else is needed: the workflow's own `GITHUB_TOKEN` keeps `contents: read`.
+
+Where the plan allows it, also restrict `production` to the `main` branch (Deployment branches and tags) and, optionally, add required reviewers. **A private repository on GitHub Free cannot enforce these rules** (and may not offer environment secrets at all; then use repository secrets, `gh secret set <name>`). There, the token reaches any workflow file on any branch of this repository, including one changed in a pull request from such a branch. What keeps it from pull requests is that no job a pull request runs references a Cloudflare secret, that only people with write access can push branches here, and that a fork's pull request gets no secrets. Review every change to `.github/workflows/` before it runs.
 
 ### 6. Bundle without deploying (local)
 
@@ -203,11 +205,11 @@ rm -rf dist
 - The binding table lists `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE`, `DB` (`ai-news-tracker`), `BLOBS` (`ai-news-tracker-blobs`), `PAUSE_AI` and `PAUSE_NOTIFICATIONS`.
 - The command ends with `--dry-run: exiting now.`
 
-CI runs the same bundle on every pull request.
+CI runs the same bundle on every pull request, with no Cloudflare credentials.
 
 ### 7. Deploy (CI, on merge to `main`)
 
-Merging to `main` is the deploy: the `Deploy to Cloudflare` job runs `wrangler deploy` once `Verify` passes. Merge only with the owner's agreement, using `gh pr merge --squash --author-email "$(git config user.email)"`. To deploy `main` again without a change, run the workflow by hand: `gh workflow run ci.yml --ref main` (**☁ OWNER CONFIRMS**).
+Merging to `main` is the deploy: the `Deploy to Cloudflare` job runs `wrangler deploy` once `Verify` passes and the commit is still the head of `main`. Merge only with the owner's agreement, using `gh pr merge --squash --author-email "$(git config user.email)"`. To deploy `main` again without a change, start a new run: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**); rerunning an older run fails on purpose.
 
 **Success looks like:** in the job's log,
 - the same bindings as step 6;
@@ -310,7 +312,7 @@ These behaviors could not be verified offline. Record the result of each check i
 | The news channel receives real posts | Step 8.4 | One card per `sent` row, and `discord.sent` in `$TAIL` |
 | The maintainer channel receives a real notice | Only when an incident has been open 30 minutes or failed three times. Check the channel if step 8.5 showed an incident. Otherwise the owner may choose to raise one on purpose: see [Rehearsing a maintainer notice](#rehearsing-a-maintainer-notice). | One card per incident, and one recovery card when it clears |
 | Consumer batches | In `$TAIL`, the poll and read queue events | One message per batch |
-| A Preview URL serves the site | Open the URL a pull request's `Upload a preview version` job printed in its summary | `200` for `/` and `/status`, with the production data |
+| A Preview URL serves the site | Upload a preview of `main` by hand (see [Continuous deployment](#continuous-deployment)) and open the URL in the job summary | `200` for `/` and `/status`, with the production data |
 
 The per-queue `worker.ready` count prints one line per queue:
 
@@ -326,17 +328,18 @@ Stop the tail with Ctrl-C when the checks are done. Delete the capture file once
 
 | Job | Runs on | Does |
 | --- | --- | --- |
-| `Verify` | Every pull request, every push to `main`, and a manual run | `mise run check`, `mise run test`, and `wrangler deploy --dry-run`. No secret. |
-| `Deploy to Cloudflare` | A push to `main`, or a manual run on `main`, after `Verify` passes | `wrangler deploy --message "main <commit>"`, in the `production` environment. Deploys run one at a time and are never cancelled: a newer push waits for the running deploy. Without the two secrets the job fails with a message naming them. |
-| `Upload a preview version` | A pull request from a branch of this repository (a fork's gets no secrets), after `Verify` passes | `wrangler versions upload --preview-alias pr-<number>`: a version that is uploaded but not deployed, served at its Preview URLs. The job summary links `pr-<number>-ai-news-tracker.fang2hou.workers.dev`. |
+| `Verify` | Every pull request, every push to `main`, and every manual run | `mise run check`, `mise run test`, and `wrangler deploy --dry-run`. No Cloudflare credentials. |
+| `Deploy to Cloudflare` | A push to `main`, or a manual run on `main` with mode `deploy`, after `Verify` passes | Checks that the commit is still the head of `main`, then `wrangler deploy --message "main <commit>"`, in the `production` environment. |
+| `Upload a preview version` | Only a manual run with mode `preview`, on the branch chosen in "Use workflow from", after `Verify` passes | Checks that the branch's migrations are exactly `main`'s, then `wrangler versions upload --preview-alias b-<branch>`: a version that is uploaded but not deployed. The job summary links its Preview URL. |
 
-The preview job skips the upload, and passes, when:
-- either secret is missing, so pull requests stay green before step 5;
-- the pull request changes `platforms/cloudflare/src/schema.ts`, because a preview would apply the new migration to the production database (see [The Worker and its resources](#the-worker-and-its-resources)).
+**Deploys.**
+- They run one at a time and are never cancelled: a newer push waits for the running deploy.
+- A rerun of an older run fails before deploying, with a message naming the newer head of `main`: older code over newer `main` could predate the database's newest migration and answer 503. To deploy `main` again, start a new run instead: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**).
+- Without the two secrets the job fails with a message naming them.
 
-The summary says which. A preview needs the owner to trust the branch: it runs with the production secrets.
+**Why previews never run for a pull request.** There is one Worker, so a preview uses the production database, bucket, queues and Worker secrets, and uploading it needs the production Cloudflare token. A preview job on `pull_request` would hand that token to whatever workflow file the pull request's branch carries. And a preview that is unmerged, or out of step with `main`, can advance the production database's migrations ahead of the deployed code, which then answers 503 until `main` catches up. Pull requests therefore run `Verify` only.
 
-Only HTTP requests reach a preview, so it shows how the site renders the production data with the pull request's code; the cron and the queues keep running the deployed version, so it never polls, reads or sends. Uploaded versions stay in `wrangler versions list` and cost nothing while no traffic reaches them.
+**Uploading a preview by hand** (**☁ OWNER CONFIRMS**): `gh workflow run ci.yml --ref <branch> -f mode=preview`. The job fails without uploading when `platforms/cloudflare/src/schema.ts` on the branch differs from `main`'s, in either direction; rebase the branch on `main` first. Only HTTP requests reach a preview: the cron and the queue consumers keep running the deployed version. Its pages show the production data rendered by the branch's code. Its MCP endpoint is live, as described in [The Worker and its resources](#the-worker-and-its-resources). Uploaded versions stay in `wrangler versions list` and cost nothing while no traffic reaches them.
 
 ## Reporting a failure
 
@@ -513,7 +516,7 @@ The `submissions` source (`@tracker/source-submissions`) and its route are part 
 - **The site.**
   - **The page.** `/s/submissions/` (navigation 投稿) shows the form, the criteria, the recent submissions with their review cards, and the MCP panel.
   - **Writes.** The Worker takes POST at `/s/submissions/submit`, `/s/submissions/force` and `/s/submissions/mcp`, behind the write boundary: same-origin form posts only, JSON for MCP, 64 KiB. Every other path answers 405 to a POST.
-  - **The site's own host.** The write boundary takes form posts only from `SITE_ORIGIN`, `https://ai-news-tracker.fang2hou.com`. On `workers.dev` and on a Preview URL the form answers 403. MCP clients, which send JSON without an `Origin`, are not affected.
+  - **The site's own host.** The write boundary takes form posts only from `SITE_ORIGIN`, `https://ai-news-tracker.fang2hou.com`. On `workers.dev` and on a Preview URL the form answers 403. MCP clients send JSON without an `Origin`, so an MCP request with the token is accepted on any host, a Preview URL included, and writes to the production database and queues.
   - **Publishing anyway.** `force` needs a platform that identifies readers. The Cloudflare platform identifies nobody yet, so the card never offers 还是要推送 and `force` answers 403.
 - **Two secrets** (step 4). `SUBMISSIONS_PASSPHRASE` is what the form asks for, compared in constant time. `SUBMISSIONS_MCP_TOKEN` is the bearer token MCP clients send. Without them, the form answers 暂时无法投稿 and MCP answers 401. Each logs an error.
 - The source keeps its recent list in `source_state` (partition `recent`, at most 50 rows).
@@ -584,7 +587,7 @@ Every action in this section is **☁ OWNER CONFIRMS**.
 - **Roll back the code.** `pnpm exec wrangler deployments list` lists the versions. `pnpm exec wrangler rollback <version-id>` returns to one of them, or without an id to the previous one. The next merge to `main` deploys over a rollback, so fix forward on `main` before merging anything else.
   - Migrations are never rolled back. A version older than the database's newest migration refuses to run ("The database has migrations this code does not know", `invalid_config`), so every invocation fails.
   - Roll back only to a version that has the same migrations, and fix forward otherwise.
-- **Stop deploying.** Disable the workflow (`gh workflow disable ci.yml`), or delete the `CLOUDFLARE_API_TOKEN` secret: `Deploy to Cloudflare` then fails and the preview job skips.
+- **Stop deploying.** Disable the workflow (`gh workflow disable ci.yml`), or delete the `CLOUDFLARE_API_TOKEN` secret: `Deploy to Cloudflare` and a manual preview then fail before touching Cloudflare.
 - **Delete everything.** This loses all data and cannot be undone. Disable deploys first, or the next merge recreates the Worker:
 
   ```sh
@@ -635,7 +638,7 @@ These points were checked against the Cloudflare documentation pages below, and 
 What the configuration relies on:
 
 - One Worker with every binding at the top level, and no `env` block: `wrangler deploy` and `wrangler versions upload` take no `--env`.
-- `preview_urls: true` gives each uploaded version a Preview URL, and `--preview-alias pr-<number>` a stable one per pull request (an alias starts with a lowercase letter, and with the Worker's name stays within 63 characters). Preview URLs are served only on `workers.dev`, so `workers_dev` stays `true`. A preview runs one uploaded version against the production resources; the cron and the queues reach only the deployed version.
+- `preview_urls: true` gives each uploaded version a Preview URL, and `--preview-alias b-<branch>` a stable one per branch (an alias starts with a lowercase letter, and with the Worker's name stays within 63 characters). Preview URLs are served only on `workers.dev`, so `workers_dev` stays `true`. A preview runs one uploaded version against the production resources; the cron and the queues reach only the deployed version.
 - `routes: [{ "pattern": "ai-news-tracker.fang2hou.com", "custom_domain": true }]` attaches the custom domain on deploy, and Cloudflare creates its DNS record and certificate. It fails on a hostname that already has a CNAME record.
 - `assets` with `{ "directory": "./public" }`. A request that matches no file goes to the Worker, which serves the stylesheet at `/assets/site.<hash>.css` and every page. Headers from `_headers` apply only to responses served from the assets, never to the Worker's, and the file itself is not served.
 - Queue consumers:
