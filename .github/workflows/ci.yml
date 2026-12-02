@@ -57,7 +57,7 @@ jobs:
     name: Check that the commit is still the head of main
     needs: verify
     if: >-
-      github.ref == 'refs/heads/main' && github.repository == 'fang2hou/ai-news-tracker-next' &&
+      github.ref == 'refs/heads/main' && github.repository == 'fang2hou/ai-news-tracker' &&
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -129,7 +129,7 @@ jobs:
   preview:
     name: Upload a preview version
     needs: verify
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview' && github.repository == 'fang2hou/ai-news-tracker-next'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview' && github.repository == 'fang2hou/ai-news-tracker'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: preview
