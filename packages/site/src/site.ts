@@ -6,6 +6,8 @@ import type {
   LocaleId,
   LocalePack,
   Route,
+  SiteFactory,
+  SiteHandler,
   Source,
 } from "@tracker/engine";
 import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
@@ -110,7 +112,7 @@ function withSecurity(response: Response, head: boolean): Response {
  * pages, the status page and the pages sources mount, plus the stylesheet and the script. Every response
  * carries the security headers.
  */
-export function createSite(options: SiteOptions): (request: Request) => Promise<Response> {
+export function createSite(options: SiteOptions): SiteHandler {
   const { store, clock, logger } = options;
   const address = siteAddress(options.siteOrigin);
   const { origin, base } = address;
@@ -328,3 +330,7 @@ export function createSite(options: SiteOptions): (request: Request) => Promise<
     return withSecurity(response, head);
   };
 }
+
+// Platforms build the site from the engine's `SiteParts`, so options this site requires and the
+// parts do not carry fail typecheck here.
+createSite satisfies SiteFactory;

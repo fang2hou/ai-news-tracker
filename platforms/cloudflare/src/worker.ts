@@ -1,16 +1,12 @@
 import { AppError, consoleLogger, createRedactor, isAppError } from "@tracker/kernel";
-import type { Clock, Logger, LogLevel } from "@tracker/kernel";
-import { createEngine, stageSchema } from "@tracker/engine";
+import type { Logger, LogLevel } from "@tracker/kernel";
+import { createEngine, siteParts, stageSchema } from "@tracker/engine";
 import type {
-  ActionContext,
   Deployment,
   Engine,
   EngineOptions,
-  EngineStore,
-  Identity,
-  LocalePack,
   Platform,
-  SourceState,
+  SiteFactory,
   Stage,
 } from "@tracker/engine";
 
@@ -20,30 +16,6 @@ import type { CloudflareEnv, CloudflarePlatformOptions } from "./platform.ts";
 import { decodeJobs } from "./queue.ts";
 import { d1Driver } from "./sql.ts";
 import type { SqlDriver } from "./sql.ts";
-
-/** What the reader site is built from. It has the shape of `@tracker/site`'s `SiteOptions`. */
-export interface SiteParts {
-  readonly store: EngineStore;
-  readonly locale: LocalePack;
-  readonly siteOrigin: string;
-  readonly clock: Clock;
-  readonly timeZone: string;
-  readonly logger: Logger;
-  readonly sources: Deployment["sources"];
-  // The routes, so an entry page can tell a notification held for quiet hours.
-  readonly routes: Deployment["routes"];
-  // Reads one source's private state; the site gives a source's pages only these two reads.
-  readonly state: (source: string) => Pick<SourceState, "get" | "list">;
-  // Who sent a request, when the platform can tell.
-  readonly identify?: (request: Request) => Promise<Identity | null>;
-  // The context a request to a source's action runs with, from the engine.
-  readonly actions: (source: string, identity: Identity | null) => ActionContext;
-}
-
-export type SiteHandler = (request: Request) => Promise<Response>;
-
-/** The reader site's factory. A deployment passes `createSite` from `@tracker/site`. */
-export type SiteFactory = (parts: SiteParts) => SiteHandler;
 
 export interface WorkerOptions {
   readonly site: SiteFactory;
@@ -180,21 +152,14 @@ export function cloudflare<Env extends CloudflareEnv>(
           headers: { "cache-control": "no-store", "retry-after": "60" },
         });
       }
-      const site = options.site({
-        store: isolate.platform.store,
-        locale: deployment.locale,
-        siteOrigin: deployment.siteOrigin,
-        clock: isolate.platform.clock,
-        timeZone: deployment.timeZone,
-        logger: isolate.log.child({ part: "site" }),
-        sources: deployment.sources,
-        routes: deployment.routes,
-        state: (source) => isolate.platform.state(source),
-        ...(isolate.platform.identify === undefined
-          ? {}
-          : { identify: isolate.platform.identify.bind(isolate.platform) }),
-        actions: (source, identity) => isolate.engine.actionContext(source, identity),
-      });
+      const site = options.site(
+        siteParts(
+          deployment,
+          isolate.platform,
+          isolate.engine,
+          isolate.log.child({ part: "site" }),
+        ),
+      );
       return site(request);
     },
 

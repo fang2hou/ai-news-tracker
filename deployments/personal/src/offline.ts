@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { createEngine } from "@tracker/engine";
+import { createEngine, siteParts } from "@tracker/engine";
 import type { Deployment, Engine, GuardedFetch, Identity, Llm } from "@tracker/engine";
 import { manualClock } from "@tracker/engine/memory";
 import type { ManualClock } from "@tracker/engine/memory";
@@ -438,19 +438,7 @@ export function offlineRun(options: OfflineOptions = {}): OfflineRun {
     ...(options.identify === undefined ? {} : { identify: options.identify }),
   });
   const engine = createEngine(deployment, platform, options.log ? { log: options.log } : {});
-  const site = createSite({
-    store: platform.store,
-    locale: deployment.locale,
-    siteOrigin: deployment.siteOrigin,
-    clock,
-    timeZone: deployment.timeZone,
-    ...(options.log ? { logger: options.log } : {}),
-    sources: deployment.sources,
-    routes: deployment.routes,
-    state: (source) => platform.state(source),
-    ...(platform.identify === undefined ? {} : { identify: platform.identify.bind(platform) }),
-    actions: (source, identity) => engine.actionContext(source, identity),
-  });
+  const site = createSite(siteParts(deployment, platform, engine, options.log));
 
   const drain = async (): Promise<void> => {
     for (let round = 0; round < 1000; round += 1) {
