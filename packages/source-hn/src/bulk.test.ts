@@ -94,6 +94,7 @@ test("a hit that does not parse is left out; a failed request or a body that is 
             { ...good, objectID: "11", url: "javascript:alert(1)" },
             { ...good, objectID: "12", created_at_i: 1e13 },
             { ...good, objectID: "13", updated_at: "1969-12-31T23:59:59Z" },
+            { ...good, objectID: "9007199254740993" },
           ],
         },
       },

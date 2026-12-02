@@ -78,7 +78,9 @@ function retryAfterMs(body: unknown, header: string | null): number | null {
   const fromBody = field(body, "retry_after");
   const seconds =
     typeof fromBody === "number" ? fromBody : header === null ? Number.NaN : Number(header);
-  return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds * 1000) : null;
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  // A wait too long to count in milliseconds is still a long wait; the engine caps it.
+  return Math.min(Math.ceil(seconds * 1000), Number.MAX_SAFE_INTEGER);
 }
 
 // An answer that is not a success. The message was not created, whatever the body says, so a

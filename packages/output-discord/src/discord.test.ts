@@ -201,6 +201,12 @@ test("a 429 is retryable and carries Discord's delay", async () => {
   assert.equal(fromHeader.kind, "retryable");
   assert.equal(fromHeader.details?.["retryAfterMs"], 65_000);
 
+  const huge = await failure({
+    status: 429,
+    json: { message: "rate limited", retry_after: 1e306 },
+  });
+  assert.equal(huge.details?.["retryAfterMs"], Number.MAX_SAFE_INTEGER);
+
   const none = await failure({ status: 429 });
   assert.equal(none.kind, "retryable");
   assert.equal(none.details?.["retryAfterMs"], undefined);

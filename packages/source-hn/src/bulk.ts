@@ -53,7 +53,10 @@ export function scanUrl(floors: ScanFloors): string {
 
 const envelopeSchema = z.object({ hits: z.array(z.unknown()) });
 const hitSchema = z.object({
-  objectID: z.string().regex(/^[1-9]\d{0,15}$/u),
+  objectID: z
+    .string()
+    .regex(/^[1-9]\d{0,15}$/u)
+    .refine((id) => Number.isSafeInteger(Number(id))),
   title: z.string().trim().min(1),
   url: z.string().nullish(),
   points: z.int().nonnegative().nullish(),
