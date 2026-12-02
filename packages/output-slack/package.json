@@ -1,0 +1,14 @@
+{
+  "name": "@tracker/output-slack",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tracker/engine": "workspace:*",
+    "@tracker/kernel": "workspace:*",
+    "@tracker/locale": "workspace:*"
+  }
+}
