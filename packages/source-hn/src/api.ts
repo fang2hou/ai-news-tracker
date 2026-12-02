@@ -21,6 +21,9 @@ export function discussionUrl(id: number): string {
 }
 
 const itemId = z.int().positive();
+// The last second a JavaScript date can hold. A later posting time is a bad answer, and its
+// milliseconds, plus a row's retention, would leave the integers the state can store.
+export const postedAt = z.int().nonnegative().max(8_640_000_000_000);
 const envelopeSchema = z.object({
   id: itemId,
   type: z.string().optional(),
@@ -34,7 +37,7 @@ const storySchema = z.object({
   text: z.string().optional(),
   score: z.int().nonnegative().default(0),
   descendants: z.int().nonnegative().default(0),
-  time: z.int().nonnegative(),
+  time: postedAt,
 });
 const commentSchema = z.object({
   parent: itemId,

@@ -6,7 +6,7 @@ import { watchOrigin } from "../config.ts";
 import type { ChangelogConfig, GitHubWatch } from "../config.ts";
 import { proposeRelease, reviseRelease } from "../entries.ts";
 import type { Facts } from "../facts.ts";
-import { GitHubPause, createGitHubApi, requestsPerRun } from "./api.ts";
+import { GitHubPause, MAX_ETAG_LENGTH, createGitHubApi, requestsPerRun } from "./api.ts";
 import type { GitHubApi } from "./api.ts";
 import { collect } from "./collect.ts";
 import type { GitHubRelease } from "./collect.ts";
@@ -19,7 +19,7 @@ const HOUR_MS = 3_600_000;
 const MAX_KNOWN = 100;
 const MAX_TAGS = 20;
 
-const validator = z.string().min(1).max(512).nullable();
+const validator = z.string().min(1).max(MAX_ETAG_LENGTH).nullable();
 const repoStateSchema = z.strictObject({
   validators: z.strictObject({ releases: validator, tags: validator, file: validator }),
   tags: z.array(z.string()).max(MAX_TAGS),
@@ -128,6 +128,8 @@ async function pollRepo(
       .filter((tag) => tag.length <= 256)
       .slice(0, MAX_KNOWN),
   };
+  // Checked before it is written, so a row that would not read back is never stored.
+  parse(repoStateSchema, next, "GitHub repository state");
   const written = await ctx.state.put(PARTITION, watch.repo, next, {
     ifVersion: row?.version ?? 0,
   });
@@ -205,6 +207,7 @@ export async function pollGitHub(
   }
   if (next.until === null && api.pausedUntil !== null) next = { ...next, until: api.pausedUntil };
   if (next.until !== run.until || next.next !== run.next) {
+    parse(runStateSchema, next, "GitHub run state");
     await ctx.state.put(RUN_PARTITION, RUN_KEY, next);
   }
   return failures;

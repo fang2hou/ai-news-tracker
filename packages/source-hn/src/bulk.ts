@@ -2,6 +2,7 @@ import type { GuardedFetch } from "@tracker/engine";
 import { AppError, publicLink } from "@tracker/kernel";
 import { z } from "zod";
 
+import { postedAt } from "./api.ts";
 import type { Story } from "./api.ts";
 
 // The Algolia Hacker News search API: many stories, with their points and comments, in one
@@ -52,12 +53,15 @@ export function scanUrl(floors: ScanFloors): string {
 
 const envelopeSchema = z.object({ hits: z.array(z.unknown()) });
 const hitSchema = z.object({
-  objectID: z.string().regex(/^[1-9]\d{0,15}$/u),
+  objectID: z
+    .string()
+    .regex(/^[1-9]\d{0,15}$/u)
+    .refine((id) => Number.isSafeInteger(Number(id))),
   title: z.string().trim().min(1),
   url: z.string().nullish(),
   points: z.int().nonnegative().nullish(),
   num_comments: z.int().nonnegative().nullish(),
-  created_at_i: z.int().nonnegative(),
+  created_at_i: postedAt,
   updated_at: z.iso.datetime({ offset: true }),
 });
 
@@ -126,7 +130,8 @@ export async function bulkStories(
     const hit = hitSchema.safeParse(raw);
     if (!hit.success) continue;
     const story = toStory(hit.data);
-    if (Number.isFinite(story.updatedAt)) stories.set(story.id, story);
+    // A sample is stamped with this time, and the state holds no time before 1970.
+    if (Number.isFinite(story.updatedAt) && story.updatedAt >= 0) stories.set(story.id, story);
   }
   return stories;
 }

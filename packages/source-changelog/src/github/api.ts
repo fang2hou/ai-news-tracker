@@ -10,6 +10,14 @@ const MAX_BYTES = 16 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 const DEFAULT_PAUSE_MS = 15 * 60_000;
 const MIN_PAUSE_MS = 60_000;
+// GitHub's rate limits reset within the hour, so a longer pause is a bad header: asking again
+// after an hour costs one request.
+const MAX_PAUSE_MS = 60 * 60_000;
+// Longer than any ETag GitHub sends; the repository state keeps nothing longer.
+export const MAX_ETAG_LENGTH = 512;
+// An entity tag (RFC 9110): quoted, optionally weak. `*` is not one, and sent back as
+// `if-none-match` it would match every version.
+const ENTITY_TAG = /^(?:W\/)?"[\x21\x23-\x7e\x80-\xff]*"$/u;
 const HOURLY_LIMIT = { anonymous: 60, token: 5000 } as const;
 const MAX_REQUESTS_PER_RUN = 300;
 
@@ -74,16 +82,38 @@ function header(response: Response, name: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+// Digits, not a word such as `Infinity`: only a number written out can overflow.
+const DECIMAL = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/iu;
+
+// A time header too large for a number still asks for a long pause, which the cap bounds. One
+// that overflows below zero, or is not a number written out, says nothing, so the next header
+// decides.
+function timeHeader(response: Response, name: string): number | null {
+  const value = response.headers.get(name);
+  if (value === null || !DECIMAL.test(value)) return null;
+  const parsed = Number(value);
+  return parsed === Number.NEGATIVE_INFINITY ? null : parsed;
+}
+
 function pauseUntil(response: Response, now: number): number {
-  const retryAfter = header(response, "retry-after");
-  const reset = header(response, "x-ratelimit-reset");
+  const retryAfter = timeHeader(response, "retry-after");
+  const reset = timeHeader(response, "x-ratelimit-reset");
+  // Whole milliseconds within bounds, so the stored run state always reads back. A delay is
+  // rounded before it is added: the epoch has no room left for its fraction.
   const until =
     retryAfter !== null
-      ? now + retryAfter * 1000
+      ? now + Math.ceil(retryAfter * 1000)
       : reset !== null
-        ? reset * 1000
+        ? Math.ceil(reset * 1000)
         : now + DEFAULT_PAUSE_MS;
-  return Math.max(until, now + MIN_PAUSE_MS);
+  return Math.min(Math.max(until, now + MIN_PAUSE_MS), now + MAX_PAUSE_MS);
+}
+
+// An ETag that is not an entity tag, or that the state cannot keep, is no ETag: the next request
+// asks unconditionally.
+function etagOf(response: Response): string | null {
+  const etag = response.headers.get("etag");
+  return etag !== null && etag.length <= MAX_ETAG_LENGTH && ENTITY_TAG.test(etag) ? etag : null;
 }
 
 // GitHub signals a primary limit with 403 or 429 and `x-ratelimit-remaining: 0`, and a
@@ -141,7 +171,8 @@ export function createGitHubApi(
         "x-github-api-version": API_VERSION,
       };
       if (options.token !== null) headers["authorization"] = `Bearer ${options.token}`;
-      if (etag !== null) headers["if-none-match"] = etag;
+      // A row stored before ETags were checked may hold one that is not an entity tag.
+      if (etag !== null && ENTITY_TAG.test(etag)) headers["if-none-match"] = etag;
       const response = await ctx.fetch(`${API}/repos/${repo}/${path}`, {
         headers,
         timeoutMs: TIMEOUT_MS,
@@ -160,7 +191,7 @@ export function createGitHubApi(
       if (response.status === 304) return { status: 304 };
       if (response.status === 404) return { status: 404 };
       if (response.status !== 200) throw statusError(repo, response.status);
-      return { status: 200, etag: response.headers.get("etag"), body: await response.text() };
+      return { status: 200, etag: etagOf(response), body: await response.text() };
     },
   };
 }

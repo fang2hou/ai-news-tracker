@@ -49,6 +49,7 @@ function fakeGitHub() {
   const calls: Call[] = [];
   let version = 0;
   let limitedUntil: number | null = null;
+  let limitedWith: Record<string, string> | null = null;
   let remaining = 4999;
   const rateHeaders = () => ({
     "x-ratelimit-limit": "5000",
@@ -57,6 +58,12 @@ function fakeGitHub() {
   });
   const fetch: GuardedFetch = async (target, init) => {
     calls.push({ url: target, init });
+    if (limitedWith !== null && target.startsWith(API)) {
+      return new Response('{"message":"You have exceeded a secondary rate limit."}', {
+        status: 429,
+        headers: limitedWith,
+      });
+    }
     if (limitedUntil !== null && target.startsWith(API)) {
       return new Response('{"message":"API rate limit exceeded for 203.0.113.7."}', {
         status: 403,
@@ -71,7 +78,8 @@ function fakeGitHub() {
     if (resource === undefined) {
       return new Response(fixture("not-found.json"), { status: 404, headers: rateHeaders() });
     }
-    if (init?.headers?.["if-none-match"] === resource.etag) {
+    const ifNoneMatch = init?.headers?.["if-none-match"];
+    if (ifNoneMatch === resource.etag || ifNoneMatch === "*") {
       return new Response(null, {
         status: 304,
         headers: { ...rateHeaders(), etag: resource.etag },
@@ -85,17 +93,20 @@ function fakeGitHub() {
   return {
     fetch,
     calls,
-    set(target: string, body: string | object) {
+    set(target: string, body: string | object, etag?: string) {
       const text = typeof body === "string" ? body : JSON.stringify(body);
       if (resources.get(target)?.body === text) return;
       version += 1;
-      resources.set(target, { body: text, etag: `W/"v${version}"` });
+      resources.set(target, { body: text, etag: etag ?? `W/"v${version}"` });
     },
     remove(target: string) {
       resources.delete(target);
     },
     limit(until: number | null) {
       limitedUntil = until;
+    },
+    limitWith(headers: Record<string, string> | null) {
+      limitedWith = headers;
     },
     setRemaining(value: number) {
       remaining = value;
@@ -340,7 +351,7 @@ test("a rate limit pauses GitHub until it resets, without failing, while pages c
   });
   h.gh.set(PAGE, "**1.0.0**\n\nNovember 25, 2026\n\nFirst.\n");
   for (const repo of repos) h.gh.set(url.releases(repo), [release("v1.0.0", START - HOUR)]);
-  const reset = START + 2 * HOUR;
+  const reset = START + 0.75 * HOUR;
   h.gh.limit(reset);
   await h.poll();
   assert.deepEqual(h.created(), ["page/tool/1.0.0"]);
@@ -352,12 +363,12 @@ test("a rate limit pauses GitHub until it resets, without failing, while pages c
 
   h.gh.limit(null);
   const before = h.gh.calls.length;
-  h.clock.advance(HOUR);
+  h.clock.advance(0.5 * HOUR);
   await h.poll();
   assert.equal(h.gh.calls.length - before, 1, "only the page is fetched while GitHub is paused");
   assert.ok(h.events().includes("github.paused"));
 
-  h.clock.advance(HOUR);
+  h.clock.advance(0.5 * HOUR);
   await h.poll();
   assert.deepEqual(h.created(), [
     "page/tool/1.0.0",
@@ -377,6 +388,99 @@ test("the remaining allowance falling below a quarter pauses GitHub after this a
     until: START + HOUR,
     next: "acme/two",
   });
+});
+
+test("a pause GitHub asks for is stored as whole milliseconds within an hour, and lifts", async () => {
+  const MINUTE = 60_000;
+  for (const [headers, until] of [
+    [{ "retry-after": "100.0005" }, START + 100_001],
+    [{ "retry-after": "100.0000001" }, START + 100_001],
+    [{ "retry-after": "1e13" }, START + HOUR],
+    [{ "retry-after": "1e309" }, START + HOUR],
+    [{ "x-ratelimit-reset": "1e309" }, START + HOUR],
+    [
+      { "retry-after": "-1e309", "x-ratelimit-reset": String((START + 30 * MINUTE) / 1000) },
+      START + 30 * MINUTE,
+    ],
+    [{ "retry-after": "-1e309" }, START + 15 * MINUTE],
+    [
+      { "retry-after": "Infinity", "x-ratelimit-reset": String((START + 2 * MINUTE) / 1000) },
+      START + 2 * MINUTE,
+    ],
+    [{ "retry-after": "-5" }, START + MINUTE],
+    [
+      { "x-ratelimit-reset": String((START + 30 * MINUTE) / 1000 + 0.25) },
+      START + 30 * MINUTE + 250,
+    ],
+    [{ "x-ratelimit-reset": "1e306" }, START + HOUR],
+  ] as const) {
+    const h = harness({ watch: [github("acme/one")] });
+    h.gh.set(url.releases("acme/one"), [release("v1.0.0", START)]);
+    h.gh.limitWith(headers);
+    await h.poll();
+    assert.deepEqual((await h.state.get("github-run", "run"))?.value, {
+      until,
+      next: "acme/one",
+    });
+
+    h.gh.limitWith(null);
+    h.clock.advance(HOUR);
+    await h.poll();
+    assert.deepEqual(h.created(), ["github/acme/one/v1.0.0"], JSON.stringify(headers));
+  }
+});
+
+test("an ETag the repository state cannot hold is dropped, and the repository is still polled", async () => {
+  for (const etag of ["", "*", "v1", `"${"x".repeat(600)}"`]) {
+    const h = harness({ watch: [github("acme/one")] });
+    h.gh.set(url.releases("acme/one"), [release("v1.0.0", START)], etag);
+    await h.poll();
+    const stored = (await h.state.get("github", "acme/one"))?.value as {
+      validators: Record<string, unknown>;
+    };
+    assert.equal(stored.validators["releases"], null);
+
+    h.gh.set(
+      url.releases("acme/one"),
+      [release("v1.1.0", START + HOUR), release("v1.0.0", START)],
+      etag,
+    );
+    h.clock.advance(HOUR);
+    await h.poll();
+    assert.deepEqual(h.created(), ["github/acme/one/v1.0.0", "github/acme/one/v1.1.0"]);
+  }
+});
+
+test("a stored ETag that is not an entity tag is not sent back, so the repository is read again", async () => {
+  for (const bad of ["*", "v1", 'W/"open']) {
+    const h = harness({ watch: [github("acme/one")] });
+    h.gh.set(url.releases("acme/one"), [release("v1.0.0", START)]);
+    await h.poll();
+    const row = await h.state.get("github", "acme/one");
+    const stored = row?.value as { validators: Record<string, unknown> };
+    await h.state.put(
+      "github",
+      "acme/one",
+      { ...stored, validators: { ...stored.validators, releases: bad } },
+      { ifVersion: row?.version ?? 0 },
+    );
+
+    h.gh.set(
+      url.releases("acme/one"),
+      [release("v1.1.0", START + HOUR), release("v1.0.0", START)],
+      'W/"fresh"',
+    );
+    h.clock.advance(HOUR);
+    const before = h.gh.calls.length;
+    await h.poll();
+    const asked = h.gh.calls.slice(before).find((call) => call.url === url.releases("acme/one"));
+    assert.equal(asked?.init?.headers?.["if-none-match"], undefined, bad);
+    assert.deepEqual(h.created(), ["github/acme/one/v1.0.0", "github/acme/one/v1.1.0"]);
+    const next = (await h.state.get("github", "acme/one"))?.value as {
+      validators: Record<string, unknown>;
+    };
+    assert.equal(next.validators["releases"], 'W/"fresh"');
+  }
 });
 
 test("each run spends only its share of requests, and the next run starts where it stopped", async () => {
