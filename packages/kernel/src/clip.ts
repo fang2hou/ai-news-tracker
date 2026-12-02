@@ -41,6 +41,8 @@ export function clipTokens(
     count = index + 1;
     if (MARK.test(token)) cut = { count, used };
   }
+  // A space right after the last token that fits makes the end of what fits a clean break.
+  if (SPACE.test(tokens[count] ?? "")) cut = { count, used };
   if (cut.count > 0 && cut.used * 2 >= used) count = cut.count;
   while (count > 0 && DANGLING.test(tokens[count - 1] ?? "")) count--;
   if (count === 0) return { count: 0, ellipsis: false };

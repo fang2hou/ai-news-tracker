@@ -41,3 +41,8 @@ test("tokens stay whole and the measure decides their size", () => {
     },
   );
 });
+
+test("a space right after the last token that fits is a clean break", () => {
+  assert.equal(cut("Hooks run in parallel now", 22), "Hooks run in parallel…");
+  assert.equal(cut("钩子并行运行 缓存共享", 8), "钩子并行运行…");
+});

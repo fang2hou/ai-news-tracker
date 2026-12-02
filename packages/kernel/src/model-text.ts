@@ -172,6 +172,11 @@ function codePoints(text: string): number {
 // that does not was cut short: by a provider's length bound, or by the model losing its place.
 const COMPLETE = /[.!?。！？…]["'”’」』）)\]]*$/u;
 
+// A period after a title, an initial or a Latin abbreviation does not end a sentence, though
+// the segmenter breaks there when a capital follows: "Dr. Smith" is one sentence.
+const ABBREVIATION =
+  /(?:^|[\s("“'‘])(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|Mt|vs|e\.g|i\.e|cf|[A-Z])\.\s*$/u;
+
 const sentenceSegmenters = new Map<string, Intl.Segmenter>();
 const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
 
@@ -192,7 +197,7 @@ function sentences(text: string, locale: string): string[] {
   let start = 0;
   for (const { index, segment } of segmenter.segment(text)) {
     const end = index + segment.length;
-    if (end < text.length && inSpan(end)) continue;
+    if (end < text.length && (inSpan(end) || ABBREVIATION.test(text.slice(start, end)))) continue;
     out.push(text.slice(start, end));
     start = end;
   }
@@ -220,7 +225,8 @@ function tokens(text: string): string[] {
  * runs long loses its last sentences rather than ending mid-clause. A balanced code span is never
  * split. When even the first sentence is longer than `limit`, a complete one is kept whole, since
  * it reads better than a cut one; one with no end of its own (a fragment a length bound cut off)
- * is cut at its last space or clause mark within `limit` and ends with an ellipsis.
+ * is cut at its last space or clause mark within `limit` and ends with an ellipsis. A period
+ * after a title or an initial ("Dr. Smith") does not end a sentence.
  */
 export function fitSentences(text: string, limit: number, locale: string): string {
   if (codePoints(text) <= limit) return text;
@@ -233,10 +239,12 @@ export function fitSentences(text: string, limit: number, locale: string): strin
   }
   if (kept.trim() !== "") return kept.trim();
   const first = (all[0] ?? text).trim();
-  if (COMPLETE.test(first)) return first;
+  if (COMPLETE.test(first) && !ABBREVIATION.test(first)) return first;
   const parts = tokens(first);
   const clip = clipTokens(parts, limit, codePoints);
-  if (clip.count === 0) return first;
+  // Only a code span longer than `limit` can leave nothing that fits: keep the command whole,
+  // and drop the unfinished words after it.
+  if (clip.count === 0) return `${parts[0] ?? ""}${ELLIPSIS}`;
   const cut = parts.slice(0, clip.count).join("");
   return clip.ellipsis ? `${cut}${ELLIPSIS}` : cut;
 }

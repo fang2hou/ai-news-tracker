@@ -297,8 +297,9 @@ test("prose past its length keeps whole sentences, and a fragment cut short ends
   const text = block.items[0]?.text ?? "";
   assert.ok(Array.from(point).length > PROSE_LIMITS.point);
   assert.ok(Array.from(text).length <= PROSE_LIMITS.point, text);
-  assert.ok(point.startsWith(text.slice(0, -1)) && `${text.slice(0, -1)}、…`.endsWith("、…"), text);
-  assert.ok(text.endsWith("…") && !text.endsWith("、…"), text);
+  // The fragment has no end of its own, so it is cut at its last clause mark within the limit.
+  const clause = "さらに週に一度は見逃しの記録を全員で振り返る時間を設け";
+  assert.equal(text, `${point.slice(0, point.indexOf(clause) + clause.length)}…`);
 });
 
 test("model errors pass through for the engine to retry", async () => {

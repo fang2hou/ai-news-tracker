@@ -170,3 +170,35 @@ test("fitSentences counts code points, as a zod string bound does", () => {
   assert.equal(fitSentences(text, 16, "en"), text);
   assert.equal(fitSentences("🚀🚀🚀 ships. More!!", 16, "en"), "🚀🚀🚀 ships.");
 });
+
+test("fitSentences keeps a code span longer than the limit whole and drops the unfinished words after it", () => {
+  const command =
+    "`pnpm --dir deployments/personal exec wrangler d1 execute ai-news-tracker --remote --command select`";
+  assert.equal(
+    fitSentences(
+      `${command} now fails on the first run and has to be run again with the`,
+      60,
+      "en",
+    ),
+    `${command}…`,
+  );
+});
+
+test("fitSentences does not end a sentence at a title or an initial", () => {
+  assert.equal(
+    fitSentences("He met Dr. Smith. Then more words follow here, many of them.", 12, "en"),
+    "He met Dr. Smith.",
+  );
+  assert.equal(
+    fitSentences(
+      "The review was led by Dr. Smith, who ran the agent on every pull request for six weeks and",
+      40,
+      "en",
+    ),
+    "The review was led by Dr. Smith, who…",
+  );
+  assert.equal(
+    fitSentences("It was run by J. Doe on all repositories. Then more.", 30, "en"),
+    "It was run by J. Doe on all repositories.",
+  );
+});
