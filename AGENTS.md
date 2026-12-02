@@ -1,71 +1,89 @@
 # Agent guide
 
-`ARCHITECTURE.md` is the agreed design. Read it before changing a contract, and report a conflict with it instead of resolving it silently.
-
-## Where things go
-
-| Path | Holds |
-| --- | --- |
-| `packages/kernel` | Errors, boundary parsing, hashing, clock, logger. Imports no workspace package. |
-| `packages/editorial` | The editorial rubric and the readers' profile that more than one source judges by: anchor text, score schema, the derived relevance and importance. Imports no workspace package. |
-| `packages/engine` | Vocabulary, zod schemas for everything stored or queued, source, output and platform contracts, pure policy helpers. |
-| `packages/source-<id>` | One source: everything specific to one upstream. |
-| `packages/output-<id>` | One notification channel adapter. |
-| `packages/llm`, `locale`, `ui`, `site` | Model client, locale packs, shared components, reader pages. |
-| `platforms/<name>` | One infrastructure adapter, named `@tracker/platform-<name>`. |
-| `deployments/<name>` | One composition file, named `@tracker/deployment-<name>`. |
-| `tooling/` | Scripts behind the mise tasks, and the import boundary fixtures. |
-
-Every package is `@tracker/<directory name>` (with the `platform-` or `deployment-` prefix outside `packages/`) and has:
-
-- `package.json`: `"private": true`, `"type": "module"`, `"exports": { ".": "./src/index.ts" }`, workspace dependencies as `workspace:*`, third-party versions as `catalog:` (pinned once in `pnpm-workspace.yaml`).
-- `tsconfig.json`: `{ "extends": "../../tsconfig.base.json", "include": ["src"] }`.
-  A deployment that runs as a Worker excludes its Worker module (`src/worker.ts`) there and typechecks it alone in `tsconfig.worker.json` against the official Workers types, through a `typecheck:worker` script that `mise run check` runs.
-- `src/`: code, with each test beside it as `<name>.test.ts`.
-
-Every source package has the same files in `src/`: `index.ts` (factory), `config.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, `poll.ts` when it polls, optional `pages/` and `actions/`, an optional `offline.ts` with the source's offline stand-ins, plus `fixtures/` and a `README.md` at the package root.
-
-## Dependency rule
-
-| Package | May import |
-| --- | --- |
-| `kernel`, `editorial` | nothing |
-| `engine` | `kernel` |
-| `llm`, `locale`, `ui` | `kernel`, `engine` |
-| `source-*` | `kernel`, `engine`, `llm`, `locale`, `ui`, `editorial` |
-| `output-*` | `kernel`, `engine`, `locale` |
-| `site` | `kernel`, `engine`, `locale`, `ui` |
-| `platforms/*` | `kernel`, `engine` |
-| `deployments/*` | anything |
-
-Lint enforces the table from directory names, so a new `packages/source-x` is covered with no rule edit. A package under `packages/` with a name the table does not list may import no workspace package until the table and `.oxlintrc.json` say otherwise. Relative imports stay inside their own package. `tooling/boundary-fixtures` holds imports that must fail lint and imports that must pass; `mise run boundaries` checks both.
+AI News Tracker Next judges AI tooling news from several sources and publishes it to a reader site and chat channels. Read [ARCHITECTURE.md](ARCHITECTURE.md) at the start of a session; it links to the detailed contracts and design in `docs/`. Report any conflict with them instead of resolving it silently.
 
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `mise install && pnpm install` | Set up the toolchain and dependencies. |
-| `mise run check` | Format check, lint (type-aware), import boundary fixtures, typecheck. |
-| `mise run test` | All tests. `mise run test packages/engine` runs one package. |
+| `mise run test packages/engine` | Tests of one package (any directory under `packages/`, `platforms/` or `deployments/`). |
+| `mise run test` | All tests. |
+| `mise run lint` | Lint only (type-aware). |
+| `mise run typecheck` | Typecheck only. |
+| `mise run boundaries` | Import boundary fixtures only. |
 | `mise run fix` | Apply lint fixes and format. |
+| `mise run serve` | Serve the personal deployment's reader site locally and offline. |
+| `mise run check` | Format check, lint, import boundaries, typecheck. Run before every commit. |
 
-Root tooling discovers packages by glob. Adding a package changes no root file except `pnpm-lock.yaml`.
+Use `pnpm`, never `npm` or `npx`, and never eslint, prettier or biome. Call Wrangler as `pnpm --dir deployments/personal exec wrangler`; `pnpm --dir deployments/personal exec wrangler deploy --dry-run --outdir "$TMPDIR/worker"` bundles the Worker as CI does.
 
-## Code
+## Engineering Standards
 
-- TypeScript runs directly on Node: erasable syntax only (no enums, namespaces or parameter properties), relative imports end in `.ts`.
-- Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`. Throw `AppError` with a code from `ERROR_KINDS`; the code fixes the kind (`retryable`, `permanent`, `ambiguous`).
-- Log through the `Logger` you are given, never `console`.
-- Tests use `node:test`. They run with no network, no child processes, no reads outside the repository, and writes only under `os.tmpdir()`. Each package's test files share one process.
+This project follows the shared engineering guidelines: <https://github.com/fang2hou/ai-coding-guidelines/blob/main/PORTAL.md>. Follow the portal's reading recipe for your task before starting. This file and the repository's documents take precedence over the guidelines and remembered summaries.
+
+Project-specific overrides:
+
+- No `prek` hooks and no Cocogitto: `mise run check`, CI and the cross-family review are the gates, and the review checks the pull request title.
+- `mise run test` does not depend on `mise run check`; run both.
+
+## Directory Layout
+
+| Path | Holds |
+| --- | --- |
+| `packages/kernel` | Errors, boundary parsing, hashing, clock, logger. |
+| `packages/editorial` | The editorial rubric and readers' profile shared by sources: anchor text, score schema, derived relevance and importance. |
+| `packages/engine` | Vocabulary, zod schemas for everything stored or queued, source, output and platform contracts, pure policy helpers. |
+| `packages/source-<id>` | One source: everything specific to one upstream. |
+| `packages/output-<id>` | One notification channel adapter. |
+| `packages/llm`, `locale`, `ui`, `site` | Model client, locale packs, shared components and static files, reader pages. |
+| `platforms/<name>` | One infrastructure adapter, named `@tracker/platform-<name>`. |
+| `deployments/<name>` | One composition, named `@tracker/deployment-<name>`. |
+| `tooling/` | Scripts behind the mise tasks, and the import boundary fixtures. |
+
+## Boundaries
+
+Always:
+
+- Run `git config user.email` before the first commit and stop if it is not the personal address configured for this repository.
+- Keep imports within the [dependency rule](ARCHITECTURE.md#dependency-rule); `mise run check` enforces it. An unlisted package under `packages/` may not import any workspace package until you add it to both that table and `.oxlintrc.json`.
+- Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`, and throw `AppError` with a code from `ERROR_KINDS`.
+- Keep tests offline: no network, no child processes, no reads outside the repository, writes only under `os.tmpdir()`. `mise run test` enforces this with Node's permission model.
+- Land every change through a pull request ([CONTRIBUTING.md](CONTRIBUTING.md)): get green CI and a blind review from another model family or harness, squash-merge with `gh pr merge --squash --author-email "$(git config user.email)"`, and verify the commit's author email on `main`.
+
+Never:
+
+- Run `wrangler deploy`, `wrangler versions upload` or `wrangler secret` yourself, or read, print or store a secret value. Production changes only through CI: on merge to `main`, or on a manual workflow run with `mode=deploy` on `main`, which is **☁ OWNER CONFIRMS**.
+- Add a company name, an internal host, or any email address other than this repository's git identity.
+- Add co-author or contributor lines to commits.
+- Add what nothing uses yet: no plugin loader, registry, workflow engine or empty package.
+
+Ask the owner first:
+
+- Any step marked **☁ OWNER CONFIRMS** in a runbook, including one carried out by merging a pull request: it deletes or changes Cloudflare resources, production data, secrets, the schedule or repository settings.
+- Merging a pull request that adds a database migration in `platforms/cloudflare` (the merge deploys it, and migrations never roll back), or that removes a source or its route from a deployment.
+- Changing the dependency rule or an invariant in [ARCHITECTURE.md](ARCHITECTURE.md#invariants).
+
+## Language Policy
+
+| Item | Value |
+| --- | --- |
+| Conversation | Follows the user. |
+| Code, comments, logs, errors, commits, repository documents | English. |
+| Reader-facing text | One locale per deployment, from a locale pack (`zh-CN`, `ja`, `en`), a source's own term table, or verbatim source content. The `personal` deployment is `zh-CN`. |
+| Model output | Written in the deployment's locale. |
+
+Do not infer the UI locale from the conversation language.
+
+## Project Conventions
+
+- Every package is named `@tracker/<directory name>` (prefixed with `platform-` or `deployment-` outside `packages/`) and follows the `package.json`, `tsconfig.json` and `src/` layout in [DEVELOPMENT.md](DEVELOPMENT.md#adding-a-package). Root tooling discovers packages by glob, so adding one changes no root file except `pnpm-lock.yaml`.
+- A Worker deployment typechecks `src/worker.ts` alone in `tsconfig.worker.json` through a `typecheck:worker` script.
+- Every source package has the same files in `src/`: `index.ts` (factory), `config.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, `poll.ts` when it polls, optional `pages/` and `actions/`, an optional `offline.ts` with its offline stand-ins, plus `fixtures/` and a `README.md` at the package root.
+- Keep relative imports inside their own package, ending in `.ts`.
+- Log through the `Logger` you are given.
+- Tests use `node:test`, sit beside their code as `<name>.test.ts`, and share one process per package.
 - Comments are sparse: only the why at non-obvious logic. Configuration files carry no comments.
-- Do not add what nothing uses yet: no plugin loader, registry, workflow engine or empty package.
-- Tools: mise, pnpm, oxlint, oxfmt, `node --test`. Never eslint, prettier or biome.
+- These rules are for `fang2hou/ai-news-tracker-next` (the `origin` remote). A copy of this tree keeps its own rules file for its identity, content, pull requests and deployments.
 
-## Rules
-
-These rules govern the repository `fang2hou/ai-news-tracker-next` itself: its commits, pull requests and content. The `origin` remote tells which repository a checkout is. A repository that builds on a copy of this tree keeps its own rules file for its own identity, content, pull requests and deployments; nothing in it relaxes a rule below for a change made here. The sections above (layout, dependency rule, commands, code) describe the shared code wherever it lives.
-
-- **Public sources only.** No company names, internal hosts, or any email address other than the identity in this repository's git config.
-- **Identity.** Run `git config user.email` before the first commit and stop if it is not the personal address configured for this repository. No co-author or contributor lines.
-- **Pull requests.** Every change goes through one, with a Conventional Commits title in English. Own it until its checks are green, squash-merge it with `gh pr merge --squash --author-email "$(git config user.email)"`, then check the author email of the resulting commit on `main`.
-- **No side effects.** No deploys, no cloud resources, no secrets, and no network in tests.
+Depth: [DEVELOPMENT.md](DEVELOPMENT.md) for workflow and toolchain, [CONTRIBUTING.md](CONTRIBUTING.md) for pull requests and review, [ARCHITECTURE.md](ARCHITECTURE.md) for the design and invariants, [docs/](docs/) for contracts, design and capability status, and each package's `README.md` for its own behavior.

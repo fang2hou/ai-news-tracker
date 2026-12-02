@@ -16,7 +16,7 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 | `src/demo.ts`, `src/demo.test.ts` | The demo content for `mise run serve`, written straight into the memory stores in the chosen locale. It holds the design's strings, a hero, the watched-tools panel, rows with a pulse, a figure and neither, a second page, the trend board, and deliveries that were sent, are waiting or were skipped below the route's floor. The test renders every page from it in all three locales. |
 | `public/` | This deployment's own static assets: a file at `public/<path>` is served at `/<path>`, before the Worker runs. `public/_headers` gives every static asset, shared ones included, the security headers and their caching; it is not served. `mise run serve` serves the same files with the same headers (`src/static.ts`). |
 | `src/build-assets.ts`, `out/public/` | Wrangler serves one directory, so its build step (`build.command` in `wrangler.jsonc`) copies `public/` and `@tracker/ui`'s `public/` (the app icon and the fonts) into `out/public/`, the `assets.directory`. A path in both is an error. `out/` is generated and ignored by git. |
-| `public/assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.png`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.png`.. `claude.svg` and `ycombinator.svg` stay for entries stored before the PNGs; nothing new names them. |
+| `public/assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.png`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.png`. `claude.svg` and `ycombinator.svg` stay for entries stored before the PNGs; nothing new names them. |
 | `src/static.test.ts` | Checks that every source icon the composition names exists, that the app icon and the fonts come from `@tracker/ui`, that the build step copies exactly the assets, that each asset gets the security headers from exactly one `_headers` rule, and that the local run serves nothing outside the asset roots. |
 | `../../.github/workflows/ci.yml` | Verifies every pull request and push with no Cloudflare credentials, deploys `main`, and uploads a preview version only when run by hand: see [Continuous deployment](#continuous-deployment). |
 
@@ -211,13 +211,13 @@ rm -rf dist
 - `Total Upload` is around 2.3 MiB, or 0.5 MiB gzipped.
 - The binding table lists `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE`, `DB` (`ai-news-tracker`), `BLOBS` (`ai-news-tracker-blobs`), `PAUSE_AI` and `PAUSE_NOTIFICATIONS`.
 - The command ends with `--dry-run: exiting now.`
-- It first prints `[custom build] Assembled 486 static files in …/out/public/`.
+- It first prints `[custom build] Assembled <n> static files in …/out/public/`.
 
 CI runs the same bundle on every pull request, with no Cloudflare credentials.
 
 ### 7. Deploy (CI, on merge to `main`)
 
-Merging to `main` is the deploy: the `Deploy to Cloudflare` job runs `wrangler deploy` once `Verify` passes and the commit is still the head of `main`. Merge only with the owner's agreement, using `gh pr merge --squash --author-email "$(git config user.email)"`. To deploy `main` again without a change, start a new run: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**); rerunning an older run fails on purpose.
+Merging to `main` is the deploy: the `Deploy to Cloudflare` job runs `wrangler deploy` once `Verify` passes and the commit is still the head of `main`. Merge as [CONTRIBUTING.md](../../CONTRIBUTING.md) describes, with `gh pr merge --squash --author-email "$(git config user.email)"`; a pull request that adds a database migration, or removes a source or its route, needs the owner's agreement first. To deploy `main` again without a change, start a new run: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**); rerunning an older run fails on purpose.
 
 **Success looks like:** in the job's log,
 - the same bindings as step 6;
@@ -434,10 +434,10 @@ jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == 
 
 2. **The trend page fills.**
    - `curl -s -o /dev/null -w '%{http_code}\n' "$SITE/s/hn/trend?all=1"` prints `200`. Without `?all=1` the page shows only the first 8 stories of the board.
-   - `curl -s "$SITE/s/hn/trend?all=1" | grep -o '<td data-label="排名"' | wc -l` prints `30`: one rank cell per story on the board. The rank column is only in the board's table.
+   - `curl -s "$SITE/s/hn/trend?all=1" | grep -o '<td data-label="排名"' | wc -l` prints `30` plus one per story in the section below the board: both tables have the rank column, where a story that left the board shows when it left.
    - `curl -s "$SITE/s/hn/trend?all=1" | grep -o 'role="img"' | wc -l` counts the heat lines: at least `30`, one per board story, plus one per story in the section below the board. A story's first poll already gives it one point, so a story new to the board shows a dot with the sentence `热度 …，目前只有一次记录` (in the image's label); `暂无热度变化记录` appears only for a story with no point at all, which a healthy poll does not leave. After the first hour, the lines show how each story's heat moved.
    - The page's "数据更新于 X分钟前" shows at most ten minutes, and it shows no stale-board notice.
-   - Once a published story leaves the front page, the page gains the section `已离开首页的帖子` below the board.
+   - Once a published story leaves the front page, the page gains the section `已离开首页的话题` below the board.
 3. **The title-screen calls succeed.**
    - `grep -c 'hn.relevance.judged' $TAIL` is at least `1`.
    - `grep -c 'hn.relevance.failed' $TAIL` prints `0`.
@@ -497,7 +497,7 @@ jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == 
    - **The pages render.** Each of `/`, `/?source=hn`, `/?source=changelog`, `/s/hn/trend`, `/s/hn/trend?all=1`, `/status` and one entry page (`/e/<id>` from the timeline) prints `200`, with `curl -s -o /dev/null -w '%{http_code}\n' "$SITE<path>"`. The timeline shows a hero once any entry with a tier is listed today or a tier-3 entry in the last 24 hours, and the watched-tools panel once a watched tool has shipped a versioned release since the deploy (the panel's state starts empty).
    - **Icons and fonts load.** Open the timeline and the trend page in Chrome, at full width and at 390 px wide (DevTools device toolbar). Every origin shows its icon on a white tile; an origin without an icon shows the plain tile, never a broken image. In DevTools › Network, filtered to Font, only `outfit-*.woff2` loads, from the Worker's own origin, and nothing loads from another host.
    - **No Content Security Policy violations.** With the DevTools console open, load each page above and scroll to the bottom. The console shows no `Refused to …` message. The Network panel shows the stylesheet and the script loading from `/assets/site.<hash>.css` and `.js` with status `200`.
-   - **Motion and reduced motion.** On the timeline the gold hero slides in from the left and the dark panel from the right, once. Lines below the fold draw when they scroll into view. With DevTools › Rendering › Emulate CSS `prefers-reduced-motion: reduce`, a reload shows every line and shape in place with no motion.
+   - **Motion and reduced motion.** On the first load of the timeline the hero and the side panel rise 4 px into place, once, in 180 ms. A filter change keeps them still: the list cross-fades and only the chosen filter's dark background slides sideways. Lines below the fold draw when they scroll into view. With DevTools › Rendering › Emulate CSS `prefers-reduced-motion: reduce`, a reload shows every line and shape in place with no motion.
 
 ### Turning Hacker News off
 
@@ -521,7 +521,7 @@ The `submissions` source (`@tracker/source-submissions`) and its route are part 
 
 - **The source.** It does not poll: entries arrive when someone submits a link.
   - **Reading.** Each submission is read once: one page request through the guarded fetch (1 MiB, 10 s), or one FxTwitter request for an X post, and one `deep` call.
-  - **Publishing.** A submission with an importance of 3 or more is published and planned on the route. Anything else is declined with its reasons, and is still readable on the page.
+  - **Publishing.** A submission is published and planned on the route when the model does not rate it unrelated to the readers (a `fit` of 0) and its importance is 3 or more. An unrelated submission is declined whatever its importance; anything else below 3 is declined too, with its reasons, and stays readable on the page.
 - **The route**, `submissions>news`. It takes every tier, sends 10 minutes apart, holds during quiet hours (23:00–07:00 Tokyo) and expires after 24 hours (the predecessor's submission expiry). It is **live**.
 - **The site.**
   - **The page.** `/s/submissions/` (navigation 投稿) shows the form, the criteria, the recent submissions with their review cards, and the MCP panel.
@@ -650,7 +650,7 @@ What the configuration relies on:
 - One Worker with every binding at the top level, and no `env` block: `wrangler deploy` and `wrangler versions upload` take no `--env`.
 - `preview_urls: true` gives each uploaded version a Preview URL, and `--preview-alias b-<branch>-<hash>` a stable one per branch (an alias starts with a lowercase letter, and with the Worker's name stays within 63 characters: at most 46 plus `-ai-news-tracker`). Preview URLs are served only on `workers.dev`, so `workers_dev` stays `true`. A preview runs one uploaded version against the production resources; the cron and the queues reach only the deployed version.
 - `routes: [{ "pattern": "ai-news-tracker.fang2hou.com", "custom_domain": true }]` attaches the custom domain on deploy, and Cloudflare creates its DNS record and certificate. It fails on a hostname that already has a CNAME record.
-- `assets` with `{ "directory": "./public" }`. A request that matches no file goes to the Worker, which serves the stylesheet at `/assets/site.<hash>.css` and every page. Headers from `_headers` apply only to responses served from the assets, never to the Worker's, and the file itself is not served.
+- `assets` with `{ "directory": "./out/public" }`, which the `build.command` assembles from `public/` and `@tracker/ui`'s `public/`. A request that matches no file goes to the Worker, which serves the stylesheet at `/assets/site.<hash>.css` and every page. Headers from `_headers` apply only to responses served from the assets, never to the Worker's, and the file itself is not served.
 - Queue consumers:
   - `max_batch_size` is 1 for polls, so each poll gets its own invocation and budget. It is 1 for reads, which make one model call each, and 10 for deliveries.
   - `max_retries` is 3, the default. A message that runs out of retries without a dead letter queue is deleted.
