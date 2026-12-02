@@ -190,3 +190,7 @@ A GitHub project is one `github(...)` line: see [GitHub projects](#github-projec
 - `not-found.json`.
 
 The poll tests also carry the predecessor's synthetic cases: a re-ordered page, a version gap, an older-only page, a missing surface, and the ChatGPT edited, recent and no-entry pages.
+
+## Offline
+
+`src/offline.ts` holds this source's stand-ins for end-to-end tests and local runs without a network: `offlineRelease(prompt, locale)`. A model answer is written in the given locale, says it is an offline reading, and fits this source's response schema (its test checks every locale); a prompt that is not this source's gets `null`. A deployment combines them into one model with `answeringLlm` from `@tracker/engine/testing`.
