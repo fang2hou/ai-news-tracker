@@ -345,7 +345,7 @@ export const script = `(() => {
   function rows() {
     document.addEventListener("click", (event) => {
       const target = event.target;
-      if (!(target instanceof Element) || target.closest("a, button, summary, .story-actions")) return;
+      if (!(target instanceof Element) || target.closest("a, button, summary")) return;
       const row = target.closest("tr");
       const story = row && row.querySelector("details.story");
       if (!story || String(getSelection() || "") !== "") return;

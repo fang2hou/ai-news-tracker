@@ -221,7 +221,7 @@ test("a row shows the pulse as a line with its latest value, else the figure, el
   assert.match(rows[0] ?? "", /aria-label="Momentum rising from 10 to 92"/u);
   assert.match(
     rows[0] ?? "",
-    /<span class="pulse-word">Momentum <\/span><span\s+class="pulse-number latin"\s*>92<\/span/u,
+    /<span class="visually-hidden">Momentum <\/span><span\s+class="pulse-number latin"\s*>92<\/span/u,
   );
   assert.doesNotMatch(rows[0] ?? "", /row-figure/u);
   assert.match(rows[1] ?? "", /<span class="row-metric row-figure latin">0\.52<\/span>/u);

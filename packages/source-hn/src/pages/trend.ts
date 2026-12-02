@@ -220,7 +220,7 @@ function storyCell(
   const buttons = readings(ctx, labels, story, entry);
   return buttons.length === 0
     ? html`<div class="story">${head}</div>`
-    : html`<details class="story">
+    : html`<details class="story" name="trend-story">
         <summary>${head}</summary>
         <p class="read-actions story-actions">${buttons}</p>
       </details>`;

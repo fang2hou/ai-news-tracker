@@ -1,28 +1,28 @@
 import { html, nothing } from "./html.ts";
 import type { Html } from "./html.ts";
-import { chevronRightIcon } from "./icons.ts";
+import { originTile } from "./origin.ts";
 import { timeDisplay } from "./time.ts";
 import type { TimeText } from "./time.ts";
 
 export interface FigureListItem {
-  // A short figure shown first, such as a version.
+  // A short figure, such as a version.
   readonly figure: string;
   readonly label: string;
+  readonly icon: string | null;
   readonly time: TimeText | null;
   // A path on the site the whole row opens, or null when there is nothing to open.
   readonly href: string | null;
 }
 
 function row(item: FigureListItem): Html {
-  const content = html`<span class="figure">${item.figure}</span>
+  const content = html`${originTile(item.icon)}
     <span class="figure-label">${item.label}</span>
+    <span class="figure">${item.figure}</span>
     ${item.time === null ? nothing : timeDisplay(item.time)}`;
   return item.href === null
     ? html`<li><span class="figure-row">${content}</span></li>`
     : html`<li>
-        <a class="figure-row" href="${item.href}"
-          >${content}<span class="figure-arrow">${chevronRightIcon}</span></a
-        >
+        <a class="figure-row" href="${item.href}">${content}</a>
       </li>`;
 }
 

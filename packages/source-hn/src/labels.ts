@@ -92,7 +92,7 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     columns: {
       rank: "Rank",
       story: "Story",
-      heat: "Momentum",
+      heat: "24-hour trend",
       qualified: "Bar",
       timeline: "Timeline",
       notification: "Notification",
@@ -153,7 +153,7 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     columns: {
       rank: "順位",
       story: "話題",
-      heat: "勢いの推移",
+      heat: "24時間の推移",
       qualified: "基準",
       timeline: "タイムライン",
       notification: "通知",
@@ -208,7 +208,7 @@ export const TREND_LABELS: Readonly<Record<LocaleId, TrendLabels>> = {
     columns: {
       rank: "排名",
       story: "话题",
-      heat: "热度走势",
+      heat: "24 小时走势",
       qualified: "门槛",
       timeline: "时间线",
       notification: "推送",

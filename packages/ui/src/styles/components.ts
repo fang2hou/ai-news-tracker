@@ -38,13 +38,15 @@ export const components = `.signal { --on: var(--gold-6); --off: var(--line); di
 .read-short { display: none; }
 .read-inside, .read-inside:hover { color: var(--white); }
 .read-inside { background: var(--ink); }
-.read-inside:hover { background: var(--muted); }
 .read-original { background: var(--gold-wash); }
-.read-original:hover { background: var(--gold-2); }
 .read-original-strong { background: var(--gold-3); }
-.read-original-strong:hover { background: var(--gold-4); }
 .read-discussion { background: var(--wash); }
-.read-discussion:hover { background: var(--line); }
+@media (hover: hover) {
+  .read-inside:hover { background: var(--reading-warm); }
+  .read-original:hover { background: var(--reading-light); }
+  .read-original-strong:hover { background: var(--gold-4); }
+  .read-discussion:hover { background: var(--line); }
+}
 
 @supports (corner-shape: squircle) {
   .tile, .brand-mark { corner-shape: squircle; border-radius: 0.5rem; }

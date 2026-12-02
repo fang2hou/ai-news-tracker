@@ -452,12 +452,13 @@ test("the trend page shows each story's line and heat, its counts beside their i
   const { ctx } = await seeded("en");
   const found = rows(String((await page.render(ctx, { url: TREND_URL })).html));
   const [first, second] = found;
-  assert.equal(first?.cells["Momentum"], "Momentum falling from 40 to 12 12");
-  assert.equal(second?.cells["Momentum"], "Momentum rising from 40 to 62 62");
+  assert.equal(first?.cells["24-hour trend"], "Momentum falling from 40 to 12 12");
+  assert.equal(second?.cells["24-hour trend"], "Momentum rising from 40 to 62 62");
   assert.match(first?.raw ?? "", /class="sparkline sparkline-quiet sparkline-fit"/u);
   assert.match(second?.raw ?? "", /class="sparkline sparkline-normal sparkline-fit"/u);
   assert.match(first?.raw ?? "", /<span class="rank">1<\/span>/u);
   const raw = (first?.raw ?? "").replace(/\s+/gu, " ");
+  assert.match(raw, /<details class="story" name="trend-story">/u);
   const summary = /<summary>([^]*?)<\/summary>/u.exec(raw)?.[1] ?? assert.fail("no summary");
   assert.equal(text(summary), "Story 101 121 points 41 comments");
   assert.match(summary, /^<span class="story-title" >Story 101<\/span >/u);
