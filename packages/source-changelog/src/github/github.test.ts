@@ -398,6 +398,10 @@ test("a pause GitHub asks for is stored as whole milliseconds within an hour, an
     [{ "retry-after": "1e13" }, START + HOUR],
     [{ "retry-after": "1e309" }, START + HOUR],
     [{ "x-ratelimit-reset": "1e309" }, START + HOUR],
+    [
+      { "retry-after": "-1e309", "x-ratelimit-reset": String((START + 30 * MINUTE) / 1000) },
+      START + 30 * MINUTE,
+    ],
     [{ "retry-after": "-5" }, START + MINUTE],
     [
       { "x-ratelimit-reset": String((START + 30 * MINUTE) / 1000 + 0.25) },

@@ -82,12 +82,13 @@ function header(response: Response, name: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-// A time header too large for a number still asks for a long pause, which the cap bounds.
+// A time header too large for a number still asks for a long pause, which the cap bounds. One
+// that overflows below zero says nothing, so the next header decides.
 function timeHeader(response: Response, name: string): number | null {
   const value = response.headers.get(name);
   if (value === null || value.trim() === "") return null;
   const parsed = Number(value);
-  return Number.isNaN(parsed) ? null : parsed;
+  return Number.isFinite(parsed) || parsed === Number.POSITIVE_INFINITY ? parsed : null;
 }
 
 function pauseUntil(response: Response, now: number): number {
