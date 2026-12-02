@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./egress": "./src/egress/index.ts",
     "./memory": "./src/memory/index.ts",
     "./testing": "./src/testing/index.ts"
   },

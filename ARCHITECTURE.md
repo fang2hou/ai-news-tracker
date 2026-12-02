@@ -278,6 +278,22 @@ A route is `(source, optional tags) → output` with its own policy:
 - **A route below its tier floor still records a `skipped` delivery with the reason**, so "why was this not sent" has an answer. A later promotion revives a skipped delivery.
 - **Dry run** follows the whole path, claim and pacing included, and stops only before the output call.
 
+An output is handed one message per delivery and never reads the store:
+
+```ts
+interface OutputMessage {
+  entry: Pick<Entry, "id" | "source" | "url" | "title" | "tags" | "publishedAt">;
+  origin: { name: string; iconUrl: string | null };   // the entry's origin; the icon as an absolute URL
+  document: Document;
+  tier: Tier;
+  detailUrl: string;                                  // the entry's page on the reader site
+}
+```
+
+The engine builds both URLs from `siteOrigin`. `detailUrl` is under the site's base; `iconUrl` is not, because source icons are files the deployment serves at the root paths it gives them.
+
+What a notification card shows of a document is one rule for every channel, `outline(document)` in the engine: the summary, at most three points (two beside a discussion) grouped by label, at most two notes on those points (strong points first), the discussion's summary, and no quote. The rest is on the entry page.
+
 ## Document vocabulary
 
 Sources write documents from a small closed set of presentation blocks; outputs and the site render blocks and never look at the source.
@@ -291,6 +307,18 @@ interface Document {
   attribution?: string;            // a submitter, an author
 }
 ```
+
+```ts
+type Block =
+  | { kind: "points"; title?: string; items: { text: string; note?: string; label?: string; mark?: string; strong?: boolean }[] }
+  | { kind: "discussion"; summary: string; stances: { label: string; text: string; quote?: string }[] }
+  | { kind: "quote"; text: string; source?: string };
+```
+
+- A point's `text` is what the source says. Its `note` is the model's reading of that one point, and renderers show it next to that point, never as a comment on the whole entry.
+- `label` names a point's kind in the reader's words, such as a changelog's category. Outputs group consecutive points with the same label under one heading.
+- `mark` is exactly one emoji, which outputs show before such a group's heading; the schema refuses anything else. A source fills it from its own table, the same in every locale. It is presentation only: the site does not show it, and a document without it renders its headings as plain text.
+- `strong` marks a point the reader needs before the others, such as a breaking change.
 
 The set of sources is open. The set of blocks is closed on purpose: adding a block is a deliberate change to every renderer.
 
@@ -316,7 +344,7 @@ Server-rendered HTML from the same handler on every platform. No client framewor
 
 - Entry pages carry their own title and description, so a link pasted into a chat unfurls as the entry.
 - Pages work without JavaScript; small scripts are progressive.
-- The site may be mounted under a path. A path after the origin in `siteOrigin`, such as `https://example.org/news`, is the base: the handler answers only below it (the base without its slash redirects to it), and every page, action, hashed stylesheet and script, link, form action, redirect, canonical URL and link an output sends is under it. Paths in code stay site-relative (`/e/<id>`, `/s/<source>/<page>`), and a page or an action writes them through `sitePath`. Files the deployment serves itself (the app icon, the fonts, source icons) keep the root paths it gives them, so a platform can serve them from a separate static host. The origin check on actions compares the origin alone.
+- The site may be mounted under a path. A path after the origin in `siteOrigin`, such as `https://example.org/news`, is the base: the handler answers only below it (the base without its slash redirects to it), and every page, action, hashed stylesheet and script, link, form action, redirect, canonical URL and link an output sends is under it. Paths in code stay site-relative (`/e/<id>`, `/s/<source>/<page>`), and a page or an action writes them through `sitePath`. Files the deployment serves itself (the app icon, the fonts, source icons) keep the root paths it gives them, so a platform can serve them from a separate static host. The app icon and the fonts are the same for every deployment, so they live in `@tracker/ui`'s `public/` (`UI_PUBLIC_DIR`), and a deployment serves them beside its own source icons without reaching into another deployment. The origin check on actions compares the origin alone.
 - Generic pages: timeline, entry, status. A source may mount its own pages, built from the shared `ui` components.
 
 ## Failures
@@ -352,9 +380,13 @@ export default cloudflare(composition(), { site: createSite });
 
 The end-to-end test builds the same composition on the memory platform, so the test cannot drift from what is deployed.
 
+The site's parts are the engine's, not each platform's. `SiteParts`, `SiteFactory` and `siteParts(deployment, platform, engine, logger)` live in `@tracker/engine`, and `@tracker/site` checks `createSite` against `SiteFactory`, so a change to what the site needs fails typecheck wherever a platform builds it instead of drifting.
+
 Thresholds and watch lists live in this file, validated per source at build time. Changing one is a commit and a deploy. Two runtime switches, pause AI and pause notifications, are platform variables.
 
 A downstream that runs on another platform adds `platforms/<name>` and `deployments/<name>` and edits nothing else. Root tooling discovers both by glob.
+
+Egress is guarded once, in the engine. `guardedFetch({ transport, resolve })` from `@tracker/engine/egress` implements `GuardedFetch` over a platform's own fetch and its own resolver: each hop's host is resolved and refused unless every address it returns is public (`isPublicAddress`), redirects are followed by hand one checked hop at a time, and one timeout and one byte cap cover resolving, every hop and the body. A platform supplies the transport and the resolver (the Cloudflare platform resolves over DNS over HTTPS); it does not reimplement the rules.
 
 ## Repository layout
 

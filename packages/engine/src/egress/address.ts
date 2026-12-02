@@ -8,7 +8,7 @@ function ipv4Bytes(address: string): readonly number[] | null {
 }
 
 /**
- * Whether an address is one a Worker may reach: public IPv4, or global unicast IPv6. Everything
+ * Whether an address is one egress may reach: public IPv4, or global unicast IPv6. Everything
  * else is refused, including loopback, private, shared, link-local, multicast, documentation and
  * benchmarking ranges, IPv4-mapped and NAT64 IPv6, 6to4, Teredo, and anything that does not
  * parse as an address.

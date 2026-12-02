@@ -98,13 +98,14 @@ test("a reading becomes a document from the closed block vocabulary", async () =
         kind: "points",
         title: "What changes",
         items: [
-          { text: "Removed the legacy `--old` flag.", label: "Breaking", strong: true },
+          { text: "Removed the legacy `--old` flag.", label: "Breaking", mark: "⚠️", strong: true },
           {
             text: "Local reviews follow the root REVIEW.md on the default branch.",
             note: "Teams can steer `/code-review` from one file.",
             label: "New",
+            mark: "✨",
           },
-          { text: "Fixed a stall in long sessions.", label: "Fixed" },
+          { text: "Fixed a stall in long sessions.", label: "Fixed", mark: "🔧" },
         ],
       },
       { kind: "quote", text: "Added REVIEW.md support to `/code-review`" },
@@ -216,7 +217,9 @@ test("hostile model prose is cleaned before it enters the document", async () =>
     {
       kind: "points",
       title: "What changes",
-      items: [{ text: "Hooks run in parallel now.", note: "Faster turns.", label: "Changed" }],
+      items: [
+        { text: "Hooks run in parallel now.", note: "Faster turns.", label: "Changed", mark: "🔄" },
+      ],
     },
   ]);
   assert.equal(result.document.links.source, PAGE);

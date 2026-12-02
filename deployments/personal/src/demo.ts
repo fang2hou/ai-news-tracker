@@ -1,4 +1,4 @@
-import { createEngine, entryId, routeId } from "@tracker/engine";
+import { createEngine, entryId, routeId, siteParts } from "@tracker/engine";
 import type {
   Block,
   Deployment,
@@ -975,18 +975,6 @@ export async function demoRun(
   for (const [watch, figure, seenAt] of latest) {
     await changelog.put("latest", watch, { figure, publishedAt: seenAt, seenAt });
   }
-  const site = createSite({
-    store: platform.store,
-    locale: deployment.locale,
-    siteOrigin: deployment.siteOrigin,
-    clock,
-    timeZone: deployment.timeZone,
-    ...(log === undefined ? {} : { logger: log }),
-    sources: deployment.sources,
-    routes: deployment.routes,
-    state: (source) => platform.state(source),
-    ...(platform.identify === undefined ? {} : { identify: platform.identify.bind(platform) }),
-    actions: (source, asking) => engine.actionContext(source, asking),
-  });
+  const site = createSite(siteParts(deployment, platform, engine, log));
   return { deployment, platform, site };
 }

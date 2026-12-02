@@ -29,7 +29,7 @@ The platform does not migrate the database. The entry points run `migrate` first
 export default cloudflare(deployment, { site: createSite }); // { fetch, scheduled, queue }
 ```
 
-A platform may not import `@tracker/site`, so the deployment passes the site's factory. `SiteParts` has the shape of the site's `SiteOptions` (`store`, `locale`, `siteOrigin`, `clock`, `timeZone`, `logger`, plus the deployment's `sources` and `routes`, and a `state` reader that gives each source's pages and panels its own state), so `createSite` itself is the factory and the composition file needs no wrapper. The other options are the engine's timing overrides, the platform options, the log level, and a `write` for tests.
+A platform may not import `@tracker/site`, so the deployment passes the site's factory, typed as the engine's `SiteFactory`. The handler builds the factory's argument with the engine's `siteParts(deployment, platform, engine, logger)`, so `createSite` itself is the factory and the composition file needs no wrapper. The other options are the engine's timing overrides, the platform options, the log level, and a `write` for tests.
 
 | Handler | Does |
 | --- | --- |
@@ -65,14 +65,14 @@ A successful run logs `worker.ready` with the ids it applied (empty when the dat
 
 ## Guarded fetch
 
-`guardedFetch({ transport, resolve?, timeoutMs?, maxBytes?, maxRedirects? })` implements `GuardedFetch`. The defaults are a 30 s timeout, a 10 MiB body cap and 5 redirects. A request's own `timeoutMs` and `maxBytes` override them.
+`fetch` is `guardedFetch` from `@tracker/engine/egress`, over the Worker's `fetch` and `dohResolver`. The guard is shared by every platform; this platform supplies only the transport and the resolver. The defaults are a 30 s timeout, a 10 MiB body cap and 5 redirects. A request's own `timeoutMs` and `maxBytes` override them.
 
 - **Address check before any request.** A Worker cannot connect to an address it chooses, so each hop is handled in three steps:
   1. The hop's URL must be http or https.
   2. A literal IP host is checked directly. The URL parser has already normalized forms such as `0x7f.1`, `2130706433` and `[::ffff:127.0.0.1]`. `localhost` and `*.localhost` are refused outright. Any other host is resolved, and every address it returns must be public.
   3. Only then does the request go out, by hostname.
 
-  `isPublicAddress` accepts public IPv4 and global unicast IPv6 (`2000::/3`). Within those it refuses the same special-purpose ranges as the predecessor. That means loopback, private, shared, link-local, multicast, documentation and benchmarking ranges, IPv4-mapped and NAT64 IPv6, 6to4, and Teredo are all refused.
+  `isPublicAddress` (also from `@tracker/engine/egress`) accepts public IPv4 and global unicast IPv6 (`2000::/3`). Within those it refuses the same special-purpose ranges as the predecessor. That means loopback, private, shared, link-local, multicast, documentation and benchmarking ranges, IPv4-mapped and NAT64 IPv6, 6to4, and Teredo are all refused.
 - **Resolver.** `dohResolver(transport)` queries `https://cloudflare-dns.com/dns-query` with `accept: application/dns-json`, for A and AAAA in parallel.
   - Answers count only under status NOERROR, and only records of the asked type (1 or 28), so CNAME records are skipped.
   - NXDOMAIN means no records of that family.

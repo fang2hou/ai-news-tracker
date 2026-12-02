@@ -17,6 +17,9 @@ export interface OutputContext {
 
 export interface OutputMessage {
   readonly entry: Pick<Entry, "id" | "source" | "url" | "title" | "tags" | "publishedAt">;
+  // Where the entry came from, as the reader site shows it. The icon is an absolute URL, or null
+  // when the source has none.
+  readonly origin: { readonly name: string; readonly iconUrl: string | null };
   readonly document: Document;
   readonly tier: Tier;
   readonly detailUrl: string;

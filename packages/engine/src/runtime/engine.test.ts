@@ -33,7 +33,9 @@ function oneRoute(source: TestSource, news: TestOutput): Harness {
 }
 
 test("on a site mounted under a path, the detail link and an action's paths are under it", async () => {
-  const source = testSource("alpha").publish("a1").answer("a1", "llm");
+  const source = testSource("alpha")
+    .publish("a1", { origin: { name: "Alpha", icon: "/assets/icons/alpha.png" } })
+    .answer("a1", "llm");
   const news = testOutput("discord");
   const h = harness({
     siteOrigin: "https://example.org/news/",
@@ -50,6 +52,11 @@ test("on a site mounted under a path, the detail link and an action's paths are 
     news.received.map((one) => one.detailUrl),
     [`https://example.org/news/e/${entry.id}`],
   );
+  // A source icon is a file the deployment serves at its own root path, outside the base.
+  assert.deepEqual(news.messages[0]?.origin, {
+    name: "Alpha",
+    iconUrl: "https://example.org/assets/icons/alpha.png",
+  });
   const ctx = h.engine.actionContext("alpha", null);
   assert.equal(ctx.siteOrigin, "https://example.org");
   assert.equal(ctx.sitePath("/s/alpha/"), "/news/s/alpha/");
@@ -113,6 +120,7 @@ test("one entry goes from poll to read to delivery, and replaying every job is f
       at: TEST_EPOCH,
     },
   ]);
+  assert.deepEqual(news.messages[0]?.origin, { name: "Upstream", iconUrl: null });
   const delivery = await h.store.getDelivery(await deliveryId(entry.id, "news"));
   assert.equal(delivery?.state, "sent");
   assert.equal(delivery?.providerMessageId, "discord-1");

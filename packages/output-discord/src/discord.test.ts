@@ -53,6 +53,7 @@ const message: OutputMessage = {
     tags: [],
     publishedAt: null,
   },
+  origin: { name: "Tool", iconUrl: null },
   document: {
     headline: "Headline",
     summary: "Summary",

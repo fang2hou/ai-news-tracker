@@ -9,6 +9,9 @@ export type Block =
         readonly text: string;
         readonly note?: string;
         readonly label?: string;
+        // One emoji that outputs show before the heading of a group of items sharing a label.
+        // Presentation only: the site does not show it.
+        readonly mark?: string;
         // This item needs the reader's attention before the others. Presentation only.
         readonly strong?: boolean;
       }[];
@@ -34,6 +37,14 @@ export interface Document {
 
 const text = z.string().min(1);
 
+// Exactly one emoji: one grapheme that is a pictograph, with its variation selector or joiners.
+const EMOJI =
+  /^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?|\p{Emoji_Modifier})*$/u;
+const markSchema = z
+  .string()
+  .max(16)
+  .refine((value) => EMOJI.test(value), { error: "must be exactly one emoji" });
+
 export const blockSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("points"),
@@ -44,6 +55,7 @@ export const blockSchema = z.discriminatedUnion("kind", [
           text,
           note: text.exactOptional(),
           label: text.exactOptional(),
+          mark: markSchema.exactOptional(),
           strong: z.boolean().exactOptional(),
         }),
       )

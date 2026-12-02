@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Deployment, Source } from "@tracker/engine";
+import type { Deployment, SiteParts, Source } from "@tracker/engine";
 import { manualClock } from "@tracker/engine/memory";
 import { TEST_EPOCH, scriptedLlm, testLocale } from "@tracker/engine/testing";
 import { AppError } from "@tracker/kernel";
@@ -11,7 +11,7 @@ import { z } from "zod";
 import { fakeD1, fakeQueue, fakeR2 } from "./fake-bindings.ts";
 import type { FakeD1, FakeQueue } from "./fake-bindings.ts";
 import { cloudflare, queueStage } from "./worker.ts";
-import type { MessageBatch, SiteParts, WorkerOptions } from "./worker.ts";
+import type { MessageBatch, WorkerOptions } from "./worker.ts";
 
 const SECRET = "https://discord.com/api/webhooks/1/hook-token-value";
 
