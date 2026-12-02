@@ -130,6 +130,23 @@ test("a points item round-trips with and without strong", () => {
   assert.equal(Object.hasOwn(block.items[2] ?? {}, "strong"), false);
 });
 
+test("a point's mark is exactly one emoji", () => {
+  const withMark = (mark: string): unknown => ({
+    ...document,
+    blocks: [{ kind: "points", items: [{ text: "Adds tasks", label: "New", mark }] }],
+  });
+  for (const mark of ["✨", "⚠️", "🔄", "🔧", "👩‍💻", "👍🏽"]) {
+    assert.ok(documentSchema.safeParse(withMark(mark)).success, mark);
+  }
+  for (const mark of ["", "A", "✨✨", "⚠️ ", "New", "1"]) {
+    rejects(documentSchema, withMark(mark));
+  }
+  const parsed = documentSchema.parse(document);
+  const [block] = parsed.blocks;
+  assert.ok(block?.kind === "points");
+  assert.equal(Object.hasOwn(block.items[0] ?? {}, "mark"), false);
+});
+
 test("valid rows round-trip unchanged", () => {
   assert.deepEqual(documentSchema.parse(document), document);
   assert.deepEqual(entrySchema.parse(entry), entry);

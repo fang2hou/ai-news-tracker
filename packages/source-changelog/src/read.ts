@@ -13,7 +13,7 @@ import type { ChangelogConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
 import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
-import { POINTS_TITLES, categoryLabel } from "./labels.ts";
+import { CATEGORY_MARKS, POINTS_TITLES, categoryLabel } from "./labels.ts";
 import { CATEGORIES, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
 import type { Response } from "./prompt.ts";
 
@@ -40,6 +40,7 @@ function pointsBlock(response: Response, locale: LocalePack): Block | null {
       text,
       ...(note === null ? {} : { note }),
       label: categoryLabel(locale.id, category),
+      mark: CATEGORY_MARKS[category],
       ...(category === "breaking" ? { strong: true } : {}),
     }));
   return items.length === 0 ? null : { kind: "points", title: POINTS_TITLES[locale.id], items };

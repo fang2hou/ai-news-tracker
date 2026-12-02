@@ -15,7 +15,7 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 | `src/demo.ts`, `src/demo.test.ts` | The demo content for `mise run serve`, written straight into the memory stores in the chosen locale. It holds the design's strings, a hero, the watched-tools panel, rows with a pulse, a figure and neither, a second page, the trend board, and deliveries that were sent, are waiting or were skipped below the route's floor. The test renders every page from it in all three locales. |
 | `public/` | This deployment's own static assets: a file at `public/<path>` is served at `/<path>`, before the Worker runs. `public/_headers` gives every static asset, shared ones included, the security headers and their caching; it is not served. `mise run serve` serves the same files with the same headers (`src/static.ts`). |
 | `src/build-assets.ts`, `out/public/` | Wrangler serves one directory, so its build step (`build.command` in `wrangler.jsonc`) copies `public/` and `@tracker/ui`'s `public/` (the app icon and the fonts) into `out/public/`, the `assets.directory`. A path in both is an error. `out/` is generated and ignored by git. |
-| `public/assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.svg`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.svg`. |
+| `public/assets/icons/` | Each source's own public mark, named by `ICONS` in the composition as `/assets/icons/<file>`: Claude Code `claude.png`, ChatGPT & Codex `openai.png`, Antigravity `ag-apple-touch-icon.png`, oh-my-pi `ohmypi.png`, Orca `orca-crop.png`, pi `pi.png`, Hacker News `ycombinator.png`. |
 | `src/static.test.ts` | Checks that every source icon the composition names exists, that the app icon and the fonts come from `@tracker/ui`, that the build step copies exactly the assets, that each asset gets the security headers from exactly one `_headers` rule, and that the local run serves nothing outside the asset roots. |
 | `../../.github/workflows/ci.yml` | Verifies every pull request and push with no Cloudflare credentials, deploys `main`, and uploads a preview version only when run by hand: see [Continuous deployment](#continuous-deployment). |
 
@@ -488,7 +488,7 @@ jq -rn '[inputs | .logs[]?.message[]? | strings | fromjson? | select(.event? == 
    - **Assets are served.** Each of these prints `200` and its content type, and `nosniff`:
 
      ```sh
-     for path in /assets/icons/ycombinator.svg /assets/icons/claude.svg /assets/app/icon-64.png /assets/fonts/outfit/outfit-latin-wght-normal.woff2; do curl -s -o /dev/null -D - "$SITE$path" | grep -iE '^HTTP|^content-type|^x-content-type-options'; done
+     for path in /assets/icons/ycombinator.png /assets/icons/claude.png /assets/app/icon-64.png /assets/fonts/outfit/outfit-latin-wght-normal.woff2; do curl -s -o /dev/null -D - "$SITE$path" | grep -iE '^HTTP|^content-type|^x-content-type-options'; done
      curl -s -o /dev/null -w '%{http_code}\n' $SITE/_headers
      ```
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { entryPath, entryUrl, siteAddress, sitePath, siteUrl } from "./site.ts";
+import { assetUrl, entryPath, entryUrl, siteAddress, sitePath, siteUrl } from "./site.ts";
 import { fakeHash } from "./testing/rows.ts";
 
 test("entryUrl is the entry's page at the root of the site's origin", () => {
@@ -28,6 +28,19 @@ test("a path in siteOrigin is the base the site is mounted under", () => {
   assert.equal(sitePath(root, "/"), "/");
   assert.equal(siteUrl(root, "/status"), "https://example.org/status");
   assert.throws(() => sitePath(root, "status"), { code: "internal" });
+});
+
+test("assetUrl keeps a deployment's own file at its root path, whatever the base", () => {
+  const icon = "/assets/icons/hn.png";
+  assert.equal(
+    assetUrl("https://news.example.com", icon),
+    "https://news.example.com/assets/icons/hn.png",
+  );
+  assert.equal(
+    assetUrl("https://example.org/news/", icon),
+    "https://example.org/assets/icons/hn.png",
+  );
+  assert.throws(() => assetUrl("https://example.org", "assets/icons/hn.png"), { code: "internal" });
 });
 
 test("siteOrigin refuses what is not an http or https origin and a plain path", () => {

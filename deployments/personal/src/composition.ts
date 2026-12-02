@@ -40,13 +40,13 @@ export const MODELS: RoleTargets = {
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
-  claude: "/assets/icons/claude.svg",
+  claude: "/assets/icons/claude.png",
   openai: "/assets/icons/openai.png",
   antigravity: "/assets/icons/ag-apple-touch-icon.png",
   ohMyPi: "/assets/icons/ohmypi.png",
   orca: "/assets/icons/orca-crop.png",
   pi: "/assets/icons/pi.png",
-  hackerNews: "/assets/icons/ycombinator.svg",
+  hackerNews: "/assets/icons/ycombinator.png",
 } as const;
 
 export const WATCH = [

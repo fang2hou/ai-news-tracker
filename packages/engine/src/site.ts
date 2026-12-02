@@ -50,6 +50,15 @@ export function siteUrl(address: SiteAddress, path: string): string {
   return `${address.origin}${sitePath(address, path)}`;
 }
 
+/**
+ * The absolute URL of a file the deployment serves itself, such as a source icon. Such files keep
+ * the root path the deployment gives them, so the base is not added.
+ */
+export function assetUrl(siteOrigin: string, path: string): string {
+  if (!path.startsWith("/")) throw new AppError("internal", "An asset path starts with a slash");
+  return `${siteAddress(siteOrigin).origin}${path}`;
+}
+
 /** The path of an entry's page on the reader site, before the base: `/e/<id>`. */
 export function entryPath(entryId: string): string {
   return `/e/${encodeURIComponent(entryId)}`;

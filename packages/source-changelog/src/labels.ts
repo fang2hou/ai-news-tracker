@@ -11,6 +11,14 @@ export const CATEGORY_LABELS: Readonly<Record<LocaleId, Readonly<Record<Category
   "zh-CN": { breaking: "破坏性变更", new: "新增", change: "变更", fix: "修复" },
 };
 
+// The mark outputs show before each category's heading. The same in every locale.
+export const CATEGORY_MARKS: Readonly<Record<Category, string>> = {
+  breaking: "⚠️",
+  new: "✨",
+  change: "🔄",
+  fix: "🔧",
+};
+
 // The heading above a release's points.
 export const POINTS_TITLES: Readonly<Record<LocaleId, string>> = {
   en: "What changes",

@@ -251,6 +251,8 @@ export interface Notice {
 export interface TestOutput extends Output {
   // Sends that may have reached the channel: the successful, the ambiguous and the hung.
   readonly received: Received[];
+  // The message of every call, as the output was handed it.
+  readonly messages: OutputMessage[];
   // Every call, whatever happened to it.
   readonly calls: Received[];
   readonly notices: Notice[];
@@ -265,6 +267,7 @@ export function testOutput(id = "test"): TestOutput {
   const output: TestOutput = {
     id,
     received: [],
+    messages: [],
     calls: [],
     notices: [],
     always: null,
@@ -277,6 +280,7 @@ export function testOutput(id = "test"): TestOutput {
         at: ctx.now(),
       };
       output.calls.push(call);
+      output.messages.push(message);
       const failure = next.shift() ?? output.always;
       if (failure === "hang") {
         output.received.push(call);

@@ -91,7 +91,7 @@ export type {
 } from "./records.ts";
 export { assertDistinctRoutes, routeId, routesFor } from "./routing.ts";
 export { ruleVersion } from "./rule.ts";
-export { entryPath, entryUrl, siteAddress, sitePath, siteUrl } from "./site.ts";
+export { assetUrl, entryPath, entryUrl, siteAddress, sitePath, siteUrl } from "./site.ts";
 export type { SiteAddress } from "./site.ts";
 export { siteParts } from "./site-parts.ts";
 export type { SiteFactory, SiteHandler, SiteParts } from "./site-parts.ts";
