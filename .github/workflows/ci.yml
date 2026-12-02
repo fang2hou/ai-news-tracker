@@ -51,12 +51,31 @@ jobs:
 
   # No job that a pull_request runs references a Cloudflare secret: the single Worker's previews
   # share the production database, bucket, queues and secrets.
-  deploy:
-    name: Deploy to Cloudflare
+  # Outside the deploy's concurrency group, so a stale rerun fails here and never evicts a newer
+  # deploy waiting in that group's single pending slot.
+  fresh:
+    name: Check that the commit is still the head of main
     needs: verify
     if: >-
       github.ref == 'refs/heads/main' && github.repository == 'fang2hou/ai-news-tracker-next' &&
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compare with the head of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          head=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          if [[ "$head" != "$COMMIT" ]]; then
+            echo "::error::Not deploying ${COMMIT}: main is now at ${head}. Run the workflow for the newest main instead."
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy to Cloudflare
+    needs: fresh
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -113,7 +132,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview' && github.repository == 'fang2hou/ai-news-tracker-next'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: production
+    environment: preview
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: preview-${{ github.ref }}
       cancel-in-progress: true
@@ -134,18 +156,33 @@ jobs:
           persist-credentials: false
 
       # A preview runs against the production database and applies the migrations it carries on its
-      # first request, so its migrations must be exactly main's.
-      - name: Check that the migrations match main
+      # first request, so its migrations must be exactly those of the code last deployed: main's
+      # head may hold a migration whose deploy has not succeeded yet.
+      - name: Check that the migrations match the deployed code
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           path=platforms/cloudflare/src/schema.ts
-          main=$(gh api "repos/${GITHUB_REPOSITORY}/contents/${path}?ref=main" --jq .sha)
-          here=$(git rev-parse "HEAD:${path}")
-          if [[ "$main" != "$here" ]]; then
-            echo "::error::Not uploading: ${path} differs from main, and a preview would run its migrations on the production database."
+          deployed=""
+          while read -r run sha; do
+            if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" \
+              --jq '.jobs[] | select(.name == "Deploy to Cloudflare" and .conclusion == "success") | .id' | grep -q .; then
+              deployed=$sha
+              break
+            fi
+          done < <(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=50" \
+            --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
+          if [[ -z "$deployed" ]]; then
+            echo "::error::Not uploading: no successful Deploy to Cloudflare run on main was found."
             exit 1
           fi
+          live=$(gh api "repos/${GITHUB_REPOSITORY}/contents/${path}?ref=${deployed}" --jq .sha)
+          here=$(git rev-parse "HEAD:${path}")
+          if [[ "$live" != "$here" ]]; then
+            echo "::error::Not uploading: ${path} differs from the deployed commit ${deployed}, and a preview would run its migrations on the production database."
+            exit 1
+          fi
+          echo "Migrations match the deployed commit ${deployed}."
 
       - name: Install the toolchain from mise.toml
         uses: jdx/mise-action@v5
@@ -161,9 +198,10 @@ jobs:
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/preview.ndjson
         run: |
           # An alias is lowercase letters, digits and dashes, starts with a letter, and fits a DNS
-          # label together with "-ai-news-tracker".
+          # label together with "-ai-news-tracker". The hash keeps branches that read alike apart.
           slug=$(printf '%s' "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | tr -s '-')
-          alias=$(printf 'b-%s' "$slug" | cut -c1-46 | sed 's/-*$//')
+          hash=$(printf '%s' "$GITHUB_REF_NAME" | sha256sum | cut -c1-6)
+          alias="$(printf 'b-%s' "$slug" | cut -c1-39 | sed 's/-*$//')-${hash}"
           pnpm --dir deployments/personal exec wrangler versions upload \
             --tag "$alias" --message "${GITHUB_REF_NAME} ${COMMIT}" --preview-alias "$alias"
 

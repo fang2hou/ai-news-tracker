@@ -50,7 +50,7 @@ The owner still has to decide three things:
 | Worker | `ai-news-tracker` | |
 | Custom domain | `ai-news-tracker.fang2hou.com` (`SITE_ORIGIN`) | |
 | `workers.dev` | `ai-news-tracker.fang2hou.workers.dev` | |
-| Preview URLs | `<version>-ai-news-tracker.fang2hou.workers.dev`, and `b-<branch>-ai-news-tracker.fang2hou.workers.dev` for a preview uploaded by hand | |
+| Preview URLs | `<version>-ai-news-tracker.fang2hou.workers.dev`, and `b-<branch>-<hash>-ai-news-tracker.fang2hou.workers.dev` for a preview uploaded by hand | |
 | D1 database | `ai-news-tracker` | `DB` |
 | R2 bucket | `ai-news-tracker-blobs` | `BLOBS` |
 | Queues | `ai-news-tracker-poll`, `ai-news-tracker-read`, `ai-news-tracker-deliver` | `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE` |
@@ -65,7 +65,7 @@ Every route is **live**: each delivery is posted to `DISCORD_NEWS_WEBHOOK`. Only
 - **The custom domain** is the site's origin: canonical links, the submission form's write boundary and the MCP snippet all name `SITE_ORIGIN`.
 - **`workers.dev`** serves the same Worker. Pages render, but a browser's form post from that host answers 403, because the write boundary checks the request's `Origin` against `SITE_ORIGIN`. It stays on because Preview URLs are served on `workers.dev`.
 - **Preview URLs** (`preview_urls`; Cloudflare's documentation now calls them [Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/), and its separate "Previews" feature with bindings of its own is not used here) serve an uploaded version that is not deployed. Only HTTP requests reach that version: the cron and the queue consumers always run the deployed one. It runs against **the production resources**: the same D1 database, bucket, queues and secrets. Its requests do not appear in `wrangler tail` or Workers Logs. So:
-  - A preview's first request applies any migration its code carries to the production database. The deployed version then refuses to run ("The database has migrations this code does not know") and answers 503 until `main` catches up. So a preview is never uploaded for a pull request automatically, and the manual preview refuses a branch whose `platforms/cloudflare/src/schema.ts` differs from `main`'s (see [Continuous deployment](#continuous-deployment)).
+  - A preview's first request applies any migration its code carries to the production database. The deployed version then refuses to run ("The database has migrations this code does not know") and answers 503 until `main` catches up. So a preview is never uploaded for a pull request automatically, and the manual preview refuses a branch whose `platforms/cloudflare/src/schema.ts` differs from the last commit `Deploy to Cloudflare` deployed (see [Continuous deployment](#continuous-deployment)).
   - A browser's form post on a preview answers 403, like `workers.dev`: the check is on `Origin`. An MCP request with the production `SUBMISSIONS_MCP_TOKEN` sends no `Origin` and is accepted: it writes the submission to the production database and enqueues its read on the production queue, where the deployed version reads it and, if published, posts it to the news channel.
 
 ## First deployment runbook
@@ -182,7 +182,14 @@ When the Worker does not exist yet, the first `secret put` asks whether to creat
 
 In the Cloudflare dashboard, create an API token (My Profile › API Tokens › Create Token) from the **Edit Cloudflare Workers** template, as [Cloudflare's GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) recommends, scoped to this account and to the zone `fang2hou.com`. Attaching the custom domain the first time needs **Workers Routes: Edit** on the zone, which the template includes; it needs no DNS permission. If a deploy still fails with an authorization error (for example on the queue consumers), add the permission the error names and run the workflow again.
 
-Then store the two values as **secrets of the `production` environment** (Settings › Environments › New environment `production` › Environment secrets), or from a terminal with `gh secret set <name> --env production`, which reads the value from a hidden prompt. Only the `Deploy to Cloudflare` and `Upload a preview version` jobs name that environment, and neither runs for a pull request.
+Then store the two values in two GitHub environments (Settings › Environments › New environment › Environment secrets), or from a terminal with `gh secret set <name> --env <environment>`, which reads the value from a hidden prompt:
+
+| Environment | Used by | Secrets | Deployment branches |
+| --- | --- | --- | --- |
+| `production` | `Deploy to Cloudflare` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `main` only |
+| `preview` | `Upload a preview version` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | Any branch: a preview is uploaded from the branch it shows |
+
+The same token may go in both, or a second token for `preview`; a preview upload needs the same permissions as a deploy, because it uploads to the same Worker. Neither environment is named by a job a pull request runs, and the preview job runs only from a manual run, which only people with write access can start.
 
 | Secret | Value |
 | --- | --- |
@@ -191,7 +198,7 @@ Then store the two values as **secrets of the `production` environment** (Settin
 
 Nothing else is needed: the workflow's own `GITHUB_TOKEN` keeps `contents: read`.
 
-Where the plan allows it, also restrict `production` to the `main` branch (Deployment branches and tags) and, optionally, add required reviewers. **A private repository on GitHub Free cannot enforce these rules** (and may not offer environment secrets at all; then use repository secrets, `gh secret set <name>`). There, the token reaches any workflow file on any branch of this repository, including one changed in a pull request from such a branch. What keeps it from pull requests is that no job a pull request runs references a Cloudflare secret, that only people with write access can push branches here, and that a fork's pull request gets no secrets. Review every change to `.github/workflows/` before it runs.
+Where the plan allows it, restrict `production` to `main` (Deployment branches and tags) and, optionally, add required reviewers to either environment. Do not restrict `preview` to `main`, or previews of other branches cannot start. **A private repository on GitHub Free cannot enforce these rules** (and may not offer environment secrets at all; then store the two values once as repository secrets, `gh secret set <name>`, which both jobs read). There, the token reaches any workflow file on any branch of this repository, including one changed in a pull request from such a branch. What keeps it from pull requests is that no job a pull request runs references a Cloudflare secret, that only people with write access can push branches here, and that a fork's pull request gets no secrets. Review every change to `.github/workflows/` before it runs.
 
 ### 6. Bundle without deploying (local)
 
@@ -329,17 +336,18 @@ Stop the tail with Ctrl-C when the checks are done. Delete the capture file once
 | Job | Runs on | Does |
 | --- | --- | --- |
 | `Verify` | Every pull request, every push to `main`, and every manual run | `mise run check`, `mise run test`, and `wrangler deploy --dry-run`. No Cloudflare credentials. |
-| `Deploy to Cloudflare` | A push to `main`, or a manual run on `main` with mode `deploy`, after `Verify` passes | Checks that the commit is still the head of `main`, then `wrangler deploy --message "main <commit>"`, in the `production` environment. |
-| `Upload a preview version` | Only a manual run with mode `preview`, on the branch chosen in "Use workflow from", after `Verify` passes | Checks that the branch's migrations are exactly `main`'s, then `wrangler versions upload --preview-alias b-<branch>`: a version that is uploaded but not deployed. The job summary links its Preview URL. |
+| `Check that the commit is still the head of main` | A push to `main`, or a manual run on `main` with mode `deploy`, after `Verify` passes | Fails when `main` has moved past this commit. No secret, and no concurrency group. |
+| `Deploy to Cloudflare` | After the check above passes | Checks the head of `main` once more, then `wrangler deploy --message "main <commit>"`, in the `production` environment. |
+| `Upload a preview version` | Only a manual run with mode `preview`, on the branch chosen in "Use workflow from", after `Verify` passes | Checks that the branch's migrations are exactly those of the last deployed commit, then `wrangler versions upload --preview-alias b-<branch>-<hash>`: a version that is uploaded but not deployed, in the `preview` environment. The job summary links its Preview URL. |
 
 **Deploys.**
 - They run one at a time and are never cancelled: a newer push waits for the running deploy.
-- A rerun of an older run fails before deploying, with a message naming the newer head of `main`: older code over newer `main` could predate the database's newest migration and answer 503. To deploy `main` again, start a new run instead: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**).
+- A rerun of an older run fails before deploying, with a message naming the newer head of `main`: older code over newer `main` could predate the database's newest migration and answer 503. It fails in the check job, before it reaches the `deploy-production` concurrency group, which holds one running and one pending deploy: so a stale rerun never displaces a newer deploy waiting there. To deploy `main` again, start a new run instead: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**).
 - Without the two secrets the job fails with a message naming them.
 
 **Why previews never run for a pull request.** There is one Worker, so a preview uses the production database, bucket, queues and Worker secrets, and uploading it needs the production Cloudflare token. A preview job on `pull_request` would hand that token to whatever workflow file the pull request's branch carries. And a preview that is unmerged, or out of step with `main`, can advance the production database's migrations ahead of the deployed code, which then answers 503 until `main` catches up. Pull requests therefore run `Verify` only.
 
-**Uploading a preview by hand** (**☁ OWNER CONFIRMS**): `gh workflow run ci.yml --ref <branch> -f mode=preview`. The job fails without uploading when `platforms/cloudflare/src/schema.ts` on the branch differs from `main`'s, in either direction; rebase the branch on `main` first. Only HTTP requests reach a preview: the cron and the queue consumers keep running the deployed version. Its pages show the production data rendered by the branch's code. Its MCP endpoint is live, as described in [The Worker and its resources](#the-worker-and-its-resources). Uploaded versions stay in `wrangler versions list` and cost nothing while no traffic reaches them.
+**Uploading a preview by hand** (**☁ OWNER CONFIRMS**): `gh workflow run ci.yml --ref <branch> -f mode=preview`. The job finds the commit of the newest successful `Deploy to Cloudflare` on `main` (reading the workflow runs, with `actions: read`), and fails without uploading when there is none, or when `platforms/cloudflare/src/schema.ts` on the branch differs from that commit's, in either direction. `main`'s head is not enough: a migration merged there is not on the production database until its deploy succeeds. Rebase the branch on the deployed commit, or wait for the deploy. The alias is `b-` and the branch name in lowercase with every other character a dash, cut to 39 characters, then a dash and the first 6 hexadecimal digits of the SHA-256 of the exact branch name, so `feature/Foo` and `feature-foo` get different aliases. Only HTTP requests reach a preview: the cron and the queue consumers keep running the deployed version. Its pages show the production data rendered by the branch's code. Its MCP endpoint is live, as described in [The Worker and its resources](#the-worker-and-its-resources). Uploaded versions stay in `wrangler versions list` and cost nothing while no traffic reaches them.
 
 ## Reporting a failure
 
@@ -638,7 +646,7 @@ These points were checked against the Cloudflare documentation pages below, and 
 What the configuration relies on:
 
 - One Worker with every binding at the top level, and no `env` block: `wrangler deploy` and `wrangler versions upload` take no `--env`.
-- `preview_urls: true` gives each uploaded version a Preview URL, and `--preview-alias b-<branch>` a stable one per branch (an alias starts with a lowercase letter, and with the Worker's name stays within 63 characters). Preview URLs are served only on `workers.dev`, so `workers_dev` stays `true`. A preview runs one uploaded version against the production resources; the cron and the queues reach only the deployed version.
+- `preview_urls: true` gives each uploaded version a Preview URL, and `--preview-alias b-<branch>-<hash>` a stable one per branch (an alias starts with a lowercase letter, and with the Worker's name stays within 63 characters: at most 46 plus `-ai-news-tracker`). Preview URLs are served only on `workers.dev`, so `workers_dev` stays `true`. A preview runs one uploaded version against the production resources; the cron and the queues reach only the deployed version.
 - `routes: [{ "pattern": "ai-news-tracker.fang2hou.com", "custom_domain": true }]` attaches the custom domain on deploy, and Cloudflare creates its DNS record and certificate. It fails on a hostname that already has a CNAME record.
 - `assets` with `{ "directory": "./public" }`. A request that matches no file goes to the Worker, which serves the stylesheet at `/assets/site.<hash>.css` and every page. Headers from `_headers` apply only to responses served from the assets, never to the Worker's, and the file itself is not served.
 - Queue consumers:
