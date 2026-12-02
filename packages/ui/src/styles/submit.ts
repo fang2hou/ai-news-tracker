@@ -28,7 +28,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .dot-list li::before { content: ""; position: absolute; left: 0.125rem; top: 0.6875rem; width: 6px; height: 6px; border-radius: 50%; background: var(--gold-6); }
 
 .recent-list { margin: 0.625rem 0 0; padding: 0; list-style: none; border-top: 2px solid var(--ink); }
-.recent-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; align-items: center; padding: 1.375rem 0 0.75rem; border-bottom: 1px solid var(--wash); scroll-margin-top: 2rem; }
+.recent-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; align-items: center; padding: 1.375rem 0 0.75rem; border-bottom: 1px solid var(--wash); scroll-margin-top: calc(var(--sticky-top) + 1rem); }
 .recent-row:last-child { border-bottom: 0; }
 .recent-current { border-radius: 0.875rem; background: var(--gold-1); box-shadow: -0.75rem 0 var(--gold-1), 0.75rem 0 var(--gold-1); }
 .recent-title { font-size: 1rem; font-weight: 700; line-height: 1.625rem; }

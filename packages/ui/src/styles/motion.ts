@@ -2,13 +2,26 @@
 // state and the keyframes give only where a motion starts, so a page with reduced motion, or
 // without the script, is complete.
 //
-// Pages change through the browser's cross-document view transition: the header stays, the
-// body fades out and the new one rises in. Elements present on both sides of a transition (the
-// hero and the panel when a filter changes) stay put while the list cross-fades. The chosen
-// filter's dark background slides sideways on a light spring, drawn by its transition group so
-// its height and corners never scale, under the filter labels, which stay where they are. A
-// page reached through a transition is marked `revealed` by the script before its first paint,
-// so its own entrance does not play a second time.
+// Pages change through the browser's cross-document view transition: the header stays above
+// everything, the body fades out and the new one rises in. Elements present on both sides of a
+// transition stay put. A page reached through a transition is marked `revealed` by the script
+// before its first paint, so its own entrance, its signal bars and its sparklines do not play a
+// second time.
+//
+// A timeline filter switches in place, in a same-document transition the script marks with
+// `vt-filter`: only the chosen filter's dark background, the filter labels and the list take
+// part. The background slides sideways on a light spring, drawn by its transition group so its
+// height and corners never scale, under the labels, which stay where they are. The list
+// cross-fades where the new one lands, without moving or stretching, clipped by the script to
+// the part of the screen the sticky bars leave visible.
+//
+// A title followed between a list and its entry is named `entry-title` on both pages by the
+// script, and glides and scales from one place to the other above the page but under the
+// header. Each side keeps its own aspect ratio and only the group clips, so a title that wraps
+// differently is never stretched; the old side fades out quickly to avoid a double image. On a
+// narrow screen the header itself is never named: that would make it the containing block of
+// the navigation fixed to the bottom, so the brand, which draws the header's backdrop there, and
+// the navigation are named instead, and both stay above the gliding title.
 export const motion = `@media (prefers-reduced-motion: no-preference) {
   .read { transition: background-color 200ms ease-out; }
   .page-scroll { transition: opacity 180ms ease-out; }
@@ -39,20 +52,39 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .pill-copy { transition: transform 80ms ease-out, background-color 120ms ease-out; }
   .pill-copy:active { transform: scale(0.98); }
 
+  .stream-body { transition: opacity 160ms ease-out; }
+  :root.revealed :is(.row, .hero-kicker) .signal i, :root.revealed :is(.spark-line, .spark-end) { animation: none; }
+  :root.revealed .spark-wait .spark-line { stroke-dashoffset: 0; clip-path: none; }
+  :root.revealed .spark-wait .spark-end { opacity: 1; }
+
   @view-transition { navigation: auto; }
-  .brand { view-transition-name: site-brand; }
-  .site-nav { view-transition-name: site-nav; }
+  .site-header { view-transition-name: site-header; }
   main { view-transition-name: page-main; }
   .hero { view-transition-name: hero; }
   .board { view-transition-name: board; }
-  .stream { view-transition-name: stream; }
+  .stream-body { view-transition-name: stream-body; }
   .filter[aria-current="page"] { view-transition-name: filter-current; }
   .filters li:nth-child(1) .filter-label { view-transition-name: filter-label-1; } .filters li:nth-child(2) .filter-label { view-transition-name: filter-label-2; } .filters li:nth-child(3) .filter-label { view-transition-name: filter-label-3; } .filters li:nth-child(4) .filter-label { view-transition-name: filter-label-4; } .filters li:nth-child(5) .filter-label { view-transition-name: filter-label-5; } .filters li:nth-child(6) .filter-label { view-transition-name: filter-label-6; } .filters li:nth-child(7) .filter-label { view-transition-name: filter-label-7; } .filters li:nth-child(8) .filter-label { view-transition-name: filter-label-8; }
+  .vt-entry-title { view-transition-name: entry-title; width: fit-content; max-width: 100%; }
+  .vt-entry-title .row-link::after { display: none; }
+  @media (max-width: 720px) {
+    .site-header { view-transition-name: none; }
+    .brand { view-transition-name: site-brand; }
+    .site-nav { view-transition-name: site-nav; }
+  }
+  :root.vt-filter :is(main, .hero, .board, .site-header, .brand, .site-nav) { view-transition-name: none; }
   ::view-transition-group(*) { animation-duration: 180ms; animation-timing-function: ease-out; }
-  ::view-transition-new(page-main), ::view-transition-new(hero):only-child, ::view-transition-new(board):only-child, ::view-transition-new(stream):only-child { animation-name: rise; }
+  ::view-transition-group(site-header), ::view-transition-group(site-brand), ::view-transition-group(site-nav) { z-index: 10; }
+  ::view-transition-new(page-main), ::view-transition-new(hero):only-child, ::view-transition-new(board):only-child, ::view-transition-new(stream-body):only-child { animation-name: rise; }
+  ::view-transition-group(stream-body) { animation-name: none; clip-path: inset(var(--vt-clip, -100vh -100vw)); }
+  ::view-transition-old(stream-body), ::view-transition-new(stream-body) { width: 100%; height: auto; }
   ::view-transition-group(filter-current) { z-index: 1; border-radius: 999px; background: var(--ink); animation-duration: 420ms; animation-timing-function: linear(0, 0.2 6%, 0.55 13%, 0.86 21%, 1.03 30%, 1.07 37%, 1.05 45%, 1.01 58%, 0.995 72%, 1); }
   ::view-transition-old(filter-current), ::view-transition-new(filter-current) { animation: none; opacity: 0; }
   ::view-transition-group(filter-label-1), ::view-transition-group(filter-label-2), ::view-transition-group(filter-label-3), ::view-transition-group(filter-label-4), ::view-transition-group(filter-label-5), ::view-transition-group(filter-label-6), ::view-transition-group(filter-label-7), ::view-transition-group(filter-label-8) { z-index: 2; }
+  ::view-transition-group(entry-title) { z-index: 3; overflow: clip; animation-duration: 280ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  ::view-transition-old(entry-title), ::view-transition-new(entry-title) { width: 100%; height: auto; transform-origin: left top; }
+  ::view-transition-old(entry-title) { animation-duration: 120ms; }
+  ::view-transition-new(entry-title) { animation-duration: 280ms; }
 }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 @keyframes spark-draw { from { stroke-dashoffset: 1; } }

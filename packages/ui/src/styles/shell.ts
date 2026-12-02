@@ -1,5 +1,13 @@
 // The header, the navigation, and from 720 px down the navigation as a bar fixed at the bottom.
-export const shell = `.skip-link {
+// The header sticks to the top at one height. Its backdrop is drawn by a pseudo-element, never
+// by the header itself: a filter, transform or containment on the header would make it the
+// containing block of the navigation, which is fixed to the bottom on a narrow screen. The
+// backdrop shows once the page scrolls, or always when the script does not run. On a narrow
+// screen the brand draws it across the whole header instead: the brand is named in a view
+// transition there, so the backdrop travels in its layer, above a title gliding into the page,
+// and it is opaque because a named brand would leave a blur nothing to blur.
+export const shell = `:root { --header-h: 4.25rem; --sticky-top: var(--header-h); }
+.skip-link {
   position: absolute;
   left: 1rem;
   top: -100%;
@@ -12,7 +20,10 @@ export const shell = `.skip-link {
 }
 .skip-link:focus { top: 1rem; }
 
-.site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 2rem; min-height: 5.75rem; }
+.site-header { position: sticky; top: 0; z-index: 25; }
+.site-header::before { content: ""; position: absolute; inset: 0; z-index: -1; border-bottom: 1px solid transparent; pointer-events: none; }
+:root:is(.scrolled, :not(.page-scroll-ready)) .site-header::before { border-bottom-color: var(--line); background: rgb(247 245 240 / 0.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 2rem; height: var(--header-h); }
 .brand { display: inline-flex; align-items: center; gap: 0.75rem; color: var(--ink); text-decoration: none; font-family: var(--font-latin); font-size: 1.25rem; font-weight: 600; line-height: 2rem; }
 .brand:hover { color: var(--ink); }
 .brand-mark { display: block; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 0.5625rem; background: var(--ink); }
@@ -25,10 +36,15 @@ export const shell = `.skip-link {
 .page-scroll { position: fixed; z-index: 40; top: 0; right: 0.5rem; width: 4px; height: 0; border-radius: 2px; background: var(--muted); opacity: 0; pointer-events: none; }
 .page-scroll.shown { opacity: 0.72; }
 
+#main, :target { scroll-margin-top: calc(var(--sticky-top) + 1rem); }
 main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: min(var(--content), 100% - 2 * var(--gutter)); margin-inline: auto; padding-bottom: 6rem; }
 body { overflow-x: clip; }
 
 @media (max-width: 720px) {
+  :root { --header-h: 3.25rem; }
+  .site-header::before { content: none; }
+  .brand::before { content: ""; position: absolute; inset: 0; z-index: -1; border-bottom: 1px solid transparent; pointer-events: none; }
+  :root:is(.scrolled, :not(.page-scroll-ready)) .brand::before { border-bottom-color: var(--line); background: var(--paper); }
   .site-nav { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: var(--white); padding-bottom: env(safe-area-inset-bottom); }
   .site-nav ul { justify-content: space-around; margin: 0; }
   .site-nav li { flex: 1; }
