@@ -412,7 +412,7 @@ deployments/
   personal/
 ```
 
-Every source package has the same files: `index.ts` (factory), `config.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, `poll.ts` when it polls, optional `pages/` and `actions/`, fixtures and a README.
+Every source package has the same files: `index.ts` (factory), `config.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, `poll.ts` when it polls, optional `pages/` and `actions/`, an optional `offline.ts`, fixtures and a README.
 
 ### Dependency rule
 
@@ -432,6 +432,13 @@ A source never imports another source, an output, a platform or a deployment. Li
 ## Testing
 
 The standard Node test runner, offline. Each package keeps its tests and fixtures beside its code, so changing one source runs one package's tests. The engine ships in-memory reference implementations of its ports (`@tracker/engine/memory`) and the contract suites every platform's stores must pass (`@tracker/engine/testing`), so a source, an output or the site can be tested without a platform. The memory platform is a thin wrapper over the reference implementations. One end-to-end test, in a deployment package, runs the whole flow on the memory platform with a fake model and a fake output.
+
+Any deployment can build that test from shared parts:
+
+- `memoryRun(deployment, { site, clock, fetch, secrets })` from the memory platform builds the engine and the site exactly as a platform's entry points do, through the engine's `siteParts`. The caller advances time and the queues, and reads and posts pages under the site's base.
+- `answeringLlm(answer)` from `@tracker/engine/testing` turns per-prompt answers into a model.
+- Each source's `offline.ts` answers its own prompts in the deployment's locale and validates against its own response schema. Hacker News also simulates its upstream there.
+- A deployment keeps only what is its own: its saved fixtures and the order in which it asks its sources.
 
 ## Build order
 

@@ -47,3 +47,4 @@ export type {
 export type { Facts } from "./facts.ts";
 export type { Judgment } from "./judgment.ts";
 export type { ParserName } from "./parsers/index.ts";
+export { offlineRelease } from "./offline.ts";

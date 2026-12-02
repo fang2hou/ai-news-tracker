@@ -23,7 +23,7 @@ Every package is `@tracker/<directory name>` (with the `platform-` or `deploymen
   A deployment that runs as a Worker excludes its Worker module (`src/worker.ts`) there and typechecks it alone in `tsconfig.worker.json` against the official Workers types, through a `typecheck:worker` script that `mise run check` runs.
 - `src/`: code, with each test beside it as `<name>.test.ts`.
 
-Every source package has the same files in `src/`: `index.ts` (factory), `config.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, `poll.ts` when it polls, optional `pages/` and `actions/`, plus `fixtures/` and a `README.md` at the package root.
+Every source package has the same files in `src/`: `index.ts` (factory), `config.ts`, `read.ts`, `prompt.ts`, `judgment.ts`, `decide.ts`, `facts.ts`, `poll.ts` when it polls, optional `pages/` and `actions/`, an optional `offline.ts` with the source's offline stand-ins, plus `fixtures/` and a `README.md` at the package root.
 
 ## Dependency rule
 
