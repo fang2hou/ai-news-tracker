@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { mrkdwnLines, mrkdwnText, plainText } from "./text.ts";
+import { mrkdwnLines, mrkdwnText, plainText, richText } from "./text.ts";
 
 const ZWSP = "​";
 
@@ -36,4 +36,30 @@ test("text is one clean line, and a cut never splits an entity or a grapheme", (
 test("lines keep their breaks and fit the limit together", () => {
   assert.equal(mrkdwnLines("first <x>\n\nsecond", 100), "first &lt;x&gt;\nsecond");
   assert.ok(mrkdwnLines("line\n".repeat(100), 50).length <= 50);
+});
+
+test("rich text keeps markup characters as written and makes code spans code", () => {
+  assert.deepEqual(richText("Run `npm i` & <b>", 100), [
+    { type: "text", text: "Run " },
+    { type: "text", text: "npm i", style: { code: true } },
+    { type: "text", text: " & <b>" },
+  ]);
+  assert.deepEqual(richText("New", 100, true), [
+    { type: "text", text: "New", style: { bold: true } },
+  ]);
+});
+
+test("rich text breaks mentions and addresses", () => {
+  assert.deepEqual(richText("@here see https://x.example", 100), [
+    { type: "text", text: `@${ZWSP}here see h${ZWSP}ttps://x.example` },
+  ]);
+});
+
+test("rich text is one line, and a cut keeps a code span and a grapheme whole", () => {
+  assert.deepEqual(richText("a\n\tb", 100), [{ type: "text", text: "a b" }]);
+  const cut = richText("ab `code` cd 👩‍💻👩‍💻", 6);
+  assert.deepEqual(cut, [{ type: "text", text: "ab…" }]);
+  const emoji = richText("👩‍💻👩‍💻👩‍💻", 8);
+  assert.deepEqual(emoji, [{ type: "text", text: "👩‍💻…" }]);
+  assert.deepEqual(richText(" \u0007 ", 10), []);
 });

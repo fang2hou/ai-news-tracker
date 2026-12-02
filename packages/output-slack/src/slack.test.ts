@@ -50,6 +50,7 @@ const message: OutputMessage = {
     tags: [],
     publishedAt: null,
   },
+  origin: { name: "Tool", iconUrl: null },
   document: {
     headline: "Headline",
     summary: "Summary",
@@ -85,8 +86,9 @@ test("a message is posted once to the webhook as JSON, refusing redirects, with 
   assert.equal(call?.init?.redirect, "error");
   assert.equal(call?.init?.headers?.["content-type"], "application/json");
   const payload = JSON.parse(call?.init?.body ?? "") as SlackPayload;
-  assert.equal(payload.text, "Headline");
+  assert.equal(payload.text, "Headline\nSummary");
   assert.equal(payload.unfurl_links, false);
+  assert.equal(payload.blocks[0]?.type, "container");
   assert.ok(lines().some((line) => line.includes("slack.sent")));
   assert.ok(!lines().join("").includes(TOKEN));
 });
@@ -139,6 +141,12 @@ test("Slack's answers map to retryable, permanent or unknown outcomes", async ()
     assert.equal(error.code, "upstream_rejected");
     assert.deepEqual(error.details, { status, slackError: body });
   }
+  // A workspace that refuses a block answers `invalid_blocks`: a permanent failure the engine
+  // records as the output's incident, which reaches the maintainer and never the news channel.
+  const refused = await failure({ status: 400, body: "invalid_blocks" });
+  assert.equal(refused.code, "upstream_rejected");
+  assert.equal(refused.kind, "permanent");
+  assert.deepEqual(refused.details, { status: 400, slackError: "invalid_blocks" });
   const odd = await failure({ status: 400, body: `<html>${TOKEN}</html>` });
   assert.deepEqual(odd.details, { status: 400 });
 });
@@ -167,7 +175,7 @@ test("an injected transport gets the payload and the context, and its id is kept
   assert.deepEqual(await slack({ transport }).send(message, ctx), {
     providerMessageId: "queued-1",
   });
-  assert.equal(seen[0]?.text, "Headline");
+  assert.equal(seen[0]?.text, "Headline\nSummary");
 });
 
 test("an injected transport's AppError stands, and anything else is an unknown outcome", async () => {
@@ -184,4 +192,24 @@ test("a payload that would break a limit is never handed to the transport", asyn
   await assert.rejects(output.send({ ...message, detailUrl: "mailto:x@y" }, ctx), {
     code: "invalid_data",
   });
+});
+
+test("the container is one switch: off, the same message goes out without the frame", async () => {
+  const seen: SlackPayload[] = [];
+  const transport: SlackTransport = async (payload) => {
+    seen.push(payload);
+    return null;
+  };
+  const { ctx } = context(() => assert.fail("must not fetch"));
+  await slack({ transport }).send(message, ctx);
+  await slack({ transport, container: false }).send(message, ctx);
+  const [framed, flat] = seen;
+  assert.deepEqual(
+    framed?.blocks.map((block) => block.type),
+    ["container"],
+  );
+  assert.deepEqual(
+    flat?.blocks.map((block) => block.type),
+    ["rich_text", "context", "rich_text", "actions"],
+  );
 });

@@ -15,6 +15,9 @@ export type SlackTransport = (payload: SlackPayload, ctx: OutputContext) => Prom
 
 export interface SlackOptions {
   readonly transport: SlackTransport;
+  // Whether a message sits in one container block. On by default; `false` sends the same blocks
+  // without the frame, for a workspace or webhook that refuses the container.
+  readonly container?: boolean;
 }
 
 async function deliver(
@@ -36,10 +39,11 @@ async function deliver(
 /** A Slack output: the renderer and its limits here, the delivery in the given transport. */
 export function slack(options: SlackOptions): Output {
   const { transport } = options;
+  const render = { container: options.container ?? true };
   return {
     id: "slack",
     async send(message, ctx) {
-      const payload = renderMessage(message, ctx.locale);
+      const payload = renderMessage(message, ctx.locale, render);
       assertWithinLimits(payload);
       const providerMessageId = await deliver(transport, payload, ctx);
       ctx.log.info("slack.sent", { entry: message.entry.id, providerMessageId });

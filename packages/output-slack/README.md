@@ -5,11 +5,13 @@ The Slack output: a Block Kit renderer with its limits, and a transport that is 
 ```ts
 slack({ transport: incomingWebhook({ webhookSecret: "SLACK_NEWS" }) }): Output
 slack({ transport: myTransport }): Output
+slack({ transport, container: false }): Output
 ```
 
 - `send(message, ctx)` renders the entry's document as one message and hands it to the transport. It returns the transport's message id as `providerMessageId`.
 - `notice(notice, ctx)` renders a maintainer status message and hands it to the same transport. It is for the deployment's maintainer output only, never for news.
-- `renderMessage(message, locale)` and `renderNotice(notice, now)` are pure, and `assertWithinLimits(payload)` runs on every payload before it reaches a transport.
+- `renderMessage(message, locale, { container })` and `renderNotice(notice, now)` are pure, and `assertWithinLimits(payload)` runs on every payload before it reaches a transport.
+- `container` (default `true`) puts each message in one container block. `false` sends the same blocks without the frame. It is the one switch to turn off if a workspace or webhook refuses the container.
 
 ## Transports
 
@@ -50,33 +52,42 @@ Slack documents a rate of about one message per second per webhook, with short b
 
 ## Message layout
 
-The renderer renders the closed block vocabulary and never looks at which source the entry came from.
+The renderer shows the engine's `outline(document)`, the same rule on every channel. It never looks at which source the entry came from, and never shows the tier.
 
-| Block | Content |
+| Part | Content |
 | --- | --- |
-| Section | The headline in bold, linked to `message.detailUrl`. It falls back to the entry title. |
-| Context | The tier's label (`site.tier.N`), `entry.publishedAt` as `<!date^…^{date_short_pretty} {time}|…>` (Slack shows it in each reader's own time zone), and `card.via` with the attribution when there is one |
-| Section | `card.summary` in bold, followed by the summary |
-| One section per block | `points`: the block's title or `card.points`, then one `• ` line per item, with `*label* · ` when the item has one and its note beneath in italics. `discussion`: `card.discussion`, the summary, then one line per stance with its quote beneath. `quote`: `card.quote`, the text as a `> ` quote and its source. |
-| Context | `card.readOriginal` with `document.links.source` (or `entry.url` when that cannot be shown), and `card.openDiscussion` with `document.links.discussion`. The link text is the address without its scheme. |
+| Container header | `message.origin`: the source's name, with its icon when it has one. Its subtitle is `card.submittedBy` with the attribution for a reader's submission, or `card.articleOn` with the source link's host for a discussion of someone's piece |
+| Title | The headline in bold, falling back to the entry title |
+| Summary | The summary, with no label |
+| Points | One block per group: its heading (`⚠️ *Breaking*`, the label after its mark, or the block's title or `card.points` when unlabelled), then the points as a bullet list with no label on each point |
+| A reading | A point's note, as a quote right under that point, opened by `card.insight` in bold. A quote keeps the full width, so it wraps no sooner than the point |
+| Comments | `card.comments` in bold, then the discussion's summary. Its stances are on the entry page |
+| Buttons | 📖 `card.details` (primary) to `message.detailUrl`, 🔗 `card.source` to `document.links.source` (or `entry.url` when that cannot be shown), and 💬 `card.thread` to `document.links.discussion` |
 
-- The top-level `text`, the fallback that notifications and screen readers use, is the headline.
+- A message shows at most three points, two beside a discussion, and at most two readings, breaking points first. A quote block is never shown: a message carries no excerpt.
+- Each part is its own `rich_text` block, and every part but the last ends on an empty line. Inside a container, blocks sit flush against each other.
+- Without the container, the title comes first, then the source, its icon and the subtitle as a context line, then the same blocks.
+- The top-level `text`, the fallback that notifications and screen readers use, is the headline and the summary.
 - `unfurl_links` and `unfurl_media` are `false`, so the original's preview never crowds the message.
 - A maintainer notice is a 🚨 or ✅ mark with the title in bold, the body, and the time. It has no link.
 
+## When Slack refuses a block
+
+Slack answers a block it does not accept with `400 invalid_blocks`. The transport turns that into `upstream_rejected` (permanent), with `details.slackError`. The engine records it as the output's delivery incident: it appears on the status page and is announced on the maintainer output. Nothing is retried, and nothing else is posted to the news channel. If it is the container that a workspace refuses, `container: false` in the composition turns it off.
+
 ## Escaping
 
-Every link in a message comes from a program-owned field. Every text object is `mrkdwn` with `verbatim: true`, so Slack does not turn plain text into links, channel names or mentions. Document text is also cleaned before it is placed:
+Every link in a message comes from a program-owned field.
 
-- Whitespace collapses to one line, and control and bidirectional formatting characters are removed.
-- `&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`, as Slack requires. Text therefore cannot form `<url|text>`, `<@user>`, `<!here>`, `<!channel>`, `<!everyone>` or `<!date…>`.
-- `@` is followed by a zero-width space, so typed `@here` and `@channel` stay text.
-- `http://`, `https://` and `www.` get a zero-width space, so no address in text is linked.
-- mrkdwn has no escape character. A zero-width space before `*`, `_`, `~` and `` ` `` keeps text from opening bold, italic, strike or code. This only affects how the text looks; the three entities above are what keep links and mentions out.
-- Addresses:
-  - Only `http(s)` addresses without credentials are shown.
-  - `|`, `<` and `>` are percent-encoded, so an address cannot end its link early.
-  - `&` is written as `&amp;`.
+- **Rich text** (the title, summary, points, readings and comments) is shown as written. Slack reads no markup in a rich text element, so `&`, `<`, `*` and `_` need no escape.
+  - Whitespace collapses to one line, and control and bidirectional formatting characters are removed.
+  - A balanced code span becomes a code element.
+  - `@` is followed by a zero-width space, and `http://`, `https://` and `www.` get one too, so a client never turns text into a mention or a link.
+- **Plain text** (the container's header, button labels, alt text) is cleaned the same way and not escaped, because an escape would show.
+- **mrkdwn**, used only by the flat context line, the fallback `text` and notices, is `verbatim: true`:
+  - `&`, `<` and `>` become entities;
+  - `@`, addresses and `*`, `_`, `~` and `` ` `` are broken with a zero-width space.
+- Addresses are used only when they are `http(s)` without credentials.
 
 ## Limits
 
@@ -84,18 +95,15 @@ From Slack's Block Kit reference and the `chat.postMessage` page, checked 2026-1
 
 | Part | Slack's limit | This message |
 | --- | --- | --- |
-| Blocks per message | 50 | 50, the links kept last |
-| A text object | 3000 | the title 200, the summary 2000, each block 1000 |
+| Blocks per message | 50 | 1 container, or at most 7 blocks without it |
+| Blocks in a container | 10 | at most 6 |
+| Container title and subtitle | 150 each | the source's name (100) and the byline |
+| A section or rich text part | 3000 | the summary 600, each point 300, each reading 300, the comments 400 |
 | Context elements | 10 | at most 3 |
-| Top-level `text` | 4,000 recommended | 300 |
+| Button text | 75 | the mark and the locale's label |
+| Button URL | 3000 | addresses up to 2048 |
+| Top-level `text` | 4,000 recommended | the headline (200) and the summary (600) |
 
-Lengths are measured in UTF-16 code units after escaping, which is never less than the characters Slack counts. A cut never splits an entity or a grapheme, and it ends with `…`. Slack rejects an empty text object, so an empty part is left out.
+Lengths are measured in UTF-16 code units, which is never less than the characters Slack counts. A cut never splits a grapheme, an entity or a code span, and it ends with `…`. Slack rejects an empty text, so an empty part is left out.
 
-When the content is too long, it is shortened in a fixed order:
-
-1. The title, the context line and the links are always kept.
-2. The summary takes what it needs, up to 2000.
-3. The blocks follow in document order. A block that does not fit whole is shortened, and every block after it is dropped:
-   - Whole items are dropped from its end.
-   - When not even one item fits, its first text is cut with `…`.
-   - Blocks past the 50-block limit are dropped too.
+No cut drops a part: the outline already takes at most three points and two readings, and each text is cut on its own.

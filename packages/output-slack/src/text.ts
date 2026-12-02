@@ -1,6 +1,8 @@
 // Text clean-up and escaping for Slack's mrkdwn. Every length here is in UTF-16 code units after
 // escaping, which is never less than the number of characters Slack counts.
 
+import type { RichText } from "./limits.ts";
+
 const ELLIPSIS = "…";
 const ZWSP = "​";
 
@@ -75,4 +77,66 @@ export function mrkdwnLines(input: string, limit: number): string {
     lines.flatMap((tokens, index) => (index === 0 ? tokens : ["\n", ...tokens])),
     limit,
   );
+}
+
+// Inline code is the one piece of markup the writing allows, so a balanced pair becomes a code
+// element.
+const CODE_SPAN = /`([^`\n]{1,200})`/gu;
+
+interface RichToken {
+  readonly text: string;
+  readonly code: boolean;
+}
+
+/**
+ * Document text as rich text elements: one line, cleaned like `mrkdwnText`, with each balanced
+ * code span as a code element, at most `limit` long in total. Rich text is shown as written, so
+ * nothing is escaped; mentions and addresses are still broken, in case a client links them.
+ */
+export function richText(input: string, limit: number, bold = false): RichText[] {
+  const text = unlinked(plainText(input)).replaceAll("@", `@${ZWSP}`);
+  const tokens: RichToken[] = [];
+  let cursor = 0;
+  for (const span of text.matchAll(CODE_SPAN)) {
+    for (const one of graphemes(text.slice(cursor, span.index)))
+      tokens.push({ text: one, code: false });
+    tokens.push({ text: span[1] ?? "", code: true });
+    cursor = span.index + span[0].length;
+  }
+  for (const one of graphemes(text.slice(cursor))) tokens.push({ text: one, code: false });
+
+  let kept = tokens;
+  const total = tokens.reduce((sum, one) => sum + one.text.length, 0);
+  if (total > limit) {
+    kept = [];
+    let length = 0;
+    for (const token of tokens) {
+      if (length + token.text.length > limit - ELLIPSIS.length) break;
+      kept.push(token);
+      length += token.text.length;
+    }
+    while (kept.at(-1)?.text.trim() === "") kept.pop();
+    if (kept.length === 0) return [];
+    kept.push({ text: ELLIPSIS, code: false });
+  }
+
+  const elements: RichText[] = [];
+  for (const token of kept) {
+    const last = elements.at(-1);
+    const code = last?.style?.code === true;
+    if (last !== undefined && code === token.code) {
+      elements[elements.length - 1] = { ...last, text: `${last.text}${token.text}` };
+      continue;
+    }
+    const style = token.code ? { code: true as const } : bold ? { bold: true as const } : undefined;
+    elements.push({ type: "text", text: token.text, ...(style === undefined ? {} : { style }) });
+  }
+  return elements.filter((one) => one.text !== "");
+}
+
+// Text for a place that renders no markup (a container's header, a button): cleaned and cut, with
+// no mention and no address, and nothing escaped because an escape would show.
+export function plainLine(input: string, limit: number): string {
+  const tokens = graphemes(unlinked(plainText(input)).replaceAll("@", `@${ZWSP}`));
+  return fit(tokens, limit);
 }
