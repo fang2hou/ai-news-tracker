@@ -198,7 +198,31 @@ test("fitSentences does not end a sentence at a title or an initial", () => {
     "The review was led by Dr. Smith, who…",
   );
   assert.equal(
-    fitSentences("It was run by J. Doe on all repositories. Then more.", 30, "en"),
-    "It was run by J. Doe on all repositories.",
+    fitSentences("It was run by John F. Kennedy on all repositories. Then more.", 30, "en"),
+    "It was run by John F. Kennedy on all repositories.",
   );
+  assert.equal(
+    fitSentences("J. K. Rowling reviewed every diff. Then more.", 20, "en"),
+    "J. K. Rowling reviewed every diff.",
+  );
+});
+
+// The point budget a card reads at.
+const POINT = 180;
+
+test("at the point budget, a cut that ends at an abbreviation's period still gets an ellipsis", () => {
+  const head =
+    "This agent now asks before it rewrites a file outside the current workspace, and the review queue shows every request it made during this run up to now, which was asked for by";
+  const text = `${head} Dr. Smith and the platform team after the migration of the monorepo to the new layout last spring`;
+  assert.equal(Array.from(`${head} Dr.`).length, POINT - 1);
+  assert.equal(fitSentences(text, POINT, "en"), `${head} Dr.…`);
+});
+
+test("at the point budget, a sentence ending in a label such as option B. is a whole sentence", () => {
+  const first =
+    "Setting `review.mode` to strict makes the agent run the full test suite before it proposes any diff, and the old behaviour stays available for teams that prefer this as option B.";
+  const text = `${first} Most commenters said the default should stay as it is, because the full suite takes several minutes on a large repository and the agent waits for it on every single change.`;
+  assert.equal(Array.from(first).length, 178);
+  assert.ok(Array.from(text).length > 280);
+  assert.equal(fitSentences(text, POINT, "en"), first);
 });

@@ -1,3 +1,5 @@
+import { endsSentence } from "./sentence-end.ts";
+
 export const ELLIPSIS = "…";
 
 // A cut may fall before a space or after a clause or sentence mark that needs no space after it.
@@ -5,7 +7,6 @@ const SPACE = /^\s+$/u;
 const MARK = /^[，、；：。！？]$/u;
 // What a cut text does not end on: an ellipsis after it would read as a dangling clause.
 const DANGLING = /^[\s,;:，、；：]$/u;
-const SENTENCE_END = /[.!?。！？]["'”’」』）)]*$/u;
 
 export interface Clip {
   // How many leading tokens to keep.
@@ -46,5 +47,5 @@ export function clipTokens(
   if (cut.count > 0 && cut.used * 2 >= used) count = cut.count;
   while (count > 0 && DANGLING.test(tokens[count - 1] ?? "")) count--;
   if (count === 0) return { count: 0, ellipsis: false };
-  return { count, ellipsis: !SENTENCE_END.test(tokens.slice(0, count).join("")) };
+  return { count, ellipsis: !endsSentence(tokens.slice(0, count).join("")) };
 }

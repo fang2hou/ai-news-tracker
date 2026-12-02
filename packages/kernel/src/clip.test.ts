@@ -46,3 +46,9 @@ test("a space right after the last token that fits is a clean break", () => {
   assert.equal(cut("Hooks run in parallel now", 22), "Hooks run in parallel…");
   assert.equal(cut("钩子并行运行 缓存共享", 8), "钩子并行运行…");
 });
+
+test("a cut that ends at an abbreviation's or an initial's period still gets an ellipsis", () => {
+  assert.equal(cut("Asked for by Dr. Smith and the team", 18), "Asked for by Dr.…");
+  assert.equal(cut("Written by John F. Kennedy in a memo", 19), "Written by John F.…");
+  assert.equal(cut("Choose option B. Then restart it now", 17), "Choose option B.");
+});

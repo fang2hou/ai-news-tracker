@@ -1,4 +1,5 @@
 import { ELLIPSIS, clipTokens } from "./clip.ts";
+import { endsInAbbreviation, endsSentence } from "./sentence-end.ts";
 import { URL_IN_TEXT_SOURCE, trimAddress } from "./public-link.ts";
 
 // The words a model puts in front of a citation it appends to prose, in every locale a
@@ -168,15 +169,6 @@ function codePoints(text: string): number {
   return count;
 }
 
-// A sentence that ends in its own terminal mark, perhaps inside a closing quote or bracket. One
-// that does not was cut short: by a provider's length bound, or by the model losing its place.
-const COMPLETE = /[.!?。！？…]["'”’」』）)\]]*$/u;
-
-// A period after a title, an initial or a Latin abbreviation does not end a sentence, though
-// the segmenter breaks there when a capital follows: "Dr. Smith" is one sentence.
-const ABBREVIATION =
-  /(?:^|[\s("“'‘])(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|Mt|vs|e\.g|i\.e|cf|[A-Z])\.\s*$/u;
-
 const sentenceSegmenters = new Map<string, Intl.Segmenter>();
 const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
 
@@ -197,7 +189,7 @@ function sentences(text: string, locale: string): string[] {
   let start = 0;
   for (const { index, segment } of segmenter.segment(text)) {
     const end = index + segment.length;
-    if (end < text.length && (inSpan(end) || ABBREVIATION.test(text.slice(start, end)))) continue;
+    if (end < text.length && (inSpan(end) || endsInAbbreviation(text.slice(start, end)))) continue;
     out.push(text.slice(start, end));
     start = end;
   }
@@ -239,7 +231,7 @@ export function fitSentences(text: string, limit: number, locale: string): strin
   }
   if (kept.trim() !== "") return kept.trim();
   const first = (all[0] ?? text).trim();
-  if (COMPLETE.test(first) && !ABBREVIATION.test(first)) return first;
+  if (endsSentence(first)) return first;
   const parts = tokens(first);
   const clip = clipTokens(parts, limit, codePoints);
   // Only a code span longer than `limit` can leave nothing that fits: keep the command whole,
