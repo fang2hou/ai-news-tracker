@@ -20,4 +20,4 @@
 
 - [ ] `mise run check`
 - [ ] `mise run test`
-- [ ] Cross-family review: <!-- reviewer family or harness, and its result -->
+- [ ] Independent review: <!-- reviewer, its family or harness, same family as the author or another, and its result -->

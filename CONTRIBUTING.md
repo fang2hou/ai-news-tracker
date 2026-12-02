@@ -17,7 +17,7 @@ This guide covers the steps and requirements for landing a change in this reposi
 4. Commit with a Conventional Commits message in English. Do not add co-author or contributor lines.
 5. Open a pull request whose title follows Conventional Commits in English (`<type>(<scope>): <subject>`), and fill in the [pull request template](.github/pull_request_template.md).
 6. Own the pull request until every CI check is green.
-7. Get a blind review from another model family or harness (see [Cross-family review](#cross-family-review)), and resolve every finding.
+7. Get an independent review from a reviewer other than the author, preferably from another model family or harness (see [Independent review](#independent-review)), and resolve every finding.
 8. Squash-merge the pull request with `gh pr merge --squash --author-email "$(git config user.email)"`. Its title becomes the commit message on `main`.
 9. Check the author email of the resulting commit on `main`.
 
@@ -43,7 +43,7 @@ refactor(ui): serve the shared app icon and fonts from the ui package
 docs: align the project documents with the code
 ```
 
-No hook or CI job validates commit messages; the cross-family review checks the pull request title, which becomes the squashed commit.
+No hook or CI job validates commit messages; the independent review checks the pull request title, which becomes the squashed commit.
 
 ## Pull request descriptions
 
@@ -53,13 +53,16 @@ Fill in every section of the pull request template:
 - **Why**: context or background behind it.
 - **Impact**: affected deployments, stored data, or other packages.
 - **Risks**: known gaps, what was not verified, and what could go wrong.
-- **Verification**: commands run, their results, any manual checks, and the cross-family reviewer and result.
+- **Verification**: commands run, their results, any manual checks, and the reviewer, whether it is the same model family as the author or another, and its result.
 
 Keep `.github/pull_request_template.md` in sync with this list.
 
-## Cross-family review
+## Independent review
 
-An isolated review from a different model family or harness replaces routine human review (for example, Codex or Gemini reviewing a Claude-authored change, or the reverse).
+An isolated review by a reviewer other than the author replaces routine human review. Every pull request gets one.
+
+- Prefer a reviewer from a different model family or harness than the author (for example, Codex or Gemini reviewing a Claude-authored change, or the reverse). This is a preference, not a requirement.
+- A reviewer from the same model family as the author is acceptable. The pull request must then say under **Verification** who the reviewer was and that it is the same family.
 
 - The reviewer starts fresh: it gets the pull request diff and the repository, not the author's conversation or reasoning.
 - It runs `mise run check` and `mise run test` itself and checks that each pull request:
@@ -68,4 +71,4 @@ An isolated review from a different model family or harness replaces routine hum
   - Preserves the dependency rule and invariants in [ARCHITECTURE.md](ARCHITECTURE.md), and updates `ARCHITECTURE.md` or `docs/` when a contract changes
   - Introduces no secrets, company names or internal hosts
   - Has a Conventional Commits title
-- The author fixes or answers every finding, and records the reviewer's family or harness and its result under **Verification** in the pull request.
+- The author fixes or answers every finding, and records the reviewer, its family or harness, whether that is the same family as the author or another, and its result under **Verification** in the pull request.

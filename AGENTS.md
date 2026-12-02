@@ -24,7 +24,7 @@ This project follows the shared engineering guidelines: <https://github.com/fang
 
 Project-specific overrides:
 
-- No `prek` hooks and no Cocogitto: `mise run check`, CI and the cross-family review are the gates, and the review checks the pull request title.
+- No `prek` hooks and no Cocogitto: `mise run check`, CI and the independent review are the gates, and the review checks the pull request title.
 - `mise run test` does not depend on `mise run check`; run both.
 
 ## Directory Layout
@@ -49,7 +49,7 @@ Always:
 - Keep imports within the [dependency rule](ARCHITECTURE.md#dependency-rule); `mise run check` enforces it. An unlisted package under `packages/` may not import any workspace package until you add it to both that table and `.oxlintrc.json`.
 - Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`, and throw `AppError` with a code from `ERROR_KINDS`.
 - Keep tests offline: no network, no child processes, no reads outside the repository, writes only under `os.tmpdir()`. `mise run test` enforces this with Node's permission model.
-- Land every change through a pull request ([CONTRIBUTING.md](CONTRIBUTING.md)): get green CI and a blind review from another model family or harness, squash-merge with `gh pr merge --squash --author-email "$(git config user.email)"`, and verify the commit's author email on `main`.
+- Land every change through a pull request ([CONTRIBUTING.md](CONTRIBUTING.md)): get green CI and a blind review by a reviewer other than the author (preferably another model family or harness; name a same-family reviewer under Verification), squash-merge with `gh pr merge --squash --author-email "$(git config user.email)"`, and verify the commit's author email on `main`.
 
 Never:
 
