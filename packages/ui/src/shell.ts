@@ -29,7 +29,8 @@ export interface ShellProps {
   // Error pages are not worth indexing.
   readonly noindex: boolean;
   readonly stylesheet: string;
-  // The deferred script's path, or null for a page without it.
+  // The script's path, or null for a page without it. It loads in the head, before the first
+  // paint, so a page reached through a view transition can tell how it was reached.
   readonly script: string | null;
   readonly siteName: string;
   // Where the brand links: the site's home page, under the base the site is mounted at.
@@ -85,7 +86,7 @@ export function documentShell(props: ShellProps): Html {
         <link rel="icon" type="image/png" sizes="64x64" href="${ASSETS.favicon}" />
         <link rel="apple-touch-icon" href="${ASSETS.touchIcon}" />
         <link rel="stylesheet" href="${props.stylesheet}" />
-        ${props.script === null ? nothing : html`<script src="${props.script}" defer></script>`}
+        ${props.script === null ? nothing : html`<script src="${props.script}"></script>`}
       </head>
       <body>
         <a class="skip-link" href="#main">${props.skipLink}</a>

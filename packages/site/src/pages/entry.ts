@@ -13,10 +13,10 @@ import type {
 import { formatClock, formatMoment } from "@tracker/locale";
 import {
   bellIcon,
-  externalButton,
   html,
   nothing,
   originMark,
+  readButton,
   renderBlock,
   safeHref,
   signal,
@@ -157,6 +157,28 @@ function reasonRow(label: string, value: Html | string, icon: Html = nothing): H
   </div>`;
 }
 
+// A score drawn as segments, as many lit as the score, with its text for assistive technology.
+function meterRow(row: ExplainRow & { readonly meter: { value: number; max: number } }): Html {
+  const segments = Array.from(
+    { length: row.meter.max },
+    (_, at) => html`<i${at < row.meter.value ? html` class="on"` : nothing}></i>`,
+  );
+  return html`<div class="why-row">
+    <dt>${row.label}</dt>
+    <dd>
+      <span class="meter" aria-hidden="true">${segments}</span
+      ><span class="visually-hidden">${row.value}</span>
+    </dd>
+  </div>`;
+}
+
+function explainRow(row: ExplainRow): Html {
+  const { meter } = row;
+  return meter !== undefined && Number.isInteger(meter.value) && meter.max > 0 && meter.max <= 10
+    ? meterRow({ ...row, meter })
+    : reasonRow(row.label, row.value);
+}
+
 // The time alone when it is today, as the reasons show it; the date and time otherwise.
 function moment(ctx: PageContext, at: number, clockToday: boolean): Html {
   const text =
@@ -196,7 +218,7 @@ function why(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {
           ? nothing
           : reasonRow(label("site.entry.tier"), label(`site.tier.${entry.tier}`))
       }
-      ${explained.map((row) => reasonRow(row.label, row.value))}
+      ${explained.map(explainRow)}
       ${reasonRow(
         label("site.entry.notification"),
         label(`site.notify.${notification.state}`),
@@ -262,13 +284,13 @@ export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Ht
           }
         </header>
         <aside class="entry-rail">
-          ${externalButton(original, label("site.entry.readOriginal")) ?? nothing}
           ${
-            discussion === null
+            original === null && discussion === null
               ? nothing
-              : html`<a class="entry-discussion" href="${discussion}" rel="noopener noreferrer"
-                  >${label("site.entry.openDiscussion")}</a
-                >`
+              : html`<p class="read-actions rail-actions">
+                  ${readButton(original, label("site.entry.readOriginal"), "original-strong") ?? nothing}
+                  ${readButton(discussion, label("site.entry.openDiscussion"), "discussion") ?? nothing}
+                </p>`
           }
           ${why(ctx, deps, listed)}
         </aside>

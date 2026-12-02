@@ -306,3 +306,25 @@ test("an entry page without routes or an explain still renders its reasons", asy
   assert.equal(status, 200);
   assert.deepEqual(rows, ["Importance: Important", "Notification: Waiting"]);
 });
+
+test("a row with a meter shows lit segments, keeps its text for assistive technology, and falls back to text when unusable", async () => {
+  const store = memoryStore();
+  const id = await seed(store, {
+    tier: 3,
+    verdicts: [{ outcome: "notify", tier: 3, reasons: ["x"] }],
+  });
+  const { body } = await why(store, id, NOON, {
+    sources: [
+      source(() => [
+        { label: "Impact", value: "2 / 3", meter: { value: 2, max: 3 } },
+        { label: "Odd", value: "1.5 / 3", meter: { value: 1.5, max: 3 } },
+      ]),
+    ],
+  });
+  assert.match(
+    body,
+    /<dt>Impact<\/dt> <dd> <span class="meter" aria-hidden="true"><i class="on"><\/i><i class="on"><\/i><i><\/i><\/span ><span class="visually-hidden">2 \/ 3<\/span> <\/dd>/u,
+  );
+  assert.match(body, /<dt>Odd<\/dt> <dd><span>1\.5 \/ 3<\/span><\/dd>/u);
+  assert.equal(body.match(/class="meter"/gu)?.length, 1);
+});

@@ -168,11 +168,11 @@ test("the entry page renders the document, its links, times, tier and meta tags"
   assert.match(flat, /<figcaption>The changelog<\/figcaption>/u);
   assert.match(
     flat,
-    /<a class="button-external" href="https:\/\/example\.com\/releases\/2\.0" rel="noopener noreferrer" ><span class="button-label">Read the source<\/span><svg/u,
+    /<p class="read-actions rail-actions"> <a class="read read-original-strong" href="https:\/\/example\.com\/releases\/2\.0" rel="noopener noreferrer">Read the source<\/a>/u,
   );
   assert.match(
     flat,
-    /<a class="entry-discussion" href="https:\/\/forum\.example\.net\/t\/1" rel="noopener noreferrer" >Open the discussion<\/a/u,
+    /<a class="read read-discussion" href="https:\/\/forum\.example\.net\/t\/1" rel="noopener noreferrer">Open the discussion<\/a> <\/p> <section class="why"/u,
   );
   assert.equal(body.match(/<a [^>]*href="https?:/gu)?.length, 2);
 });
@@ -464,10 +464,10 @@ test("every response carries the security headers and no page has inline script 
   assert.match(CONTENT_SECURITY_POLICY, /frame-ancestors 'none'/u);
 });
 
-test("the one script is served under its content hash, and every page loads it deferred", async () => {
+test("the one script is served under its content hash, and every page loads it from the head", async () => {
   const handler = site();
   const { body } = await get(handler, "/");
-  const src = /<script src="([^"]+)" defer><\/script>/u.exec(body)?.[1] ?? assert.fail("no script");
+  const src = /<script src="([^"]+)"><\/script>/u.exec(body)?.[1] ?? assert.fail("no script");
   assert.equal(src, `/assets/site.${(await sha256Hex(script)).slice(0, 16)}.js`);
   const served = await get(handler, src);
   assert.equal(served.response.status, 200);

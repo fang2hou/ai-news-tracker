@@ -6,6 +6,7 @@ import { EXPLAIN_LABELS, RELEASE_REASONS } from "./labels.ts";
 import type { ReleaseReason } from "./labels.ts";
 
 const IMPACT_REASON = /^impact\.([0-3])$/u;
+const MAX_IMPACT = 3;
 const inputsSchema = z.object({ judgment: judgmentSchema });
 
 const isReleaseReason = (reason: string): reason is ReleaseReason =>
@@ -38,6 +39,7 @@ export function explainRelease(input: {
     rows.push({
       label: labels.impact,
       value: labels.impactValue.replace("{impact}", String(impact)),
+      meter: { value: impact, max: MAX_IMPACT },
     });
   }
   return rows;

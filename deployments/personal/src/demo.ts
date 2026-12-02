@@ -963,17 +963,17 @@ export async function demoRun(
   }
   for (const item of SUBMISSIONS) await writeSubmission(platform, deployment, item, locale);
   await platform.state("hn").put(BOARD_PARTITION, BOARD_KEY, board(locale));
-  const latest: readonly [string, string, number][] = [
-    ["claude-code", "2.4.0", DEMO_NOW - 2 * HOUR],
-    ["chatgpt", "0.52", tokyo(1, 8, 30)],
-    ["antigravity", "1.9", tokyo(0, 21, 40)],
-    ["can1357/oh-my-pi", "3.1", tokyo(0, 16, 20)],
-    ["stablyai/orca", "1.40", tokyo(-2, 20, 10)],
-    ["earendil-works/pi", "0.29", tokyo(-2, 17, 10)],
+  const latest: readonly [string, string, string, number][] = [
+    ["claude-code", "2.4.0", "claude-code:2.4.0", DEMO_NOW - 2 * HOUR],
+    ["chatgpt", "0.52", "chatgpt:codex-0.52", tokyo(1, 8, 30)],
+    ["antigravity", "1.9", "antigravity:1.9", tokyo(0, 21, 40)],
+    ["can1357/oh-my-pi", "3.1", "can1357/oh-my-pi:3.1", tokyo(0, 16, 20)],
+    ["stablyai/orca", "1.40", "stablyai/orca:1.40", tokyo(-2, 20, 10)],
+    ["earendil-works/pi", "0.29", "earendil-works/pi:0.29", tokyo(-2, 17, 10)],
   ];
   const changelog = platform.state("changelog");
-  for (const [watch, figure, seenAt] of latest) {
-    await changelog.put("latest", watch, { figure, publishedAt: seenAt, seenAt });
+  for (const [watch, figure, key, seenAt] of latest) {
+    await changelog.put("latest", watch, { figure, key, publishedAt: seenAt, seenAt });
   }
   const site = createSite(siteParts(deployment, platform, engine, log));
   return { deployment, platform, site };

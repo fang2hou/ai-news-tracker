@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { externalButton, pillLink } from "./button.ts";
+import { pillLink, readButton } from "./button.ts";
 import { renderToString } from "./html.ts";
-import { bellIcon, externalLinkIcon, trendingUpIcon } from "./icons.ts";
+import {
+  bellIcon,
+  chevronRightIcon,
+  flameIcon,
+  messageSquareIcon,
+  trendingUpIcon,
+} from "./icons.ts";
 import { originMark } from "./origin.ts";
 import { stylesheet } from "./styles.ts";
 import { motion } from "./styles/motion.ts";
@@ -42,18 +48,21 @@ test("an origin shows its icon over the generic tile, and only the tile without 
   }
 });
 
-test("the external button links only to http(s) with no referrer chain, and pills link on the site", async () => {
-  const button = externalButton("https://example.com/a", HOSTILE);
-  assert.ok(button !== null);
-  const out = await renderToString(button);
-  assert.match(
-    out,
-    /<a class="button-external" href="https:\/\/example.com\/a" rel="noopener noreferrer"/u,
+test("reading buttons leave the site only for http(s) with no referrer chain, and stay on it for a path", async () => {
+  const original = readButton("https://example.com/a", HOSTILE, "original-strong");
+  assert.ok(original !== null);
+  assert.equal(
+    await renderToString(original),
+    `<a class="read read-original-strong" href="https://example.com/a" rel="noopener noreferrer">&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</a>`,
   );
-  assert.match(out, /<span class="button-label">&quot;&gt;&lt;script&gt;/u);
-  assert.match(out, /class="icon icon-external-link"/u);
   for (const href of ["javascript:alert(1)", "/local", null, undefined]) {
-    assert.equal(externalButton(href, "x"), null);
+    assert.equal(readButton(href, "x", "discussion"), null);
+  }
+  const inside = readButton("/e/1", "Read", "inside");
+  assert.ok(inside !== null);
+  assert.equal(await renderToString(inside), `<a class="read read-inside" href="/e/1">Read</a>`);
+  for (const href of ["https://example.com/", "//example.com/", "/\\example.com", null]) {
+    assert.equal(readButton(href, "x", "inside"), null);
   }
   assert.equal(
     await renderToString(pillLink("/e/1", "Read", "primary")),
@@ -62,7 +71,7 @@ test("the external button links only to http(s) with no referrer chain, and pill
 });
 
 test("the icons are decorative inline SVG in the text colour", async () => {
-  for (const icon of [externalLinkIcon, bellIcon, trendingUpIcon]) {
+  for (const icon of [bellIcon, trendingUpIcon, flameIcon, messageSquareIcon, chevronRightIcon]) {
     const out = await renderToString(icon);
     assert.match(out, /^<svg\s+class="icon icon-[a-z-]+"/u);
     assert.match(out, /stroke="currentColor"/u);

@@ -13,7 +13,6 @@ export interface SiteMessages {
   readonly "site.timeline.yesterday": string;
   readonly "site.timeline.hero": string;
   readonly "site.timeline.readPoints": string;
-  readonly "site.timeline.openOriginal": string;
   readonly "site.pulse.value": string;
   readonly "site.pulse.rising": string;
   readonly "site.pulse.steady": string;

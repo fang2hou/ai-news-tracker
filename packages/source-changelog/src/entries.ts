@@ -92,6 +92,7 @@ export async function proposeRelease(
   if (figure !== null) {
     await recordLatest(ctx.state, proposal.watch, {
       figure,
+      key: proposal.key,
       publishedAt: proposal.publishedAt,
       seenAt: facts.seenAt,
     });

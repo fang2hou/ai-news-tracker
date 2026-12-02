@@ -15,7 +15,6 @@ export const siteEn = {
   "site.timeline.yesterday": "Yesterday",
   "site.timeline.hero": "Today’s must-read",
   "site.timeline.readPoints": "Read the key points",
-  "site.timeline.openOriginal": "Open the original",
   "site.pulse.value": "Momentum {value}",
   "site.pulse.rising": "Momentum rising from {first} to {latest}",
   "site.pulse.steady": "Momentum steady, from {first} to {latest}",

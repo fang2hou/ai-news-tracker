@@ -3,13 +3,15 @@ import { parse } from "@tracker/kernel";
 import { z } from "zod";
 
 // One row per watched page or repository, keyed by its watch name: the release with a figure
-// most recently proposed for it. The watch list caps the partition.
+// most recently proposed for it, and the key of its entry. The watch list caps the partition.
+// Rows written before the key was kept have none.
 export const LATEST = "latest";
 
 const epochMs = z.int().nonnegative();
 
 export const latestSchema = z.strictObject({
   figure: z.string().min(1),
+  key: z.string().min(1).optional(),
   publishedAt: epochMs.nullable(),
   seenAt: epochMs,
 });
@@ -29,5 +31,6 @@ export async function recordLatest(state: SourceState, watch: string, next: Late
   const before =
     row === null ? null : (latestSchema.safeParse(row.value).data?.publishedAt ?? null);
   if (before !== null && next.publishedAt !== null && next.publishedAt < before) return;
-  await state.put(LATEST, watch, next);
+  const { key, ...rest } = next;
+  await state.put(LATEST, watch, key === undefined ? rest : { ...rest, key });
 }

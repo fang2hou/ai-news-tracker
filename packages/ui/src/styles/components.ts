@@ -31,13 +31,19 @@ export const components = `.signal { --on: var(--gold-6); --off: var(--line); di
 .pill-outline { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .pill-outline:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--gold-5); }
 
-.button-external { position: relative; display: flex; align-items: center; justify-content: center; min-height: 3.5rem; padding: 0 3.5rem; border-radius: 999px; background: var(--ink); color: var(--gold-2); font-size: 1.0625rem; font-weight: 700; line-height: 1.5rem; text-decoration: none; }
-.button-external:hover, .button-external:focus-visible { color: var(--gold-2); }
-.button-external:active { background: var(--ink-pressed); }
-.button-label { display: block; }
-.button-external .icon { position: absolute; top: calc(50% - 0.53125rem); right: calc(50% - 4.5rem); width: 1.0625rem; height: 1.0625rem; opacity: 0; }
-.button-external:hover .button-label, .button-external:focus-visible .button-label { transform: translateX(-0.75rem); }
-.button-external:hover .icon, .button-external:focus-visible .icon { opacity: 1; }
+.read-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0; }
+.read { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1.5rem; border-radius: 999px; color: var(--ink); font-size: 0.9375rem; font-weight: 700; line-height: 1.4375rem; text-align: center; text-decoration: none; }
+.read:hover { color: var(--ink); }
+.read:focus-visible { border-radius: 999px; }
+.read-inside, .read-inside:hover { color: var(--white); }
+.read-inside { background: var(--ink); }
+.read-inside:hover { background: var(--muted); }
+.read-original { background: var(--gold-wash); }
+.read-original:hover { background: var(--gold-2); }
+.read-original-strong { background: var(--gold-3); }
+.read-original-strong:hover { background: var(--gold-4); }
+.read-discussion { background: var(--wash); }
+.read-discussion:hover { background: var(--line); }
 
 @supports (corner-shape: squircle) {
   .tile, .brand-mark { corner-shape: squircle; border-radius: 0.5rem; }

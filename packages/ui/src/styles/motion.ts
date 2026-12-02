@@ -1,12 +1,17 @@
 // Motion answers an action or plays once when a page opens. Every resting style is the final
 // state and the keyframes give only where a motion starts, so a page with reduced motion, or
 // without the script, is complete.
+//
+// Pages change through the browser's cross-document view transition: the header stays, the
+// body fades out and the new one rises in. Elements present on both sides of a transition (the
+// hero and the panel when a filter changes) stay put while the list cross-fades and the chosen
+// filter slides. A page reached through a transition is marked `revealed` by the script before
+// its first paint, so its own entrance does not play a second time.
 export const motion = `@media (prefers-reduced-motion: no-preference) {
-  .button-external { transition: transform 80ms ease-out, background-color 80ms ease-out; }
-  .button-external:active { transform: scale(0.98); }
-  .button-label, .button-external .icon { transition: transform 180ms ease-out, opacity 180ms ease-out; }
-  .button-external .icon { transform: translateX(0.75rem); }
-  .button-external:hover .icon, .button-external:focus-visible .icon { transform: none; }
+  .read { transition: background-color 200ms ease-out; }
+  .page-scroll { transition: opacity 180ms ease-out; }
+  .figure-scroll::before, .figure-scroll::after { transition: opacity 120ms ease-out; }
+  .figure-arrow { transition: opacity 120ms ease-out; }
 
   .row::before { transition: opacity 120ms ease-out; }
   .spark-end { transition: transform 120ms ease-out; }
@@ -16,8 +21,7 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .spark-wait .spark-line { animation: none; stroke-dashoffset: 1; }
   .spark-wait .spark-end { animation: none; opacity: 0; }
 
-  .hero { animation: from-left 480ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-  .board { animation: from-right 480ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms backwards; }
+  :root:not(.revealed) :is(.hero, .board, .submit-page > .edge-title, .form-card, .submit-section, .side-panel) { animation: rise 180ms ease-out backwards; }
 
   .row .signal i, .hero-kicker .signal i { transform-origin: bottom; animation: bar-rise 240ms ease-out backwards; }
   .row .signal i:nth-child(2), .hero-kicker .signal i:nth-child(2) { animation-delay: 60ms; }
@@ -30,18 +34,22 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .post-form .pill-primary:active { transform: scale(0.98); }
   .pill-copy { transition: transform 80ms ease-out, background-color 120ms ease-out; }
   .pill-copy:active { transform: scale(0.98); }
-  .submit-page > .edge-title { animation: from-left 480ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-  .side-panel { animation: from-right 480ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms backwards; }
 
-  .filter[aria-current="page"] { view-transition-name: filter-current; }
   @view-transition { navigation: auto; }
+  .brand { view-transition-name: site-brand; }
+  .site-nav { view-transition-name: site-nav; }
+  main { view-transition-name: page-main; }
+  .hero { view-transition-name: hero; }
+  .board { view-transition-name: board; }
+  .stream { view-transition-name: stream; }
+  .filter[aria-current="page"] { view-transition-name: filter-current; }
+  ::view-transition-group(*) { animation-duration: 180ms; animation-timing-function: ease-out; }
+  ::view-transition-new(page-main), ::view-transition-new(hero):only-child, ::view-transition-new(board):only-child, ::view-transition-new(stream):only-child { animation-name: rise; }
 }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-::view-transition-group(filter-current) { animation-duration: 200ms; animation-timing-function: ease-out; }
 @keyframes spark-draw { from { stroke-dashoffset: 1; } }
 @keyframes spark-end { from { opacity: 0; transform: scale(0); } }
-@keyframes from-left { from { transform: translateX(-100vw); } }
-@keyframes from-right { from { transform: translateX(100vw); } }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 @keyframes bar-rise { from { transform: scaleY(0.2); } }
 @keyframes card-rise { from { opacity: 0; transform: translateY(6px); visibility: hidden; } }
 `;

@@ -1,7 +1,7 @@
 import { html } from "./html.ts";
 import type { Html } from "./html.ts";
 
-// The three Lucide icons the design uses (ISC license), drawn inline in the text colour.
+// The Lucide icons the design uses (ISC license), drawn inline in the text colour.
 function lucide(name: string, paths: Html): Html {
   return html`<svg
     class="icon icon-${name}"
@@ -18,13 +18,6 @@ function lucide(name: string, paths: Html): Html {
   </svg>`;
 }
 
-export const externalLinkIcon = lucide(
-  "external-link",
-  html`<path d="M15 3h6v6" />
-    <path d="M10 14 21 3" />
-    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />`,
-);
-
 export const bellIcon = lucide(
   "bell",
   html`<path d="M10.268 21a2 2 0 0 0 3.464 0" />
@@ -37,3 +30,19 @@ export const trendingUpIcon = lucide(
   "trending-up",
   html`<path d="M16 7h6v6" /> <path d="m22 7-8.5 8.5-5-5L2 17" />`,
 );
+
+export const flameIcon = lucide(
+  "flame",
+  html`<path
+    d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"
+  />`,
+);
+
+export const messageSquareIcon = lucide(
+  "message-square",
+  html`<path
+    d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"
+  />`,
+);
+
+export const chevronRightIcon = lucide("chevron-right", html`<path d="m9 18 6-6-6-6" />`);
