@@ -11,7 +11,7 @@ export interface ProseSpan {
 // It counts characters, not UTF-16 code units.
 const MAX_CODE_LENGTH = 200;
 // What ends a line: a span never crosses one.
-const LINE_BREAKS = /[\n\r\u2028\u2029]/gu;
+const LINE_BREAK = /[\n\r\u2028\u2029]/u;
 
 function runEnd(text: string, start: number): number {
   let end = start;
@@ -34,26 +34,45 @@ function codeOf(inside: string): string | null {
     : inside;
 }
 
-// Where the line that holds `from` ends.
-function lineEnd(text: string, from: number): number {
-  LINE_BREAKS.lastIndex = from;
-  return LINE_BREAKS.exec(text)?.index ?? text.length;
+// A run of backticks, and the line it is on.
+interface Run {
+  readonly start: number;
+  readonly end: number;
+  readonly line: number;
 }
 
-// The start of the run of exactly `length` backticks that closes a span opened before `from` on
-// the same line, or -1. Whether the pair is short enough to be code is decided apart from the
-// pairing, so a pair that is not code still uses up its closing run. `none` remembers the line
-// end up to which no run of a length closes anything, so a line of unpaired runs is read once.
-function closing(text: string, from: number, length: number, none: Map<number, number>): number {
-  if (from < (none.get(length) ?? 0)) return -1;
-  const limit = lineEnd(text, from);
-  for (let at = text.indexOf("`", from); at !== -1 && at < limit;) {
-    const end = runEnd(text, at);
-    if (end - at === length) return at;
-    at = text.indexOf("`", end);
+// Every run in the text, with line numbers that rise at each line break between two runs. One pass
+// over the text, each stretch read once.
+function runsOf(text: string): Run[] {
+  const runs: Run[] = [];
+  let line = 0;
+  let from = 0;
+  for (let at = text.indexOf("`"); at !== -1; at = text.indexOf("`", from)) {
+    if (LINE_BREAK.test(text.slice(from, at))) line++;
+    from = runEnd(text, at);
+    runs.push({ start: at, end: from, line });
   }
-  none.set(length, limit);
-  return -1;
+  return runs;
+}
+
+// For each run, the next run of the same length on its line, or -1. Read from the right with the
+// latest run of each length, so each run is looked at once however far apart a pair is.
+function nextSame(runs: readonly Run[]): number[] {
+  const next: number[] = Array.from({ length: runs.length }, () => -1);
+  let latest = new Map<number, number>();
+  let line = -1;
+  for (let at = runs.length - 1; at >= 0; at--) {
+    const run = runs[at];
+    if (run === undefined) continue;
+    if (run.line !== line) {
+      latest = new Map();
+      line = run.line;
+    }
+    const length = run.end - run.start;
+    next[at] = latest.get(length) ?? -1;
+    latest.set(length, at);
+  }
+  return next;
 }
 
 /** A code span's place in a text, backticks included, and the code it holds. */
@@ -71,22 +90,17 @@ export interface CodeRange {
  * nothing. A lone backtick and a run that never closes stay as written too.
  */
 export function codeRanges(text: string): CodeRange[] {
+  const runs = runsOf(text);
+  const next = nextSame(runs);
   const ranges: CodeRange[] = [];
-  const none = new Map<number, number>();
-  let cursor = 0;
-  while (cursor < text.length) {
-    const open = text.indexOf("`", cursor);
-    if (open === -1) break;
-    const opened = runEnd(text, open);
-    const close = closing(text, opened, opened - open, none);
-    if (close === -1) {
-      cursor = opened;
-      continue;
-    }
-    const end = close + (opened - open);
-    const code = codeOf(text.slice(opened, close));
-    if (code !== null) ranges.push({ start: open, end, code });
-    cursor = end;
+  for (let at = 0; at < runs.length; at++) {
+    const open = runs[at];
+    const closeAt = next[at] ?? -1;
+    const close = runs[closeAt];
+    if (open === undefined || close === undefined) continue;
+    const code = codeOf(text.slice(open.end, close.start));
+    if (code !== null) ranges.push({ start: open.start, end: close.end, code });
+    at = closeAt;
   }
   return ranges;
 }
@@ -113,21 +127,24 @@ export function prose(text: string): Html {
 }
 
 /**
- * The part of a text between `start` and `end`, set as `prose` sets the whole of it: the spans
+ * The part of a text between `start` and `end`, which are clamped to the text (a negative offset
+ * is the start, not a count from the end), set as `prose` sets the whole of it: the spans
  * are those of the whole text, so cutting a text never reads it again. A span the cut falls in
  * stays as written.
  */
-export function proseSlice(text: string, start: number, end: number): Html {
+export function proseSlice(text: string, start = 0, end = text.length): Html {
+  const from = Math.min(Math.max(start, 0), text.length);
+  const to = Math.min(Math.max(end, from), text.length);
   const parts: (Html | string)[] = [];
-  let cursor = start;
+  let cursor = from;
   for (const range of codeRanges(text)) {
-    if (range.start >= end) break;
-    if (range.start < cursor || range.end > end) continue;
+    if (range.start >= to) break;
+    if (range.start < cursor || range.end > to) continue;
     if (range.start > cursor) parts.push(text.slice(cursor, range.start));
     parts.push(html`<code>${range.code}</code>`);
     cursor = range.end;
   }
-  if (cursor < end) parts.push(text.slice(cursor, end));
+  if (cursor < to) parts.push(text.slice(cursor, to));
   return html`${parts}`;
 }
 

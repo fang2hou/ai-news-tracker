@@ -184,3 +184,27 @@ test("a slice of a text keeps the spans of the whole text", async () => {
   );
   assert.equal(await renderToString(proseSlice("Use `a.b` here", 0, 6)), "Use `a");
 });
+
+test("a slice's bounds are clamped to the text, so a negative start keeps the prefix", async () => {
+  const text = "Use `a` here";
+  const whole = "Use <code>a</code> here";
+  assert.equal(await renderToString(proseSlice(text, -1)), whole);
+  assert.equal(await renderToString(proseSlice(text, -50, 500)), whole);
+  assert.equal(await renderToString(proseSlice(text, 0, text.length + 10)), whole);
+  assert.equal(await renderToString(proseSlice(text, -1, 5)), "Use `");
+  assert.equal(await renderToString(proseSlice(text, 4, -3)), "");
+  assert.equal(await renderToString(proseSlice(text, 9, 4)), "");
+  assert.equal(await renderToString(proseSlice(text, 100)), "");
+});
+
+test("thousands of spans on one line are paired in linear time", async () => {
+  const count = 200_000;
+  const line = "`a` ".repeat(count);
+  const started = performance.now();
+  assert.equal(codeRanges(line).length, count);
+  const mixed = "``b`` `c` ```d``` ` e ` ".repeat(count / 4);
+  assert.equal(codeRanges(mixed).length, (count / 4) * 4);
+  assert.ok((await renderToString(prose(line))).startsWith("<code>a</code> <code>a</code>"));
+  // Scanning the rest of the line for each opener took seconds at this size.
+  assert.ok(performance.now() - started < 1000, `${Math.round(performance.now() - started)} ms`);
+});
