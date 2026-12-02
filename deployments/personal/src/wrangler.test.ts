@@ -9,6 +9,7 @@ import { memoryPlatform } from "@tracker/platform-memory";
 import { z } from "zod";
 
 import { SITE_ORIGIN, composition } from "./composition.ts";
+import { ASSETS_OUT } from "./static.ts";
 
 // The file holds no comments; the formatter writes trailing commas, which JSON does not allow.
 function jsonc(text: string): string {
@@ -124,7 +125,19 @@ test("the real composition, with its real model targets, is a valid deployment",
   );
 });
 
-test("the Worker serves public/ as its static assets, in every environment", () => {
-  assert.equal(config.assets.directory, "./public");
-  assert.ok(!("assets" in config.env.dev));
+test("the Worker serves the assembled static assets, built first, in every environment", () => {
+  const raw = z
+    .object({
+      build: z.strictObject({ command: z.string() }),
+      env: z.record(z.string(), z.object({})),
+    })
+    .parse(JSON.parse(jsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"))));
+  assert.equal(raw.build.command, "node src/build-assets.ts");
+  assert.equal(
+    new URL(config.assets.directory.replace(/\/?$/u, "/"), new URL("../", import.meta.url)).href,
+    ASSETS_OUT.href,
+  );
+  for (const env of Object.values(raw.env)) {
+    assert.ok(!("assets" in env) && !("build" in env));
+  }
 });

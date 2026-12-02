@@ -4,7 +4,8 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-11-17",
   "workers_dev": false,
-  "assets": { "directory": "./public" },
+  "build": { "command": "node src/build-assets.ts" },
+  "assets": { "directory": "./out/public" },
   "env": {
     "dev": {
       "name": "ai-news-tracker-next-dev",

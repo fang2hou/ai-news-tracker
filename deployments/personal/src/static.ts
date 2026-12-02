@@ -1,10 +1,29 @@
-import { readFileSync, statSync } from "node:fs";
-import { extname, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { dirname, extname, join, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-// The directory the Worker's static assets come from: a file at `public/<path>` is served at
-// `/<path>`. The local run serves the same files with the same headers.
+import { UI_PUBLIC_DIR } from "@tracker/ui/public";
+
+// This deployment's own static files: the source icons and `_headers`. A file at
+// `public/<path>` is served at `/<path>`.
 export const PUBLIC_DIR = new URL("../public/", import.meta.url);
+
+// Every directory the Worker's static assets come from, in the order a path is looked up: this
+// deployment's own files, then the app icon and the fonts every deployment shares from
+// `@tracker/ui`. No path may be in two of them.
+export const ASSET_ROOTS: readonly URL[] = [PUBLIC_DIR, UI_PUBLIC_DIR];
+
+// Where the build step puts them together, because Wrangler serves one directory
+// (`assets.directory` in `wrangler.jsonc`). Generated, and not in the repository.
+export const ASSETS_OUT = new URL("../out/public/", import.meta.url);
 
 const TYPES: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
@@ -47,13 +66,62 @@ export function matches(pattern: string, pathname: string): boolean {
 }
 
 /**
- * Serves `public/` as the Worker's static assets would: a request whose path names a file gets
- * it, with the headers of every `_headers` rule that matches; anything else is left to the site.
- * Files whose name starts with `_` or `.` are configuration, not assets.
+ * Every file under the roots, by its path relative to its root with `/` separators: the assets
+ * and `_headers`, but no dotfile, which is local clutter such as `.DS_Store`. A path found under
+ * two roots is an error, so no root can shadow another.
  */
-export function staticAssets(root: URL = PUBLIC_DIR): (pathname: string) => Response | null {
-  const rootPath = fileURLToPath(root);
-  const rules = parseHeaders(readFileSync(new URL("_headers", root), "utf8"));
+export function assetFiles(roots: readonly URL[] = ASSET_ROOTS): Map<string, URL> {
+  const files = new Map<string, URL>();
+  for (const root of roots) {
+    const rootPath = fileURLToPath(root);
+    for (const found of readdirSync(rootPath, { recursive: true, withFileTypes: true })) {
+      if (!found.isFile() || found.name.startsWith(".")) continue;
+      const file = join(found.parentPath, found.name);
+      const path = relative(rootPath, file).split(sep).join("/");
+      const known = files.get(path);
+      if (known !== undefined) {
+        throw new Error(`${path} is in both ${fileURLToPath(known)} and ${file}`);
+      }
+      files.set(path, pathToFileURL(file));
+    }
+  }
+  return files;
+}
+
+/** Replaces `out` with a copy of every file under the roots, and returns how many there are. */
+export function assembleAssets(out: URL, roots: readonly URL[] = ASSET_ROOTS): number {
+  const files = assetFiles(roots);
+  const outPath = fileURLToPath(out);
+  rmSync(outPath, { recursive: true, force: true });
+  for (const [path, source] of files) {
+    const target = join(outPath, ...path.split("/"));
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(fileURLToPath(source), target);
+  }
+  return files.size;
+}
+
+function isFile(file: string): boolean {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Serves the roots as the Worker's static assets would: a request whose path names a file gets
+ * it, with the headers of every `_headers` rule that matches; anything else is left to the site.
+ * Files whose name starts with `_` or `.` are configuration, not assets. The rules are this
+ * deployment's own `_headers`.
+ */
+export function staticAssets(
+  roots: readonly URL[] = ASSET_ROOTS,
+): (pathname: string) => Response | null {
+  const rootPaths = roots.map((root) => fileURLToPath(root));
+  const headersFile = roots.map((root) => new URL("_headers", root)).find((url) => existsSync(url));
+  if (headersFile === undefined) throw new Error("No root holds a _headers file");
+  const rules = parseHeaders(readFileSync(headersFile, "utf8"));
   return (pathname) => {
     let decoded: string;
     try {
@@ -65,12 +133,8 @@ export function staticAssets(root: URL = PUBLIC_DIR): (pathname: string) => Resp
     if (segments.some((part) => part === "" || /^[._]/u.test(part) || /[\\\0]/u.test(part))) {
       return null;
     }
-    const file = rootPath + segments.join(sep);
-    try {
-      if (!statSync(file).isFile()) return null;
-    } catch {
-      return null;
-    }
+    const file = rootPaths.map((rootPath) => rootPath + segments.join(sep)).find(isFile);
+    if (file === undefined) return null;
     const headers = new Headers({
       "content-type": TYPES[extname(file)] ?? "application/octet-stream",
     });
