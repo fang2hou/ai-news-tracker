@@ -15,7 +15,9 @@
 //   view transition, so the hero, the panel and the scroll position stay; a reader who was down
 //   the list lands at its top. Any surprise in the answer loads the page normally instead. A
 //   newer choice, a step through history or leaving the page cancels the switch in flight, and
-//   only the newest switch may change the page, its address or its transition marks.
+//   only the newest switch may change the page, its address or its transition marks. A page
+//   restored from the back-forward cache with a step through history cut short shows the list
+//   for its address again.
 // - A title followed from a list into its entry, or back, glides between the two places. The
 //   leaving page names the title and leaves a short-lived note for browsers that cannot say
 //   where a page was reached from; the arriving page names its own title from that note.
@@ -135,6 +137,8 @@ export const script = `(() => {
   let loading = null;
   let busy = 0;
   let switching = null;
+  const unhashed = (href) => href.split("#")[0];
+  let shown = unhashed(location.href);
   const cancel = () => {
     request += 1;
     if (loading) loading.abort();
@@ -157,6 +161,7 @@ export const script = `(() => {
     untag();
     cancel();
     unmark();
+    if (document.querySelector(".stream-body") && shown !== unhashed(location.href)) load(location.href, false);
   });
   const timelinePath = () => {
     const first = document.querySelector(".filters a.filter");
@@ -199,6 +204,7 @@ export const script = `(() => {
       if (!history.state || !history.state.trackerFilter) history.replaceState(Object.assign({}, history.state, { trackerFilter: true }), "");
       history.pushState({ trackerFilter: true }, "", url.href);
     }
+    shown = unhashed(url.href);
     root.classList.add("revealed");
     const bar = document.querySelector(".filters");
     if (bar && bar.parentElement) settle(bar);

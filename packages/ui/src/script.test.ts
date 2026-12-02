@@ -709,3 +709,43 @@ test("a slow switch that ends in a normal load, or a page put in the back-forwar
     assert.deepEqual(page.assigned, []);
   }
 });
+
+test("a page restored from the cache after a step back was cut short shows the list for its address", async () => {
+  const { page, answers, pages, part } = racing();
+  page.dispatchDocument("click", click(part("hn")));
+  answers.open(HN);
+  await settled();
+  assert.deepEqual(page.pushed, [HN]);
+  page.go(ALL);
+  page.dispatch("popstate", { state: { trackerFilter: true } });
+  page.dispatch("pagehide", { persisted: true });
+  page.dispatch("pageshow", { persisted: true });
+  answers.open(ALL);
+  await settled();
+  assert.deepEqual(
+    page.fetched.map((one) => one.url),
+    [HN, ALL, ALL],
+  );
+  assert.equal(part("body").replacement, pages[ALL]?.querySelector(".stream-body"));
+  assert.equal(part("all").getAttribute("aria-current"), "page");
+  assert.equal(part("hn").getAttribute("aria-current"), null);
+  assert.deepEqual(page.pushed, [HN], "the restore adds no history entry");
+  assert.deepEqual(page.assigned, []);
+});
+
+test("a page restored from the cache after a switch was cut short keeps the list it shows", async () => {
+  const { page, answers, part } = racing();
+  page.dispatchDocument("click", click(part("hn")));
+  page.dispatch("pagehide", { persisted: true });
+  page.dispatch("pageshow", { persisted: true });
+  answers.open(HN);
+  await settled();
+  assert.deepEqual(
+    page.fetched.map((one) => one.url),
+    [HN],
+  );
+  assert.equal(part("body").replacement, null);
+  assert.equal(part("all").getAttribute("aria-current"), "page");
+  assert.deepEqual(page.pushed, []);
+  assert.deepEqual(page.assigned, []);
+});
