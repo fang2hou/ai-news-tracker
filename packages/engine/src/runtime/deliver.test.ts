@@ -106,7 +106,7 @@ test("under a burst the oldest low-tier rows expire and stay on the timeline", a
   assert.equal(listed.size, 11);
 });
 
-test("deliveries planned at night go out at once, and none waits past its life", async () => {
+test("deliveries planned at night go out at once", async () => {
   const source = testSource("alpha", { pollEveryMinutes: 1 });
   const news = testOutput();
   const h = harness(
@@ -182,23 +182,26 @@ test("a row paced past its life expires when the pace window ends", async () => 
   assert.equal(delivery?.updatedAt, TEST_EPOCH);
 });
 
-test("a stored pending row already past its expiry settles as expired without a send", async () => {
-  const news = testOutput("news");
-  const route: Route = { from: "alpha", to: "news", minTier: 1, expiresAfterHours: 2 };
-  const h = harness({ sources: [testSource("alpha")], outputs: { news }, routes: [route] });
-  const row = deliveryRow({
-    route: "alpha>news",
-    output: "news",
-    createdAt: TEST_EPOCH - 3 * HOUR,
-    updatedAt: TEST_EPOCH - 3 * HOUR,
-    expiresAt: TEST_EPOCH - HOUR,
-  });
-  await h.store.insertDelivery(row);
-  await h.handle({ kind: "deliver", route: "alpha>news" });
-  const settled = await h.store.getDelivery(row.id);
-  assert.equal(settled?.state, "expired");
-  assert.equal(settled?.updatedAt, TEST_EPOCH);
-  assert.equal(news.calls.length, 0);
+test("a stored pending row at or past its expiry settles as expired without a send", async () => {
+  // An hour past, as a row planned before an upgrade may be, and exactly at its expiry.
+  for (const expiresAt of [TEST_EPOCH - HOUR, TEST_EPOCH]) {
+    const news = testOutput("news");
+    const route: Route = { from: "alpha", to: "news", minTier: 1, expiresAfterHours: 2 };
+    const h = harness({ sources: [testSource("alpha")], outputs: { news }, routes: [route] });
+    const row = deliveryRow({
+      route: "alpha>news",
+      output: "news",
+      createdAt: expiresAt - 2 * HOUR,
+      updatedAt: expiresAt - 2 * HOUR,
+      expiresAt,
+    });
+    await h.store.insertDelivery(row);
+    await h.handle({ kind: "deliver", route: "alpha>news" });
+    const settled = await h.store.getDelivery(row.id);
+    assert.equal(settled?.state, "expired", String(expiresAt));
+    assert.equal(settled?.updatedAt, TEST_EPOCH, String(expiresAt));
+    assert.equal(news.calls.length, 0, String(expiresAt));
+  }
 });
 
 function twoRoutes(

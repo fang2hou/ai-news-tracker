@@ -282,7 +282,7 @@ The capture is `wrangler tail --format json` output: one indented JSON object pe
    d1 execute … --command "SELECT e.title, d.route, d.state, d.dry_run, d.tier, d.provider_message_id, d.last_error_code, datetime(d.updated_at / 1000, 'unixepoch') AS at_utc FROM deliveries d JOIN entries e ON e.id = d.entry_id ORDER BY d.updated_at DESC LIMIT 20"
    ```
 
-   Each fresh release has exactly one row, with route `changelog>news`, `dry_run` 0, and state `pending` or `sent`; a `sent` row has a `provider_message_id`. Sends are 10 minutes apart, so five rows take about 50 minutes to all reach `sent`. Between 23:00 and 07:00 Tokyo time (14:00–22:00 UTC) the rows stay `pending` until 07:00. The news channel shows one card in Simplified Chinese per `sent` row.
+   Each fresh release has exactly one row, with route `changelog>news`, `dry_run` 0, and state `pending` or `sent`; a `sent` row has a `provider_message_id`. Sends are 10 minutes apart, so five rows take about 50 minutes to all reach `sent`. The news channel shows one card in Simplified Chinese per `sent` row.
 
    A fresh deployment announces the newest release of each page and repository once, on its first poll, when that release is dated and less than 168 hours old (an older one goes on the timeline only). That is the cold start, and it is intended.
 
