@@ -8,8 +8,8 @@ import { hn } from "@tracker/source-hn";
 import { submissions } from "@tracker/source-submissions";
 
 // The owner's personal deployment: Simplified Chinese, on Cloudflare. The watch list, the
-// thresholds and the model targets are the predecessor's personal seed
-// (the deleted predecessor repository, tools/local/seed.ts and the defaults it relies on).
+// thresholds are the predecessor's personal seed (the deleted predecessor repository,
+// tools/local/seed.ts and the defaults it relies on); the model chain is this deployment's own.
 
 // The routes' shared delivery policy: the predecessor's `delivery.min_interval_minutes` and
 // `delivery.quiet_hours`.
