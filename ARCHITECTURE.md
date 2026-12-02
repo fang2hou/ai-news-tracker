@@ -352,6 +352,8 @@ export default cloudflare(composition(), { site: createSite });
 
 The end-to-end test builds the same composition on the memory platform, so the test cannot drift from what is deployed.
 
+The site's parts are the engine's, not each platform's. `SiteParts`, `SiteFactory` and `siteParts(deployment, platform, engine, logger)` live in `@tracker/engine`, and `@tracker/site` checks `createSite` against `SiteFactory`, so a change to what the site needs fails typecheck wherever a platform builds it instead of drifting.
+
 Thresholds and watch lists live in this file, validated per source at build time. Changing one is a commit and a deploy. Two runtime switches, pause AI and pause notifications, are platform variables.
 
 A downstream that runs on another platform adds `platforms/<name>` and `deployments/<name>` and edits nothing else. Root tooling discovers both by glob.
