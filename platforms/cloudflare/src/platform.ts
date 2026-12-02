@@ -1,13 +1,13 @@
 import { systemClock } from "@tracker/kernel";
 import type { Clock } from "@tracker/kernel";
 import type { Platform } from "@tracker/engine";
+import { guardedFetch } from "@tracker/engine/egress";
+import type { EgressOptions, Resolver, Transport } from "@tracker/engine/egress";
 
 import { bindingSecrets, pausedFrom } from "./bindings.ts";
 import { r2Blobs } from "./blobs.ts";
 import type { R2Bucket } from "./blobs.ts";
-import type { Resolver, Transport } from "./dns.ts";
-import { guardedFetch } from "./egress.ts";
-import type { EgressOptions } from "./egress.ts";
+import { dohResolver } from "./dns.ts";
 import { d1EngineStore } from "./engine-store.ts";
 import { cloudflareQueue } from "./queue.ts";
 import type { Queue } from "./queue.ts";
@@ -30,6 +30,7 @@ export interface CloudflarePlatformOptions {
   readonly clock?: Clock;
   // The Worker's fetch, used for egress and for DNS over HTTPS. Defaults to the global one.
   readonly transport?: Transport;
+  // Defaults to DNS over HTTPS through the transport.
   readonly resolve?: Resolver;
   readonly egress?: Pick<EgressOptions, "timeoutMs" | "maxBytes" | "maxRedirects">;
 }
@@ -57,7 +58,7 @@ export function cloudflarePlatform(
     secrets: bindingSecrets(env),
     fetch: guardedFetch({
       transport,
-      ...(options.resolve === undefined ? {} : { resolve: options.resolve }),
+      resolve: options.resolve ?? dohResolver(transport),
       ...options.egress,
     }),
     clock,
