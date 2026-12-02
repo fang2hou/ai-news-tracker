@@ -293,6 +293,25 @@ test("the filters are plain links, one per source by its title, and keep to that
   assert.equal((await get(handler, "/?cursor=nonsense")).response.status, 404);
 });
 
+test("the filters sit apart from the list they switch, so a script can swap the list alone", async () => {
+  const store = memoryStore();
+  await seed(store, { key: "a0", source: "alpha", listedAt: tokyo(1, 0) });
+  const handler = site(store);
+  for (const path of ["/", "/?source=alpha", "/?source=beta"]) {
+    const { body } = await get(handler, path);
+    const stream = body.slice(body.indexOf('<div class="stream">'));
+    assert.match(
+      stream,
+      /^<div class="stream">\s*<nav class="filters"[^>]*>[\s\S]*?<\/nav>\s*<div class="stream-body">/u,
+      path,
+    );
+    assert.equal(body.match(/class="stream-body"/gu)?.length, 1, path);
+    const inside = stream.slice(stream.indexOf('<div class="stream-body">'));
+    assert.doesNotMatch(inside, /class="filters"/u, path);
+    assert.match(inside, path === "/?source=beta" ? /class="empty"/u : /class="day"/u, path);
+  }
+});
+
 test("paging walks every entry newest first, and the hero appears on no page of the list", async () => {
   const store = memoryStore();
   const total = PAGE_SIZE * 2 + 5;

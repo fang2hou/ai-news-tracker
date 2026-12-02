@@ -1,0 +1,527 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Script, createContext } from "node:vm";
+
+import { script } from "./script.ts";
+
+// The script runs against a small stand-in for the browser: elements answer only the selectors
+// a test gives them, which is enough to drive its events and watch what it changes.
+
+const ORIGIN = "https://example.org";
+const ID = "a".repeat(64);
+
+type Box = { top: number; bottom: number; height: number };
+
+class FakeElement {
+  readonly classes = new Set<string>();
+  readonly attributes = new Map<string, string>();
+  readonly found = new Map<string, FakeElement | FakeElement[] | null>();
+  readonly closer = new Map<string, FakeElement>();
+  readonly styles = new Map<string, string>();
+  parentElement: FakeElement | null = null;
+  box: Box = { top: 0, bottom: 0, height: 0 };
+  marginTop = "0px";
+  replacement: FakeElement | null = null;
+  readonly classList = {
+    add: (name: string) => void this.classes.add(name),
+    remove: (name: string) => void this.classes.delete(name),
+    contains: (name: string) => this.classes.has(name),
+    toggle: (name: string, on: boolean) => {
+      if (on) this.classes.add(name);
+      else this.classes.delete(name);
+      return on;
+    },
+  };
+  readonly style = {
+    setProperty: (name: string, value: string) => void this.styles.set(name, value),
+    removeProperty: (name: string) => void this.styles.delete(name),
+  };
+
+  readonly base: () => string;
+
+  constructor(base: () => string = () => `${ORIGIN}/`) {
+    this.base = base;
+  }
+
+  get href(): string {
+    return new URL(this.attributes.get("href") ?? "", this.base()).href;
+  }
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
+  }
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+  getBoundingClientRect(): Box {
+    return this.box;
+  }
+  closest(selector: string): FakeElement | null {
+    return this.closer.get(selector) ?? null;
+  }
+  querySelector(selector: string): FakeElement | null {
+    const hit = this.found.get(selector);
+    return Array.isArray(hit) ? (hit[0] ?? null) : (hit ?? null);
+  }
+  querySelectorAll(selector: string): FakeElement[] {
+    const hit = this.found.get(selector);
+    return Array.isArray(hit) ? hit : hit ? [hit] : [];
+  }
+  replaceWith(node: FakeElement): void {
+    this.replacement = node;
+  }
+  append(): void {}
+}
+
+type Listener = (event: Record<string, unknown>) => void;
+
+interface Page {
+  readonly root: FakeElement;
+  readonly document: FakeElement & { title: string };
+  readonly storage: Map<string, string>;
+  readonly assigned: string[];
+  readonly pushed: string[];
+  readonly fetched: { url: string; accept: string }[];
+  readonly view: { scrollY: number; scrolledTo: number[] };
+  dispatch(type: string, event?: Record<string, unknown>): void;
+  dispatchDocument(type: string, event: Record<string, unknown>): void;
+}
+
+interface PageOptions {
+  readonly href: string;
+  readonly reduce?: boolean;
+  readonly storage?: Map<string, string>;
+  readonly answer?: () => Promise<unknown>;
+  readonly parsed?: FakeElement & { title: string };
+  readonly transitions?: boolean;
+  readonly setup?: (document: FakeElement) => void;
+}
+
+function load(options: PageOptions): Page {
+  const url = { href: options.href };
+  const base = (): string => url.href;
+  const root = new FakeElement(base);
+  const document = Object.assign(new FakeElement(base), {
+    title: "Timeline",
+    documentElement: root,
+    readyState: "complete",
+    body: new FakeElement(base),
+    createElement: () => new FakeElement(base),
+    importNode: (node: FakeElement) => node,
+    addEventListener: (type: string, listener: Listener) => {
+      (documentListeners[type] ??= []).push(listener);
+    },
+  });
+  options.setup?.(document);
+  const windowListeners: Record<string, Listener[]> = {};
+  const documentListeners: Record<string, Listener[]> = {};
+  const storage = options.storage ?? new Map<string, string>();
+  const assigned: string[] = [];
+  const pushed: string[] = [];
+  const fetched: { url: string; accept: string }[] = [];
+  const view = { scrollY: 0, scrolledTo: [] as number[] };
+  const history = {
+    state: null as unknown,
+    pushState: (state: unknown, _title: string, to: string) => {
+      history.state = state;
+      pushed.push(to);
+      url.href = to;
+    },
+    replaceState: (state: unknown) => {
+      history.state = state;
+    },
+  };
+  const context = createContext({
+    document,
+    history,
+    Element: FakeElement,
+    URL,
+    AbortController,
+    location: {
+      get href() {
+        return url.href;
+      },
+      get origin() {
+        return new URL(url.href).origin;
+      },
+      get pathname() {
+        return new URL(url.href).pathname;
+      },
+      assign: (to: string) => void assigned.push(to),
+      replace: (to: string) => void assigned.push(`replace ${to}`),
+    },
+    get scrollY() {
+      return view.scrollY;
+    },
+    innerHeight: 800,
+    scrollTo: (_x: number, y: number) => {
+      view.scrolledTo.push(y);
+      view.scrollY = y;
+    },
+    matchMedia: (query: string) => ({
+      matches: options.reduce === true && query === "(prefers-reduced-motion: reduce)",
+    }),
+    MutationObserver: class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+    sessionStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
+    },
+    getComputedStyle: (element: FakeElement) => ({ marginTop: element.marginTop }),
+    requestAnimationFrame: (run: () => void) => run(),
+    setTimeout,
+    clearTimeout,
+    fetch: (to: string, init: { headers: Record<string, string> }) => {
+      fetched.push({ url: to, accept: init.headers["Accept"] ?? "" });
+      return options.answer?.() ?? Promise.reject(new Error("offline"));
+    },
+    DOMParser: class {
+      parseFromString(): unknown {
+        return options.parsed;
+      }
+    },
+    addEventListener: (type: string, listener: Listener) => {
+      (windowListeners[type] ??= []).push(listener);
+    },
+  });
+  if (options.transitions === true) {
+    Object.assign(document, {
+      startViewTransition: (update: () => void) => {
+        assert.ok(root.classes.has("vt-filter"), "the switch is marked before it is captured");
+        update();
+        return { updateCallbackDone: Promise.resolve(), finished: Promise.resolve() };
+      },
+    });
+  }
+  context["window"] = context;
+  new Script(script).runInContext(context);
+  return {
+    root,
+    document,
+    storage,
+    assigned,
+    pushed,
+    fetched,
+    view,
+    dispatch: (type, event = {}) => {
+      for (const listener of windowListeners[type] ?? []) listener(event);
+    },
+    dispatchDocument: (type, event) => {
+      for (const listener of documentListeners[type] ?? []) listener(event);
+    },
+  };
+}
+
+const settled = async (): Promise<void> => {
+  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+};
+
+function link(href: string, current: boolean): FakeElement {
+  const element = new FakeElement();
+  element.setAttribute("href", href);
+  if (current) element.setAttribute("aria-current", "page");
+  return element;
+}
+
+// A timeline mounted under `/news`, its filters on "All", with a hero section above the list.
+function timeline(document: FakeElement, base: () => string): Record<string, FakeElement> {
+  const header = new FakeElement(base);
+  header.box = { top: 0, bottom: 68, height: 68 };
+  const stream = new FakeElement(base);
+  stream.box = { top: 600, bottom: 3000, height: 2400 };
+  const bar = new FakeElement(base);
+  bar.parentElement = stream;
+  bar.marginTop = "-14px";
+  const body = new FakeElement(base);
+  stream.found.set(".stream-body", body);
+  const links = [link("/news/", true), link("/news/?source=hn", false)].map((one) => {
+    const bound = new FakeElement(base);
+    for (const [name, value] of one.attributes) bound.setAttribute(name, value);
+    bound.closer.set("a.filter", bound);
+    return bound;
+  });
+  document.found.set(".site-header", header);
+  document.found.set(".filters", bar);
+  document.found.set(".filters a.filter", links);
+  document.found.set(".stream-body", body);
+  document.found.set("main .top", new FakeElement(base));
+  return { header, stream, bar, body, all: links[0] ?? bar, hn: links[1] ?? bar };
+}
+
+function nextPage(): FakeElement & { title: string } {
+  const next = Object.assign(new FakeElement(), { title: "Community · News" });
+  next.found.set(".filters a.filter", [link("/news/", false), link("/news/?source=hn", true)]);
+  next.found.set(".stream-body", new FakeElement());
+  next.found.set("main .top", new FakeElement());
+  return next;
+}
+
+const html =
+  (init: { redirected?: boolean; type?: string } = {}) =>
+  () =>
+    Promise.resolve({
+      ok: true,
+      redirected: init.redirected ?? false,
+      headers: { get: () => init.type ?? "text/html; charset=utf-8" },
+      text: () => Promise.resolve("<!doctype html>"),
+    });
+
+function click(target: FakeElement, init: Record<string, unknown> = {}) {
+  const event = { target, button: 0, defaultPrevented: false, prevented: false, ...init };
+  return Object.assign(event, {
+    preventDefault: () => {
+      event.prevented = true;
+    },
+  });
+}
+
+test("the script parses as one classic script", () => {
+  assert.doesNotThrow(() => new Script(script));
+  assert.doesNotMatch(script, /innerHTML|eval\(|new Function/u);
+});
+
+test("a filter swaps only the list in a view transition, under the mounted path", async () => {
+  let parts: Record<string, FakeElement> = {};
+  const next = nextPage();
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    answer: html(),
+    parsed: next,
+    transitions: true,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+    },
+  });
+  const event = click(parts["hn"] ?? assert.fail());
+  page.dispatchDocument("click", event);
+  assert.equal(event.prevented, true);
+  await settled();
+  assert.deepEqual(page.fetched, [{ url: `${ORIGIN}/news/?source=hn`, accept: "text/html" }]);
+  assert.equal(parts["hn"]?.getAttribute("aria-current"), "page");
+  assert.equal(parts["all"]?.getAttribute("aria-current"), null);
+  assert.equal(parts["body"]?.replacement, next.querySelector(".stream-body"));
+  assert.equal(page.document.title, "Community · News");
+  assert.deepEqual(page.pushed, [`${ORIGIN}/news/?source=hn`]);
+  assert.deepEqual(page.assigned, []);
+  assert.ok(page.root.classes.has("revealed"));
+  assert.ok(!page.root.classes.has("vt-filter"));
+  assert.ok(!page.root.styles.has("--vt-clip"));
+  assert.deepEqual(page.view.scrolledTo, [], "a reader above the list keeps their place");
+});
+
+test("a filter chosen from down the list lands at the list's top under the sticky bars", async () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    answer: html(),
+    parsed: nextPage(),
+    reduce: true,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+    },
+  });
+  page.view.scrollY = 2000;
+  const stream = parts["stream"] ?? assert.fail();
+  stream.box = { top: -1400, bottom: 1000, height: 2400 };
+  page.dispatchDocument("click", click(parts["hn"] ?? assert.fail()));
+  await settled();
+  assert.deepEqual(page.view.scrolledTo, [2000 + (-1400 - 14) - 68]);
+  assert.ok(!page.root.classes.has("vt-filter"), "reduced motion swaps without a transition");
+  assert.ok(!page.root.styles.has("--vt-clip"));
+});
+
+test("a filter whose answer is redirected, not a page, or elsewhere loads normally", async () => {
+  for (const answer of [html({ redirected: true }), html({ type: "application/json" })]) {
+    let parts: Record<string, FakeElement> = {};
+    const page = load({
+      href: `${ORIGIN}/news/`,
+      answer,
+      parsed: nextPage(),
+      setup: (document) => {
+        parts = timeline(document, () => `${ORIGIN}/news/`);
+      },
+    });
+    page.dispatchDocument("click", click(parts["hn"] ?? assert.fail()));
+    await settled();
+    assert.deepEqual(page.assigned, [`${ORIGIN}/news/?source=hn`]);
+    assert.equal(parts["body"]?.replacement, null);
+  }
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    answer: html(),
+    parsed: nextPage(),
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+    },
+  });
+  const away = parts["hn"] ?? assert.fail();
+  away.setAttribute("href", "/elsewhere/?source=hn");
+  page.dispatchDocument("click", click(away));
+  await settled();
+  assert.deepEqual(page.fetched, []);
+  assert.deepEqual(page.assigned, [`${ORIGIN}/elsewhere/?source=hn`]);
+});
+
+test("the current filter and a modified click fetch nothing", async () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    answer: html(),
+    parsed: nextPage(),
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+    },
+  });
+  const current = click(parts["all"] ?? assert.fail());
+  page.dispatchDocument("click", current);
+  const modified = click(parts["hn"] ?? assert.fail(), { metaKey: true });
+  page.dispatchDocument("click", modified);
+  await settled();
+  assert.equal(current.prevented, true);
+  assert.equal(modified.prevented, false);
+  assert.deepEqual(page.fetched, []);
+});
+
+test("going back to a switched filter swaps the list again, without a new history entry", async () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/?source=hn`,
+    answer: html(),
+    parsed: nextPage(),
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+    },
+  });
+  page.dispatch("popstate", { state: null });
+  await settled();
+  assert.equal(page.fetched.length, 0);
+  page.dispatch("popstate", { state: { trackerFilter: true } });
+  await settled();
+  assert.deepEqual(
+    page.fetched.map((one) => one.url),
+    [`${ORIGIN}/news/?source=hn`],
+  );
+  assert.deepEqual(page.pushed, []);
+  assert.equal(parts["body"]?.replacement !== null, true);
+});
+
+test("the header and the filters show their backdrop once the page scrolls them", () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+    },
+  });
+  const bar = parts["bar"] ?? assert.fail();
+  const stream = parts["stream"] ?? assert.fail();
+  assert.ok(!page.root.classes.has("scrolled"));
+  assert.ok(!bar.classes.has("stuck"));
+  page.view.scrollY = 600;
+  stream.box = { top: 82, bottom: 2482, height: 2400 };
+  page.dispatch("scroll");
+  assert.ok(page.root.classes.has("scrolled"));
+  assert.ok(!bar.classes.has("stuck"), "resting exactly under the header is not stuck");
+  page.view.scrollY = 700;
+  stream.box = { top: -18, bottom: 2382, height: 2400 };
+  page.dispatch("scroll");
+  assert.ok(bar.classes.has("stuck"));
+  page.view.scrollY = 0;
+  page.dispatch("scroll");
+  assert.ok(!page.root.classes.has("scrolled"));
+});
+
+function listing(document: FakeElement): FakeElement {
+  const title = new FakeElement();
+  title.box = { top: 300, bottom: 330, height: 30 };
+  const row = new FakeElement();
+  row.closer.set(".row-title", title);
+  document.found.set(`a.row-link[href$="/e/${ID}"]`, row);
+  return title;
+}
+
+function transition() {
+  const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+  return { viewTransition: { finished }, finish };
+}
+
+test("a title followed into its entry is named on the leaving page, until it is shown again", () => {
+  let title = new FakeElement();
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    setup: (document) => {
+      title = listing(document);
+    },
+  });
+  page.dispatch("pageswap", {
+    ...transition(),
+    activation: { entry: { url: `${ORIGIN}/news/e/${ID}` } },
+  });
+  assert.ok(title.classes.has("vt-entry-title"));
+  const note = JSON.parse(page.storage.get("tracker:vt-entry") ?? "null") as { id: string };
+  assert.equal(note.id, ID);
+  page.dispatch("pageshow", { persisted: true });
+  assert.ok(!title.classes.has("vt-entry-title"));
+
+  title.box = { top: 900, bottom: 930, height: 30 };
+  page.storage.clear();
+  page.dispatch("pageswap", {
+    ...transition(),
+    activation: { entry: { url: `${ORIGIN}/news/e/${ID}` } },
+  });
+  assert.ok(!title.classes.has("vt-entry-title"), "a title off screen does not fly");
+  assert.equal(page.storage.size, 0);
+});
+
+test("the entry names its title from a fresh note, and only once", async () => {
+  for (const [age, reduce, named] of [
+    [100, false, true],
+    [6000, false, false],
+    [100, true, false],
+  ] as const) {
+    const heading = new FakeElement();
+    heading.box = { top: 120, bottom: 180, height: 60 };
+    const storage = new Map([
+      ["tracker:vt-entry", JSON.stringify({ id: ID, at: Date.now() - age })],
+    ]);
+    const page = load({
+      href: `${ORIGIN}/news/e/${ID}`,
+      storage,
+      reduce,
+      setup: (document) => {
+        document.found.set("h1.entry-title", heading);
+      },
+    });
+    const reveal = transition();
+    page.dispatch("pagereveal", reveal);
+    assert.equal(heading.classes.has("vt-entry-title"), named, `age ${String(age)}`);
+    assert.equal(storage.size, 0, "the note is read once");
+    assert.ok(page.root.classes.has("revealed"));
+    reveal.finish();
+    await settled();
+    assert.ok(!heading.classes.has("vt-entry-title"));
+  }
+});
+
+test("the list names the title the reader came back from", () => {
+  let title = new FakeElement();
+  const storage = new Map([["tracker:vt-entry", JSON.stringify({ id: ID, at: Date.now() })]]);
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    storage,
+    setup: (document) => {
+      title = listing(document);
+    },
+  });
+  page.dispatch("pagereveal", transition());
+  assert.ok(title.classes.has("vt-entry-title"));
+});

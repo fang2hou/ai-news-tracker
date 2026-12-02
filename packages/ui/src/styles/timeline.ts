@@ -3,7 +3,9 @@
 // across on narrow ones, and fades each edge that has more to show while the script runs. A row
 // lights up as one rounded block, a little wider than its content, and its link covers it. The
 // panel's names, times, count and rules end on the content's right edge, like the rows below;
-// a row's hover arrow sits just outside that edge, in the panel's margin.
+// a row's hover arrow sits just outside that edge, in the panel's margin. The filters stick under
+// the header while the list scrolls; at rest on a wide screen they sit beside the first day's
+// title, and only once stuck do they draw a backdrop across the page and take the pointer.
 export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 780fr) minmax(0, 372fr); gap: 3rem; margin-top: 1.25rem; }
 .top-panel { grid-template-columns: minmax(0, 1fr); }
 .top:not(:has(.board)) { grid-template-columns: minmax(0, 1fr); }
@@ -50,8 +52,11 @@ a.figure-row:hover { color: var(--white); }
 .board li:first-child .figure, .board li:first-child time { color: var(--gold-3); }
 
 .stream { position: relative; margin-top: 3.5rem; }
-.filters { position: absolute; top: -0.375rem; right: 0; }
-.filters ul { display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.filters { position: sticky; top: var(--header-h); z-index: 15; display: flex; justify-content: flex-end; margin: -0.875rem 0 -2.375rem; padding: 0.5rem 0; pointer-events: none; }
+.filters::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); right: calc(50% - 50vw); border-bottom: 1px solid transparent; pointer-events: none; }
+.filters.stuck { pointer-events: auto; }
+.filters.stuck::before { border-bottom-color: var(--line); background: rgb(247 245 240 / 0.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.filters ul { pointer-events: auto; display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .filter { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 1.125rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: 0.875rem; font-weight: 500; line-height: 1.3125rem; text-decoration: none; white-space: nowrap; }
 .filter:hover { color: var(--ink); }
 .filter:focus-visible { border-radius: 999px; }
@@ -86,6 +91,7 @@ a.figure-row:hover { color: var(--white); }
 .pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.375rem; }
 .pager-next { margin-left: auto; padding: 0 1.5rem; }
 .empty { padding: 4rem 0; color: var(--muted); }
+.stream-body[aria-busy="true"] { opacity: 0.55; }
 
 @media (max-width: 720px) {
   .top { display: block; margin-top: 0; }
@@ -115,7 +121,9 @@ a.figure-row:hover { color: var(--white); }
   .board .figure-label { display: block; margin-top: 0.125rem; overflow: hidden; color: var(--soft); font-size: 0.75rem; font-weight: 400; line-height: 1.25rem; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
   .board time, .figure-arrow { display: none; }
   .stream { margin-top: 2.25rem; }
-  .filters { position: static; margin: 0 calc(-1 * var(--gutter)) 1.25rem; padding: 0.25rem var(--gutter); overflow-x: auto; scrollbar-width: none; }
+  .filters { display: block; margin: -0.25rem calc(-1 * var(--gutter)) 1rem; padding: 0.5rem var(--gutter); border-bottom: 1px solid transparent; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+  .filters::before { content: none; }
+  .filters.stuck { border-bottom-color: var(--line); background: rgb(247 245 240 / 0.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   .filters::-webkit-scrollbar { display: none; }
   .day-title { font-size: 1.25rem; line-height: 2rem; }
   .rows { margin-top: 1.25rem; }

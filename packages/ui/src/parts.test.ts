@@ -13,9 +13,66 @@ import {
 import { originMark } from "./origin.ts";
 import { stylesheet } from "./styles.ts";
 import { motion } from "./styles/motion.ts";
+import { shell } from "./styles/shell.ts";
+import { submit } from "./styles/submit.ts";
+import { timeline } from "./styles/timeline.ts";
 import { signal } from "./tier.ts";
 
 const HOSTILE = `"><script>alert(1)</script>`;
+
+interface Rule {
+  readonly selector: string;
+  readonly body: string;
+}
+
+function rules(css: string): Rule[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map((match) => ({
+    selector: (match[1] ?? "").trim(),
+    body: match[2] ?? "",
+  }));
+}
+
+// The body of every block opened by `open`, found by matching its braces.
+function blocks(css: string, open: string): string[] {
+  const found: string[] = [];
+  for (let at = css.indexOf(open); at >= 0; at = css.indexOf(open, at + 1)) {
+    let depth = 0;
+    for (let i = at + open.length - 1; i < css.length; i += 1) {
+      if (css[i] === "{") depth += 1;
+      if (css[i] === "}") depth -= 1;
+      if (depth === 0) {
+        found.push(css.slice(at + open.length, i));
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+// A selector list split at its top-level commas, not those inside `:is()` and the like.
+function selectors(list: string): string[] {
+  const found: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i] === "(") depth += 1;
+    if (list[i] === ")") depth -= 1;
+    if (list[i] === "," && depth === 0) {
+      found.push(list.slice(from, i).trim());
+      from = i + 1;
+    }
+  }
+  return [...found, list.slice(from).trim()];
+}
+
+function declarations(css: string, selector: string): string[] {
+  return rules(css)
+    .filter((rule) => selectors(rule.selector).includes(selector))
+    .map((rule) => rule.body.trim());
+}
+
+const NARROW = "@media (max-width: 720px) {";
+const STILL = "@media (prefers-reduced-motion: no-preference) {";
 
 test("the signal lights as many bars as the tier and hides itself from assistive technology", async () => {
   for (const tier of [1, 2, 3, null] as const) {
@@ -105,6 +162,134 @@ test("every motion plays only without a reduced-motion preference, and rests in 
     assert.match(motion, new RegExp(`@keyframes ${name[1] ?? ""} \\{ from \\{[^}]+\\} \\}`, "u"));
   }
   assert.match(guarded, /@view-transition \{ navigation: auto; \}/u);
+  assert.equal(
+    blocks(motion, STILL)[0],
+    `${guarded.slice(open.length)}\n`,
+    "a block closed at column 0",
+  );
+});
+
+test("every view transition name is given only without a reduced-motion preference", () => {
+  const [guarded = ""] = blocks(motion, STILL);
+  const outside = stylesheet.replace(guarded, "");
+  assert.doesNotMatch(outside, /view-transition-name|vt-entry-title|::view-transition-group/u);
+  assert.doesNotMatch(stylesheet, /view-transition-name: stream;/u);
+  assert.match(guarded, /\.stream-body \{ view-transition-name: stream-body; \}/u);
+  assert.match(guarded, /::view-transition-group\(stream-body\) \{ animation-name: none;/u);
+  assert.match(
+    guarded,
+    /::view-transition-old\(stream-body\), ::view-transition-new\(stream-body\) \{ width: 100%; height: auto; \}/u,
+  );
+});
+
+test("a filter switch animates only the chosen filter, the labels and the list", () => {
+  const [guarded = ""] = blocks(motion, STILL);
+  const off = rules(guarded).find((rule) => rule.selector.startsWith(":root.vt-filter"));
+  assert.ok(off !== undefined);
+  assert.equal(off.body.trim(), "view-transition-name: none;");
+  const hidden = /:is\(([^)]*)\)/u
+    .exec(off.selector)?.[1]
+    ?.split(",")
+    .map((part) => part.trim());
+  assert.deepEqual(hidden?.toSorted(), [
+    ".board",
+    ".brand",
+    ".hero",
+    ".site-header",
+    ".site-nav",
+    "main",
+  ]);
+  for (const kept of ["filter-current", "filter-label-1", "stream-body"]) {
+    assert.match(guarded, new RegExp(`view-transition-name: ${kept};`, "u"));
+  }
+});
+
+test("a page reached through a transition does not replay its bars and sparklines", () => {
+  const [guarded = ""] = blocks(motion, STILL);
+  assert.ok(
+    declarations(guarded, ":root.revealed :is(.row, .hero-kicker) .signal i").includes(
+      "animation: none;",
+    ),
+  );
+  assert.ok(
+    declarations(guarded, ":root.revealed :is(.spark-line, .spark-end)").includes(
+      "animation: none;",
+    ),
+  );
+  assert.match(
+    guarded,
+    /::view-transition-new\(page-main\), ::view-transition-new\(hero\):only-child, ::view-transition-new\(board\):only-child, ::view-transition-new\(stream-body\):only-child \{ animation-name: rise; \}/u,
+  );
+});
+
+test("an entry title glides under the header without stretching", () => {
+  const [guarded = ""] = blocks(motion, STILL);
+  assert.deepEqual(declarations(guarded, ".vt-entry-title"), [
+    "view-transition-name: entry-title; width: fit-content; max-width: 100%;",
+  ]);
+  assert.deepEqual(declarations(guarded, ".vt-entry-title .row-link::after"), ["display: none;"]);
+  const group = declarations(guarded, "::view-transition-group(entry-title)").join(" ");
+  assert.match(group, /z-index: 3;/u);
+  assert.match(group, /overflow: clip;/u);
+  assert.deepEqual(declarations(guarded, "::view-transition-old(entry-title)"), [
+    "width: 100%; height: auto; transform-origin: left top;",
+    "animation-duration: 120ms;",
+  ]);
+  assert.deepEqual(declarations(guarded, "::view-transition-new(entry-title)"), [
+    "width: 100%; height: auto; transform-origin: left top;",
+    "animation-duration: 280ms;",
+  ]);
+  assert.match(
+    declarations(guarded, "::view-transition-group(site-header)").join(""),
+    /z-index: 10;/u,
+  );
+});
+
+test("the header sticks at one height and never traps the navigation fixed under it", () => {
+  assert.deepEqual(declarations(shell, ".site-header"), ["position: sticky; top: 0; z-index: 25;"]);
+  assert.match(
+    declarations(shell, ".site-header::before").join(" "),
+    /position: absolute; inset: 0; z-index: -1;.*pointer-events: none;/u,
+  );
+  assert.match(declarations(shell, ".site-header .wrap").join(" "), /height: var\(--header-h\);/u);
+  assert.match(shell, /:root \{ --header-h: 4\.25rem; --sticky-top: var\(--header-h\); \}/u);
+  const narrow = blocks(shell, NARROW).join("");
+  assert.match(narrow, /:root \{ --header-h: 3\.25rem; \}/u);
+  assert.match(declarations(narrow, ".site-nav").join(" "), /position: fixed;.*bottom: 0;/u);
+  for (const rule of rules(stylesheet)) {
+    if (!selectors(rule.selector).some((part) => /(?:^|\s)\.site-header$/u.test(part))) continue;
+    assert.doesNotMatch(
+      rule.body,
+      /backdrop-filter|transform|(?:^|[\s;])filter:|contain:|will-change/u,
+      rule.selector,
+    );
+  }
+  const [guarded = ""] = blocks(motion, STILL);
+  assert.deepEqual(declarations(blocks(guarded, NARROW).join(""), ".site-header"), [
+    "view-transition-name: none;",
+  ]);
+});
+
+test("the filters stick under the header, and anchors land below both", () => {
+  assert.match(
+    declarations(timeline, ".filters").join(" "),
+    /position: sticky; top: var\(--header-h\); z-index: 15;/u,
+  );
+  assert.match(
+    declarations(timeline, ".filters.stuck::before").join(" "),
+    /border-bottom-color: var\(--line\);/u,
+  );
+  const narrow = blocks(timeline, NARROW).join("");
+  assert.doesNotMatch(declarations(narrow, ".filters").join(" "), /position:/u);
+  assert.match(declarations(narrow, ".filters.stuck").join(" "), /backdrop-filter/u);
+  assert.match(
+    declarations(shell, "#main").join(" "),
+    /scroll-margin-top: calc\(var\(--sticky-top\) \+ 1rem\);/u,
+  );
+  assert.match(
+    declarations(submit, ".recent-row").join(" "),
+    /scroll-margin-top: calc\(var\(--sticky-top\) \+ 1rem\);/u,
+  );
 });
 
 test("an icon that fails to load is covered by the generic tile, which browsers draw only then", () => {

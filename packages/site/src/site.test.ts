@@ -499,6 +499,7 @@ test("every response carries the security headers and no page has inline script 
   assert.match(CONTENT_SECURITY_POLICY, /script-src 'self'; style-src 'self'/u);
   assert.doesNotMatch(CONTENT_SECURITY_POLICY, /unsafe-|data:|https?:/u);
   assert.match(CONTENT_SECURITY_POLICY, /frame-ancestors 'none'/u);
+  assert.match(CONTENT_SECURITY_POLICY, /(?:^|; )connect-src 'self'(?:;|$)/u);
 });
 
 test("the one script is served under its content hash, and every page loads it from the head", async () => {

@@ -418,12 +418,14 @@ export async function timelinePage(
       ${lead}
       <div class="stream">
         ${filters(ctx, deps, query)}
-        ${
-          items.length === 0
-            ? html`<p class="empty">${label("site.timeline.empty")}</p>`
-            : days(ctx, items)
-        }
-        ${pager}
+        <div class="stream-body">
+          ${
+            items.length === 0
+              ? html`<p class="empty">${label("site.timeline.empty")}</p>`
+              : days(ctx, items)
+          }
+          ${pager}
+        </div>
       </div>`,
   });
 }

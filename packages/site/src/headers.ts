@@ -1,11 +1,13 @@
 // Scripts and styles come only from the site's own hashed files: no inline script, style
-// element or style attribute.
+// element or style attribute. The script may fetch the site's own pages to switch a filter in
+// place, and nothing else.
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self'",
   "font-src 'self'",
+  "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'self'",
   "frame-ancestors 'none'",
