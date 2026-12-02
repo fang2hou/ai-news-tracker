@@ -18,7 +18,7 @@ import type { HnConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { stanceLabel } from "./labels.ts";
-import { deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
+import { PROSE_LIMITS, deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
 import type { DeepAnswer, Evidence } from "./prompt.ts";
 import { READING, readRow, readingKey, readingRowSchema, storyKey } from "./state.ts";
 import type { ReadingRow } from "./state.ts";
@@ -152,11 +152,14 @@ async function gatherEvidence(
   };
 }
 
-function pointsBlock(answer: DeepAnswer): Block | null {
+function pointsBlock(answer: DeepAnswer, locale: string): Block | null {
   const items = answer.points.slice(0, MAX_POINTS).flatMap((point) => {
-    const text = cleanModelText(point.text);
+    const text = cleanModelText(point.text, { limit: PROSE_LIMITS.point, locale });
     if (text === null) return [];
-    const note = point.implication === null ? null : cleanModelText(point.implication);
+    const note =
+      point.implication === null
+        ? null
+        : cleanModelText(point.implication, { limit: PROSE_LIMITS.implication, locale });
     return [{ text, ...(note === null ? {} : { note }) }];
   });
   return items.length === 0 ? null : { kind: "points", items };
@@ -166,15 +169,19 @@ function pointsBlock(answer: DeepAnswer): Block | null {
 // does not check them against the comments, and a quote never holds a reading back.
 function discussionBlock(answer: DeepAnswer, ctx: ReadContext): Block | null {
   if (answer.discussion === null) return null;
-  const summary = cleanModelText(answer.discussion.summary);
+  const locale = ctx.locale.id;
+  const summary = cleanModelText(answer.discussion.summary, {
+    limit: PROSE_LIMITS.discussion,
+    locale,
+  });
   if (summary === null) return null;
   const stances = answer.discussion.stances.slice(0, MAX_STANCES).flatMap((stance) => {
-    const text = cleanModelText(stance.text);
+    const text = cleanModelText(stance.text, { limit: PROSE_LIMITS.stance, locale });
     if (text === null) return [];
     const quote = stance.quote === null ? null : cleanModelText(stance.quote);
     return [
       {
-        label: stanceLabel(ctx.locale.id, stance.side),
+        label: stanceLabel(locale, stance.side),
         text,
         ...(quote === null ? {} : { quote }),
       },
@@ -236,8 +243,11 @@ export async function readHnStory(
     prompt: user,
     schema: deepSchema,
   });
-  const summary = cleanModelText(value.summary);
-  const points = pointsBlock(value);
+  const summary = cleanModelText(value.summary, {
+    limit: PROSE_LIMITS.summary,
+    locale: ctx.locale.id,
+  });
+  const points = pointsBlock(value, ctx.locale.id);
   const discussion = discussionBlock(value, ctx);
   await ctx.state.put(
     READING,

@@ -61,7 +61,7 @@ From Discord's [embed limits](https://docs.discord.com/developers/resources/mess
 | Button label | 80 | the locale's label |
 | Button URL | 512 | longer addresses are not linked |
 
-The lower values keep the card readable on a phone. Lengths are measured in UTF-16 code units after escaping, which is never less than the characters Discord counts. A cut never splits an escape or a grapheme and ends with `…`. Discord rejects an empty or whitespace-only text, so an empty part is left out.
+The lower values keep the card readable on a phone. Lengths are measured in UTF-16 code units after escaping, which is never less than the characters Discord counts. A cut never splits an escape or a grapheme. It backs off to the last space or clause mark when one lies in the second half of what fits (`clipTokens` from `@tracker/kernel`), and it ends with `…` unless it ends a sentence. Discord rejects an empty or whitespace-only text, so an empty part is left out.
 
 `assertWithinLimits` checks every payload before it is sent, so a rendering bug fails the delivery (`internal`) instead of reaching Discord.
 

@@ -63,3 +63,15 @@ test("rich text is one line, and a cut keeps a code span and a grapheme whole", 
   assert.deepEqual(emoji, [{ type: "text", text: "👩‍💻…" }]);
   assert.deepEqual(richText(" \u0007 ", 10), []);
 });
+
+test("a cut ends between words or after a clause mark, not inside a word", () => {
+  const point = `Auto-compact now starts at about 400K tokens on most 1M-context models ${"and keeps more headroom in long sessions ".repeat(8)}`;
+  const cut = mrkdwnText(point, 300);
+  assert.ok(cut.length <= 300 && cut.endsWith("…"), cut);
+  assert.ok(point.startsWith(`${cut.slice(0, -1)} `), cut);
+  assert.deepEqual(richText("把 `a.b` 设为开启，然后重启代理，再检查日志里的报错", 19), [
+    { type: "text", text: "把 " },
+    { type: "text", text: "a.b", style: { code: true } },
+    { type: "text", text: " 设为开启，然后重启代理…" },
+  ]);
+});

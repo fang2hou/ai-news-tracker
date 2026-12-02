@@ -19,7 +19,7 @@ import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import { page, parseConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { pollChangelog } from "./poll.ts";
-import { releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
+import { PROSE_LIMITS, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
 import { readRelease } from "./read.ts";
 
 const PAGE = "https://code.claude.com/docs/en/changelog";
@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "a6f85c61630151e70891e638bf3d1c615c468d032598a84ab5d8597c25cf772c";
+const GOLDEN_PROMPT_HASH = "5f60ef10bd5b992562734c98057f569086cc008dacb3171b37df5e02c7ebc0c7";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -223,6 +223,38 @@ test("hostile model prose is cleaned before it enters the document", async () =>
     },
   ]);
   assert.equal(result.document.links.source, PAGE);
+});
+
+test("prose past its length keeps its whole leading sentences, never a cut clause", async () => {
+  const { entry, blobs } = await release();
+  const summary =
+    "Version 2.1.334 lowers the auto-compact threshold for most 1M models to about 400K tokens. `/model` gains a search box, and `/config` adds an Auto-compact window row. In VS Code the diff view moves and the open file is attached on start.";
+  const text =
+    "Auto-compact now starts at about 400K tokens on most 1M-context models instead of near the window's end. Long sessions compact earlier and keep more headroom. The old threshold is no longer available.";
+  const implication =
+    "Long sessions keep their context for less time. Expect a compaction sooner than before.";
+  const result = await read(entry, blobs, {
+    summary,
+    points: [{ category: "change", text, implication }],
+    quotes: [],
+    impact: 2,
+  }).outcome;
+  assert.ok(result.kind === "document");
+  const [points] = result.document.blocks;
+  assert.ok(points?.kind === "points");
+  const fitted = [
+    [summary, result.document.summary, PROSE_LIMITS.summary],
+    [text, points.items[0]?.text ?? "", PROSE_LIMITS.point],
+  ] as const;
+  assert.equal(
+    result.document.summary,
+    "Version 2.1.334 lowers the auto-compact threshold for most 1M models to about 400K tokens. `/model` gains a search box, and `/config` adds an Auto-compact window row.",
+  );
+  for (const [written, kept, limit] of fitted) {
+    assert.ok(written.length > limit && kept.length <= limit && written.startsWith(kept), kept);
+    assert.ok(kept.endsWith("."), kept);
+  }
+  assert.equal(points.items[0]?.note, implication);
 });
 
 test("prose the cleaner empties is a model slip, read again rather than stored", async () => {

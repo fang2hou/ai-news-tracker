@@ -14,7 +14,7 @@ import { factsSchema } from "./facts.ts";
 import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { CATEGORY_MARKS, POINTS_TITLES, categoryLabel } from "./labels.ts";
-import { CATEGORIES, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
+import { CATEGORIES, PROSE_LIMITS, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
 import type { Response } from "./prompt.ts";
 
 const MAX_POINTS = 6;
@@ -28,9 +28,15 @@ const decoder = new TextDecoder();
 function pointsBlock(response: Response, locale: LocalePack): Block | null {
   const kept = response.points
     .flatMap((point) => {
-      const text = cleanModelText(point.text);
+      const text = cleanModelText(point.text, { limit: PROSE_LIMITS.point, locale: locale.id });
       if (text === null) return [];
-      const note = point.implication === null ? null : cleanModelText(point.implication);
+      const note =
+        point.implication === null
+          ? null
+          : cleanModelText(point.implication, {
+              limit: PROSE_LIMITS.implication,
+              locale: locale.id,
+            });
       return [{ category: point.category, text, note }];
     })
     .slice(0, MAX_POINTS);
@@ -123,7 +129,10 @@ export async function readRelease(
   if (value.impact === 0 || value.points.length === 0) {
     return { kind: "nothing", reason: NOTHING, ...hashes, model, usage };
   }
-  const summary = cleanModelText(value.summary);
+  const summary = cleanModelText(value.summary, {
+    limit: PROSE_LIMITS.summary,
+    locale: ctx.locale.id,
+  });
   const points = pointsBlock(value, ctx.locale);
   if (summary === null || points === null) {
     throw new AppError("invalid_response", "The reading has no readable summary or point", {

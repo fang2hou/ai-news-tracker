@@ -4,17 +4,28 @@ import { z } from "zod";
 export const CATEGORIES = ["breaking", "new", "change", "fix"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-// A card is read at a glance, so its shape is enforced here rather than asked for in prose:
-// given room for two thousand characters a model will write an essay in one bullet.
+// The lengths each prose field is asked to keep. The schema allows twice as much because a
+// provider that decodes against it closes a string at its maxLength, mid-word; the reading holds
+// a field to its length by dropping whole sentences instead. The schema bound still stops an
+// essay in one bullet.
+export const PROSE_LIMITS = { summary: 220, point: 180, implication: 120 } as const;
+
+const prose = (limit: number) =>
+  z
+    .string()
+    .min(1)
+    .max(limit * 2);
+
+// A card is read at a glance, so its shape is enforced here rather than asked for in prose.
 export const responseSchema = z.strictObject({
-  summary: z.string().min(1).max(220),
+  summary: prose(PROSE_LIMITS.summary),
   points: z
     .array(
       z.strictObject({
         // The card groups points by this, so it is required: a model that may omit it will.
         category: z.enum(CATEGORIES),
-        text: z.string().min(1).max(180),
-        implication: z.string().min(1).max(120).nullable(),
+        text: prose(PROSE_LIMITS.point),
+        implication: prose(PROSE_LIMITS.implication).nullable(),
       }),
     )
     .max(8),
@@ -40,14 +51,14 @@ const common = [
 // their own use of it.
 const changelog = [
   "Write a quick preview for one engineer deciding whether to upgrade. They want the few changes that matter, each stated once, in plain words.",
-  "Keep summary to one or two sentences, 220 characters at the most, stating what changed. Do not argue that it is important and do not restate the title.",
-  "points carries the whole reading. Each point has a text field holding exactly one change, one or two sentences and 180 characters at the most, standing on its own. Two changes mean two points, or one of them is left out; a point that lists several is wrong even when every item in it is true. Order the points by how much they affect ordinary use and give at most six.",
+  `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most, stating what changed. Do not argue that it is important and do not restate the title.`,
+  `points carries the whole reading. Each point has a text field holding exactly one change, one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Two changes mean two points, or one of them is left out; a point that lists several is wrong even when every item in it is true. Order the points by how much they affect ordinary use and give at most six.`,
   // A point that names only a category is unreadable: the reader cannot tell whether it touches
   // anything they use.
   'Name the specifics the notes name: model names, version numbers, commands, settings, keys and defaults. "Added GPT-6.2 Sol and Astra to the model catalog, with Sol as the default" is a point; "expanded model discovery" is not.',
   // The page prints the implication as a labelled line of its own, so it must not be glued to
   // the change and must not be written for every point.
-  "A point's implication field is one sentence of at most 120 characters, saying what the change means in practice and nothing else: a fixed session-cache bug means a plan's quota goes further, a changed default means an existing habit stops working. One sentence, stated plainly, with no linking phrase back to the change. Use null unless the consequence is something the reader would not work out from the change itself; restating the change in other words is worse than leaving it null.",
+  `A point's implication field is one sentence of at most ${PROSE_LIMITS.implication} characters, saying what the change means in practice and nothing else: a fixed session-cache bug means a plan's quota goes further, a changed default means an existing habit stops working. One sentence, stated plainly, with no linking phrase back to the change. Use null unless the consequence is something the reader would not work out from the change itself; restating the change in other words is worse than leaving it null.`,
   "Do not restate the product name or the version number inside a point; the title already carries both.",
   // The reader is a working engineer using the tool by hand, not a platform team wiring it into
   // automation. Advice they would never act on reads as filler.

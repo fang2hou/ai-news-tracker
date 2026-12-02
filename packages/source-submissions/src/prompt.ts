@@ -3,6 +3,18 @@ import type { Profile } from "@tracker/editorial";
 import type { LocaleId, LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
+// The lengths each prose field is asked to keep. The schema allows twice as much because a
+// provider that decodes against it closes a string at its maxLength, mid-word; the reading holds
+// a field to its length by dropping whole sentences instead. The schema bound still stops an
+// essay in one bullet.
+export const PROSE_LIMITS = { summary: 220, point: 180, implication: 120 } as const;
+
+const prose = (limit: number) =>
+  z
+    .string()
+    .min(1)
+    .max(limit * 2);
+
 // The reading of one submission: the predecessor's submission gate (its reader and its comment
 // rules) and its deep analysis of a submission, scored on the shared rubric, in one call.
 
@@ -20,8 +32,8 @@ const STYLE = [
 ];
 
 const BRIEFING = [
-  "Keep summary to one or two sentences, 220 characters at the most: what the piece is and what it claims. Do not restate the title and do not say that it is interesting.",
-  "points carries the whole reading, at most six points, each one or two sentences and 180 characters at the most, standing on its own. Spend them on the claims, findings, techniques and numbers the piece actually gives, and name the specifics it names: tools, models, versions, commands and settings.",
+  `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most: what the piece is and what it claims. Do not restate the title and do not say that it is interesting.`,
+  `points carries the whole reading, at most six points, each one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Spend them on the claims, findings, techniques and numbers the piece actually gives, and name the specifics it names: tools, models, versions, commands and settings.`,
   "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
   "A point's implication field is what this means for an engineer using AI coding tools, one plain sentence. Use null whenever the point already says it; most points need none.",
   "Give no advice the piece does not support, and do not predict what will happen next.",
@@ -50,12 +62,12 @@ const reason = z.strictObject({
 // The rubric comes last, after the model has read and written the whole piece.
 export const deepSchema = z.strictObject({
   headline: z.string().min(1).max(300).nullable(),
-  summary: z.string().min(1).max(220),
+  summary: prose(PROSE_LIMITS.summary),
   points: z
     .array(
       z.strictObject({
-        text: z.string().min(1).max(180),
-        implication: z.string().min(1).max(120).nullable(),
+        text: prose(PROSE_LIMITS.point),
+        implication: prose(PROSE_LIMITS.implication).nullable(),
       }),
     )
     .min(1)

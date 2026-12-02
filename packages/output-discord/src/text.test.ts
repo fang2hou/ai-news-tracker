@@ -71,3 +71,14 @@ test("a cut keeps an emoji sequence whole", () => {
   assert.equal(truncate(`a${family}b`, family.length), "a…");
   assert.equal(markdownText(`${family}${family}`, family.length + 1), `${family}…`);
 });
+
+test("a cut ends between words or after a clause mark, not inside a word", () => {
+  const point = `Auto-compact now starts at about 400K tokens on most 1M-context models ${"and keeps more headroom in long sessions ".repeat(8)}`;
+  const cut = markdownText(point, 300);
+  assert.ok(cut.length <= 300 && cut.endsWith("…"), cut);
+  assert.ok(point.startsWith(`${cut.slice(0, -1)} `), cut);
+  assert.equal(
+    markdownText("钩子并行运行，缓存共享，日志迁移到新的目录下面", 13),
+    "钩子并行运行，缓存共享…",
+  );
+});

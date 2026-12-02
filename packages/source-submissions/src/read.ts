@@ -8,7 +8,7 @@ import { factsSchema } from "./facts.ts";
 import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { submittedLink } from "./link.ts";
-import { deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
+import { PROSE_LIMITS, deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
 import type { DeepAnswer, Evidence } from "./prompt.ts";
 import { readXPost } from "./x.ts";
 
@@ -88,11 +88,14 @@ function shownTitle(title: string | null): string | null {
   return line === "" ? null : clip(line, MAX_HEADLINE_CHARS);
 }
 
-function pointsBlock(answer: DeepAnswer): Block | null {
+function pointsBlock(answer: DeepAnswer, locale: string): Block | null {
   const items = answer.points.flatMap((point) => {
-    const text = cleanModelText(point.text);
+    const text = cleanModelText(point.text, { limit: PROSE_LIMITS.point, locale });
     if (text === null) return [];
-    const note = point.implication === null ? null : cleanModelText(point.implication);
+    const note =
+      point.implication === null
+        ? null
+        : cleanModelText(point.implication, { limit: PROSE_LIMITS.implication, locale });
     return [{ text, ...(note === null ? {} : { note }) }];
   });
   return items.length === 0 ? null : { kind: "points", items };
@@ -117,9 +120,14 @@ function judgmentOf(answer: DeepAnswer): Judgment {
   };
 }
 
-function documentOf(entry: Entry<Facts>, piece: Piece | null, answer: DeepAnswer): Document {
-  const summary = cleanModelText(answer.summary);
-  const points = pointsBlock(answer);
+function documentOf(
+  entry: Entry<Facts>,
+  piece: Piece | null,
+  answer: DeepAnswer,
+  locale: string,
+): Document {
+  const summary = cleanModelText(answer.summary, { limit: PROSE_LIMITS.summary, locale });
+  const points = pointsBlock(answer, locale);
   if (summary === null || points === null) throw slip("summary or point");
   const headline =
     (answer.headline === null ? null : cleanModelText(answer.headline)) ??
@@ -181,7 +189,7 @@ export async function readSubmission(
     prompt,
     schema: deepSchema,
   });
-  const document = documentOf({ ...entry, facts }, piece, value);
+  const document = documentOf({ ...entry, facts }, piece, value, ctx.locale.id);
   const judgment = judgmentOf(value);
   const [inputHash, evidenceRef] = await Promise.all([
     sha256Hex(prompt),

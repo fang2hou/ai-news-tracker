@@ -1,3 +1,5 @@
+import { ELLIPSIS, clipTokens } from "./clip.ts";
+import { endsInAbbreviation, endsSentence } from "./sentence-end.ts";
 import { URL_IN_TEXT_SOURCE, trimAddress } from "./public-link.ts";
 
 // The words a model puts in front of a citation it appends to prose, in every locale a
@@ -129,9 +131,10 @@ function cleanProse(prose: string): string {
  * markdown or HTML link, no image, no heading, list, quote or emphasis markup, no platform
  * mention, no citation marker or appended citation, and no invisible or bidirectional control
  * characters. Balanced inline code spans are kept. Returns null when nothing readable is left,
- * when the text is only a schema field name, or when it is a degenerate repetition.
+ * when the text is only a schema field name, or when it is a degenerate repetition. Given `fit`,
+ * the text is then held to its length as `fitSentences` does.
  */
-export function cleanModelText(input: string): string | null {
+export function cleanModelText(input: string, fit?: SentenceFit): string | null {
   const spans: string[] = [];
   const protectedText = input
     .replace(INVISIBLE, (char) => (char === "\n" || char === "\t" ? char : " "))
@@ -150,5 +153,90 @@ export function cleanModelText(input: string): string | null {
     .replace(SPACE_BEFORE_PUNCTUATION, "")
     .replace(SLOT, (_slot, index: string) => spans[Number(index)] ?? "")
     .trim();
-  return !HAS_WORD.test(text) || SCHEMA_TOKEN.test(text) || degenerate(text) ? null : text;
+  if (!HAS_WORD.test(text) || SCHEMA_TOKEN.test(text) || degenerate(text)) return null;
+  return fit === undefined ? text : fitSentences(text, fit.limit, fit.locale);
+}
+
+export interface SentenceFit {
+  // In code points, as a zod string bound counts them.
+  readonly limit: number;
+  readonly locale: string;
+}
+
+function codePoints(text: string): number {
+  let count = 0;
+  for (const _ of text) count++;
+  return count;
+}
+
+const sentenceSegmenters = new Map<string, Intl.Segmenter>();
+const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+// The text's sentences, never split inside a balanced code span: `a. b` is code, not two
+// sentences.
+function sentences(text: string, locale: string): string[] {
+  let segmenter = sentenceSegmenters.get(locale);
+  if (segmenter === undefined) {
+    segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
+    sentenceSegmenters.set(locale, segmenter);
+  }
+  const spans = Array.from(text.matchAll(CODE_SPAN), (span) => ({
+    start: span.index,
+    end: span.index + span[0].length,
+  }));
+  const inSpan = (at: number) => spans.some((span) => span.start < at && at < span.end);
+  const out: string[] = [];
+  let start = 0;
+  for (const { index, segment } of segmenter.segment(text)) {
+    const end = index + segment.length;
+    if (end < text.length && (inSpan(end) || endsInAbbreviation(text.slice(start, end)))) continue;
+    out.push(text.slice(start, end));
+    start = end;
+  }
+  return out;
+}
+
+// Graphemes, with each balanced code span one token, so a cut keeps or drops a span whole.
+function tokens(text: string): string[] {
+  const out: string[] = [];
+  let cursor = 0;
+  const graphemes = (plain: string) => {
+    for (const { segment } of GRAPHEMES.segment(plain)) out.push(segment);
+  };
+  for (const span of text.matchAll(CODE_SPAN)) {
+    graphemes(text.slice(cursor, span.index));
+    out.push(span[0]);
+    cursor = span.index + span[0].length;
+  }
+  graphemes(text.slice(cursor));
+  return out;
+}
+
+/**
+ * The longest run of whole leading sentences that fits in `limit` code points, so a text that
+ * runs long loses its last sentences rather than ending mid-clause. A balanced code span is never
+ * split. When even the first sentence is longer than `limit`, a complete one is kept whole, since
+ * it reads better than a cut one; one with no end of its own (a fragment a length bound cut off)
+ * is cut at its last space or clause mark within `limit` and ends with an ellipsis. A period
+ * after a title or an initial ("Dr. Smith") does not end a sentence.
+ */
+export function fitSentences(text: string, limit: number, locale: string): string {
+  if (codePoints(text) <= limit) return text;
+  const all = sentences(text, locale);
+  let kept = "";
+  for (const sentence of all) {
+    const next = kept + sentence;
+    if (codePoints(next.trimEnd()) > limit) break;
+    kept = next;
+  }
+  if (kept.trim() !== "") return kept.trim();
+  const first = (all[0] ?? text).trim();
+  if (endsSentence(first)) return first;
+  const parts = tokens(first);
+  const clip = clipTokens(parts, limit, codePoints);
+  // Only a code span longer than `limit` can leave nothing that fits: keep the command whole,
+  // and drop the unfinished words after it.
+  if (clip.count === 0) return `${parts[0] ?? ""}${ELLIPSIS}`;
+  const cut = parts.slice(0, clip.count).join("");
+  return clip.ellipsis ? `${cut}${ELLIPSIS}` : cut;
 }

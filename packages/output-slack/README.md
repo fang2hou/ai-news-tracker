@@ -104,6 +104,6 @@ From Slack's Block Kit reference and the `chat.postMessage` page, checked 2026-1
 | Button URL | 3000 | addresses up to 2048 |
 | Top-level `text` | 4,000 recommended | the headline (200) and the summary (600) |
 
-Lengths are measured in UTF-16 code units, which is never less than the characters Slack counts. A cut never splits a grapheme, an entity or a code span, and it ends with `…`. Slack rejects an empty text, so an empty part is left out.
+Lengths are measured in UTF-16 code units, which is never less than the characters Slack counts. A cut never splits a grapheme, an entity or a code span. It backs off to the last space or clause mark when one lies in the second half of what fits (`clipTokens` from `@tracker/kernel`), and it ends with `…` unless it ends a sentence. Slack rejects an empty text, so an empty part is left out.
 
 No cut drops a part: the outline already takes at most three points and two readings, and each text is cut on its own.
