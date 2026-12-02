@@ -21,7 +21,7 @@ This guide covers the steps and requirements for landing a change in this reposi
 8. Squash-merge the pull request with `gh pr merge --squash --author-email "$(git config user.email)"`. Its title becomes the commit message on `main`.
 9. Check the author email of the resulting commit on `main`.
 
-Merging to `main` deploys the `personal` deployment. Ask the owner before merging a pull request that adds a database migration, because migrations never roll back, or that removes a source or its route from a deployment, because the merge stops it in production (see the runbook's **Turning Hacker News off** and **Turning submissions off**). Every other pull request merges once steps 6 and 7 are done.
+Merging to `main` deploys the `personal` deployment. Before merging, check the **Ask the owner first** list in [AGENTS.md](AGENTS.md#boundaries): a database migration, a change to the dependency rule or an invariant, removing a source or its route, and any change a runbook marks **☁ OWNER CONFIRMS** (such as pausing AI or notifications, or stopping the schedule in [deployments/personal/README.md](deployments/personal/README.md#rolling-back-and-deleting)) wait for the owner. Every other pull request merges once steps 6 and 7 are done.
 
 ## Required checks
 

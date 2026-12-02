@@ -53,14 +53,14 @@ Always:
 
 Never:
 
-- Run `wrangler deploy`, `wrangler versions upload` or `wrangler secret` yourself, or read, print or store a secret value. Production changes only through CI on merge to `main`.
+- Run `wrangler deploy`, `wrangler versions upload` or `wrangler secret` yourself, or read, print or store a secret value. Production changes only through CI: on merge to `main`, or on a manual workflow run with `mode=deploy` on `main`, which is **☁ OWNER CONFIRMS**.
 - Add a company name, an internal host, or any email address other than this repository's git identity.
 - Add co-author or contributor lines to commits.
 - Add what nothing uses yet: no plugin loader, registry, workflow engine or empty package.
 
 Ask the owner first:
 
-- Any step marked **☁ OWNER CONFIRMS** in a runbook: it deletes or changes Cloudflare resources, production data, secrets or repository settings.
+- Any step marked **☁ OWNER CONFIRMS** in a runbook, including one carried out by merging a pull request: it deletes or changes Cloudflare resources, production data, secrets, the schedule or repository settings.
 - Merging a pull request that adds a database migration in `platforms/cloudflare` (the merge deploys it, and migrations never roll back), or that removes a source or its route from a deployment.
 - Changing the dependency rule or an invariant in [ARCHITECTURE.md](ARCHITECTURE.md#invariants).
 
