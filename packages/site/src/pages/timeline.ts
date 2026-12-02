@@ -1,12 +1,15 @@
 import { entryPath } from "@tracker/engine";
-import type { EngineStore, Entry, PanelBody, Reading, Source } from "@tracker/engine";
+import type { Document, EngineStore, Entry, PanelBody, Reading, Source } from "@tracker/engine";
 import { formatClock, formatDay } from "@tracker/locale";
 import {
+  codeRanges,
   embedSafeHtml,
   html,
   nothing,
   originMark,
   pillLink,
+  prose,
+  proseSlice,
   readButton,
   safeHref,
   signal,
@@ -78,18 +81,39 @@ export function calendarDay(at: number, timeZone: string): string {
 
 const sentences = new Map<string, Intl.Segmenter>();
 
-/** The text up to the end of its first sentence. */
-export function firstSentence(locale: string, text: string): string {
+// Where the first sentence of a text lies, as its start and end, which a code span never crosses.
+function sentenceWindow(locale: string, text: string): readonly [number, number] {
   let segmenter = sentences.get(locale);
   if (segmenter === undefined) {
     segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
     sentences.set(locale, segmenter);
   }
+  const spans = codeRanges(text);
+  let end = 0;
   for (const { segment } of segmenter.segment(text)) {
-    const trimmed = segment.trim();
-    if (trimmed !== "") return trimmed;
+    end += segment.length;
+    const inside = spans.some((span) => span.start < end && end < span.end);
+    if (!inside && text.slice(0, end).trim() !== "") return trimmed(text, end);
   }
-  return text.trim();
+  return trimmed(text, text.length);
+}
+
+function trimmed(text: string, end: number): readonly [number, number] {
+  const head = text.slice(0, end);
+  const start = head.length - head.trimStart().length;
+  return [start, start + head.trim().length];
+}
+
+/** The text up to the end of its first sentence, which a code span never ends. */
+export function firstSentence(locale: string, text: string): string {
+  const [start, end] = sentenceWindow(locale, text);
+  return text.slice(start, end);
+}
+
+/** The first sentence set as prose, with the code spans of the whole text, not of the cut. */
+export function firstSentenceProse(locale: string, text: string): Html {
+  const [start, end] = sentenceWindow(locale, text);
+  return proseSlice(text, start, end);
 }
 
 async function withReadings(store: EngineStore, entries: readonly Entry[]): Promise<Item[]> {
@@ -204,6 +228,11 @@ function metric(ctx: PageContext, entry: Entry): Html {
   return nothing;
 }
 
+// A reading's headline may hold code; an entry's own title is the source's and is shown as it is.
+function titleOf(document: Document | null, entry: Entry): Html | string {
+  return document === null ? entry.title : prose(document.headline);
+}
+
 function row(ctx: PageContext, { entry, reading }: Item): Html {
   const document = reading?.document ?? null;
   const at = entry.listedAt ?? 0;
@@ -215,12 +244,12 @@ function row(ctx: PageContext, { entry, reading }: Item): Html {
     <span class="row-tier">${tierMark(tierLabel(ctx, entry.tier))}</span>
     <div class="row-text">
       <h3 class="row-title">
-        <a class="row-link" href="${href}">${document?.headline ?? entry.title}</a>
+        <a class="row-link" href="${href}">${titleOf(document, entry)}</a>
       </h3>
       ${
         document === null
           ? nothing
-          : html`<p class="row-summary">${firstSentence(ctx.pack.id, document.summary)}</p>`
+          : html`<p class="row-summary">${firstSentenceProse(ctx.pack.id, document.summary)}</p>`
       }
     </div>
     <span class="row-origin">${originMark(entry.origin)}</span>
@@ -267,11 +296,11 @@ function hero(ctx: PageContext, { entry, reading }: Item): Html {
       ><span class="hero-date">${formatDay(ctx.pack.id, ctx.now, ctx.timeZone)}</span>
     </p>
     <p class="hero-source">${originMark(source)}</p>
-    <h2 class="hero-title">${document?.headline ?? entry.title}</h2>
+    <h2 class="hero-title">${titleOf(document, entry)}</h2>
     ${
       document === null
         ? nothing
-        : html`<p class="hero-summary">${firstSentence(ctx.pack.id, document.summary)}</p>`
+        : html`<p class="hero-summary">${firstSentenceProse(ctx.pack.id, document.summary)}</p>`
     }
     <p class="hero-actions read-actions">
       ${readButton(ctx.sitePath(entryPath(entry.id)), label("site.timeline.readPoints"), "inside") ?? nothing}

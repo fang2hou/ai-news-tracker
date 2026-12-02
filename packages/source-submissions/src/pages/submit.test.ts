@@ -462,3 +462,21 @@ test("on a site mounted under a path, every link and form on the page is under i
     "https://news.example.com/news/s/submissions/mcp",
   );
 });
+
+test("a recent submission's headline sets its code spans as code and escapes inside them", async () => {
+  const { context } = await setup([
+    {
+      url: "https://diary.example.com/code",
+      at: TEST_EPOCH - 10 * MINUTE,
+      name: "高橋",
+      state: "declined",
+      headline: "`todo.backend` と `<b>&` の話",
+      judgment: judged(1, 0, 1, 2),
+    },
+  ]);
+  const markup = await render(PASSPHRASE, context());
+  assert.match(
+    rowOf(markup, 0),
+    /<p class="recent-title"><code>todo\.backend<\/code>と<code>&lt;b&gt;&amp;<\/code>の話<\/p>/u,
+  );
+});

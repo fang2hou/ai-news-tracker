@@ -221,6 +221,43 @@ test("hostile document text is escaped on the timeline and the entry page", asyn
   }
 });
 
+test("the entry page sets code spans as code and keeps backticks out of the title and the description", async () => {
+  const store = memoryStore();
+  const id = await seed(store, {
+    key: "code",
+    document: documentRow({
+      headline: "TinyGo `0.45.0` ships",
+      summary: "Adds `reflect` and `</code><b>`. A stray ` stays.",
+      blocks: [
+        {
+          kind: "points",
+          items: [{ text: "Run `orca calendar update --where 空值`", note: "Needs `x & y`" }],
+        },
+        { kind: "quote", text: "Press `Tab` to complete" },
+      ],
+    }),
+  });
+  const { body } = await get(site({ store }), `/e/${id}`);
+  assert.match(body, /<h1 class="entry-title">TinyGo <code>0\.45\.0<\/code> ships<\/h1>/u);
+  assert.match(
+    body,
+    /<p class="entry-summary">Adds <code>reflect<\/code> and <code>&lt;\/code&gt;&lt;b&gt;<\/code>\. A stray ` stays\.<\/p>/u,
+  );
+  assert.match(
+    body,
+    /<p class="point-text">Run <code>orca calendar update --where 空值<\/code><\/p>/u,
+  );
+  assert.match(body, /<p class="point-note">Needs <code>x &amp; y<\/code><\/p>/u);
+  assert.match(body, /<blockquote><p>Press <code>Tab<\/code> to complete<\/p>/u);
+  assert.match(body, /<title>TinyGo 0\.45\.0 ships · /u);
+  assert.match(body, /<meta property="og:title" content="TinyGo 0\.45\.0 ships"/u);
+  assert.match(
+    body,
+    /<meta name="description" content="Adds reflect and &lt;\/code&gt;&lt;b&gt;\. A stray ` stays\."/u,
+  );
+  assert.doesNotMatch(body, /<b>/u);
+});
+
 function withReading(base: EngineStore, links: Document["links"], url?: string): EngineStore {
   return {
     ...base,

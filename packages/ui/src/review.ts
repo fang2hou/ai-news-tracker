@@ -1,5 +1,6 @@
 import { html, nothing } from "./html.ts";
 import type { Html } from "./html.ts";
+import { prose } from "./prose.ts";
 
 export type StatusTone = "pending" | "published" | "declined";
 
@@ -39,7 +40,7 @@ export function scoreRow(label: string, score: number, why: string | null, max =
     <dt>${label}</dt>
     <dd>
       ${scoreBar(score, max)}<span class="score-value latin">${String(score)}</span>
-      ${why === null ? nothing : html`<span class="score-why">${why}</span>`}
+      ${why === null ? nothing : html`<span class="score-why">${prose(why)}</span>`}
     </dd>
   </div>`;
 }

@@ -8,7 +8,7 @@ import { AppError } from "@tracker/kernel";
 import { pack } from "@tracker/locale";
 import { html, toSafeHtml } from "@tracker/ui";
 
-import { PAGE_SIZE, firstSentence } from "./pages/timeline.ts";
+import { PAGE_SIZE, firstSentence, firstSentenceProse } from "./pages/timeline.ts";
 import { createSite } from "./site.ts";
 import type { SiteOptions } from "./site.ts";
 
@@ -421,4 +421,71 @@ test("the first sentence is cut at the locale's sentence boundary", () => {
   );
   assert.equal(firstSentence("en", "It ships. Then more."), "It ships.");
   assert.equal(firstSentence("zh-CN", "没有句号"), "没有句号");
+});
+
+test("the first sentence never ends inside a code span", () => {
+  assert.equal(firstSentence("en", "Run `a. b` to start. Then more."), "Run `a. b` to start.");
+  assert.equal(firstSentence("en", "Set `x`. Then `y`."), "Set `x`.");
+  assert.equal(firstSentence("en", "Run ``a. b`c`` now. More."), "Run ``a. b`c`` now.");
+  assert.equal(firstSentence("en", "Run ```a. b``c``` now. More."), "Run ```a. b``c``` now.");
+});
+
+test("a backtick that opens no span does not stretch the first sentence", () => {
+  assert.equal(firstSentence("en", "A stray ` here. And more."), "A stray ` here.");
+  assert.equal(firstSentence("en", "Don`t stop. Then more."), "Don`t stop.");
+  assert.equal(firstSentence("en", "Blank `  ` span. More."), "Blank `  ` span.");
+});
+
+test("the timeline sets a headline's and a summary's code spans as code, and escapes inside them", async () => {
+  const store = memoryStore();
+  await seed(store, {
+    key: "hero",
+    tier: 3,
+    listedAt: tokyo(2, 9),
+    headline: "TinyGo `0.45.0` ships",
+    summary: `Adds \`reflect\` and \`${HOSTILE}\`. More.`,
+  });
+  await seed(store, { key: "row", listedAt: tokyo(2, 8), headline: "Use `/config` and `` ` ``" });
+  const { body } = await get(site(store), "/");
+  assert.match(body, /<h2 class="hero-title">TinyGo <code>0\.45\.0<\/code> ships<\/h2>/u);
+  assert.match(
+    body,
+    /<p class="hero-summary">Adds <code>reflect<\/code> and <code>&quot;&gt;&lt;script&gt;/u,
+  );
+  assert.match(body, /Use <code>\/config<\/code> and <code>`<\/code><\/a>/u);
+  assert.doesNotMatch(body, /<script(?! src="\/assets\/site\.)|<img src=x/u);
+});
+
+test("an entry without a reading shows its own title as it is", async () => {
+  const store = memoryStore();
+  const entry = entryRow({
+    key: "bare",
+    status: "listed",
+    outcome: "timeline",
+    listedAt: tokyo(2, 9),
+    title: "Show HN: `x` tool",
+  });
+  await store.insertEntry(entry);
+  const { body } = await get(site(store), "/");
+  assert.match(body, /Show HN: `x` tool/u);
+});
+
+test("a sentence cut from inside a rejected pair keeps the parse of the whole summary", async () => {
+  const summary = `\`\`a \`x\`. B${"b".repeat(210)}\`\``;
+  assert.equal(firstSentence("en", summary), "``a `x`.");
+  assert.equal(String(await firstSentenceProse("en", summary)), "``a `x`.");
+  const store = memoryStore();
+  await seed(store, { key: "hero", tier: 3, listedAt: tokyo(2, 9), summary });
+  await seed(store, { key: "row", listedAt: tokyo(2, 8), summary });
+  const { body } = await get(site(store), "/");
+  assert.match(body, /<p class="hero-summary">``a `x`\.<\/p>/u);
+  assert.match(body, /<p class="row-summary">``a `x`\.<\/p>/u);
+  assert.doesNotMatch(body, /<code>x<\/code>/u);
+});
+
+test("a sentence with a code span renders it from the whole text's parse", async () => {
+  assert.equal(
+    String(await firstSentenceProse("en", "  Run `a. b` to start. Then `c`.")),
+    "Run <code>a. b</code> to start.",
+  );
 });

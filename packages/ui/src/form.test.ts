@@ -74,6 +74,10 @@ test("a score is drawn as filled segments out of its maximum, with its row and b
   assert.match(row, /<span class="score-value latin">1<\/span>/u);
   assert.doesNotMatch(row, /<script/u);
   assert.ok(!(await flat(scoreRow("Fit", 1, null))).includes("score-why"));
+  assert.match(
+    await renderToString(scoreRow("Fit", 1, "Uses `claude <x>` daily")),
+    /<span class="score-why">Uses <code>claude &lt;x&gt;<\/code> daily<\/span>/u,
+  );
   assert.equal(
     await flat(scoreBand("重要度", "1 / 5", "掲載の目安は 3 以上")),
     `<p class="score-band"><span class="score-band-label">重要度</span><span class="score-band-value latin">1 / 5</span><span class="score-band-bar">掲載の目安は 3 以上</span></p>`,

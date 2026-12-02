@@ -16,6 +16,8 @@ import {
   html,
   nothing,
   originMark,
+  prose,
+  proseText,
   readButton,
   renderBlock,
   safeHref,
@@ -150,10 +152,14 @@ export function notificationState(
   return { state: "none", at: null };
 }
 
+// A source's row text can carry the model's own words, with code in them.
+const shown = (value: Html | string): Html | string =>
+  typeof value === "string" ? prose(value) : value;
+
 function reasonRow(label: string, value: Html | string, icon: Html = nothing): Html {
   return html`<div class="why-row">
     <dt>${label}</dt>
-    <dd>${icon}<span>${value}</span></dd>
+    <dd>${icon}<span>${shown(value)}</span></dd>
   </div>`;
 }
 
@@ -167,7 +173,7 @@ function meterRow(row: ExplainRow & { readonly meter: { value: number; max: numb
     <dt>${row.label}</dt>
     <dd>
       <span class="meter" aria-hidden="true">${segments}</span
-      ><span class="visually-hidden">${row.value}</span>
+      ><span class="visually-hidden">${prose(row.value)}</span>
     </dd>
   </div>`;
 }
@@ -241,16 +247,16 @@ export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Ht
   const [before = "", after = ""] = label("site.entry.published", { time: "\u0000" }).split(
     "\u0000",
   );
-  const description = clip(document.summary, DESCRIPTION_LIMIT);
+  const description = clip(proseText(document.summary), DESCRIPTION_LIMIT);
   return page(ctx, {
-    title: `${document.headline} · ${label("site.name")}`,
+    title: `${proseText(document.headline)} · ${label("site.name")}`,
     description,
     path: entryPath(entry.id),
     // An entry is read from the timeline, so the timeline stays the current place.
     section: "/",
     openGraph: {
       type: "article",
-      title: document.headline,
+      title: proseText(document.headline),
       description,
       ...(publishedAt === null ? {} : { publishedTime: new Date(publishedAt).toISOString() }),
       ...(listed.reading.revision > 1
@@ -273,7 +279,7 @@ export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Ht
       </p>
       <div class="entry-grid">
         <header class="entry-head">
-          <h1 class="entry-title">${document.headline}</h1>
+          <h1 class="entry-title">${prose(document.headline)}</h1>
           ${
             publishedAt === null
               ? nothing
@@ -299,7 +305,7 @@ export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Ht
         <div class="entry-body">
           <section class="block block-summary" aria-labelledby="summary-title">
             <h2 id="summary-title">${label("site.entry.summary")}</h2>
-            <p class="entry-summary">${document.summary}</p>
+            <p class="entry-summary">${prose(document.summary)}</p>
           </section>
           ${document.blocks.map((block) => renderBlock(block, copy))}
         </div>

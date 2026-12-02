@@ -23,6 +23,8 @@ export type { Html } from "./html.ts";
 export { displayHost, link, safeHref } from "./link.ts";
 export { edgeTitle, notice, pageHead } from "./notice.ts";
 export { originMark } from "./origin.ts";
+export { codeRanges, prose, proseSlice, proseSpans, proseText } from "./prose.ts";
+export type { CodeRange, ProseSpan } from "./prose.ts";
 export { scoreBand, scoreBar, scoreRow, statusCard } from "./review.ts";
 export type { StatusTone } from "./review.ts";
 export { embedSafeHtml, toSafeHtml } from "./safe.ts";
