@@ -210,8 +210,10 @@ function why(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {
   const notification = notificationState(listed.deliveries, deps.routes, ctx.now);
   const timeLabel =
     notification.state === "held" ? label("site.entry.sendsAt") : label("site.entry.sentAt");
-  return html`<section class="why" aria-labelledby="why-title">
-    <h2 id="why-title">${label("site.entry.why")}</h2>
+  // Open as served, which a wide screen keeps; the page's script closes it on a narrow one before
+  // it is first drawn.
+  return html`<details class="why" open>
+    <summary><h2 id="why-title">${label("site.entry.why")}</h2></summary>
     <dl>
       ${
         entry.tier === null
@@ -226,7 +228,7 @@ function why(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {
       )}
       ${notification.at === null ? nothing : reasonRow(timeLabel, moment(ctx, notification.at, true))}
     </dl>
-  </section>`;
+  </details>`;
 }
 
 export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Html {

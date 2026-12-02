@@ -5,6 +5,9 @@
 //
 // - A page reached through a view transition skips its own entrance, which the transition
 //   plays instead.
+// - On a narrow screen, the reasons on an entry page start closed. The script closes them as
+//   the parser inserts them, before they are first drawn; on a wide screen they stay open and
+//   their heading is not a control.
 // - Choosing a timeline filter keeps the page where it was, so the filters stay under the
 //   pointer and only the list changes.
 // - The page scroll indicator replaces the system bar: it shows while the page scrolls and
@@ -14,6 +17,18 @@
 export const script = `(() => {
   const root = document.documentElement;
   root.classList.add("page-scroll-ready");
+  const narrow = matchMedia("(max-width: 720px)");
+  const folding = new MutationObserver(() => {
+    const why = document.querySelector("details.why");
+    if (!why) return;
+    folding.disconnect();
+    if (narrow.matches) why.open = false;
+  });
+  folding.observe(root, { childList: true, subtree: true });
+  document.addEventListener("click", (event) => {
+    const summary = event.target instanceof Element && event.target.closest("details.why > summary");
+    if (summary && !narrow.matches) event.preventDefault();
+  });
   const KEEP = "tracker:keep-scroll";
   let kept = null;
   try {
@@ -136,6 +151,7 @@ export const script = `(() => {
   }
 
   function start() {
+    folding.disconnect();
     keep();
     kept = null;
     scrollIndicator();

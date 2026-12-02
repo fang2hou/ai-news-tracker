@@ -112,7 +112,7 @@ async function why(
 ) {
   const response = await site(store, now, overrides)(new Request(`${ORIGIN}/e/${id}`));
   const body = (await response.text()).replaceAll(/\s+/gu, " ");
-  const panel = /<section class="why"[^]*?<\/section>/u.exec(body)?.[0] ?? "";
+  const panel = /<details class="why" open>[^]*?<\/details>/u.exec(body)?.[0] ?? "";
   const rows = [
     ...panel.matchAll(/<dt>([^<]*)<\/dt> <dd>(?:<svg[^]*?<\/svg>)?<span>([^]*?)<\/span><\/dd>/gu),
   ].map((match) => `${match[1] ?? ""}: ${(match[2] ?? "").replaceAll(/<[^>]+>/gu, "")}`);

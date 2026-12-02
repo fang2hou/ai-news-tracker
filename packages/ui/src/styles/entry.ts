@@ -42,6 +42,8 @@ export const entry = `.edge-label { position: relative; justify-self: start; dis
 .why { padding: 1.875rem 1.75rem 2.1875rem; border-radius: 1.75rem; background: var(--white); }
 .rail-actions + .why { margin-top: 1.625rem; }
 .why h2 { font-size: 1.0625rem; font-weight: 800; line-height: 1.75rem; }
+.why > summary { display: block; list-style: none; }
+.why > summary::-webkit-details-marker { display: none; }
 .why dl { margin: 1.3125rem 0 0; }
 .why-row { padding: 0.75rem 0; border-bottom: 1px solid var(--wash); }
 .why-row:first-child { padding-top: 0; }
@@ -63,6 +65,11 @@ export const entry = `.edge-label { position: relative; justify-self: start; dis
   .entry-title { font-size: 1.75rem; line-height: 2.5rem; }
   .entry-rail { margin-top: 1.5rem; }
   .rail-actions + .why { margin-top: 1.25rem; }
+  .why { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+  .why[open] { padding-bottom: 2.1875rem; }
+  .why > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: -0.5rem -0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.875rem; cursor: pointer; }
+  .why > summary::after { content: ""; flex: none; width: 0.5rem; height: 0.5rem; margin: -0.25rem 0.25rem 0 0; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+  .why[open] > summary::after { margin-top: 0.25rem; transform: rotate(-135deg); }
   .block-summary { margin-top: 2.5rem; }
   .entry-summary { font-size: 1.0625rem; line-height: 1.875rem; }
   .block { margin-top: 2.5rem; }

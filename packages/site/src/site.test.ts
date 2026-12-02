@@ -172,7 +172,7 @@ test("the entry page renders the document, its links, times, tier and meta tags"
   );
   assert.match(
     flat,
-    /<a class="read read-discussion" href="https:\/\/forum\.example\.net\/t\/1" rel="noopener noreferrer">Open the discussion<\/a> <\/p> <section class="why"/u,
+    /<a class="read read-discussion" href="https:\/\/forum\.example\.net\/t\/1" rel="noopener noreferrer">Open the discussion<\/a> <\/p> <details class="why" open> <summary><h2 id="why-title">Why this was selected<\/h2><\/summary>/u,
   );
   assert.equal(body.match(/<a [^>]*href="https?:/gu)?.length, 2);
 });
