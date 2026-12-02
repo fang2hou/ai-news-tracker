@@ -61,7 +61,7 @@ Never:
 Ask the owner first:
 
 - Any step marked **☁ OWNER CONFIRMS** in a runbook: it deletes or changes Cloudflare resources, production data, secrets or repository settings.
-- Merging a pull request that adds a database migration in `platforms/cloudflare`: the merge deploys it, and migrations never roll back.
+- Merging a pull request that adds a database migration in `platforms/cloudflare` (the merge deploys it, and migrations never roll back), or that removes a source or its route from a deployment.
 - Changing the dependency rule or an invariant in [ARCHITECTURE.md](ARCHITECTURE.md#invariants).
 
 ## Language Policy

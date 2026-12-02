@@ -217,7 +217,7 @@ CI runs the same bundle on every pull request, with no Cloudflare credentials.
 
 ### 7. Deploy (CI, on merge to `main`)
 
-Merging to `main` is the deploy: the `Deploy to Cloudflare` job runs `wrangler deploy` once `Verify` passes and the commit is still the head of `main`. Merge as [CONTRIBUTING.md](../../CONTRIBUTING.md) describes, with `gh pr merge --squash --author-email "$(git config user.email)"`; a pull request that adds a database migration needs the owner's agreement first. To deploy `main` again without a change, start a new run: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**); rerunning an older run fails on purpose.
+Merging to `main` is the deploy: the `Deploy to Cloudflare` job runs `wrangler deploy` once `Verify` passes and the commit is still the head of `main`. Merge as [CONTRIBUTING.md](../../CONTRIBUTING.md) describes, with `gh pr merge --squash --author-email "$(git config user.email)"`; a pull request that adds a database migration, or removes a source or its route, needs the owner's agreement first. To deploy `main` again without a change, start a new run: `gh workflow run ci.yml --ref main -f mode=deploy` (**☁ OWNER CONFIRMS**); rerunning an older run fails on purpose.
 
 **Success looks like:** in the job's log,
 - the same bindings as step 6;
@@ -521,7 +521,7 @@ The `submissions` source (`@tracker/source-submissions`) and its route are part 
 
 - **The source.** It does not poll: entries arrive when someone submits a link.
   - **Reading.** Each submission is read once: one page request through the guarded fetch (1 MiB, 10 s), or one FxTwitter request for an X post, and one `deep` call.
-  - **Publishing.** A submission with an importance of 3 or more is published and planned on the route. Anything else is declined with its reasons, and is still readable on the page.
+  - **Publishing.** A submission is published and planned on the route when the model does not rate it unrelated to the readers (a `fit` of 0) and its importance is 3 or more. An unrelated submission is declined whatever its importance; anything else below 3 is declined too, with its reasons, and stays readable on the page.
 - **The route**, `submissions>news`. It takes every tier, sends 10 minutes apart, holds during quiet hours (23:00–07:00 Tokyo) and expires after 24 hours (the predecessor's submission expiry). It is **live**.
 - **The site.**
   - **The page.** `/s/submissions/` (navigation 投稿) shows the form, the criteria, the recent submissions with their review cards, and the MCP panel.

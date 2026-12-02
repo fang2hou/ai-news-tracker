@@ -80,16 +80,16 @@ A page render never writes anything. It gets no model, no fetch, no secrets and 
 
 ```ts
 // on Source
-readonly actions?: Readonly<Record<string, SourceAction>>;   // served at /s/<sourceId>/<actionName>, every method but GET and HEAD
+readonly actions?: Readonly<Record<string, SourceAction<Facts>>>;   // served at /s/<sourceId>/<actionName>, every method but GET and HEAD
 
 export interface Identity { readonly id: string; readonly name: string }   // id never shown, name may be
 
-export interface SourceAction {
+export interface SourceAction<Facts = Json> {
   readonly accepts: readonly string[];         // request media types it reads; the site refuses others
-  handle(ctx: ActionContext, request: Request): Promise<Response>;
+  handle(ctx: ActionContext<Facts>, request: Request): Promise<Response>;
 }
 
-export interface ActionContext {
+export interface ActionContext<Facts = Json> {
   now(): number;
   readonly locale: LocalePack;
   readonly log: Logger;
@@ -118,7 +118,7 @@ identify?(request: Request): Promise<Identity | null>;   // absent: nobody is ev
   - A media type not listed in the action's `accepts` returns 415.
   - Form media types that browsers can post without a preflight (`application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain`) require the site's own `Origin`, which browsers include on every form post. A JSON body requires a preflight that the site never grants, so non-browser clients may omit `Origin`.
   - A body larger than 64 KiB returns 413, counted as bytes stream regardless of the declared length.
-- Every action response carries `private, no-store`. An action that throws logs the error and returns a bare 500 without exposing error details to the client.
+- Nothing an action answers is cached. The site sets `cache-control: private, no-store` on the action's own response, a redirect included. A refusal by the write boundary (403, 413, 415) and an action that throws get an empty body with `cache-control: no-store`; a throw is logged and answers 500 without exposing error details to the client.
 - **Identity** comes from the platform. If identification fails or returns an invalid value, the request is treated as anonymous (`null`). The Cloudflare and memory platforms identify nobody by default; tests and local runs can pass an `identify` function to the memory platform.
 
 Three ingestion shapes fit this one contract without special cases:

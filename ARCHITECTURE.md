@@ -93,7 +93,7 @@ What must remain true:
 - **Core code never names a platform.** A platform implements the stores, `SourceState`, blobs, queues, secrets, egress and entry points once; a second platform is one added folder plus a deployment, and no source writes SQL.
 - **A deployment is a short composition file.** Thresholds, watch lists and routes live there and change by commit and deploy; only pause AI and pause notifications are runtime switches.
 - **Egress is guarded once, in the engine.** Every request goes through `guardedFetch`, which refuses non-public addresses on every hop.
-- **Pages never write; actions pass one write boundary.** A page render gets no model, fetch, secrets or blobs. Every action passes one shared check for origin, media type and body size, and responds with `private, no-store`.
+- **Pages never write; actions pass one write boundary.** A page render gets no model, fetch, secrets or blobs. Every action passes one shared check for origin, media type and body size. An action's own response is served `private, no-store`; a refusal or a failure is a bare `no-store` response.
 - **Readers see only program-owned links and locale text.** Model prose is cleaned of URLs and markup before it is stored; reader-facing text comes from a locale pack, a source's term table, or verbatim source content. Code, logs, errors and repository documents are English.
 - **The block set is closed.** Documents use only `points`, `discussion` and `quote`; adding a block is a deliberate change to every renderer.
 - **A prompt's version is its hash.** The hash covers the system text, shared text and the response schema, so editing shared text invalidates every reading that used it.

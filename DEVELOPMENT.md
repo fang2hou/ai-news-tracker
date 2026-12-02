@@ -16,11 +16,12 @@ pnpm install
 | Node 26 | Runtime; TypeScript runs on it directly, with no build step | `mise.toml`, `package.json` `engines` |
 | pnpm 12 | Package manager and workspace | `mise.toml`, `package.json` `packageManager` |
 | TypeScript | Typecheck (`tsc`, no emit) | `pnpm-workspace.yaml` `catalog` |
-| oxlint, oxlint-tsgolint | Type-aware lint and import boundaries | `pnpm-workspace.yaml` `catalog`, root `package.json` |
+| oxlint | Type-aware lint and import boundaries | `pnpm-workspace.yaml` `catalog` |
+| oxlint-tsgolint | The type-aware backend oxlint runs | root `package.json` (pinned directly, not through the catalog) |
 | oxfmt | Formatting (Markdown is not formatted) | `pnpm-workspace.yaml` `catalog` |
 | Wrangler | Bundling and deploying the Cloudflare Worker | `deployments/personal/package.json` |
 
-Never use eslint, prettier or biome. Pin third-party versions once under `catalog` in `pnpm-workspace.yaml` and reference them as `catalog:`.
+Never use eslint, prettier or biome. Pin third-party versions once under `catalog` in `pnpm-workspace.yaml` and reference them as `catalog:`; `oxlint-tsgolint` in the root `package.json` is the one direct pin.
 
 ## Commands
 
@@ -67,7 +68,7 @@ A source package also includes the files listed in [AGENTS.md](AGENTS.md#project
 
 ## Coding standards
 
-- TypeScript runs directly on Node: use erasable syntax only (no enums, namespaces or parameter properties) and end relative imports in `.ts`. `tsconfig.base.json` enforces both.
+- TypeScript runs directly on Node: use erasable syntax only (no enums, namespaces or parameter properties), which `erasableSyntaxOnly` in `tsconfig.base.json` enforces. End relative imports in `.ts`: the typecheck also accepts a `.js` specifier, but Node runs the `.ts` files with no build step, so such an import fails when the code runs, in tests included.
 - Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`. Throw `AppError` with a code from `ERROR_KINDS`; the code determines the error kind (`retryable`, `permanent`, `ambiguous`).
 - Log through the `Logger` you are given, never `console`.
 - Comments are sparse: only the why at non-obvious logic. Configuration files carry no comments.
@@ -96,4 +97,4 @@ A source package also includes the files listed in [AGENTS.md](AGENTS.md#project
 
 ## Deployment
 
-Merging to `main` deploys the `personal` deployment to Cloudflare through GitHub Actions; a manual workflow run uploads a preview version. See [deployments/personal/README.md](deployments/personal/README.md) for the runbook, secrets and rollback steps. Every step there that changes the Cloudflare account or repository settings requires the owner's confirmation.
+Merging to `main` deploys the `personal` deployment to Cloudflare through GitHub Actions. A manual run of the workflow takes a `mode`: `deploy` (the default) deploys again, and only on `main`; `preview` uploads a version from the chosen branch without deploying it. See [deployments/personal/README.md](deployments/personal/README.md) for the runbook, secrets and rollback steps. Every step there that changes the Cloudflare account or repository settings requires the owner's confirmation.
