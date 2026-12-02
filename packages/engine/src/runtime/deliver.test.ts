@@ -294,6 +294,34 @@ test("a retryable send waits for its backoff or the delay it asks for, and attem
   assert.equal(news.received.length, 0);
 });
 
+test("a delay an output asks for is rounded up and held to an hour, so the row stays storable", async () => {
+  for (const [retryAfterMs, wait] of [
+    [90_000.5, 90_001],
+    [1e300, HOUR],
+  ] as const) {
+    const news = testOutput("news").failNext(
+      new AppError("rate_limited", "slow down", { details: { retryAfterMs } }),
+    );
+    const source = testSource("alpha", { pollEveryMinutes: 60 })
+      .publish("a1")
+      .answer("a1", notify(2));
+    const h = harness({
+      sources: [source],
+      outputs: { news },
+      routes: [{ from: "alpha", to: "news", minTier: 1, expiresAfterHours: 6 }],
+    });
+    await h.tick();
+    await h.drain();
+    const entry = await h.entry("alpha", "a1");
+    const id = await deliveryId(entry.id, "news");
+    const row = await h.store.getDelivery(id);
+    assert.deepEqual([row?.state, row?.notBefore], ["pending", TEST_EPOCH + wait]);
+
+    await h.minutes(61);
+    assert.equal((await h.store.getDelivery(id))?.state, "sent");
+  }
+});
+
 test("a permanent send failure fails the row and the route moves on", async () => {
   const news = testOutput("news").failNext(new AppError("upstream_rejected", "400"));
   const source = testSource("alpha", { pollEveryMinutes: 60 });

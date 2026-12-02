@@ -93,6 +93,13 @@ test("an item that answers for another id, or a live item with no type, is inval
     story(fakeFetch({ [itemUrl(41)]: { json: { id: 41, type: "story", time: 1 } } }), 41),
     "invalid_response",
   );
+  await rejects(
+    story(
+      fakeFetch({ [itemUrl(41)]: { json: { id: 41, type: "story", title: "Far", time: 1e13 } } }),
+      41,
+    ),
+    "invalid_response",
+  );
 });
 
 const root: Story = {

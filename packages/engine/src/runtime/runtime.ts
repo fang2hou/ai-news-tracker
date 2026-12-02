@@ -63,12 +63,17 @@ export function asAppError(error: unknown): AppError {
   return new AppError("internal", message, { cause: error });
 }
 
+// An upstream's asked delay is a header or a body field: past an hour it is not believed.
+const MAX_RETRY_AFTER_MS = 60 * 60_000;
+
 /**
  * The wait before the next attempt after `attempts` tries: the step for that attempt, or the
- * delay the error asked for (`details.retryAfterMs`) when that is longer.
+ * delay the error asked for (`details.retryAfterMs`) when that is longer, rounded up to whole
+ * milliseconds and held to an hour so the time it sets is always storable.
  */
 export function retryDelay(steps: readonly number[], attempts: number, error: AppError): number {
   const step = steps[Math.max(0, Math.min(attempts, steps.length) - 1)] ?? 0;
   const asked = error.details?.["retryAfterMs"];
-  return typeof asked === "number" && Number.isFinite(asked) && asked > step ? asked : step;
+  if (typeof asked !== "number" || !Number.isFinite(asked) || asked <= step) return step;
+  return Math.min(Math.ceil(asked), Math.max(step, MAX_RETRY_AFTER_MS));
 }

@@ -10,6 +10,11 @@ const MAX_BYTES = 16 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 const DEFAULT_PAUSE_MS = 15 * 60_000;
 const MIN_PAUSE_MS = 60_000;
+// GitHub's rate limits reset within the hour, so a longer pause is a bad header: asking again
+// after an hour costs one request.
+const MAX_PAUSE_MS = 60 * 60_000;
+// Longer than any ETag GitHub sends; the repository state keeps nothing longer.
+export const MAX_ETAG_LENGTH = 512;
 const HOURLY_LIMIT = { anonymous: 60, token: 5000 } as const;
 const MAX_REQUESTS_PER_RUN = 300;
 
@@ -83,7 +88,14 @@ function pauseUntil(response: Response, now: number): number {
       : reset !== null
         ? reset * 1000
         : now + DEFAULT_PAUSE_MS;
-  return Math.max(until, now + MIN_PAUSE_MS);
+  // Whole milliseconds within bounds, so the stored run state always reads back.
+  return Math.min(Math.max(Math.ceil(until), now + MIN_PAUSE_MS), now + MAX_PAUSE_MS);
+}
+
+// An ETag the state cannot keep is no ETag: the next request asks unconditionally.
+function etagOf(response: Response): string | null {
+  const etag = response.headers.get("etag");
+  return etag === null || etag === "" || etag.length > MAX_ETAG_LENGTH ? null : etag;
 }
 
 // GitHub signals a primary limit with 403 or 429 and `x-ratelimit-remaining: 0`, and a
@@ -160,7 +172,7 @@ export function createGitHubApi(
       if (response.status === 304) return { status: 304 };
       if (response.status === 404) return { status: 404 };
       if (response.status !== 200) throw statusError(repo, response.status);
-      return { status: 200, etag: response.headers.get("etag"), body: await response.text() };
+      return { status: 200, etag: etagOf(response), body: await response.text() };
     },
   };
 }

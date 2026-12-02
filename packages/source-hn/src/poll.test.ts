@@ -641,6 +641,19 @@ test("dead and deleted board stories are dropped; an unreadable one is kept", as
   assert.equal((await trackRow(h.state, 4))?.samples.length, 2);
 });
 
+test("a story posted at a time no store can hold is skipped, and the next poll still reads", async () => {
+  for (const bulk of [true, false]) {
+    const h = harness({ top: 2, productReleases: false, ...(bulk ? {} : { bulk: false }) });
+    h.up.state.board = [1, 2];
+    h.up.set(1, { publishedAt: 1e16 });
+    h.up.set(2);
+    await h.poll();
+    assert.equal(await trackRow(h.state, 1), null);
+    await h.poll({ at: START + STEP });
+    assert.notEqual(await trackRow(h.state, 2), null);
+  }
+});
+
 test("a story failing to load is skipped, but every board story failing fails the poll", async () => {
   const h = harness({ top: 3, bulk: false });
   h.up.state.board = [1, 2, 3];
