@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cleanModelText } from "./model-text.ts";
+import { cleanModelText, fitSentences } from "./model-text.ts";
 
 test("leaves plain prose and code spans as they are", () => {
   assert.equal(
@@ -91,4 +91,40 @@ test("returns null when nothing readable is left", () => {
 
 test("strips the JSON punctuation of a structured-output slip", () => {
   assert.equal(cleanModelText('A new review mode."}]'), "A new review mode.");
+});
+
+// A summary that ran past its bound in production, where the provider's schema-constrained
+// decoding cut it after "Not even by the"; here it runs on as the model would have written it.
+const RAN_LONG =
+  "亚马逊发布 Ergo，自称快速、低成本的开源权重模型，权重可下载。讨论焦点不在性能，而在许可证禁止改造权重绕过安全措施，因此它是否配得上“开源”二字。讨论摘要：多数人质疑“开源”的说法，认为许可条款既不满足开源定义，也拦不住真想作恶的人，只是律师写的免责话术；另有部分人对极其常规的架构感兴趣，猜测简单实现是为自家芯片铺路。立场：反对——“This isn't an open-weight license. Not even by the usual definitions.”";
+
+test("fitSentences keeps whole leading sentences within the limit", () => {
+  assert.equal(
+    fitSentences(RAN_LONG, 180, "zh-CN"),
+    "亚马逊发布 Ergo，自称快速、低成本的开源权重模型，权重可下载。讨论焦点不在性能，而在许可证禁止改造权重绕过安全措施，因此它是否配得上“开源”二字。讨论摘要：多数人质疑“开源”的说法，认为许可条款既不满足开源定义，也拦不住真想作恶的人，只是律师写的免责话术；另有部分人对极其常规的架构感兴趣，猜测简单实现是为自家芯片铺路。",
+  );
+  assert.equal(
+    fitSentences("Hooks run in parallel. The cache is shared. Logs move.", 45, "en"),
+    "Hooks run in parallel. The cache is shared.",
+  );
+});
+
+test("fitSentences leaves a text within the limit as it is", () => {
+  assert.equal(fitSentences("没有句号的短句", 220, "zh-CN"), "没有句号的短句");
+  assert.equal(fitSentences("One. Two", 8, "en"), "One. Two");
+});
+
+test("fitSentences keeps a first sentence that alone is over the limit whole", () => {
+  assert.equal(
+    fitSentences("A first sentence that runs long. Then more.", 10, "en"),
+    "A first sentence that runs long.",
+  );
+});
+
+test("cleanModelText holds the cleaned text to a fit", () => {
+  assert.equal(
+    cleanModelText("Run `a.b` now. See https://example.com for more.", { limit: 16, locale: "en" }),
+    "Run `a.b` now.",
+  );
+  assert.equal(cleanModelText("https://example.com", { limit: 16, locale: "en" }), null);
 });

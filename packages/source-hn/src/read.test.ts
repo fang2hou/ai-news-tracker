@@ -22,7 +22,13 @@ import { parseConfig } from "./config.ts";
 import type { HnOptions } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { STANCE_LABELS } from "./labels.ts";
-import { deepSchema, deepSystem, relevanceSchema, relevanceSystem } from "./prompt.ts";
+import {
+  PROSE_LIMITS,
+  deepSchema,
+  deepSystem,
+  relevanceSchema,
+  relevanceSystem,
+} from "./prompt.ts";
 import type { DeepAnswer } from "./prompt.ts";
 import { NOTHING, readHnStory, selectComments } from "./read.ts";
 import { READING, readingKey, readingRowSchema } from "./state.ts";
@@ -35,7 +41,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "096859dacb87889da574c4aaa73402473c0655cc848bed0a2d22af3f7305bfc1";
+const GOLDEN_DEEP_HASH = "14fe7492285b82d6f33b2e634a14df7f4db7fc10179e21c754880c9fe5a03258";
 const GOLDEN_RELEVANCE_HASH = "8cc2eb77a576c53dbf9e16c78b1e48948ab3ec62925c34a4fa6a052d7f612936";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -370,6 +376,57 @@ test("hostile model text is cleaned of links, markup, mentions and citations eve
     ),
   ];
   for (const text of prose) assert.ok(!/https?:|www\.|evil\.example|<|\*\*|\[/u.test(text), text);
+});
+
+// The story whose summary a provider cut at 220 characters in production, mid-quote; here each
+// field runs past its length as the model writes it once the schema leaves it room.
+const RUN_ON = {
+  summary:
+    "亚马逊发布 Ergo，自称快速、低成本的开源权重模型，权重可下载。讨论焦点不在性能，而在许可证禁止改造权重绕过安全措施，因此它是否配得上“开源”二字。讨论摘要：多数人质疑“开源”的说法，认为许可条款既不满足开源定义，也拦不住真想作恶的人，只是律师写的免责话术；另有部分人对极其常规的架构感兴趣，猜测简单实现是为自家芯片铺路。立场：反对者认为这连开放权重许可证都算不上，按通常的定义也不够格；支持者则说，大厂愿意放出权重本身就值得肯定，许可证的措辞只是法务的惯例写法。",
+  point:
+    "Bedrock 上每百万输出 token 收 3 美元，比同档模型便宜一截。评论者实测吞吐约每秒 258 个 token，没到宣称的 400。有人怀疑 400 这个数字是在最低推理档位下测的，换到默认档位就掉了不少。也有人指出基准只比 GLM 5.3 略好，谈不上领先，真要选型还得自己跑一遍常用任务再说。另外它目前只在美国东部的两个区域上线，其他区域的开放时间没有公布。",
+  discussion:
+    "多数人质疑“开源”的说法，认为许可条款既不满足开源定义，也拦不住真想作恶的人。另有部分人对极其常规的架构感兴趣，猜测简单实现是为自家芯片铺路。还有人核对了价格和实测吞吐，发现宣称的每秒 400 个 token 在默认档位下跑不出来。少数人觉得大厂愿意放出权重本身就值得肯定，许可证的措辞只是法务的惯例写法。整体情绪偏怀疑，但没有人否认它便宜。讨论最后落在一点：要不要用它，取决于许可证条款在自己的场景里是否真有约束力，以及默认档位下的速度够不够用。也有人提议等第三方基准出来再下结论，因为官方数字全部来自自家的评测集，没有任何独立复现，而评论区给出的几组实测和官方数字差距不小，一位在推理服务公司工作的评论者还说他们内部测下来延迟也偏高。",
+  stance:
+    "反对者认为许可证禁止改造权重绕过安全措施，这和开源定义直接冲突。按 OSI 的标准，任何对使用目的的限制都让它算不上开源。即便只叫开放权重，这样的条款也让人担心以后还会加更多限制，商用前得请法务逐条看过。另有人提醒，许可证还要求下游模型沿用同样的条款，这会一路带到微调后的版本，对想在它上面做产品的团队影响更大，而这一点官方公告里只字未提。还有人担心条款写得太宽，连做安全研究、测试越狱防护的人都可能被算作违约，这对学术用途是个不小的门槛。",
+};
+
+test("prose that runs past its length loses whole sentences, never ends mid-clause", async () => {
+  const { outcome } = await read({
+    locale: "zh-CN",
+    answer: answer({
+      summary: RUN_ON.summary,
+      points: [{ text: RUN_ON.point, implication: null }],
+      discussion: {
+        summary: RUN_ON.discussion,
+        stances: [{ side: "against", text: RUN_ON.stance, quote: null }],
+      },
+    }),
+  });
+  assert.ok(outcome.kind === "document");
+  const { document } = outcome;
+  assert.equal(document.summary, RUN_ON.summary.slice(0, RUN_ON.summary.indexOf("立场：")));
+  const [points, discussion] = document.blocks;
+  assert.ok(points?.kind === "points" && discussion?.kind === "discussion");
+  const fitted = [
+    [RUN_ON.summary, document.summary, PROSE_LIMITS.summary],
+    [RUN_ON.point, points.items[0]?.text ?? "", PROSE_LIMITS.point],
+    [RUN_ON.discussion, discussion.summary, PROSE_LIMITS.discussion],
+    [RUN_ON.stance, discussion.stances[0]?.text ?? "", PROSE_LIMITS.stance],
+  ] as const;
+  for (const [written, kept, limit] of fitted) {
+    assert.ok(written.length > limit, written);
+    assert.ok(kept.length > 0 && kept.length <= limit, kept);
+    assert.ok(written.startsWith(kept), kept);
+    assert.ok(kept.endsWith("。"), kept);
+  }
+});
+
+test("the response schema leaves prose room past its asked length, so a provider never cuts it", () => {
+  const over = answer({ summary: "x".repeat(PROSE_LIMITS.summary + 1) });
+  assert.equal(deepSchema.safeParse(over).success, true);
+  const runaway = answer({ summary: "x".repeat(PROSE_LIMITS.summary * 2 + 1) });
+  assert.equal(deepSchema.safeParse(runaway).success, false);
 });
 
 test("a rubric that finds nothing worth publishing is the nothing outcome, after the model call", async () => {

@@ -129,9 +129,10 @@ function cleanProse(prose: string): string {
  * markdown or HTML link, no image, no heading, list, quote or emphasis markup, no platform
  * mention, no citation marker or appended citation, and no invisible or bidirectional control
  * characters. Balanced inline code spans are kept. Returns null when nothing readable is left,
- * when the text is only a schema field name, or when it is a degenerate repetition.
+ * when the text is only a schema field name, or when it is a degenerate repetition. Given `fit`,
+ * the text is then held to its length as `fitSentences` does.
  */
-export function cleanModelText(input: string): string | null {
+export function cleanModelText(input: string, fit?: SentenceFit): string | null {
   const spans: string[] = [];
   const protectedText = input
     .replace(INVISIBLE, (char) => (char === "\n" || char === "\t" ? char : " "))
@@ -150,5 +151,35 @@ export function cleanModelText(input: string): string | null {
     .replace(SPACE_BEFORE_PUNCTUATION, "")
     .replace(SLOT, (_slot, index: string) => spans[Number(index)] ?? "")
     .trim();
-  return !HAS_WORD.test(text) || SCHEMA_TOKEN.test(text) || degenerate(text) ? null : text;
+  if (!HAS_WORD.test(text) || SCHEMA_TOKEN.test(text) || degenerate(text)) return null;
+  return fit === undefined ? text : fitSentences(text, fit.limit, fit.locale);
+}
+
+export interface SentenceFit {
+  // In UTF-16 code units, as a zod string bound counts them.
+  readonly limit: number;
+  readonly locale: string;
+}
+
+const sentenceSegmenters = new Map<string, Intl.Segmenter>();
+
+/**
+ * The longest run of whole leading sentences that fits in `limit` UTF-16 code units, so a text
+ * that runs long loses its last sentences rather than ending mid-clause. A first sentence longer
+ * than `limit` is kept whole: a complete sentence reads better than a cut one.
+ */
+export function fitSentences(text: string, limit: number, locale: string): string {
+  if (text.length <= limit) return text;
+  let segmenter = sentenceSegmenters.get(locale);
+  if (segmenter === undefined) {
+    segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
+    sentenceSegmenters.set(locale, segmenter);
+  }
+  let kept = "";
+  for (const { segment } of segmenter.segment(text)) {
+    const next = kept + segment;
+    if (kept.trim() !== "" && next.trimEnd().length > limit) break;
+    kept = next;
+  }
+  return kept.trim();
 }
