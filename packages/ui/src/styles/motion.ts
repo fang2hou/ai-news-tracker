@@ -26,7 +26,8 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .read { transition: background-color 160ms ease-out; }
   .page-scroll { transition: opacity 180ms ease-out; }
   .figure-scroll::before, .figure-scroll::after { transition: opacity 120ms ease-out; }
-  a.figure-row { transition: background-color 160ms ease-out, color 160ms ease-out; }
+  a.figure-row { transition: color 160ms ease-out; }
+  a.figure-row::before { transition: opacity 160ms ease-out; }
 
   .data-table td.lead::before { transition: background-color 160ms ease-out; }
   @supports (interpolate-size: allow-keywords) and selector(details::details-content) {

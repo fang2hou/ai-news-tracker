@@ -22,30 +22,37 @@ export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 
 .hero-actions { margin-top: 3rem; }
 .hero-actions .read { min-width: 9.25rem; }
 
-.board { position: relative; display: flex; flex-direction: column; padding: 2.25rem 0 0.875rem 2.75rem; border-radius: 2.5rem 0 0 2.5rem; background: var(--ink); color: var(--white); }
+.board { --board-start-padding: 2.75rem; --figure-start-space: 0.5rem; --figure-end-space: 0.5rem; position: relative; display: flex; flex-direction: column; padding: 2.25rem 0 0.875rem var(--board-start-padding); border-radius: 2.5rem 0 0 2.5rem; background: var(--ink); color: var(--white); }
 .board::after { content: ""; position: absolute; top: 0; bottom: 0; left: 100%; width: 100vw; background: var(--ink); }
 .top-panel .board { padding-right: 2.75rem; padding-bottom: 2.25rem; }
 .board-title { padding-right: 4rem; color: var(--gold-3); font-size: 0.9375rem; font-weight: 500; line-height: 1.5rem; }
 .board .figure-count { position: absolute; top: 2.25rem; right: 0; color: var(--line); font-size: 0.9375rem; line-height: 1.5rem; }
 .top-panel .board .figure-count { right: 2.75rem; }
-.figure-scroll { position: relative; z-index: 1; flex: 1 1 0; min-height: 0; margin: 0.75rem -1rem 0 -0.5rem; contain: size; }
+.figure-scroll { position: relative; z-index: 1; flex: 1 1 0; min-height: 0; margin: 0.75rem calc(-1 * var(--figure-end-space)) 0 calc(-1 * var(--figure-start-space)); contain: size; }
 .top-panel .figure-scroll { flex: none; contain: none; }
 .figure-scroll::before, .figure-scroll::after { content: ""; position: absolute; z-index: 1; left: 0; right: 0; opacity: 0; pointer-events: none; }
 .figure-scroll::before { top: 0; height: 1.625rem; background: linear-gradient(var(--ink), rgb(68 65 57 / 0)); }
 .figure-scroll::after { bottom: 0; height: 2.375rem; background: linear-gradient(rgb(68 65 57 / 0), var(--ink)); }
 .figure-scroll.more-before::before, .figure-scroll.more-after::after { opacity: 1; }
-.board .figure-list { height: 100%; margin: 0; padding: 0.25rem 1rem 0.5rem 0.5rem; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; list-style: none; }
+.board .figure-list { height: 100%; margin: 0; padding: 0.25rem var(--figure-end-space) 0.5rem var(--figure-start-space); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; list-style: none; }
 .top-panel .board .figure-list { height: auto; max-height: 24rem; }
 .board .figure-list::-webkit-scrollbar { display: none; }
 .board .figure-list li { border-bottom: 1px solid var(--muted); }
-.figure-row { display: grid; grid-template: "icon name figure" auto "icon time figure" auto / auto minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: 0.75rem; min-height: 4.1875rem; margin: 0 -0.5rem; padding: 0.5rem; border-radius: var(--row-radius); corner-shape: squircle; color: var(--paper); text-decoration: none; }
-.figure-row:focus-visible { outline-offset: -3px; border-radius: var(--figure-radius, var(--row-radius)); background: var(--board-hover); color: var(--gold-3); }
+.figure-row { --figure-radius: var(--row-radius); --figure-highlight-inset: 0.46875rem calc(var(--figure-end-space) - 0.5rem) 0.46875rem calc(var(--figure-start-space) - 0.5rem); position: relative; isolation: isolate; display: grid; grid-template: "icon name figure" auto "icon time figure" auto / auto minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: 0.75rem; min-height: 4.1875rem; margin-inline: calc(-1 * var(--figure-start-space)) calc(-1 * var(--figure-end-space)); padding: 0.5rem var(--figure-end-space) 0.5rem var(--figure-start-space); border-radius: var(--figure-radius); corner-shape: squircle; color: var(--paper); text-decoration: none; }
+a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(--figure-highlight-inset); border-radius: inherit; corner-shape: inherit; background: var(--board-hover); opacity: 0; pointer-events: none; }
+.figure-row:focus-visible { outline-offset: -3px; border-radius: var(--figure-radius); color: var(--gold-3); }
+.figure-row:focus-visible::before { opacity: 1; }
 .figure-row .tile { grid-area: icon; width: 2.125rem; height: 2.125rem; border-radius: 0.5rem; }
 .figure-row .figure { grid-area: figure; font-family: var(--font-latin); font-size: 1.3125rem; font-weight: 600; line-height: 1.75rem; text-align: right; }
 .figure-label { grid-area: name; font-family: var(--font-latin); font-size: 1.0625rem; font-weight: 500; line-height: 1.375rem; }
 .figure-row time { grid-area: time; color: var(--line); font-size: 0.75rem; line-height: 1rem; }
 @media (hover: hover) {
-  a.figure-row:hover { background: var(--board-hover); color: var(--gold-3); }
+  a.figure-row:hover { color: var(--gold-3); }
+  a.figure-row:hover::before { opacity: 1; }
+}
+
+@media (720px < width <= 980px) {
+  .top:not(.top-panel) .board { --figure-edge-gap: 0.75rem; --figure-start-space: calc(var(--board-start-padding) - var(--figure-edge-gap)); --figure-end-space: calc(var(--gutter) - var(--figure-edge-gap)); }
 }
 
 .stream { position: relative; margin-top: 2.625rem; }
@@ -111,7 +118,7 @@ export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 
   .figure-scroll::after { left: auto; right: 0; width: 2.25rem; background: linear-gradient(to left, var(--ink), rgb(68 65 57 / 0)); }
   .board .figure-list, .top-panel .board .figure-list { display: flex; gap: 0.875rem; height: auto; max-height: none; padding: 0 0.5rem 0 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
   .board .figure-list li { flex: none; max-width: 100%; border-bottom: 0; }
-  .figure-row { --figure-radius: calc(var(--board-radius) - 1.5rem); grid-template: "icon name name" auto "icon figure time" auto / auto auto minmax(0, 1fr); align-items: baseline; gap: 0 0.5rem; min-height: 0; margin: 0; padding: 0 0.125rem 0 0; border-radius: var(--figure-radius); }
+  .figure-row { --figure-radius: calc(var(--board-radius) - 1.5rem); --figure-highlight-inset: 0; grid-template: "icon name name" auto "icon figure time" auto / auto auto minmax(0, 1fr); align-items: baseline; gap: 0 0.5rem; min-height: 0; margin: 0; padding: 0 0.125rem 0 0; border-radius: var(--figure-radius); }
   .figure-row .tile { align-self: center; width: 1.625rem; height: 1.625rem; }
   .figure-row .figure { font-size: 0.9375rem; line-height: 1.25rem; text-align: left; white-space: nowrap; }
   .figure-label { font-size: 0.875rem; line-height: 1.125rem; }
