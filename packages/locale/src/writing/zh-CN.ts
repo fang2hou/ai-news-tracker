@@ -1,7 +1,7 @@
 import type { WritingMessages } from "./messages.ts";
 
 const rules = [
-  "Write every prose field in Simplified Chinese, naturally, as a writer of that language would. Keep identifiers, commands, product names, version strings and URLs exactly as they appear in the source. Citation quotes are the exception: leave them in their original language, unchanged.",
+  "Write every prose field in Simplified Chinese, naturally, as a writer of that language would. Keep identifiers, commands, product names, version strings and URLs exactly as they appear in the source.",
   "用直接的动词，不要用“进行、加以、予以、作出、开展、实现”套一个名词（写“重建索引”，不写“对索引进行重建”）。",
   "不要用“在……的背景下”“在……的情况下”“通过……的方式”“对于……而言”这类从英文搬过来的框架；按中文的话题—评论顺序直接说。",
   "一个名词前面最多两个“的”；不要为了对应英文被动句而用“被”。",

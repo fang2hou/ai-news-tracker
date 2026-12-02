@@ -227,12 +227,10 @@ A story's facts record how hot it ran when it qualified, and `decide` reads them
 - **Headline.** The model's translated headline, or the entry's title.
 - **Summary.**
 - **`points` block.** One point per item, with its implication as the note.
-- **`discussion` block.** The discussion summary and up to four stances. The model chooses each stance's side (`for`, `against`, `context`), and its label comes from `src/labels.ts`, a table over every locale. A stance carries a short quote where the model gave one.
+- **`discussion` block.** The discussion summary and up to four stances. The model chooses each stance's side (`for`, `against`, `context`), and its label comes from `src/labels.ts`, a table over every locale.
 - **Links.** `links.source` is the story's link, and `links.discussion` is its Hacker News thread.
 
-**Quotes are not checked against the comments.** The quote is kept as the model gave it, cleaned like any other text, and a reading is never rejected or changed over a quote. This is the owner's decision (predecessor PR 93).
-
-**Cleaning.** All model text goes through the kernel's `cleanModelText`. A stance or point that cleans to nothing is dropped, and so is a quote. A summary or every point cleaning to nothing is a model slip: the reading fails with the retryable `invalid_response`.
+**Cleaning.** All model text goes through the kernel's `cleanModelText`. A stance or point that cleans to nothing is dropped. A summary or every point cleaning to nothing is a model slip: the reading fails with the retryable `invalid_response`.
 
 **Hashes.** The `inputHash` is the SHA-256 of the user prompt, which holds all of the evidence. The user prompt is also pinned as a blob, and that blob is the `evidenceRef`. Golden tests pin both prompt hashes.
 

@@ -64,14 +64,9 @@ test("each note stays on its own point, at most two per card, strong points firs
   assert.equal(OUTLINE_LIMITS.notes, 2);
 });
 
-test("a card shows three points, or two beside a discussion, and never a quote", () => {
+test("a card shows three points, or two beside a discussion", () => {
   const items = ["a", "b", "c", "d"].map((text) => ({ text }));
-  const plain = outline(
-    doc([
-      { kind: "points", items },
-      { kind: "quote", text: "q" },
-    ]),
-  );
+  const plain = outline(doc([{ kind: "points", items }]));
   assert.deepEqual(plain.groups, [{ points: [{ text: "a" }, { text: "b" }, { text: "c" }] }]);
   assert.equal(plain.discussion, null);
   const discussed = outline(

@@ -28,7 +28,11 @@ export const MIGRATIONS: readonly Migration[] = [
         wake_at INTEGER,
         first_seen_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
-        version INTEGER NOT NULL
+        version INTEGER NOT NULL,
+        origin_name TEXT NOT NULL DEFAULT '',
+        origin_icon TEXT,
+        figure TEXT,
+        pulse TEXT
       ) STRICT`,
       "CREATE INDEX entries_due ON entries (source, wake_at, id) WHERE wake_at IS NOT NULL",
       "CREATE INDEX entries_timeline ON entries (listed_at, id) WHERE listed_at IS NOT NULL",
@@ -91,14 +95,15 @@ export const MIGRATIONS: readonly Migration[] = [
         consecutive_failures INTEGER NOT NULL
       ) STRICT`,
       `CREATE TABLE incidents (
-        source TEXT NOT NULL,
+        subject TEXT NOT NULL,
         stage TEXT NOT NULL,
         opened_at INTEGER NOT NULL,
         last_failed_at INTEGER NOT NULL,
         failures INTEGER NOT NULL,
         last_error_code TEXT NOT NULL,
         last_message TEXT NOT NULL,
-        PRIMARY KEY (source, stage)
+        announced_at INTEGER,
+        PRIMARY KEY (subject, stage)
       ) STRICT`,
       `CREATE TABLE source_state (
         source TEXT NOT NULL,
@@ -109,31 +114,6 @@ export const MIGRATIONS: readonly Migration[] = [
         expires_at INTEGER,
         PRIMARY KEY (source, partition, key)
       ) STRICT`,
-    ],
-  },
-  {
-    id: "0002_incident_announcements",
-    statements: ["ALTER TABLE incidents ADD COLUMN announced_at INTEGER"],
-  },
-  {
-    id: "0003_incident_subjects",
-    statements: [
-      // Delivery incidents were keyed by source and are now keyed by output: one left open under
-      // a source id would never clear.
-      "DELETE FROM incidents WHERE stage = 'deliver'",
-      "ALTER TABLE incidents RENAME COLUMN source TO subject",
-    ],
-  },
-  {
-    id: "0004_entry_presentation",
-    statements: [
-      "ALTER TABLE entries ADD COLUMN origin_name TEXT NOT NULL DEFAULT ''",
-      "ALTER TABLE entries ADD COLUMN origin_icon TEXT",
-      "ALTER TABLE entries ADD COLUMN figure TEXT",
-      "ALTER TABLE entries ADD COLUMN pulse TEXT",
-      // Rows stored before origins existed are named after their first tag (a changelog entry's
-      // product or repository), else their source, and get the generic icon.
-      "UPDATE entries SET origin_name = COALESCE(json_extract(tags, '$[0]'), source)",
     ],
   },
 ];

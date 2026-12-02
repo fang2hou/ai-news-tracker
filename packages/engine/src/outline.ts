@@ -47,8 +47,7 @@ interface Candidate {
 
 /**
  * The outline of a card. Points are taken in document order; a point that is blank is skipped.
- * Notes go first to strong points, then in order. Quote blocks are not shown: a card carries no
- * excerpt.
+ * Notes go first to strong points, then in order.
  */
 export function outline(document: Document): Outline {
   const discussionBlock = document.blocks.find((block) => block.kind === "discussion");

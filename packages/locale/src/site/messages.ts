@@ -23,7 +23,6 @@ export interface SiteMessages {
   readonly "site.entry.summary": string;
   readonly "site.entry.points": string;
   readonly "site.entry.discussion": string;
-  readonly "site.entry.quote": string;
   readonly "site.entry.readOriginal": string;
   readonly "site.entry.openDiscussion": string;
   readonly "site.entry.published": string;

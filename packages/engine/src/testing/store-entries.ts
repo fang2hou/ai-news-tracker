@@ -390,8 +390,7 @@ export function entryContract(it: StoreTest): void {
           summary: "S",
           blocks: [
             { kind: "points", title: "T", items: [{ text: "x", note: "n", label: "l" }] },
-            { kind: "discussion", summary: "d", stances: [{ label: "a", text: "b", quote: "q" }] },
-            { kind: "quote", text: "q" },
+            { kind: "discussion", summary: "d", stances: [{ label: "a", text: "b" }] },
           ],
           links: { source: "https://example.com/s", discussion: "https://example.com/d" },
           attribution: "someone",

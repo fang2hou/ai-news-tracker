@@ -25,7 +25,6 @@ export const siteZhCN = {
   "site.entry.summary": "一句话概括",
   "site.entry.points": "要点",
   "site.entry.discussion": "社区怎么看",
-  "site.entry.quote": "摘录",
   "site.entry.readOriginal": "阅读原文",
   "site.entry.openDiscussion": "查看讨论",
   "site.entry.published": "{time} 发布",

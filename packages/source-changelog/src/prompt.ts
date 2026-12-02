@@ -29,22 +29,21 @@ export const responseSchema = z.strictObject({
       }),
     )
     .max(8),
-  quotes: z.array(z.string().min(1).max(300)).max(4),
   impact: z.int().min(0).max(3),
 });
 
 export type Response = z.infer<typeof responseSchema>;
 
-// How the two surfaces that print these fields render text, and where a quote may appear.
+// How the two surfaces that print these fields render text.
 const common = [
   'Report the subject itself. Never refer to the supplied material as "the notes", "the changelog", "the release notes" or "the item": write the finding directly.',
   // Both surfaces that print these fields render inline code and nothing else, so that is the
   // whole of the markup budget.
   "Wrap an identifier, command, flag, path, setting key or version string in single backticks, as in `claude auth login` or `todo.backend`. A product name, a model name, a plan name and ordinary prose stay bare: write Antigravity and Gemini 4 Neon, never `Antigravity`. Use no other markup anywhere: no asterisks, hash signs, underscores, bullet characters, headings, tables or bracketed links, and never a code block.",
-  "Use only the supplied notes. For quotes, copy up to four short passages from the notes, each a sentence or less, character for character and in the language the notes are written in. Never invent, translate or tidy a quote.",
+  "Use only the supplied notes.",
   // Every link on the card is written by the program from a field it owns. A model that appends
   // one to its prose is overwriting a record it cannot see.
-  "Quotes go in the quotes field and nowhere else. Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside summary, a point's text or a point's implication. Those fields are prose and end with the sentence.",
+  "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside summary, a point's text or a point's implication. Those fields are prose and end with the sentence.",
 ];
 
 // A release note. The reader runs this tool by hand and wants the few changes that will touch
@@ -66,7 +65,7 @@ const changelog = [
   'Set each point\'s category: "breaking" when something that worked stops working or is removed, "new" for a capability that did not exist, "change" for a default, behaviour or workflow that moved, "fix" for a bug that is now fixed. When a point fits two, take the one a reader would care about more, in that order.',
   "The notes are one release of one product. Cover that release only, and name its version in summary where the notes give one.",
   "Most release notes are routine. Skip performance work, dependency bumps and ordinary bug fixes entirely, or give them one closing point between them. Spend the points on new surface, changed defaults and anything that changes how the tool is used by hand.",
-  "Score impact from 0 (no meaningful change) to 3 (breaking change or major workflow shift). When nothing in the release would change how an engineer uses the product by hand, set impact to 0 and leave points and quotes empty.",
+  "Score impact from 0 (no meaningful change) to 3 (breaking change or major workflow shift). When nothing in the release would change how an engineer uses the product by hand, set impact to 0 and leave points empty.",
 ];
 
 /** The system prompt: fixed text and the locale's writing rules, nothing about one release. */

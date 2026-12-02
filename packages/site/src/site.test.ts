@@ -104,9 +104,8 @@ const fullDocument = documentRow({
     {
       kind: "discussion",
       summary: "Readers are split.",
-      stances: [{ label: "For", text: "Good.", quote: "Ship it" }],
+      stances: [{ label: "For", text: "Good." }],
     },
-    { kind: "quote", text: "We rebuilt it.", source: "The changelog" },
   ],
   links: {
     source: "https://example.com/releases/2.0",
@@ -164,8 +163,6 @@ test("the entry page renders the document, its links, times, tier and meta tags"
   );
   assert.match(flat, /<h2>What changed<\/h2>/u);
   assert.match(flat, /<h2>What the community thinks<\/h2>/u);
-  assert.match(flat, /<h2>Quote<\/h2>/u);
-  assert.match(flat, /<figcaption>The changelog<\/figcaption>/u);
   assert.match(
     flat,
     /<p class="read-actions rail-actions"> <a class="read read-original-strong" href="https:\/\/example\.com\/releases\/2\.0" rel="noopener noreferrer">Read the source<\/a>/u,
@@ -203,9 +200,8 @@ test("hostile document text is escaped on the timeline and the entry page", asyn
         {
           kind: "discussion",
           summary: HOSTILE,
-          stances: [{ label: HOSTILE, text: HOSTILE, quote: HOSTILE }],
+          stances: [{ label: HOSTILE, text: HOSTILE }],
         },
-        { kind: "quote", text: HOSTILE, source: HOSTILE },
       ],
     }),
   });
@@ -233,7 +229,6 @@ test("the entry page sets code spans as code and keeps backticks out of the titl
           kind: "points",
           items: [{ text: "Run `orca calendar update --where 空值`", note: "Needs `x & y`" }],
         },
-        { kind: "quote", text: "Press `Tab` to complete" },
       ],
     }),
   });
@@ -248,7 +243,6 @@ test("the entry page sets code spans as code and keeps backticks out of the titl
     /<p class="point-text">Run <code>orca calendar update --where 空值<\/code><\/p>/u,
   );
   assert.match(body, /<p class="point-note">Needs <code>x &amp; y<\/code><\/p>/u);
-  assert.match(body, /<blockquote><p>Press <code>Tab<\/code> to complete<\/p>/u);
   assert.match(body, /<title>TinyGo 0\.45\.0 ships · /u);
   assert.match(body, /<meta property="og:title" content="TinyGo 0\.45\.0 ships"/u);
   assert.match(

@@ -46,7 +46,6 @@ export function blockCopy(ctx: PageContext): BlockCopy {
   return {
     points: ctx.pack.label("site.entry.points"),
     discussion: ctx.pack.label("site.entry.discussion"),
-    quote: ctx.pack.label("site.entry.quote"),
   };
 }
 

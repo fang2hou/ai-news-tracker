@@ -177,7 +177,6 @@ test("a discussion shows what the comments say, without its stances, and opens t
           summary: "Most want a longer default.",
           stances: [{ label: "For", text: "Builds take longer." }],
         },
-        { kind: "quote", text: "An excerpt." },
       ],
       links: {
         source: "https://www.requesty.ai/blog/cache",
@@ -198,7 +197,6 @@ test("a discussion shows what the comments say, without its stances, and opens t
     embed.description,
     "A short summary.\n\n**📌 要点**\n- a\n- b\n\n**💬 コメント欄**\nMost want a longer default.",
   );
-  assert.ok(!JSON.stringify(payload).includes("An excerpt"));
   assert.ok(!JSON.stringify(payload).includes("Builds take longer"));
   assert.deepEqual(payload.components, [
     {
@@ -356,7 +354,7 @@ test("no generated card breaks a Discord limit", () => {
   };
   const opt = (): string | undefined => (next() < 0.5 ? text() : undefined);
   const block = (): Block => {
-    switch (int(3)) {
+    switch (int(2)) {
       case 0:
         return {
           kind: "points",
@@ -372,10 +370,8 @@ test("no generated card breaks a Discord limit", () => {
             };
           }),
         };
-      case 1:
-        return { kind: "discussion", summary: text(), stances: [] };
       default:
-        return { kind: "quote", text: text() };
+        return { kind: "discussion", summary: text(), stances: [] };
     }
   };
   const locales = [zh, ja, en];

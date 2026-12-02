@@ -95,7 +95,7 @@ const BRIEFING = [
   "Give no advice the discussion does not support, and do not predict what will happen next.",
 ];
 
-const DISCUSSION = `Set discussion from the comments: summary is the overall mood and where the discussion lands, in at most ${PROSE_LIMITS.discussion} characters, and stances holds up to four of the strongest positions, each with its side (for, against, or context for first-hand knowledge or a correction that takes no side) and one sentence. Give a stance a quote only when a commenter says it well in a sentence or less: copy their words in the language they wrote them, and otherwise use null. Describe the balance in words; never report percentages or vote counts. Use null for discussion when the evidence contains no comments.`;
+const DISCUSSION = `Set discussion from the comments: summary is the overall mood and where the discussion lands, in at most ${PROSE_LIMITS.discussion} characters, and stances holds up to four of the strongest positions, each with its side (for, against, or context for first-hand knowledge or a correction that takes no side) and one sentence. Describe the balance in words; never report percentages or vote counts. Use null for discussion when the evidence contains no comments.`;
 
 const REFRESH =
   "When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. Never mention that a previous version existed.";
@@ -135,7 +135,6 @@ export const deepSchema = z.strictObject({
           z.strictObject({
             side: z.enum(STANCES),
             text: prose(PROSE_LIMITS.stance),
-            quote: z.string().min(1).max(200).nullable(),
           }),
         )
         .max(6),

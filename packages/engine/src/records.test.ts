@@ -29,7 +29,6 @@ const document: Document = {
   blocks: [
     { kind: "points", items: [{ text: "Tasks survive a closed terminal", label: "new" }] },
     { kind: "discussion", summary: "Mixed", stances: [{ label: "For", text: "Saves time" }] },
-    { kind: "quote", text: "It just works." },
   ],
   links: { source: "https://example.com/release" },
 };

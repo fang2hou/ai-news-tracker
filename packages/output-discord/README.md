@@ -29,7 +29,7 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 | Comments | `card.comments` in bold, then the discussion's summary. Its stances are on the entry page |
 | Buttons | Link buttons: `card.source` (🔗) to `document.links.source`, or `entry.url` when that cannot be shown, and `card.thread` (💬) to `document.links.discussion` |
 
-- A card shows at most three points, two beside a discussion, and at most two readings. Readings go to breaking points first. A quote block is never shown: a card carries no excerpt.
+- A card shows at most three points, two beside a discussion, and at most two readings. Readings go to breaking points first.
 - The entry page is the title link, so there is no separate button for it.
 - There is no timestamp: Discord shows when the message arrived.
 - A label's own trailing space is kept outside the bold, because Markdown does not close `**` after a space.

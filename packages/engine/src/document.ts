@@ -23,10 +23,8 @@ export type Block =
       readonly stances: readonly {
         readonly label: string;
         readonly text: string;
-        readonly quote?: string;
       }[];
-    }
-  | { readonly kind: "quote"; readonly text: string; readonly source?: string };
+    };
 
 export interface Document {
   readonly headline: string;
@@ -66,9 +64,8 @@ export const blockSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("discussion"),
     summary: text,
-    stances: z.array(z.object({ label: text, text, quote: text.exactOptional() })),
+    stances: z.array(z.object({ label: text, text })),
   }),
-  z.object({ kind: z.literal("quote"), text, source: text.exactOptional() }),
 ]) satisfies z.ZodType<Block>;
 
 export const documentSchema = z.object({

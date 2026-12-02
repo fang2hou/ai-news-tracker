@@ -84,7 +84,7 @@ export function offlineStory(
           ? null
           : {
               summary: words.discussion,
-              stances: [{ side: "context", text: first.text.slice(0, 190), quote: null }],
+              stances: [{ side: "context", text: first.text.slice(0, 190) }],
             },
       rubric: { fit: 3, impact: 2, substance: 2, evidence: 3 },
     },

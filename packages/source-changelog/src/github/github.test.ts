@@ -571,7 +571,6 @@ test("a GitHub release reads like any release and links to its release page", as
   const llm = scriptedLlm().answer("deep", {
     summary: "Gemini CLI 0.71.1 patches the 0.71.0 release.",
     points: [{ category: "fix", text: "Cherry-picks a fix into 0.71.1.", implication: null }],
-    quotes: [],
     impact: 1,
   });
   const result = await readRelease(readContext({ blobs: h.blobs, llm }), config, entry);

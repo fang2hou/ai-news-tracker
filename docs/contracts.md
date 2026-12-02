@@ -210,7 +210,7 @@ Sources write documents from a small closed set of presentation blocks; outputs 
 interface Document {
   headline: string;
   summary: string;
-  blocks: Block[];                 // points | discussion | quote
+  blocks: Block[];                 // points | discussion
   links: { source: string; discussion?: string };
   attribution?: string;            // a submitter, an author
 }
@@ -219,8 +219,7 @@ interface Document {
 ```ts
 type Block =
   | { kind: "points"; title?: string; items: { text: string; note?: string; label?: string; mark?: string; strong?: boolean }[] }
-  | { kind: "discussion"; summary: string; stances: { label: string; text: string; quote?: string }[] }
-  | { kind: "quote"; text: string; source?: string };
+  | { kind: "discussion"; summary: string; stances: { label: string; text: string }[] };
 ```
 
 - A point's `text` is what the source says. Its `note` is the model's reading of that one point, and renderers show it next to that point, never as a comment on the whole entry.

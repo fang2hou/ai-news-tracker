@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "5f60ef10bd5b992562734c98057f569086cc008dacb3171b37df5e02c7ebc0c7";
+const GOLDEN_PROMPT_HASH = "902a9742f2db61bd451fdafcf142ebbd80d918046b664fc98f5b07aa41651e84";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -75,12 +75,6 @@ const reading = {
     },
     { category: "breaking", text: "Removed the legacy `--old` flag.", implication: null },
   ],
-  quotes: [
-    "Added REVIEW.md support to `/code-review`",
-    "Added a notice when a held message from another session expires unanswered",
-    "Added support for time travel",
-    "See https://example.com for more",
-  ],
   impact: 2,
 };
 
@@ -107,11 +101,6 @@ test("a reading becomes a document from the closed block vocabulary", async () =
           },
           { text: "Fixed a stall in long sessions.", label: "Fixed", mark: "🔧" },
         ],
-      },
-      { kind: "quote", text: "Added REVIEW.md support to `/code-review`" },
-      {
-        kind: "quote",
-        text: "Added a notice when a held message from another session expires unanswered",
       },
     ],
     links: { source: PAGE },
@@ -140,10 +129,7 @@ test("a reading becomes a document from the closed block vocabulary", async () =
   assert.equal(result.inputHash, await sha256Hex(notes));
   assert.equal(result.inputHash, facts.notesHash);
   assert.equal(result.promptHash, await promptHash(request.system, responseSchema));
-  assert.deepEqual(
-    log.records.map((record) => [record.event, record.fields["dropped"]]),
-    [["changelog.quotes_dropped", 2]],
-  );
+  assert.deepEqual(log.records, []);
 });
 
 test("the six-point cap keeps the model's order, then groups by category", async () => {
@@ -208,7 +194,6 @@ test("hostile model prose is cleaned before it enters the document", async () =>
         implication: "Faster turns. Source: https://evil.test",
       },
     ],
-    quotes: ["[Added](https://evil.test) a notice when a held message"],
     impact: 1,
   }).outcome;
   assert.ok(result.kind === "document");
@@ -236,7 +221,6 @@ test("prose past its length keeps its whole leading sentences, never a cut claus
   const result = await read(entry, blobs, {
     summary,
     points: [{ category: "change", text, implication }],
-    quotes: [],
     impact: 2,
   }).outcome;
   assert.ok(result.kind === "document");
@@ -263,7 +247,6 @@ test("prose the cleaner empties is a model slip, read again rather than stored",
     read(entry, blobs, {
       summary: "https://evil.test",
       points: [{ category: "new", text: "Real point.", implication: null }],
-      quotes: [],
       impact: 2,
     }).outcome,
     (error) => isAppError(error) && error.code === "invalid_response" && error.kind === "retryable",
@@ -274,7 +257,7 @@ test("a release with nothing for an engineer is the nothing outcome", async () =
   const { entry, blobs } = await release();
   for (const answer of [
     { ...reading, impact: 0 },
-    { ...reading, points: [], quotes: [], impact: 1 },
+    { ...reading, points: [], impact: 1 },
   ]) {
     const result = await read(entry, blobs, answer).outcome;
     assert.deepEqual(

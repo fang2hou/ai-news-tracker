@@ -41,53 +41,65 @@ test("migrate applies every migration once and records it with the injected time
   );
 });
 
-test("0003 keys incidents by subject and drops delivery incidents keyed by source", async () => {
-  const db = nodeSqliteDriver();
-  const before = MIGRATIONS.filter((migration) => migration.id < "0003");
-  assert.equal(before.length, 2);
-  await migrate(db, clock, before);
-  const insert = `INSERT INTO incidents
-    (source, stage, opened_at, last_failed_at, failures, last_error_code, last_message)
-    VALUES (?1, ?2, 1, 1, 1, 'timeout', '')`;
-  for (const stage of ["poll", "read", "deliver"]) {
-    await db.prepare(insert).bind("alpha", stage).run();
-  }
-  const through = MIGRATIONS.filter((migration) => migration.id < "0004");
-  assert.deepStrictEqual(await migrate(db, clock, through), ["0003_incident_subjects"]);
+async function columns(db: ReturnType<typeof nodeSqliteDriver>, table: string): Promise<string[]> {
+  const rows = await db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all();
+  return rows.map((row) => String(row["name"]));
+}
+
+test("the schema is one baseline migration", async () => {
   assert.deepStrictEqual(
-    await db.prepare("SELECT subject, stage FROM incidents ORDER BY stage").all(),
-    [
-      { subject: "alpha", stage: "poll" },
-      { subject: "alpha", stage: "read" },
-    ],
+    MIGRATIONS.map((migration) => migration.id),
+    ["0001_engine_store"],
   );
+  const db = nodeSqliteDriver();
+  await migrate(db, clock);
+  assert.deepStrictEqual(await columns(db, "incidents"), [
+    "subject",
+    "stage",
+    "opened_at",
+    "last_failed_at",
+    "failures",
+    "last_error_code",
+    "last_message",
+    "announced_at",
+  ]);
+  const entries = await columns(db, "entries");
+  assert.deepStrictEqual(entries.slice(-4), ["origin_name", "origin_icon", "figure", "pulse"]);
+  assert.ok(!entries.includes("subject"));
 });
 
-test("0004 gives every stored entry an origin it can be read back with", async () => {
+test("an entry round-trips its origin, figure and pulse through the baseline", async () => {
   const db = nodeSqliteDriver();
-  const before = MIGRATIONS.filter((migration) => migration.id < "0004");
-  assert.equal(before.length, 3);
-  await migrate(db, clock, before);
+  await migrate(db, clock);
   const insert = `INSERT INTO entries
     (id, source, key, url, title, published_at, tags, facts, revision, read_revision, status,
-      outcome, tier, reading_id, listed_at, attempts, wake_at, first_seen_at, updated_at, version)
-    VALUES (?1, ?2, 'k', 'https://example.com/k', 'Title', NULL, ?3, '{}', 1, 1, 'listed',
-      'timeline', NULL, NULL, 1, 1, NULL, 1, 1, 2)`;
-  const tagged = fakeHash("tagged");
-  const untagged = fakeHash("untagged");
-  await db.prepare(insert).bind(tagged, "changelog", '["openai/codex","x"]').run();
-  await db.prepare(insert).bind(untagged, "hn", "[]").run();
-  assert.deepStrictEqual(await migrate(db, clock), ["0004_entry_presentation"]);
+      outcome, tier, reading_id, listed_at, attempts, wake_at, first_seen_at, updated_at, version,
+      origin_name, origin_icon, figure)
+    VALUES (?1, 'changelog', 'k', 'https://example.com/k', 'Title', NULL, '[]', '{}', 1, 1,
+      'listed', 'timeline', NULL, NULL, 1, 1, NULL, 1, 1, 2, 'openai/codex', NULL, '1.2.0')`;
+  const id = fakeHash("entry");
+  await db.prepare(insert).bind(id).run();
   const store = d1EngineStore(db);
-  const first = await store.getEntry(tagged);
+  const entry = await store.getEntry(id);
   assert.deepStrictEqual(
-    [first?.origin, first?.figure, first?.pulse, first?.version],
-    [{ name: "openai/codex", icon: null }, null, null, 2],
+    [entry?.origin, entry?.figure, entry?.pulse, entry?.version],
+    [{ name: "openai/codex", icon: null }, "1.2.0", null, 2],
   );
-  assert.deepStrictEqual((await store.getEntry(untagged))?.origin, { name: "hn", icon: null });
   const pulse = { values: [1, 2.5], at: 3 };
-  await store.setEntryPulse(untagged, pulse);
-  assert.deepStrictEqual((await store.getEntry(untagged))?.pulse, pulse);
+  await store.setEntryPulse(id, pulse);
+  assert.deepStrictEqual((await store.getEntry(id))?.pulse, pulse);
+});
+
+test("migrate refuses a database that recorded the incremental migrations folded into the baseline", async () => {
+  for (const id of [
+    "0002_incident_announcements",
+    "0003_incident_subjects",
+    "0004_entry_presentation",
+  ]) {
+    const db = nodeSqliteDriver();
+    await migrate(db, clock, [...MIGRATIONS, { id, statements: [] }]);
+    await assert.rejects(migrate(db, clock), { code: "invalid_config" }, id);
+  }
 });
 
 test("migrate applies only what is new, in order", async () => {
