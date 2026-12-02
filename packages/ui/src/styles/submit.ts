@@ -70,7 +70,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .side-title { color: var(--gold-3); font-size: 1.375rem; font-weight: 800; line-height: 2.125rem; }
 .side-lede { margin-top: 0.625rem; font-size: 0.875rem; line-height: 1.625rem; }
 .code-block { margin: 1.5rem 0 0; padding: 1rem 1.25rem; overflow-x: auto; border-radius: 1rem; background: var(--ink-pressed); color: var(--gold-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; line-height: 1.4375rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.code-block code { padding: 0; border: 0; background: none; font: inherit; }
+.code-block code { margin: 0; padding: 0; background: none; font: inherit; line-height: inherit; }
 .pill-copy { margin-top: 1rem; min-height: 2.25rem; padding: 0 1.5rem; border: 0; background: var(--gold-3); color: var(--ink); cursor: pointer; font: inherit; font-size: 0.8125rem; font-weight: 700; }
 .pill-copy:hover, .pill-copy.copied { background: var(--gold-2); }
 .side-subtitle { margin-top: 2rem; color: var(--gold-3); font-size: 0.875rem; font-weight: 700; line-height: 1.5rem; }

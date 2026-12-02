@@ -422,3 +422,43 @@ test("the first sentence is cut at the locale's sentence boundary", () => {
   assert.equal(firstSentence("en", "It ships. Then more."), "It ships.");
   assert.equal(firstSentence("zh-CN", "没有句号"), "没有句号");
 });
+
+test("the first sentence never ends inside a code span", () => {
+  assert.equal(firstSentence("en", "Run `a. b` to start. Then more."), "Run `a. b` to start.");
+  assert.equal(firstSentence("en", "Set `x`. Then `y`."), "Set `x`.");
+  assert.equal(firstSentence("en", "A stray ` here. And more."), "A stray ` here. And more.");
+});
+
+test("the timeline sets a headline's and a summary's code spans as code, and escapes inside them", async () => {
+  const store = memoryStore();
+  await seed(store, {
+    key: "hero",
+    tier: 3,
+    listedAt: tokyo(2, 9),
+    headline: "TinyGo `0.45.0` ships",
+    summary: `Adds \`reflect\` and \`${HOSTILE}\`. More.`,
+  });
+  await seed(store, { key: "row", listedAt: tokyo(2, 8), headline: "Use `/config` and `` ` ``" });
+  const { body } = await get(site(store), "/");
+  assert.match(body, /<h2 class="hero-title">TinyGo <code>0\.45\.0<\/code> ships<\/h2>/u);
+  assert.match(
+    body,
+    /<p class="hero-summary">Adds <code>reflect<\/code> and <code>&quot;&gt;&lt;script&gt;/u,
+  );
+  assert.match(body, /Use <code>\/config<\/code> and <code>`<\/code><\/a>/u);
+  assert.doesNotMatch(body, /<script(?! src="\/assets\/site\.)|<img src=x/u);
+});
+
+test("an entry without a reading shows its own title as it is", async () => {
+  const store = memoryStore();
+  const entry = entryRow({
+    key: "bare",
+    status: "listed",
+    outcome: "timeline",
+    listedAt: tokyo(2, 9),
+    title: "Show HN: `x` tool",
+  });
+  await store.insertEntry(entry);
+  const { body } = await get(site(store), "/");
+  assert.match(body, /Show HN: `x` tool/u);
+});

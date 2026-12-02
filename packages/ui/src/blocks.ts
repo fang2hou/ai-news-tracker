@@ -2,6 +2,7 @@ import type { Block } from "@tracker/engine";
 
 import { html, nothing } from "./html.ts";
 import type { Html } from "./html.ts";
+import { prose } from "./prose.ts";
 
 /** The headings a block shows when it has no title of its own. */
 export interface BlockCopy {
@@ -22,8 +23,8 @@ function points(block: Extract<Block, { kind: "points" }>, copy: BlockCopy): Htm
       html`<li>
         ${labelled ? html`<span class="${labelClass(item)}">${item.label ?? ""}</span>` : nothing}
         <div class="point-body">
-          <p class="point-text">${item.text}</p>
-          ${item.note === undefined ? nothing : html`<p class="point-note">${item.note}</p>`}
+          <p class="point-text">${prose(item.text)}</p>
+          ${item.note === undefined ? nothing : html`<p class="point-note">${prose(item.note)}</p>`}
         </div>
       </li>`,
   );
@@ -40,17 +41,17 @@ function discussion(block: Extract<Block, { kind: "discussion" }>, copy: BlockCo
     (stance) =>
       html`<li class="stance">
         <p class="stance-label">${stance.label}</p>
-        <p class="stance-text">${stance.text}</p>
+        <p class="stance-text">${prose(stance.text)}</p>
         ${
           stance.quote === undefined
             ? nothing
-            : html`<blockquote class="stance-quote"><p>${stance.quote}</p></blockquote>`
+            : html`<blockquote class="stance-quote"><p>${prose(stance.quote)}</p></blockquote>`
         }
       </li>`,
   );
   return html`<section class="block block-discussion">
     <h2>${copy.discussion}</h2>
-    <p class="discussion-summary">${block.summary}</p>
+    <p class="discussion-summary">${prose(block.summary)}</p>
     ${
       stances.length === 0
         ? nothing
@@ -65,7 +66,7 @@ function quote(block: Extract<Block, { kind: "quote" }>, copy: BlockCopy): Html 
   return html`<section class="block block-quote">
     <h2>${copy.quote}</h2>
     <figure>
-      <blockquote><p>${block.text}</p></blockquote>
+      <blockquote><p>${prose(block.text)}</p></blockquote>
       ${block.source === undefined ? nothing : html`<figcaption>${block.source}</figcaption>`}
     </figure>
   </section>`;

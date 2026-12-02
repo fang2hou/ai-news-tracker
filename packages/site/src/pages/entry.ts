@@ -16,6 +16,8 @@ import {
   html,
   nothing,
   originMark,
+  prose,
+  proseText,
   readButton,
   renderBlock,
   safeHref,
@@ -241,16 +243,16 @@ export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Ht
   const [before = "", after = ""] = label("site.entry.published", { time: "\u0000" }).split(
     "\u0000",
   );
-  const description = clip(document.summary, DESCRIPTION_LIMIT);
+  const description = clip(proseText(document.summary), DESCRIPTION_LIMIT);
   return page(ctx, {
-    title: `${document.headline} · ${label("site.name")}`,
+    title: `${proseText(document.headline)} · ${label("site.name")}`,
     description,
     path: entryPath(entry.id),
     // An entry is read from the timeline, so the timeline stays the current place.
     section: "/",
     openGraph: {
       type: "article",
-      title: document.headline,
+      title: proseText(document.headline),
       description,
       ...(publishedAt === null ? {} : { publishedTime: new Date(publishedAt).toISOString() }),
       ...(listed.reading.revision > 1
@@ -273,7 +275,7 @@ export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Ht
       </p>
       <div class="entry-grid">
         <header class="entry-head">
-          <h1 class="entry-title">${document.headline}</h1>
+          <h1 class="entry-title">${prose(document.headline)}</h1>
           ${
             publishedAt === null
               ? nothing
@@ -299,7 +301,7 @@ export function entryPage(ctx: PageContext, deps: EntryDeps, listed: Listed): Ht
         <div class="entry-body">
           <section class="block block-summary" aria-labelledby="summary-title">
             <h2 id="summary-title">${label("site.entry.summary")}</h2>
-            <p class="entry-summary">${document.summary}</p>
+            <p class="entry-summary">${prose(document.summary)}</p>
           </section>
           ${document.blocks.map((block) => renderBlock(block, copy))}
         </div>

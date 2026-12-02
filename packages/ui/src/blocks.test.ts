@@ -102,3 +102,40 @@ test("every text field of every block kind is escaped", async () => {
     assert.match(out, /&#39;y&#39;&gt;&amp;/u);
   }
 });
+
+test("every prose field of a block sets its code spans in code elements", async () => {
+  const points = await render({
+    kind: "points",
+    items: [{ text: "Run `a --b`", note: "Set `c.d`" }],
+  });
+  assert.match(points, /<p class="point-text">Run <code>a --b<\/code><\/p>/u);
+  assert.match(points, /<p class="point-note">Set <code>c\.d<\/code><\/p>/u);
+  const discussion = await render({
+    kind: "discussion",
+    summary: "Split on `x`",
+    stances: [{ label: "For `y`", text: "Use `z`", quote: "Try `q`" }],
+  });
+  assert.match(discussion, /<p class="discussion-summary">Split on <code>x<\/code><\/p>/u);
+  assert.match(discussion, /<p class="stance-text">Use <code>z<\/code><\/p>/u);
+  assert.match(discussion, /<blockquote class="stance-quote"><p>Try <code>q<\/code><\/p>/u);
+  // A label is a name in the reader's words, not prose.
+  assert.match(discussion, /<p class="stance-label">For `y`<\/p>/u);
+  const quote = await render({ kind: "quote", text: "Press `Tab` to complete", source: "A `log`" });
+  assert.match(quote, /<blockquote><p>Press <code>Tab<\/code> to complete<\/p>/u);
+  assert.match(quote, /<figcaption>A `log`<\/figcaption>/u);
+});
+
+test("hostile text inside a code span is escaped", async () => {
+  const out = await render({
+    kind: "points",
+    items: [{ text: `\`${HOSTILE}\``, note: `\`</code>${HOSTILE}\`` }],
+  });
+  assert.doesNotMatch(out, /<script|<img/u);
+  assert.match(out, /<code>&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/u);
+  assert.match(out, /<code>&lt;\/code&gt;&lt;script&gt;/u);
+});
+
+test("a stray backtick after a span in a block stays literal", async () => {
+  const out = await render({ kind: "points", items: [{ text: "Use `fine` or don`t" }] });
+  assert.match(out, /Use <code>fine<\/code> or don`t/u);
+});
