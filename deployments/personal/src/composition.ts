@@ -8,8 +8,8 @@ import { hn } from "@tracker/source-hn";
 import { submissions } from "@tracker/source-submissions";
 
 // The owner's personal deployment: Simplified Chinese, on Cloudflare. The watch list, the
-// thresholds and the model targets are the predecessor's personal seed
-// (the deleted predecessor repository, tools/local/seed.ts and the defaults it relies on).
+// thresholds are the predecessor's personal seed (the deleted predecessor repository,
+// tools/local/seed.ts and the defaults it relies on); the model chain is this deployment's own.
 
 // The routes' shared pacing: the predecessor's `delivery.min_interval_minutes`.
 const PACE_MINUTES = 10;
@@ -25,16 +25,12 @@ export const SECRETS = {
   submissionsMcpToken: "SUBMISSIONS_MCP_TOKEN",
 } as const;
 
-export const MODELS: RoleTargets = {
-  deep: [
-    { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
-    { provider: "commandcode-anthropic", model: "claude-haiku-5-5" },
-  ],
-  fast: [
-    { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
-    { provider: "commandcode-anthropic", model: "claude-haiku-5-5" },
-  ],
-};
+const CHAIN = [
+  { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
+  { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
+] as const;
+
+export const MODELS: RoleTargets = { deep: CHAIN, fast: CHAIN };
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
