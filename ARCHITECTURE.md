@@ -317,7 +317,7 @@ type Block =
 
 - A point's `text` is what the source says. Its `note` is the model's reading of that one point, and renderers show it next to that point, never as a comment on the whole entry.
 - `label` names a point's kind in the reader's words, such as a changelog's category. Outputs group consecutive points with the same label under one heading.
-- `mark` is exactly one emoji, which outputs show before such a group's heading; the schema refuses anything else. A source fills it from its own table, the same in every locale. It is presentation only: the site does not show it, and a document without it renders its headings as plain text.
+- `mark` is one pictographic emoji (`⚠️`, `✨`), optionally with a variation selector, a skin-tone modifier or a ZWJ sequence, at most 16 UTF-16 code units; flags, keycaps and text are refused. Outputs show it before such a group's heading. A source fills it from its own table, the same in every locale. It is presentation only: the site does not show it, and a document without it renders its headings as plain text.
 - `strong` marks a point the reader needs before the others, such as a breaking change.
 
 The set of sources is open. The set of blocks is closed on purpose: adding a block is a deliberate change to every renderer.
