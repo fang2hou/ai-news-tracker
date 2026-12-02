@@ -588,6 +588,19 @@ Stop the tail when the checks are done, report the results, and delete the captu
    - Rows still `pending` on `submissions>news` are never sent. It is a dry-run route.
 3. Optionally delete the secrets (`pnpm exec wrangler secret delete SUBMISSIONS_PASSPHRASE --env dev`, and the token) and the recent list (`d1 execute … --command "DELETE FROM source_state WHERE source = 'submissions'"`), each **☁ OWNER CONFIRMS**.
 
+## Automatic deployment
+
+`.github/workflows/deploy.yml` deploys `deployments/personal` (`env: dev`, Worker `ai-news-tracker-next-dev`) on `push` to `main` and on manual `workflow_dispatch` from `main`, after `mise run check`, `mise run test`, and a `wrangler deploy --env dev --dry-run` bundle check pass. Pull requests run `.github/workflows/ci.yml` only and never deploy.
+
+The workflow serializes deploys under the concurrency group `deploy-personal-dev` with `cancel-in-progress: false` so overlapping pushes to `main` do not race or cancel an active deploy, and invokes the package-pinned Wrangler with `pnpm exec wrangler deploy --env dev`. Worker runtime secrets stay on Cloudflare and are untouched by `wrangler deploy`, and all routes remain in `dryRun: true` unless changed in `src/composition.ts`.
+
+Configure two GitHub Actions repository secrets before merging changes that trigger it:
+
+| Secret | Value |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token scoped to the target account (`fang2hou`) with **Account → Workers Scripts: Edit** and **Account → Queues: Edit**. |
+| `CLOUDFLARE_ACCOUNT_ID` | The confirmed Cloudflare account ID (not committed to `wrangler.jsonc`). Setting it explicitly avoids account auto-discovery so the token does not need **Account Settings: Read** and always targets the intended account. |
+
 ## Rolling back and deleting
 
 Every action in this section is **☁ OWNER CONFIRMS**.
