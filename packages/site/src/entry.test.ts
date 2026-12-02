@@ -285,16 +285,7 @@ test("the notification words come from each locale", async () => {
     ],
     [
       "zh-CN",
-      [
-        "为什么选了这篇",
-        "重要程度",
-        "值得一看",
-        "推送",
-        "夜间暂缓",
-        "预计推送",
-        "发布",
-        "阅读原文",
-      ],
+      ["为什么选了这篇", "重要程度", "关注", "推送", "夜间暂缓", "预计推送", "发布", "阅读原文"],
     ],
   ] as const) {
     const { body } = await why(store, id, NIGHT, { locale: pack(locale) });

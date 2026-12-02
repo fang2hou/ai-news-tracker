@@ -38,13 +38,13 @@ test("displayHost drops the scheme and www", () => {
 });
 
 test("tier marks and times render their text", async () => {
-  const mark = await renderToString(tierMark({ tier: 1, label: "Worth a look" }));
+  const mark = await renderToString(tierMark({ tier: 1, label: "Notable" }));
   assert.match(mark, /^<span class="tier tier-1"\s*>/u);
   assert.match(
     mark,
     /<span class="signal signal-1" aria-hidden="true"\s*><i><\/i><i><\/i><i><\/i\s*><\/span>/u,
   );
-  assert.match(mark, /<span class="tier-label">Worth a look<\/span>/u);
+  assert.match(mark, /<span class="tier-label">Notable<\/span>/u);
   const none = await renderToString(tierMark(null));
   assert.match(none, /class="signal signal-0"/u);
   assert.doesNotMatch(none, /tier-label/u);
