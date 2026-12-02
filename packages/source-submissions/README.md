@@ -225,3 +225,7 @@ A link submitted again is not remembered again.
 
 - `fixtures/page.html.txt` is a blog-style page written for these tests, with a header, navigation, an article and a footer. The `.txt` extension keeps the formatter away from it.
 - `fixtures/x-conversation.json` is FxTwitter's conversation answer in the shape recorded on 2026-12-01, with every account, id and text replaced: a post that quotes another, a three-post thread by its author, and replies (one of them by the author, one a tombstone).
+
+## Offline
+
+`src/offline.ts` holds this source's stand-ins for end-to-end tests and local runs without a network: `offlineSubmission(prompt, locale)`. A model answer is written in the given locale, says it is an offline reading, and fits this source's response schema (its test checks every locale); a prompt that is not this source's gets `null`. A deployment combines them into one model with `answeringLlm` from `@tracker/engine/testing`.

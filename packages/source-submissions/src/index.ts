@@ -46,3 +46,4 @@ export type { SubmissionsOptions } from "./config.ts";
 export { remember as rememberSubmission } from "./recent.ts";
 export type { Facts } from "./facts.ts";
 export type { Judgment } from "./judgment.ts";
+export { offlineSubmission } from "./offline.ts";

@@ -43,3 +43,5 @@ export type { Facts } from "./facts.ts";
 export type { Judgment } from "./judgment.ts";
 export type { Board } from "./state.ts";
 export { BOARD_KEY, META as BOARD_PARTITION } from "./state.ts";
+export { offlineHackerNews, offlineScreen, offlineStory, storyPageUrl } from "./offline.ts";
+export type { OfflineHackerNews, OfflineStory } from "./offline.ts";
