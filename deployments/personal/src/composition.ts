@@ -16,7 +16,7 @@ import { submissions } from "@tracker/source-submissions";
 const PACE_MINUTES = 10;
 const QUIET = { start: "23:00", end: "07:00", timeZone: "Asia/Tokyo" } as const;
 
-export const SITE_ORIGIN = "https://ai-news-tracker-next-dev.fang2hou.workers.dev";
+export const SITE_ORIGIN = "https://ai-news-tracker.fang2hou.com";
 
 // The secrets, by name. Their values live only in the platform.
 export const SECRETS = {
@@ -114,7 +114,6 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         paceMinutes: PACE_MINUTES,
         quiet: QUIET,
         expiresAfterHours: 168,
-        dryRun: true,
       },
       // `delivery.expiry_hours.hn`, and the destination's `min_tier`.
       {
@@ -124,7 +123,6 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         paceMinutes: PACE_MINUTES,
         quiet: QUIET,
         expiresAfterHours: 6,
-        dryRun: true,
       },
       // `delivery.expiry_hours.submission`. Every tier, so a submission published anyway is sent
       // too.
@@ -135,7 +133,6 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         paceMinutes: PACE_MINUTES,
         quiet: QUIET,
         expiresAfterHours: 24,
-        dryRun: true,
       },
     ],
     maintainer: discord({ webhookSecret: SECRETS.maintainer }),
