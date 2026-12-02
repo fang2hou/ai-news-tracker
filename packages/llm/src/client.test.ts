@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { GuardedFetch, GuardedFetchInit, Llm, LlmDeps, Secrets } from "@tracker/engine";
 import { AppError, consoleLogger, createRedactor, isAppError } from "@tracker/kernel";
 import { z } from "zod";
 
 import { createLlm, models } from "./client.ts";
+import type { LlmProvider } from "./providers.ts";
 import type { LlmTarget, RoleTargets } from "./targets.ts";
 
 const KEYS: Readonly<Record<string, string>> = {
@@ -390,4 +392,110 @@ test("errors from the guarded fetch keep their code, and an SDK timeout is a tim
   const timeout = await rejection(slow.llm.object(ask));
   assert.equal(timeout.code, "timeout");
   assert.equal(timeout.kind, "retryable");
+});
+
+// A provider that signs its requests instead of sending a stored key, as an injected one may.
+function signedProvider(asked: string[]): LlmProvider {
+  return {
+    model(model, ctx) {
+      asked.push(model);
+      return createOpenAICompatible({
+        name: "signed",
+        baseURL: "https://signed.example.com/v1",
+        fetch: ctx.fetch,
+        headers: { "x-signature": "signed-request" },
+        supportsStructuredOutputs: true,
+      })(model);
+    },
+  };
+}
+
+test("an injected provider serves its targets through the platform's fetch", async () => {
+  const asked: string[] = [];
+  const providers = { signed: signedProvider(asked) };
+  const targets: RoleTargets = { deep: [{ provider: "signed", model: "deep-s" }], fast };
+  const { llm, calls } = harness(
+    [chat('{"title":"t","tier":2}')],
+    targets,
+    models(targets, { providers }),
+  );
+  const result = await llm.object(ask);
+  assert.deepEqual(result, {
+    value: { title: "t", tier: 2 },
+    model: "signed/deep-s",
+    usage: { inputTokens: 120, outputTokens: 30 },
+  });
+  assert.deepEqual(asked, ["deep-s"]);
+  assert.equal(calls[0]?.url, "https://signed.example.com/v1/chat/completions");
+  assert.equal(calls[0]?.init?.headers?.["x-signature"], "signed-request");
+  assert.equal(calls[0]?.init?.headers?.["authorization"], undefined);
+  assert.ok((calls[0]?.init?.timeoutMs ?? 0) <= 60_000);
+  assert.equal(calls[0]?.init?.redirect, "error");
+});
+
+test("an injected provider's failures are classified and fall through like any target", async () => {
+  const providers: Readonly<Record<string, LlmProvider>> = {
+    signed: signedProvider([]),
+    broken: {
+      model() {
+        throw new Error("no credentials for confidential-account");
+      },
+    },
+    unset: {
+      model() {
+        throw new AppError("secret_missing", "No signing key");
+      },
+    },
+  };
+  const targets: RoleTargets = {
+    deep: [
+      { provider: "broken", model: "b" },
+      { provider: "unset", model: "u" },
+      { provider: "signed", model: "s" },
+      { provider: "hyper", model: "deep-2" },
+    ],
+    fast,
+  };
+  const { llm, calls, lines } = harness(
+    [failure(403), chat('{"title":"t","tier":1}')],
+    targets,
+    (deps) => createLlm({ ...deps, models: targets, providers }),
+  );
+  assert.equal((await llm.object(ask)).model, "hyper/deep-2");
+  assert.equal(calls.length, 2);
+  assert.deepEqual(events(lines), [
+    { level: "error", event: "llm.target_failed", target: "broken/b", code: "internal" },
+    { level: "error", event: "llm.target_failed", target: "unset/u", code: "secret_missing" },
+    { level: "error", event: "llm.target_failed", target: "signed/s", code: "unauthorized" },
+  ]);
+  for (const line of lines) assert.ok(!line.includes("confidential"), line);
+});
+
+test("an injected provider cannot take a known name or connection fields", () => {
+  const signed = signedProvider([]);
+  const cases: readonly [RoleTargets, Readonly<Record<string, unknown>>][] = [
+    [{ deep: [{ provider: "openrouter", model: "m" }], fast }, { openrouter: signed }],
+    [{ deep: [{ provider: "signed", model: "m", secret: "GATEWAY_KEY" }], fast }, { signed }],
+    [
+      {
+        deep: [
+          {
+            provider: "signed",
+            model: "m",
+            api: "openai-compatible",
+            baseUrl: "https://elsewhere.example.com/v1",
+            secret: "GATEWAY_KEY",
+          },
+        ],
+        fast,
+      },
+      { signed },
+    ],
+    [{ deep: [{ provider: "signed", model: "m" }], fast }, { Signed: signed }],
+    [{ deep: [{ provider: "signed", model: "m" }], fast }, { signed: {} }],
+  ];
+  for (const [targets, providers] of cases) {
+    const injected = providers as Readonly<Record<string, LlmProvider>>;
+    assert.throws(() => models(targets, { providers: injected }), { code: "invalid_config" });
+  }
 });

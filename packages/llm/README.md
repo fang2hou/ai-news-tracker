@@ -10,7 +10,7 @@ llm: models({ deep: [/* targets */], fast: [/* targets */] }),
 const { value, model, usage } = await ctx.llm.object({ role: "fast", system, prompt, schema, timeoutMs });
 ```
 
-`createLlm({ models, secrets, fetch, clock, log })` builds the same client directly.
+`createLlm({ models, providers, secrets, fetch, clock, log })` builds the same client directly.
 
 ## Targets
 
@@ -43,6 +43,28 @@ llm: models({
 | `hyper`                 | OpenAI Chat Completions     | `https://hyper.charm.land/v1`            | `HYPER_API_KEY`        |
 
 Adding a provider is one entry in `src/providers.ts`. A target for a known provider may not override its base URL or secret, so a key always goes to its own host. `models()` and `createLlm` parse the targets and throw `invalid_config` for an empty role, an unknown provider without connection fields, or a non-https base URL, so a bad target fails when the deployment loads.
+
+## Injected providers
+
+A deployment that needs a provider this package does not ship (one that signs requests instead of sending a key, or another SDK adapter) passes it to `models()` and names it in its targets like a known provider:
+
+```ts
+import type { LlmProvider } from "@tracker/llm";
+
+const signed: LlmProvider = {
+  model: (model, { secrets, fetch }) => createSignedModel({ model, secrets, fetch }),
+};
+
+llm: models(
+  { deep: [{ provider: "signed", model: "deep-1" }, { provider: "openrouter", model: "deep-2" }], fast },
+  { providers: { signed } },
+),
+```
+
+- `model(model, ctx)` returns an AI SDK `LanguageModel` (re-exported as a type) for one call. `ctx.secrets` is the platform's secrets; `ctx.fetch` is the platform's guarded egress in the shape the SDK calls, already bounded by the time the call has left. A provider that sends every request through `ctx.fetch` keeps the egress rules.
+- Everything under Calls below applies to an injected provider as it does to a known one: the order, the deadline, the classification, and the logging. An `AppError` it throws keeps its code; an SDK error is classified as in the table; anything else is `internal`.
+- An injected name must be a slug and may not be a known provider's name. A target that names an injected provider gives no `api`, `baseUrl` or `secret`.
+- The known providers and the connection fields are implementations of the same `LlmProvider`, so the client has one path for every target.
 
 ## Calls
 
