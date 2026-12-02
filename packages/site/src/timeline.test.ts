@@ -8,7 +8,7 @@ import { AppError } from "@tracker/kernel";
 import { pack } from "@tracker/locale";
 import { html, toSafeHtml } from "@tracker/ui";
 
-import { PAGE_SIZE, firstSentence } from "./pages/timeline.ts";
+import { PAGE_SIZE, firstSentence, firstSentenceProse } from "./pages/timeline.ts";
 import { createSite } from "./site.ts";
 import type { SiteOptions } from "./site.ts";
 
@@ -468,4 +468,24 @@ test("an entry without a reading shows its own title as it is", async () => {
   await store.insertEntry(entry);
   const { body } = await get(site(store), "/");
   assert.match(body, /Show HN: `x` tool/u);
+});
+
+test("a sentence cut from inside a rejected pair keeps the parse of the whole summary", async () => {
+  const summary = `\`\`a \`x\`. B${"b".repeat(210)}\`\``;
+  assert.equal(firstSentence("en", summary), "``a `x`.");
+  assert.equal(String(await firstSentenceProse("en", summary)), "``a `x`.");
+  const store = memoryStore();
+  await seed(store, { key: "hero", tier: 3, listedAt: tokyo(2, 9), summary });
+  await seed(store, { key: "row", listedAt: tokyo(2, 8), summary });
+  const { body } = await get(site(store), "/");
+  assert.match(body, /<p class="hero-summary">``a `x`\.<\/p>/u);
+  assert.match(body, /<p class="row-summary">``a `x`\.<\/p>/u);
+  assert.doesNotMatch(body, /<code>x<\/code>/u);
+});
+
+test("a sentence with a code span renders it from the whole text's parse", async () => {
+  assert.equal(
+    String(await firstSentenceProse("en", "  Run `a. b` to start. Then `c`.")),
+    "Run <code>a. b</code> to start.",
+  );
 });

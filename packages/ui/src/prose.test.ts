@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { html, renderToString } from "./html.ts";
-import { codeRanges, prose, proseSpans, proseText } from "./prose.ts";
+import { codeRanges, prose, proseSlice, proseSpans, proseText } from "./prose.ts";
 
 const render = (text: string): Promise<string> => renderToString(prose(text));
 
@@ -147,4 +147,40 @@ test("code ranges give each span's place, backticks included", () => {
     { start: 6, end: 11, code: "c" },
   ]);
   assert.deepEqual(codeRanges("no code ` here"), []);
+});
+
+test("a pair too long to be code still uses up its closing run, however long it is", async () => {
+  for (const length of [201, 300, 401, 1000]) {
+    const long = "x".repeat(length);
+    assert.equal(
+      await render(`\`${long}\` then \`y\``),
+      `\`${long}\` then <code>y</code>`,
+      String(length),
+    );
+  }
+  const long = "字".repeat(450);
+  assert.equal(await render(`\`${long}\` then`), `\`${long}\` then`);
+});
+
+test("a pair is found across the line, then judged", async () => {
+  const filler = "x".repeat(500);
+  assert.equal(await render(`\`a ${filler} b\` end \`c\``), `\`a ${filler} b\` end <code>c</code>`);
+  assert.equal(await render(`\`a ${filler}\nb\` end`), `\`a ${filler}\nb\` end`);
+});
+
+test("a line of runs that pair with nothing is read without rescanning it", () => {
+  const text = Array.from({ length: 400 }, (_, index) => `${"`".repeat(index + 1)} x `).join("");
+  const started = performance.now();
+  assert.deepEqual(codeRanges(text), []);
+  assert.ok(performance.now() - started < 1000);
+});
+
+test("a slice of a text keeps the spans of the whole text", async () => {
+  const text = "``a `x`. " + "b".repeat(210) + "``";
+  assert.equal(await renderToString(proseSlice(text, 0, 8)), "``a `x`.");
+  assert.equal(
+    await renderToString(proseSlice("Use `a.b` here. More", 4, 15)),
+    "<code>a.b</code> here.",
+  );
+  assert.equal(await renderToString(proseSlice("Use `a.b` here", 0, 6)), "Use `a");
 });

@@ -9,6 +9,7 @@ import {
   originMark,
   pillLink,
   prose,
+  proseSlice,
   readButton,
   safeHref,
   signal,
@@ -80,8 +81,8 @@ export function calendarDay(at: number, timeZone: string): string {
 
 const sentences = new Map<string, Intl.Segmenter>();
 
-/** The text up to the end of its first sentence, which a code span never ends. */
-export function firstSentence(locale: string, text: string): string {
+// Where the first sentence of a text lies, as its start and end, which a code span never crosses.
+function sentenceWindow(locale: string, text: string): readonly [number, number] {
   let segmenter = sentences.get(locale);
   if (segmenter === undefined) {
     segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
@@ -92,9 +93,27 @@ export function firstSentence(locale: string, text: string): string {
   for (const { segment } of segmenter.segment(text)) {
     end += segment.length;
     const inside = spans.some((span) => span.start < end && end < span.end);
-    if (!inside && text.slice(0, end).trim() !== "") return text.slice(0, end).trim();
+    if (!inside && text.slice(0, end).trim() !== "") return trimmed(text, end);
   }
-  return text.trim();
+  return trimmed(text, text.length);
+}
+
+function trimmed(text: string, end: number): readonly [number, number] {
+  const head = text.slice(0, end);
+  const start = head.length - head.trimStart().length;
+  return [start, start + head.trim().length];
+}
+
+/** The text up to the end of its first sentence, which a code span never ends. */
+export function firstSentence(locale: string, text: string): string {
+  const [start, end] = sentenceWindow(locale, text);
+  return text.slice(start, end);
+}
+
+/** The first sentence set as prose, with the code spans of the whole text, not of the cut. */
+export function firstSentenceProse(locale: string, text: string): Html {
+  const [start, end] = sentenceWindow(locale, text);
+  return proseSlice(text, start, end);
 }
 
 async function withReadings(store: EngineStore, entries: readonly Entry[]): Promise<Item[]> {
@@ -230,7 +249,7 @@ function row(ctx: PageContext, { entry, reading }: Item): Html {
       ${
         document === null
           ? nothing
-          : html`<p class="row-summary">${prose(firstSentence(ctx.pack.id, document.summary))}</p>`
+          : html`<p class="row-summary">${firstSentenceProse(ctx.pack.id, document.summary)}</p>`
       }
     </div>
     <span class="row-origin">${originMark(entry.origin)}</span>
@@ -281,7 +300,7 @@ function hero(ctx: PageContext, { entry, reading }: Item): Html {
     ${
       document === null
         ? nothing
-        : html`<p class="hero-summary">${prose(firstSentence(ctx.pack.id, document.summary))}</p>`
+        : html`<p class="hero-summary">${firstSentenceProse(ctx.pack.id, document.summary)}</p>`
     }
     <p class="hero-actions read-actions">
       ${readButton(ctx.sitePath(entryPath(entry.id)), label("site.timeline.readPoints"), "inside") ?? nothing}

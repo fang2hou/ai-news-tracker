@@ -11,7 +11,7 @@ export interface ProseSpan {
 // It counts characters, not UTF-16 code units.
 const MAX_CODE_LENGTH = 200;
 // What ends a line: a span never crosses one.
-const LINE_BREAK = /[\n\r\u2028\u2029]/u;
+const LINE_BREAKS = /[\n\r\u2028\u2029]/gu;
 
 function runEnd(text: string, start: number): number {
   let end = start;
@@ -34,17 +34,25 @@ function codeOf(inside: string): string | null {
     : inside;
 }
 
-// The start of the run of exactly `length` backticks that closes a span opened before `from`, or
-// -1 when none does within the span's line and length. A character takes at most two code units,
-// so nothing past twice the limit can be short enough.
-function closing(text: string, from: number, length: number): number {
-  const lineEnd = text.slice(from, from + 2 * MAX_CODE_LENGTH + 1).search(LINE_BREAK);
-  const limit = Math.min(from + 2 * MAX_CODE_LENGTH, lineEnd === -1 ? text.length : from + lineEnd);
-  for (let at = text.indexOf("`", from); at !== -1 && at <= limit;) {
+// Where the line that holds `from` ends.
+function lineEnd(text: string, from: number): number {
+  LINE_BREAKS.lastIndex = from;
+  return LINE_BREAKS.exec(text)?.index ?? text.length;
+}
+
+// The start of the run of exactly `length` backticks that closes a span opened before `from` on
+// the same line, or -1. Whether the pair is short enough to be code is decided apart from the
+// pairing, so a pair that is not code still uses up its closing run. `none` remembers the line
+// end up to which no run of a length closes anything, so a line of unpaired runs is read once.
+function closing(text: string, from: number, length: number, none: Map<number, number>): number {
+  if (from < (none.get(length) ?? 0)) return -1;
+  const limit = lineEnd(text, from);
+  for (let at = text.indexOf("`", from); at !== -1 && at < limit;) {
     const end = runEnd(text, at);
     if (end - at === length) return at;
     at = text.indexOf("`", end);
   }
+  none.set(length, limit);
   return -1;
 }
 
@@ -58,18 +66,19 @@ export interface CodeRange {
 /**
  * Where the code spans of a text are. A span is a run of backticks closed by a run of the same
  * length, so ``a`b`` holds a backtick, with at most 200 characters between them, all on one line.
- * Anything else stays as written: a lone backtick, a run that never closes, and a span that is
- * blank, too long or crosses a line. A blank or too long span still uses up its closing run, so
- * that run opens nothing.
+ * Pairing comes first and length after: a run pairs with the next run of its length on the same
+ * line, and a pair that is blank or too long stays as written whole, so its closing run opens
+ * nothing. A lone backtick and a run that never closes stay as written too.
  */
 export function codeRanges(text: string): CodeRange[] {
   const ranges: CodeRange[] = [];
+  const none = new Map<number, number>();
   let cursor = 0;
   while (cursor < text.length) {
     const open = text.indexOf("`", cursor);
     if (open === -1) break;
     const opened = runEnd(text, open);
-    const close = closing(text, opened, opened - open);
+    const close = closing(text, opened, opened - open, none);
     if (close === -1) {
       cursor = opened;
       continue;
@@ -100,7 +109,26 @@ export function proseSpans(text: string): ProseSpan[] {
  * out, is escaped as any interpolated string is; no other markup is read.
  */
 export function prose(text: string): Html {
-  return html`${proseSpans(text).map((span) => (span.code ? html`<code>${span.text}</code>` : span.text))}`;
+  return proseSlice(text, 0, text.length);
+}
+
+/**
+ * The part of a text between `start` and `end`, set as `prose` sets the whole of it: the spans
+ * are those of the whole text, so cutting a text never reads it again. A span the cut falls in
+ * stays as written.
+ */
+export function proseSlice(text: string, start: number, end: number): Html {
+  const parts: (Html | string)[] = [];
+  let cursor = start;
+  for (const range of codeRanges(text)) {
+    if (range.start >= end) break;
+    if (range.start < cursor || range.end > end) continue;
+    if (range.start > cursor) parts.push(text.slice(cursor, range.start));
+    parts.push(html`<code>${range.code}</code>`);
+    cursor = range.end;
+  }
+  if (cursor < end) parts.push(text.slice(cursor, end));
+  return html`${parts}`;
 }
 
 /** Prose as plain text, for a title or a description: the spans without their backticks. */
