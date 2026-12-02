@@ -100,6 +100,18 @@ test("the shell sets language, landmarks, skip link, stylesheet and current page
   assert.doesNotMatch(out, /<script(?! src="\/assets\/site\.)|style="|robots|og:/u);
 });
 
+test("the first paint waits for the whole main, so a transition finds the title it shares", async () => {
+  const out = await renderToString(documentShell(shell()));
+  const head = out.slice(0, out.indexOf("</head>"));
+  assert.match(head, /<link rel="expect" href="#main" blocking="render" \/>/u);
+  assert.ok(
+    head.indexOf('rel="expect"') < head.indexOf("<script"),
+    "declared before the script runs",
+  );
+  assert.match(out, /<main id="main"/u);
+  assert.equal(out.match(/id="main"/gu)?.length, 1);
+});
+
 test("the shell writes escaped Open Graph tags and noindex when asked", async () => {
   const out = await renderToString(
     documentShell(

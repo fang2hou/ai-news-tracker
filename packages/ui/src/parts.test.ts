@@ -281,7 +281,10 @@ test("the filters stick under the header, and anchors land below both", () => {
   );
   const narrow = blocks(timeline, NARROW).join("");
   assert.doesNotMatch(declarations(narrow, ".filters").join(" "), /position:/u);
-  assert.match(declarations(narrow, ".filters.stuck").join(" "), /backdrop-filter/u);
+  assert.match(
+    declarations(narrow, ".filters.stuck").join(" "),
+    /border-bottom-color: var\(--line\);/u,
+  );
   assert.match(
     declarations(shell, "#main").join(" "),
     /scroll-margin-top: calc\(var\(--sticky-top\) \+ 1rem\);/u,
@@ -290,6 +293,55 @@ test("the filters stick under the header, and anchors land below both", () => {
     declarations(submit, ".recent-row").join(" "),
     /scroll-margin-top: calc\(var\(--sticky-top\) \+ 1rem\);/u,
   );
+});
+
+test("the stuck filters hide the rows under them without the script, and add only a hairline with it", () => {
+  const wide = timeline.slice(0, timeline.indexOf(NARROW));
+  assert.match(
+    declarations(wide, ".filters::before").join(" "),
+    /border-bottom: 1px solid transparent; background: rgb\(247 245 240 \/ 0\.86\);.*backdrop-filter: blur\(12px\);/u,
+  );
+  const narrow = blocks(timeline, NARROW).join("");
+  assert.match(
+    declarations(narrow, ".filters").join(" "),
+    /border-bottom: 1px solid transparent; background: var\(--paper\);/u,
+  );
+  for (const rule of rules(timeline)) {
+    if (!rule.selector.includes(".stuck")) continue;
+    assert.equal(rule.body.trim(), "border-bottom-color: var(--line);", rule.selector);
+  }
+  assert.doesNotMatch(declarations(wide, ".filters").join(" "), /margin|pointer-events/u);
+});
+
+test("on a narrow screen a gliding title passes under the header's backdrop", () => {
+  const narrow = blocks(shell, NARROW).join("");
+  assert.deepEqual(declarations(narrow, ".site-header::before"), ["content: none;"]);
+  assert.match(
+    declarations(narrow, ".brand::before").join(" "),
+    /content: ""; position: absolute; inset: 0; z-index: -1;.*pointer-events: none;/u,
+  );
+  const backdrop = declarations(
+    narrow,
+    ":root:is(.scrolled, :not(.page-scroll-ready)) .brand::before",
+  ).join(" ");
+  assert.match(backdrop, /background: var\(--paper\);/u);
+  assert.doesNotMatch(backdrop, /backdrop-filter|transform|filter:/u);
+  assert.doesNotMatch(
+    declarations(shell, ".brand").join(" "),
+    /position:/u,
+    "the header stays the backdrop's containing block",
+  );
+  const [guarded = ""] = blocks(motion, STILL);
+  const moving = blocks(guarded, NARROW).join("");
+  assert.deepEqual(declarations(moving, ".brand"), ["view-transition-name: site-brand;"]);
+  const level = (name: string): number =>
+    Number(
+      /z-index: (\d+);/u.exec(
+        declarations(guarded, `::view-transition-group(${name})`).join(" "),
+      )?.[1],
+    );
+  assert.ok(level("site-brand") > level("entry-title"));
+  assert.ok(level("site-nav") > level("entry-title"));
 });
 
 test("an icon that fails to load is covered by the generic tile, which browsers draw only then", () => {

@@ -62,7 +62,11 @@ function openGraphTags(og: OpenGraph): Html {
     <meta name="twitter:description" content="${og.description}" />`;
 }
 
-/** The whole document: head, skip link, header with navigation, and the page's main. */
+/**
+ * The whole document: head, skip link, header with navigation, and the page's main. The first
+ * paint waits for the whole main, so a page reached through a view transition is captured, and
+ * its script names the title it shares, only once that title has been parsed.
+ */
 export function documentShell(props: ShellProps): Html {
   const items = props.nav.items.map(
     (item) =>
@@ -86,6 +90,7 @@ export function documentShell(props: ShellProps): Html {
         <link rel="icon" type="image/png" sizes="64x64" href="${ASSETS.favicon}" />
         <link rel="apple-touch-icon" href="${ASSETS.touchIcon}" />
         <link rel="stylesheet" href="${props.stylesheet}" />
+        <link rel="expect" href="#main" blocking="render" />
         ${props.script === null ? nothing : html`<script src="${props.script}"></script>`}
       </head>
       <body>

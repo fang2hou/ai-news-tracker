@@ -20,7 +20,8 @@
 // header. Each side keeps its own aspect ratio and only the group clips, so a title that wraps
 // differently is never stretched; the old side fades out quickly to avoid a double image. On a
 // narrow screen the header itself is never named: that would make it the containing block of
-// the navigation fixed to the bottom, so the brand and the navigation are named instead.
+// the navigation fixed to the bottom, so the brand, which draws the header's backdrop there, and
+// the navigation are named instead, and both stay above the gliding title.
 export const motion = `@media (prefers-reduced-motion: no-preference) {
   .read { transition: background-color 200ms ease-out; }
   .page-scroll { transition: opacity 180ms ease-out; }

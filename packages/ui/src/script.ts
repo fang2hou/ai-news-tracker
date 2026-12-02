@@ -13,7 +13,9 @@
 //   theirs once they leave their place and stick under it.
 // - Choosing a timeline filter fetches its page and swaps only the list, in a same-document
 //   view transition, so the hero, the panel and the scroll position stay; a reader who was down
-//   the list lands at its top. Any surprise in the answer loads the page normally instead.
+//   the list lands at its top. Any surprise in the answer loads the page normally instead. A
+//   newer choice, a step through history or leaving the page cancels the switch in flight, and
+//   only the newest switch may change the page, its address or its transition marks.
 // - A title followed from a list into its entry, or back, glides between the two places. The
 //   leaving page names the title and leaves a short-lived note for browsers that cannot say
 //   where a page was reached from; the arriving page names its own title from that note.
@@ -107,12 +109,6 @@ export const script = `(() => {
     const title = here === null ? listedTitle(id) : here === id ? document.querySelector("h1.entry-title") : null;
     if (title && inView(title)) tag(title, transition);
   });
-  addEventListener("pageshow", (event) => {
-    if (!event.persisted) return;
-    untag();
-    root.classList.remove("vt-filter");
-    root.style.removeProperty("--vt-clip");
-  });
 
   const headerBottom = () => {
     const header = document.querySelector(".site-header");
@@ -135,8 +131,33 @@ export const script = `(() => {
     });
   }, { passive: true });
 
+  let request = 0;
   let loading = null;
   let busy = 0;
+  let switching = null;
+  const cancel = () => {
+    request += 1;
+    if (loading) loading.abort();
+    loading = null;
+    clearTimeout(busy);
+    const body = document.querySelector(".stream-body");
+    if (body) body.removeAttribute("aria-busy");
+  };
+  const unmark = () => {
+    switching = null;
+    root.classList.remove("vt-filter");
+    root.style.removeProperty("--vt-clip");
+  };
+  addEventListener("pagehide", () => {
+    cancel();
+    unmark();
+  });
+  addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    untag();
+    cancel();
+    unmark();
+  });
   const timelinePath = () => {
     const first = document.querySelector(".filters a.filter");
     return first ? new URL(first.href, location.href).pathname : null;
@@ -192,19 +213,24 @@ export const script = `(() => {
   };
   const load = (href, push) => {
     const url = new URL(href, location.href);
-    const leave = () => (push ? location.assign(url.href) : location.replace(url.href));
-    const body = document.querySelector(".stream-body");
-    if (!body || !onTimeline(url) || typeof fetch !== "function" || typeof DOMParser !== "function") {
+    const leave = () => {
+      cancel();
+      unmark();
+      if (push) location.assign(url.href);
+      else location.replace(url.href);
+    };
+    if (!document.querySelector(".stream-body") || !onTimeline(url) || typeof fetch !== "function" || typeof DOMParser !== "function") {
       leave();
       return;
     }
-    if (loading) loading.abort();
-    clearTimeout(busy);
+    cancel();
+    const generation = request;
+    const current = () => generation === request;
     const controller = new AbortController();
     loading = controller;
     busy = setTimeout(() => {
-      const current = document.querySelector(".stream-body");
-      if (current) current.setAttribute("aria-busy", "true");
+      const body = document.querySelector(".stream-body");
+      if (body && current()) body.setAttribute("aria-busy", "true");
     }, 120);
     fetch(url.href, { headers: { Accept: "text/html" }, credentials: "same-origin", signal: controller.signal })
       .then((response) => {
@@ -213,7 +239,7 @@ export const script = `(() => {
         return response.text();
       })
       .then((text) => {
-        if (loading !== controller) return;
+        if (!current()) return;
         const next = new DOMParser().parseFromString(text, "text/html");
         if (!usable(next)) throw new Error("unusable page");
         loading = null;
@@ -223,17 +249,19 @@ export const script = `(() => {
           return;
         }
         root.classList.add("vt-filter");
-        const transition = document.startViewTransition(() => swap(next, url, push));
-        transition.updateCallbackDone.catch(leave);
+        const transition = document.startViewTransition(() => {
+          if (current()) swap(next, url, push);
+        });
+        switching = transition;
+        transition.updateCallbackDone.catch(() => {
+          if (current()) leave();
+        });
         transition.finished.finally(() => {
-          root.classList.remove("vt-filter");
-          root.style.removeProperty("--vt-clip");
+          if (switching === transition) unmark();
         });
       })
       .catch(() => {
-        if (controller.signal.aborted) return;
-        if (loading === controller) loading = null;
-        clearTimeout(busy);
+        if (controller.signal.aborted || !current()) return;
         leave();
       });
   };
@@ -241,15 +269,13 @@ export const script = `(() => {
     const filter = event.target instanceof Element && event.target.closest("a.filter");
     if (!filter || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (filter.getAttribute("aria-current") === "page") {
-      if (loading) loading.abort();
-      loading = null;
-      clearTimeout(busy);
-      const current = document.querySelector(".stream-body");
-      if (current) current.removeAttribute("aria-busy");
+    const url = new URL(filter.href, location.href);
+    const here = url.href === location.href;
+    if (here && filter.getAttribute("aria-current") === "page") {
+      cancel();
       return;
     }
-    load(filter.href, true);
+    load(url.href, !here);
   });
   addEventListener("popstate", (event) => {
     if (!event.state || !event.state.trackerFilter) return;

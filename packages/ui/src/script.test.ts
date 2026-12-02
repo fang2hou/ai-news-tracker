@@ -88,17 +88,27 @@ interface Page {
   readonly pushed: string[];
   readonly fetched: { url: string; accept: string }[];
   readonly view: { scrollY: number; scrolledTo: number[] };
+  readonly pending: Pending[];
+  go(href: string): void;
   dispatch(type: string, event?: Record<string, unknown>): void;
   dispatchDocument(type: string, event: Record<string, unknown>): void;
+}
+
+type Parsed = FakeElement & { title: string };
+
+// A view transition the test drives: its update runs, and it finishes, only when told to.
+interface Pending {
+  run(): void;
+  finish(): void;
 }
 
 interface PageOptions {
   readonly href: string;
   readonly reduce?: boolean;
   readonly storage?: Map<string, string>;
-  readonly answer?: () => Promise<unknown>;
-  readonly parsed?: FakeElement & { title: string };
-  readonly transitions?: boolean;
+  readonly answer?: (to: string) => Promise<unknown>;
+  readonly parsed?: Parsed | ((text: string) => Parsed | undefined);
+  readonly transitions?: boolean | "manual";
   readonly setup?: (document: FakeElement) => void;
 }
 
@@ -125,6 +135,7 @@ function load(options: PageOptions): Page {
   const pushed: string[] = [];
   const fetched: { url: string; accept: string }[] = [];
   const view = { scrollY: 0, scrolledTo: [] as number[] };
+  const pending: Pending[] = [];
   const history = {
     state: null as unknown,
     pushState: (state: unknown, _title: string, to: string) => {
@@ -181,17 +192,33 @@ function load(options: PageOptions): Page {
     clearTimeout,
     fetch: (to: string, init: { headers: Record<string, string> }) => {
       fetched.push({ url: to, accept: init.headers["Accept"] ?? "" });
-      return options.answer?.() ?? Promise.reject(new Error("offline"));
+      return options.answer?.(to) ?? Promise.reject(new Error("offline"));
     },
     DOMParser: class {
-      parseFromString(): unknown {
-        return options.parsed;
+      parseFromString(text: string): unknown {
+        return typeof options.parsed === "function" ? options.parsed(text) : options.parsed;
       }
     },
     addEventListener: (type: string, listener: Listener) => {
       (windowListeners[type] ??= []).push(listener);
     },
   });
+  if (options.transitions === "manual") {
+    Object.assign(document, {
+      startViewTransition: (update: () => void) => {
+        const done = Promise.withResolvers<void>();
+        const end = Promise.withResolvers<void>();
+        pending.push({
+          run: () => {
+            update();
+            done.resolve();
+          },
+          finish: () => end.resolve(),
+        });
+        return { updateCallbackDone: done.promise, finished: end.promise };
+      },
+    });
+  }
   if (options.transitions === true) {
     Object.assign(document, {
       startViewTransition: (update: () => void) => {
@@ -211,6 +238,10 @@ function load(options: PageOptions): Page {
     pushed,
     fetched,
     view,
+    pending,
+    go: (href) => {
+      url.href = href;
+    },
     dispatch: (type, event = {}) => {
       for (const listener of windowListeners[type] ?? []) listener(event);
     },
@@ -256,23 +287,45 @@ function timeline(document: FakeElement, base: () => string): Record<string, Fak
   return { header, stream, bar, body, all: links[0] ?? bar, hn: links[1] ?? bar };
 }
 
-function nextPage(): FakeElement & { title: string } {
-  const next = Object.assign(new FakeElement(), { title: "Community · News" });
-  next.found.set(".filters a.filter", [link("/news/", false), link("/news/?source=hn", true)]);
+function nextPage(current = "hn"): Parsed {
+  const next = Object.assign(new FakeElement(), { title: `${current} · News` });
+  next.found.set(".filters a.filter", [
+    link("/news/", current === "all"),
+    link("/news/?source=hn", current === "hn"),
+  ]);
   next.found.set(".stream-body", new FakeElement());
   next.found.set("main .top", new FakeElement());
   return next;
 }
 
+interface Answer {
+  readonly redirected?: boolean;
+  readonly type?: string;
+}
+
+const response = (to: string, init: Answer = {}) => ({
+  ok: true,
+  redirected: init.redirected ?? false,
+  headers: { get: () => init.type ?? "text/html; charset=utf-8" },
+  text: () => Promise.resolve(to),
+});
+
 const html =
-  (init: { redirected?: boolean; type?: string } = {}) =>
-  () =>
-    Promise.resolve({
-      ok: true,
-      redirected: init.redirected ?? false,
-      headers: { get: () => init.type ?? "text/html; charset=utf-8" },
-      text: () => Promise.resolve("<!doctype html>"),
-    });
+  (init: Answer = {}) =>
+  (to: string) =>
+    Promise.resolve(response(to, init));
+
+// Answers that wait until the test opens them, one per address.
+function gate() {
+  const waiting = new Map<string, (value: unknown) => void>();
+  return {
+    answer: (to: string) =>
+      new Promise((resolve) => {
+        waiting.set(to, resolve);
+      }),
+    open: (to: string, init: Answer = {}) => waiting.get(to)?.(response(to, init)),
+  };
+}
 
 function click(target: FakeElement, init: Record<string, unknown> = {}) {
   const event = { target, button: 0, defaultPrevented: false, prevented: false, ...init };
@@ -308,7 +361,7 @@ test("a filter swaps only the list in a view transition, under the mounted path"
   assert.equal(parts["hn"]?.getAttribute("aria-current"), "page");
   assert.equal(parts["all"]?.getAttribute("aria-current"), null);
   assert.equal(parts["body"]?.replacement, next.querySelector(".stream-body"));
-  assert.equal(page.document.title, "Community · News");
+  assert.equal(page.document.title, "hn · News");
   assert.deepEqual(page.pushed, [`${ORIGIN}/news/?source=hn`]);
   assert.deepEqual(page.assigned, []);
   assert.ok(page.root.classes.has("revealed"));
@@ -524,4 +577,135 @@ test("the list names the title the reader came back from", () => {
   });
   page.dispatch("pagereveal", transition());
   assert.ok(title.classes.has("vt-entry-title"));
+});
+
+const ALL = `${ORIGIN}/news/`;
+const HN = `${ORIGIN}/news/?source=hn`;
+
+function racing(transitions: boolean | "manual" = false) {
+  let parts: Record<string, FakeElement> = {};
+  const answers = gate();
+  const pages: Record<string, Parsed> = { [ALL]: nextPage("all"), [HN]: nextPage("hn") };
+  const page = load({
+    href: ALL,
+    answer: answers.answer,
+    parsed: (text) => pages[text],
+    transitions,
+    setup: (document) => {
+      parts = timeline(document, () => ALL);
+    },
+  });
+  const part = (name: string): FakeElement => parts[name] ?? assert.fail(name);
+  return { page, answers, pages, part };
+}
+
+test("choosing the filter that still looks current during a step back loads it, and the late step is dropped", async () => {
+  const { page, answers, pages, part } = racing();
+  part("hn").setAttribute("aria-current", "page");
+  part("all").removeAttribute("aria-current");
+  page.go(HN);
+  page.go(ALL);
+  page.dispatch("popstate", { state: { trackerFilter: true } });
+  page.dispatchDocument("click", click(part("hn")));
+  answers.open(HN);
+  await settled();
+  answers.open(ALL);
+  await settled();
+  assert.deepEqual(
+    page.fetched.map((one) => one.url),
+    [ALL, HN],
+  );
+  assert.deepEqual(page.pushed, [HN]);
+  assert.equal(part("body").replacement, pages[HN]?.querySelector(".stream-body"));
+  assert.equal(part("hn").getAttribute("aria-current"), "page");
+  assert.equal(part("all").getAttribute("aria-current"), null);
+  assert.deepEqual(page.assigned, []);
+});
+
+test("choosing the shown filter again cancels a switch in flight, and its answer changes nothing", async () => {
+  const { page, answers, part } = racing();
+  page.dispatchDocument("click", click(part("hn")));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.equal(part("body").getAttribute("aria-busy"), "true");
+  page.dispatchDocument("click", click(part("all")));
+  assert.equal(part("body").getAttribute("aria-busy"), null);
+  answers.open(HN);
+  await settled();
+  assert.equal(part("body").replacement, null);
+  assert.deepEqual(page.pushed, []);
+  assert.equal(part("all").getAttribute("aria-current"), "page");
+  assert.deepEqual(page.assigned, []);
+});
+
+test("a transition whose update runs after its switch was cancelled commits nothing", async () => {
+  const { page, answers, part } = racing("manual");
+  page.dispatchDocument("click", click(part("hn")));
+  answers.open(HN);
+  await settled();
+  assert.equal(page.pending.length, 1);
+  page.dispatchDocument("click", click(part("all")));
+  page.pending[0]?.run();
+  page.pending[0]?.finish();
+  await settled();
+  assert.equal(part("body").replacement, null);
+  assert.deepEqual(page.pushed, []);
+  assert.equal(part("hn").getAttribute("aria-current"), null);
+  assert.ok(!page.root.classes.has("vt-filter"));
+  assert.deepEqual(page.assigned, []);
+});
+
+test("an older transition ending leaves the newer one's marks in place", async () => {
+  const { page, answers, part } = racing("manual");
+  page.dispatchDocument("click", click(part("hn")));
+  answers.open(HN);
+  await settled();
+  page.dispatchDocument("click", click(part("hn")));
+  answers.open(HN);
+  await settled();
+  const [older, newer] = page.pending;
+  assert.ok(older !== undefined && newer !== undefined);
+  older.run();
+  newer.run();
+  assert.ok(page.root.styles.has("--vt-clip"));
+  older.finish();
+  await settled();
+  assert.ok(page.root.classes.has("vt-filter"), "the newer switch is still marked");
+  assert.ok(page.root.styles.has("--vt-clip"));
+  newer.finish();
+  await settled();
+  assert.ok(!page.root.classes.has("vt-filter"));
+  assert.ok(!page.root.styles.has("--vt-clip"));
+  assert.deepEqual(page.pushed, [HN]);
+});
+
+test("a slow switch that ends in a normal load, or a page put in the back-forward cache, keeps no busy mark", async () => {
+  {
+    const { page, answers, part } = racing();
+    page.dispatchDocument("click", click(part("hn")));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(part("body").getAttribute("aria-busy"), "true");
+    answers.open(HN, { redirected: true });
+    await settled();
+    assert.deepEqual(page.assigned, [HN]);
+    assert.equal(part("body").getAttribute("aria-busy"), null);
+  }
+  {
+    const { page, answers, part } = racing("manual");
+    page.dispatchDocument("click", click(part("hn")));
+    answers.open(HN);
+    await settled();
+    page.pending[0]?.run();
+    page.dispatchDocument("click", click(part("all")));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(part("body").getAttribute("aria-busy"), "true");
+    page.dispatch("pagehide", { persisted: true });
+    assert.equal(part("body").getAttribute("aria-busy"), null);
+    assert.ok(!page.root.classes.has("vt-filter"));
+    assert.ok(!page.root.styles.has("--vt-clip"));
+    page.dispatch("pageshow", { persisted: true });
+    answers.open(ALL);
+    await settled();
+    assert.equal(page.pending.length, 1, "the cancelled answer starts no transition");
+    assert.deepEqual(page.assigned, []);
+  }
 });
