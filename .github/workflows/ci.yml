@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -35,3 +36,108 @@ jobs:
 
       - name: Run the tests offline
         run: mise run test
+
+      - name: Bundle the Worker without uploading it
+        run: pnpm --dir deployments/personal exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+
+  deploy:
+    name: Deploy to Cloudflare
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'fang2hou/ai-news-tracker-next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://ai-news-tracker.fang2hou.com
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Check for Cloudflare credentials
+        env:
+          TOKEN_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          ACCOUNT_ID_CONFIGURED: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [[ "$TOKEN_CONFIGURED" != true || "$ACCOUNT_ID_CONFIGURED" != true ]]; then
+            echo '::error::Set the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets to deploy.'
+            exit 1
+          fi
+
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain from mise.toml
+        uses: jdx/mise-action@v5
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy the Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          COMMIT: ${{ github.sha }}
+        run: pnpm --dir deployments/personal exec wrangler deploy --message "main ${COMMIT}"
+
+  preview:
+    name: Upload a preview version
+    needs: verify
+    # Same-repository pull requests only: a fork's pull request gets no secrets.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: preview-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # A preview version shares the production database, and its first request applies any new
+      # migration there, which the live version would then refuse to run against.
+      - name: Decide whether to upload
+        id: gate
+        env:
+          TOKEN_CONFIGURED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          ACCOUNT_ID_CONFIGURED: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [[ "$TOKEN_CONFIGURED" != true || "$ACCOUNT_ID_CONFIGURED" != true ]]; then
+            echo 'Preview skipped: the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are not both set.' >> "$GITHUB_STEP_SUMMARY"
+          elif ! git diff --quiet HEAD^1 HEAD -- platforms/cloudflare/src/schema.ts; then
+            echo 'Preview skipped: this pull request changes the database migrations, which a preview would apply to the production database.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'upload=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install the toolchain from mise.toml
+        if: steps.gate.outputs.upload == 'true'
+        uses: jdx/mise-action@v5
+
+      - name: Install dependencies
+        if: steps.gate.outputs.upload == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Upload the version
+        if: steps.gate.outputs.upload == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/preview.ndjson
+        run: |
+          pnpm --dir deployments/personal exec wrangler versions upload \
+            --tag "pr-${PR_NUMBER}" --message "PR #${PR_NUMBER} ${COMMIT}" --preview-alias "pr-${PR_NUMBER}"
+
+      - name: Publish the preview URL in the job summary
+        if: steps.gate.outputs.upload == 'true'
+        env:
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/preview.ndjson
+        run: |
+          url=$(jq -er 'select(.type == "version-upload") | .preview_alias_url // .preview_url // error("Preview URLs must be enabled on ai-news-tracker")' "$WRANGLER_OUTPUT_FILE_PATH")
+          printf '### Preview\n\n[Open the preview](%s). It serves HTTP requests only, against the production bindings.\n' "$url" >> "$GITHUB_STEP_SUMMARY"
