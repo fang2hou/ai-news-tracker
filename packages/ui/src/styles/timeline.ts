@@ -54,8 +54,8 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
 }
 
 @media (720px < width <= 980px) {
-  .top:has(.board):not(.top-panel) { grid-template-columns: minmax(0, 780fr) minmax(14rem, 372fr); }
-  .top:has(.board):not(.top-panel) .hero { padding-right: min(7.5rem, calc(32.29% - 1.98rem)); }
+  .top:has(.board):not(.top-panel) { grid-template-columns: minmax(0, 780fr) minmax(15rem, 372fr); }
+  .top:has(.board):not(.top-panel) .hero { padding-right: min(7.5rem, calc(32.29% - 2.66rem)); }
   .top:not(.top-panel) .board { --figure-edge-gap: 0.75rem; --figure-start-space: calc(var(--board-start-padding) - var(--figure-edge-gap)); --figure-end-space: calc(var(--gutter) - var(--figure-edge-gap)); }
   .top:not(.top-panel) .figure-row { column-gap: 0.625rem; }
   .top:not(.top-panel) .figure-row .tile { --tile-size: 1.875rem; }
