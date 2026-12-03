@@ -23,7 +23,7 @@ import { MAX_ACTION_BYTES } from "./write-boundary.ts";
 const ORIGIN = "https://news.example.org";
 const FORM = "application/x-www-form-urlencoded";
 const JSON_TYPE = "application/json";
-const SECRET = "sk-live-0123456789";
+const SECRET = "not-a-real-secret-for-tests";
 
 interface Call {
   readonly source: string;

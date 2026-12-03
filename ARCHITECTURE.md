@@ -9,6 +9,7 @@ The `personal` deployment runs as one Cloudflare Worker: a cron tick every minut
 | [docs/contracts.md](docs/contracts.md) | The source, page, action, presentation, store, document, output and composition contracts |
 | [docs/design.md](docs/design.md) | Scheduling and isolation, verdicts, delivery, prompts and models, locale, the reader site, failures, testing |
 | [docs/capabilities.md](docs/capabilities.md) | What is built, what is planned, what is deliberately not built, open questions |
+| [docs/adr/](docs/adr/) | Decisions that depart from the shared engineering guidelines, with the alternatives and their consequences |
 
 ## Vocabulary
 

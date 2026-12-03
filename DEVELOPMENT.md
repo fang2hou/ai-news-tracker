@@ -9,12 +9,18 @@ Install the toolchain and workspace dependencies with mise and pnpm:
 ```bash
 mise install
 pnpm install
+prek install
 ```
+
+`prek install` puts the Git hooks in the clone's shared `.git/hooks`, so every worktree of the clone uses them. Run `pnpm install` in a new worktree before its first commit: the hooks call the tools in `node_modules`. A branch that predates `prek.toml` cannot commit until you merge `main` into it; `PREK_ALLOW_NO_CONFIG=1 git commit` skips the hooks for that one commit.
 
 | Tool | Purpose | Pinned in |
 | --- | --- | --- |
 | Node 26 | Runtime; TypeScript runs on it directly, with no build step | `mise.toml`, `package.json` `engines` |
 | pnpm 12 | Package manager and workspace | `mise.toml`, `package.json` `packageManager` |
+| prek | Git hooks (`prek.toml`) | `mise.toml` |
+| Cocogitto | Conventional Commits validation (`cog`, `cog.toml`) | `mise.toml` |
+| gitleaks | Secret scan | `mise.toml` |
 | TypeScript | Typecheck (`tsc`, no emit) | `pnpm-workspace.yaml` `catalog` |
 | oxlint | Type-aware lint and import boundaries | `pnpm-workspace.yaml` `catalog` |
 | oxlint-tsgolint | The type-aware backend oxlint runs | root `package.json` (pinned directly, not through the catalog) |
@@ -27,12 +33,14 @@ Never use eslint, prettier or biome. Pin third-party versions once under `catalo
 
 | Command | Does |
 | --- | --- |
-| `mise run check` | Run format check, type-aware lint, import boundary fixtures and typecheck (including the Worker module against the official Workers types). CI runs this first. |
+| `mise run check` | Run format check, type-aware lint, import boundary fixtures, typecheck (including the Worker module against the official Workers types) and the secret scan. |
 | `mise run test` | Run all tests offline. |
 | `mise run test deployments/personal` | Run tests for one package. |
+| `mise run test-changed` | Run the tests of the packages changed against `HEAD` (staged, unstaged and untracked files) and of every package that depends on them. A changed file outside `packages/`, `platforms/` and `deployments/` runs every test, except Markdown. |
+| `mise run secrets <from>..<to>` | Scan the commits in a range for secrets. Without a range, `secrets` scans a copy of the files Git tracks or would track, so ignored local files such as `.dev.vars` never fail it. |
 | `mise run fix` | Apply lint fixes and format. |
 | `mise run serve` | Serve the personal deployment's reader site locally and offline (see [Running the site locally](#running-the-site-locally)). |
-| `mise run format-check`, `lint`, `boundaries`, `typecheck` | Run each step of `check` individually. |
+| `mise run format-check`, `lint`, `boundaries`, `typecheck`, `secrets` | Run each step of `check` individually. |
 
 `mise tasks` lists every task.
 
@@ -41,8 +49,8 @@ Never use eslint, prettier or biome. Pin third-party versions once under `catalo
 1. Branch from `main`.
 2. Make the smallest complete change. Keep each source's changes inside its own package.
 3. Run tests for the packages you changed, for example `mise run test packages/source-hn`.
-4. Run `mise run check` and `mise run test`. Both must pass.
-5. Commit with a Conventional Commits message in English.
+4. Commit with a Conventional Commits message in English. The hooks run `mise run check`, `mise run test-changed` and `cog verify` on the commit, and `mise run test` and a secret scan of the pushed commits before a push (see [Validation](#validation)). Never skip them with `--no-verify`.
+5. Push.
 6. Open a pull request, get an independent review and merge it as described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Layout
@@ -52,7 +60,7 @@ Never use eslint, prettier or biome. Pin third-party versions once under `catalo
 | `packages/` | The shared code: `kernel`, `editorial`, `engine`, `llm`, `locale`, `ui`, `site`, and one package per source (`source-<id>`) and per output (`output-<id>`). |
 | `platforms/` | Infrastructure adapters: `memory` (in-process, for tests and local runs) and `cloudflare`. |
 | `deployments/` | Composition files: `personal`, the Cloudflare deployment. |
-| `tooling/` | The scripts behind `mise run boundaries` and `mise run test`, and the boundary fixtures. |
+| `tooling/` | The scripts behind `mise run boundaries`, `mise run secrets`, `mise run test` and `mise run test-changed`, and the boundary fixtures. |
 
 The dependency rule in [ARCHITECTURE.md](ARCHITECTURE.md#dependency-rule) defines which packages may import each other, and lint enforces it.
 
@@ -93,8 +101,19 @@ A source package also includes the files listed in [AGENTS.md](AGENTS.md#project
 
 ## Validation
 
-`mise run check` and `mise run test` are the validation entry points. CI (`.github/workflows/ci.yml`) runs both commands on every pull request and push to `main`, then bundles the Worker via `wrangler deploy --dry-run` without Cloudflare credentials.
+`mise run check` and `mise run test` are the validation entry points, and `test` does not depend on `check`: the pre-commit hook and CI's `Verify` run both, and a failed check does not stop the tests ([ADR-0004](docs/adr/0004-quality-gates.md)).
+
+| Gate | Runs |
+| --- | --- |
+| pre-commit hook | `mise run check`, then `mise run test-changed`. |
+| commit-msg hook | `cog verify --ignore-merge-commits` on the message. Merge commits pass, since branches are updated by merging `main`. |
+| pre-push hook | `mise run test`, and `mise run secrets` over the commits being pushed (for the first ref only, when one push updates several). |
+| CI `Verify` (`.github/workflows/ci.yml`) | `mise run check`, `mise run test` and `wrangler deploy --dry-run` without Cloudflare credentials, on every pull request and push to `main`. |
+| CI `Validate commit history` (`.github/workflows/ci.yml`) | `cog check` over the full history, merge commits ignored (`cog.toml`), and `mise run secrets` over the pull request's commits (or the pushed commits on `main`). |
+| CI `Validate PR title` (`.github/workflows/pr-title.yml`) | `cog verify` on the pull request title, which becomes the squashed commit on `main`. It runs outside the checkout, where `cog verify` needs no Git identity. |
+
+`.github/actions/verify` holds the steps of `Verify`, which the deploy workflow runs again before it deploys.
 
 ## Deployment
 
-Merging to `main` deploys the `personal` deployment to Cloudflare through GitHub Actions. A manual run of the workflow takes a `mode`: `deploy` (the default) deploys again, and only on `main`; `preview` uploads a version from the chosen branch without deploying it. See [deployments/personal/README.md](deployments/personal/README.md) for the runbook, secrets and rollback steps. Every step there that changes the Cloudflare account or repository settings requires the owner's confirmation.
+Merging to `main` deploys the `personal` deployment to Cloudflare through GitHub Actions (`.github/workflows/deploy.yml`). A manual run of that workflow takes a `mode`: `deploy` (the default) deploys again, and only on `main`; `preview` uploads a version from the chosen branch without deploying it. See [deployments/personal/README.md](deployments/personal/README.md) for the runbook, secrets and rollback steps. Every step there that changes the Cloudflare account or repository settings requires the owner's confirmation.

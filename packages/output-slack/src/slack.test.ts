@@ -13,7 +13,7 @@ import { slack } from "./slack.ts";
 import type { SlackTransport } from "./slack.ts";
 import { incomingWebhook } from "./webhook.ts";
 
-const TOKEN = "s3cr3tT0KENabcdefghijklmn";
+const TOKEN = "not-a-real-token-for-tests";
 const WEBHOOK = `https://hooks.slack.com/services/T0001/B0002/${TOKEN}`;
 
 type Answer = CannedResponse | AppError | ((call: FetchCall) => Response);
@@ -216,6 +216,6 @@ test("the container is one switch: off, the same message goes out without the fr
   );
   assert.deepEqual(
     flat?.blocks.map((block) => block.type),
-    ["rich_text", "context", "rich_text", "actions"],
+    ["header", "context", "rich_text", "divider", "actions"],
   );
 });

@@ -1,0 +1,17 @@
+name: Require the head of main
+description: Fail when main has moved past the commit this run builds.
+
+runs:
+  using: composite
+  steps:
+    - name: Compare with the head of main
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        COMMIT: ${{ github.sha }}
+      run: |
+        head=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+        if [[ "$head" != "$COMMIT" ]]; then
+          echo "::error::Not deploying ${COMMIT}: main is now at ${head}. Run the workflow for the newest main instead."
+          exit 1
+        fi
