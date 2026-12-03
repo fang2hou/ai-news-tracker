@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { READER_PROFILE } from "@tracker/editorial";
+import { READER_PROFILE, insightInstructions } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry, LocaleId, SourceState } from "@tracker/engine";
 import { manualClock, memoryBlobs, memorySourceState } from "@tracker/engine/memory";
@@ -43,7 +43,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "070e077cc951e06de35792b9e6bb0bb9c3122ee3237723c5eabf208a22e76c20";
+const GOLDEN_DEEP_HASH = "fc7e5976a2bcb8572055a18fa8ef2af974f7780257c87d4e19137cd51ee433ff";
 const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -546,6 +546,11 @@ test("a reading keeps every point the model gives, and the schema refuses only a
 
 test("golden: the reading prompt's and the title screen's hashes", async () => {
   const config = parseConfig({});
+  assert.ok(
+    deepSystem(config.profile, testLocale("en")).includes(
+      insightInstructions(PROSE_LIMITS.implication),
+    ),
+  );
   assert.equal(
     await promptHash(deepSystem(config.profile, testLocale("en")), deepSchema),
     GOLDEN_DEEP_HASH,

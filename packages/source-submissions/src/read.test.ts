@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { RUBRIC_INSTRUCTIONS } from "@tracker/editorial";
+import { RUBRIC_INSTRUCTIONS, insightInstructions } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry } from "@tracker/engine";
 import { memoryBlobs } from "@tracker/engine/memory";
@@ -21,7 +21,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "bd260ebdc1c405485a1682323861f9ed16005dd6218f6b825ad00c4347a1dd9b";
+const GOLDEN_DEEP_HASH = "bb98dbead50d4a4b4a65cfea0d45919c079c2f0077755a3164e3ea3e3ebf474a";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";
@@ -311,6 +311,7 @@ test("model errors pass through for the engine to retry", async () => {
 test("golden: the reading prompt's hash", async () => {
   const system = deepSystem(config.profile, testLocale("en"));
   for (const line of RUBRIC_INSTRUCTIONS) assert.ok(system.includes(line));
+  assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication)));
   assert.equal(await promptHash(system, deepSchema), GOLDEN_DEEP_HASH);
 });
 

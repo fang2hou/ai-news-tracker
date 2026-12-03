@@ -87,7 +87,7 @@ The `mcp` action is a Model Context Protocol endpoint at `/s/submissions/mcp`, m
 3. **One `deep` call** writes:
    - the headline (null when the title is already in the deployment's language);
    - the summary;
-   - up to six points with optional implications;
+   - up to six points, each with an optional implication: the AI's own inference from the point, under the definition Hacker News shares (`insightInstructions` from `@tracker/editorial`);
    - the rubric, each of `fit`, `impact`, `substance` and `evidence` with a score from 0 to 3 and one short sentence in the deployment's language saying why.
 
    The schema caps every length. Each prose field has a length the prompt asks for (`PROSE_LIMITS` in `src/prompt.ts`); the schema allows twice that, because a provider that decodes against the schema closes a string at its `maxLength` mid-word. Lengths are counted in code points, as zod counts them. Cleaning then holds the field to its length by dropping whole trailing sentences, never splitting a code span, so a field that runs long never ends mid-clause. When even the first sentence is too long, a complete one is kept whole, and a fragment with no end of its own (one a length bound cut off) is cut at its last space or clause mark and ends with `…`. The prompt is the predecessor's submission gate and its deep analysis of a submission, in one call, with the shared rubric and reader profile from `@tracker/editorial`.
