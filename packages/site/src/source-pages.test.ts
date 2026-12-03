@@ -21,7 +21,7 @@ import { createSite } from "./site.ts";
 import type { SiteOptions } from "./site.ts";
 
 const ORIGIN = "https://news.example.org";
-const SECRET = "sk-live-0123456789";
+const SECRET = "not-a-real-secret-for-tests";
 
 function source(
   id: string,
