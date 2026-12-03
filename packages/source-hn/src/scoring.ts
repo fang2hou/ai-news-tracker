@@ -134,6 +134,21 @@ export function heatOf(features: Features, scoring: Scoring, weight: number): nu
   return Math.max(0, Math.min(100, weighted * 100 * weight));
 }
 
+/** The lowest heat at `level`. */
+export function levelFloor(level: HeatLevel, levels: Scoring["heatLevels"]): number {
+  if (level === "H3") return levels.h3;
+  if (level === "H2") return levels.h2;
+  return levels.h1;
+}
+
+/**
+ * The heat a sample needs to count towards the burst gate's run: the gate's own heat, and a
+ * heat level besides.
+ */
+export function burstFloor(scoring: Pick<Scoring, "heatLevels" | "gates">): number {
+  return Math.max(scoring.heatLevels.h1, scoring.gates.burst.heat);
+}
+
 export function heatLevel(heat: number, levels: Scoring["heatLevels"]): HeatLevel | null {
   if (heat >= levels.h3) return "H3";
   if (heat >= levels.h2) return "H2";

@@ -229,6 +229,28 @@ test("a row shows the pulse as a line with its latest value, else the figure, el
   assert.match(rows[2] ?? "", /<p class="row-summary">First of plain\.<\/p>/u);
 });
 
+test("a row's line is ruled at its own source's pulse threshold, and only where the source gives one", async () => {
+  const store = memoryStore();
+  await seed(store, { key: "cross", source: "beta", listedAt: tokyo(2, 9), pulse: [40, 70, 50] });
+  await seed(store, { key: "under", source: "beta", listedAt: tokyo(2, 8), pulse: [10, 30] });
+  await seed(store, { key: "plain", source: "alpha", listedAt: tokyo(2, 7), pulse: [40, 70, 50] });
+  const sources = [
+    source("alpha", "Releases"),
+    { ...source("beta", "Community"), pulseThreshold: 60 },
+  ];
+  const { body } = await get(site(store, { sources }), "/");
+  const rows = body.split('<li class="row">').slice(1);
+  assert.equal(rows.length, 3);
+  // On the series' own range, 40 to 70: y = 2 + (1 - 20 / 30) * 28.
+  assert.match(rows[0] ?? "", /<line class="spark-threshold" [^>]*y1="11.3"/u);
+  assert.match(rows[0] ?? "", /<svg class="spark-over"/u);
+  assert.match(rows[0] ?? "", /class="spark-end spark-under"/u);
+  assert.doesNotMatch(rows[1] ?? "", /spark-threshold/u, "60 is off this line's own range");
+  assert.match(rows[1] ?? "", /<g class="spark-under">/u);
+  assert.doesNotMatch(rows[2] ?? "", /spark-threshold|spark-under/u);
+  assert.match(rows[0] ?? "", /aria-label="Momentum rising from 40 to 50"/u);
+});
+
 test("a row's origin shows its icon over the generic tile, or the tile alone", async () => {
   const store = memoryStore();
   await seed(store, {

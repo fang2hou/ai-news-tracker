@@ -494,6 +494,107 @@ test("the header and the filters show their backdrop once the page scrolls them"
   assert.ok(!page.root.classes.has("scrolled"));
 });
 
+const at = (box: Partial<Record<"top" | "bottom" | "height" | "left" | "right", number>>) =>
+  box as Box;
+
+// The header's first row at 1270 px: the brand ends at 229 and the navigation starts at 995. The
+// filters' links span 857 to 1235 in a bar whose top is wherever it sticks or rests.
+function mergeable(
+  document: FakeElement,
+  parts: Record<string, FakeElement>,
+  nav = 995,
+): Record<string, FakeElement> {
+  const header = parts["header"] ?? assert.fail();
+  const bar = parts["bar"] ?? assert.fail();
+  const brand = new FakeElement();
+  brand.box = at({ right: 229 });
+  const navigation = new FakeElement();
+  navigation.box = at({ left: nav });
+  document.found.set(".brand", brand);
+  document.found.set(".site-nav", navigation);
+  bar.box = at({ top: 68, bottom: 120, height: 52, left: 0 });
+  const list = Object.assign(new FakeElement(), { offsetLeft: 857, offsetTop: 8 });
+  list.box = at({ left: 857, top: 76 });
+  const first = new FakeElement();
+  first.box = at({ left: 857, top: 76, bottom: 112 });
+  const last = new FakeElement();
+  last.box = at({ right: 1235, top: 76, bottom: 112 });
+  Object.assign(list, { firstElementChild: first, lastElementChild: last });
+  bar.found.set("ul", list);
+  header.box = at({ top: 0, bottom: 68, height: 68 });
+  return { brand, navigation, list };
+}
+
+test("stuck filters merge into the header's first row where it has room, and leave it a little past the edge", () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      mergeable(document, parts);
+    },
+  });
+  const bar = parts["bar"] ?? assert.fail();
+  const stream = parts["stream"] ?? assert.fail();
+  assert.equal(bar.styles.get("--merge-x"), "-264px", "to end 24 px before the navigation");
+  assert.equal(bar.styles.get("--merge-y"), "-60px", "to centre on the header's row");
+  assert.ok(!bar.classes.has("merged"));
+  assert.ok(!page.root.classes.has("chrome-ready"), "nothing animates before the page scrolls");
+  const restAt = (rest: number) => {
+    stream.box = { top: rest + 14, bottom: rest + 2414, height: 2400 };
+    page.dispatch("scroll");
+    return [bar.classes.has("stuck"), bar.classes.has("merged")];
+  };
+  assert.deepEqual(restAt(68), [false, false], "resting exactly under the header");
+  assert.ok(page.root.classes.has("chrome-ready"));
+  assert.deepEqual(restAt(67), [true, true]);
+  assert.deepEqual(restAt(76), [false, true], "held while it is back by less than the margin");
+  assert.deepEqual(restAt(79), [false, true]);
+  assert.deepEqual(restAt(81), [false, false]);
+  assert.deepEqual(restAt(72), [false, false], "and not merged again until it sticks");
+});
+
+test("filters without room in the header's first row stay stuck under it", () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      mergeable(document, parts, 600);
+    },
+  });
+  const bar = parts["bar"] ?? assert.fail();
+  const stream = parts["stream"] ?? assert.fail();
+  stream.box = { top: -18, bottom: 2382, height: 2400 };
+  page.dispatch("scroll");
+  assert.ok(bar.classes.has("stuck"));
+  assert.ok(!bar.classes.has("merged"));
+  assert.equal(bar.styles.get("--merge-x"), undefined);
+});
+
+test("a filter chosen from the header's row lands the list right under the header and stays there", async () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    answer: html(),
+    parsed: nextPage(),
+    reduce: true,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      mergeable(document, parts);
+    },
+  });
+  page.view.scrollY = 2000;
+  const stream = parts["stream"] ?? assert.fail();
+  stream.box = { top: -1400, bottom: 1000, height: 2400 };
+  page.dispatch("scroll");
+  assert.ok(parts["bar"]?.classes.has("merged"));
+  page.dispatchDocument("click", click(parts["hn"] ?? assert.fail()));
+  await settled();
+  assert.deepEqual(page.view.scrolledTo, [2000 + (-1400 - 14) - (68 - 52)]);
+  assert.ok(parts["bar"]?.classes.has("merged"));
+});
+
 function listing(document: FakeElement): FakeElement {
   const title = new FakeElement();
   title.box = { top: 300, bottom: 330, height: 30 };

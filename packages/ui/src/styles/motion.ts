@@ -4,16 +4,20 @@
 //
 // Pages change through the browser's cross-document view transition: the header stays above
 // everything, the body fades out and the new one rises in. Elements present on both sides of a
-// transition stay put. A page reached through a transition is marked `revealed` by the script
-// before its first paint, so its own entrance, its signal bars and its sparklines do not play a
-// second time.
+// transition stay put. Nothing is named at rest: a named element is a backdrop root and a
+// stacking context, which would keep the header and the filters from blurring what is behind
+// them, and a filter named for a page change would leave its dark group frozen in place. A page
+// change names the page's parts only while it runs, and the filters merged into the header as one
+// layer that fades above it. A page reached through a transition is marked `revealed` by the
+// script before its first paint, so its own entrance, its signal bars and its sparklines do not
+// play a second time.
 //
 // A timeline filter switches in place, in a same-document transition the script marks with
 // `vt-filter`: only the chosen filter's dark background, the filter labels and the list take
-// part. The background slides sideways on a light spring, drawn by its transition group so its
-// height and corners never scale, under the labels, which stay where they are. The list
-// cross-fades where the new one lands, without moving or stretching, clipped by the script to
-// the part of the screen the sticky bars leave visible.
+// part, and only then are they named. The background slides sideways on a light spring, drawn by
+// its transition group so its height and corners never scale, under the labels, which stay where
+// they are. The list cross-fades where the new one lands, without moving or stretching, clipped
+// by the script to the part of the screen the sticky bars leave visible.
 //
 // A title followed between a list and its entry is named `entry-title` on both pages by the
 // script, and glides and scales from one place to the other above the page but under the
@@ -68,28 +72,34 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .pill-copy:active { transform: scale(0.98); }
 
   .stream-body { transition: opacity 160ms ease-out; }
+  :root.chrome-ready .filters { transition: z-index 0s 280ms; }
+  :root.chrome-ready .filters.merged { transition-delay: 0s; }
+  :root.chrome-ready .filters::before { transition: opacity 200ms ease-out; }
+  :root.chrome-ready .filters ul { transition: transform 280ms cubic-bezier(0.2, 0, 0, 1); }
   :root.revealed :is(.row, .hero-kicker) .signal i, :root.revealed :is(.spark-line, .spark-end) { animation: none; }
   :root.revealed .spark-wait .spark-line { stroke-dashoffset: 0; clip-path: none; }
   :root.revealed .spark-wait .spark-end { opacity: 1; }
 
   @view-transition { navigation: auto; }
-  .site-header { view-transition-name: site-header; }
-  main { view-transition-name: page-main; }
-  .hero { view-transition-name: hero; }
-  .board { view-transition-name: board; }
-  .stream-body { view-transition-name: stream-body; }
-  .filter[aria-current="page"] { view-transition-name: filter-current; }
-  .filters li:nth-child(1) .filter-label { view-transition-name: filter-label-1; } .filters li:nth-child(2) .filter-label { view-transition-name: filter-label-2; } .filters li:nth-child(3) .filter-label { view-transition-name: filter-label-3; } .filters li:nth-child(4) .filter-label { view-transition-name: filter-label-4; } .filters li:nth-child(5) .filter-label { view-transition-name: filter-label-5; } .filters li:nth-child(6) .filter-label { view-transition-name: filter-label-6; } .filters li:nth-child(7) .filter-label { view-transition-name: filter-label-7; } .filters li:nth-child(8) .filter-label { view-transition-name: filter-label-8; }
-  .vt-entry-title { view-transition-name: entry-title; width: fit-content; max-width: 100%; }
+  :root:active-view-transition:not(.vt-filter) .site-header { view-transition-name: site-header; }
+  :root:active-view-transition:not(.vt-filter) main { view-transition-name: page-main; }
+  :root:active-view-transition:not(.vt-filter) .hero { view-transition-name: hero; }
+  :root:active-view-transition:not(.vt-filter) .board { view-transition-name: board; }
+  :root:active-view-transition .stream-body { view-transition-name: stream-body; }
+  :root:active-view-transition:not(.vt-filter) .filters.merged { view-transition-name: filter-bar; }
+  :root:active-view-transition:not(.vt-filter) :is(.site-header, .brand)::before { background: var(--paper); }
+  :root.vt-filter .filter[aria-current="page"] { view-transition-name: filter-current; }
+  :root.vt-filter .filters li:nth-child(1) .filter-label { view-transition-name: filter-label-1; } :root.vt-filter .filters li:nth-child(2) .filter-label { view-transition-name: filter-label-2; } :root.vt-filter .filters li:nth-child(3) .filter-label { view-transition-name: filter-label-3; } :root.vt-filter .filters li:nth-child(4) .filter-label { view-transition-name: filter-label-4; } :root.vt-filter .filters li:nth-child(5) .filter-label { view-transition-name: filter-label-5; } :root.vt-filter .filters li:nth-child(6) .filter-label { view-transition-name: filter-label-6; } :root.vt-filter .filters li:nth-child(7) .filter-label { view-transition-name: filter-label-7; } :root.vt-filter .filters li:nth-child(8) .filter-label { view-transition-name: filter-label-8; }
+  :root:active-view-transition .vt-entry-title { view-transition-name: entry-title; width: fit-content; max-width: 100%; }
   .vt-entry-title .row-link::after { display: none; }
   @media (max-width: 720px) {
-    .site-header { view-transition-name: none; }
-    .brand { view-transition-name: site-brand; }
-    .site-nav { view-transition-name: site-nav; }
+    :root:active-view-transition:not(.vt-filter) .site-header { view-transition-name: none; }
+    :root:active-view-transition:not(.vt-filter) .brand { view-transition-name: site-brand; }
+    :root:active-view-transition:not(.vt-filter) .site-nav { view-transition-name: site-nav; }
   }
-  :root.vt-filter :is(main, .hero, .board, .site-header, .brand, .site-nav) { view-transition-name: none; }
   ::view-transition-group(*) { animation-duration: 180ms; animation-timing-function: ease-out; }
   ::view-transition-group(site-header), ::view-transition-group(site-brand), ::view-transition-group(site-nav) { z-index: 10; }
+  ::view-transition-group(filter-bar) { z-index: 11; }
   ::view-transition-new(page-main), ::view-transition-new(hero):only-child, ::view-transition-new(board):only-child, ::view-transition-new(stream-body):only-child { animation-name: rise; }
   ::view-transition-group(stream-body) { animation-name: none; clip-path: inset(var(--vt-clip, -100vh -100vw)); }
   ::view-transition-old(stream-body), ::view-transition-new(stream-body) { width: 100%; height: auto; }

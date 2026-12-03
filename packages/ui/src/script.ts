@@ -9,8 +9,13 @@
 // - On a narrow screen, the reasons on an entry page start closed. The script closes them as
 //   the parser inserts them, before they are first drawn; on a wide screen they stay open and
 //   their heading is not a control.
-// - Once the page scrolls, the sticky header shows its backdrop, and the timeline filters show
-//   theirs once they leave their place and stick under it.
+// - Once the page scrolls, the sticky header shows its hairline, and the timeline filters show
+//   theirs once they leave their place and stick under it. Where the header's first row has room
+//   for the filters beside the brand and the navigation, sticking merges them into that row and
+//   leaving their place again puts them back, a little past the edge so a reader resting on it
+//   does not flip them. The room is measured when the page starts, resizes or loads a font,
+//   never while it scrolls, and the move is animated only once the page has scrolled, so a page
+//   restored down the list shows them in place at once.
 // - Choosing a timeline filter fetches its page and swaps only the list, in a same-document
 //   view transition, so the hero, the panel and the scroll position stay; a reader who was down
 //   the list lands at its top. Any surprise in the answer loads the page normally instead. A
@@ -106,6 +111,7 @@ export const script = `(() => {
   addEventListener("pagereveal", (event) => {
     const transition = event.viewTransition;
     if (transition) root.classList.add("revealed");
+    if (document.readyState !== "loading") remeasure();
     const id = handoff();
     if (!transition || id === null || still.matches) return;
     const here = entryOf(location.href);
@@ -119,10 +125,48 @@ export const script = `(() => {
   };
   const restingTop = (bar) =>
     bar.parentElement.getBoundingClientRect().top + (parseFloat(getComputedStyle(bar).marginTop) || 0);
+  const MERGE_GAP = 24;
+  const MERGE_HOLD = 12;
+  let room = false;
+  const measure = () => {
+    const bar = document.querySelector(".filters");
+    const list = bar && bar.querySelector("ul");
+    const header = document.querySelector(".site-header");
+    const brand = document.querySelector(".brand");
+    const first = list && list.firstElementChild;
+    const last = list && list.lastElementChild;
+    room = false;
+    if (!first || !last || !header || !brand) return;
+    const head = header.getBoundingClientRect();
+    const nav = narrow.matches ? null : document.querySelector(".site-nav");
+    const wrap = header.querySelector(".wrap") || header;
+    const end = nav ? nav.getBoundingClientRect().left - MERGE_GAP : wrap.getBoundingClientRect().right;
+    const start = first.getBoundingClientRect();
+    const finish = last.getBoundingClientRect();
+    if (end - (finish.right - start.left) < brand.getBoundingClientRect().right + MERGE_GAP) return;
+    // Where the list sits now, less where its layout puts it: the move it is making, if any.
+    const box = bar.getBoundingClientRect();
+    const own = list.getBoundingClientRect();
+    const dx = own.left - box.left - list.offsetLeft;
+    const dy = own.top - box.top - list.offsetTop;
+    const x = end - (finish.right - dx);
+    const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - dy - box.top);
+    bar.style.setProperty("--merge-x", Math.round(x) + "px");
+    bar.style.setProperty("--merge-y", Math.round(y) + "px");
+    room = true;
+  };
   const chrome = () => {
     root.classList.toggle("scrolled", scrollY > 8);
     const bar = document.querySelector(".filters");
-    if (bar && bar.parentElement) bar.classList.toggle("stuck", restingTop(bar) < headerBottom() - 0.5);
+    if (!bar || !bar.parentElement) return;
+    const top = headerBottom();
+    const rest = restingTop(bar);
+    bar.classList.toggle("stuck", rest < top - 0.5);
+    bar.classList.toggle("merged", room && rest < (bar.classList.contains("merged") ? top + MERGE_HOLD : top - 0.5));
+  };
+  const remeasure = () => {
+    measure();
+    chrome();
   };
   let framed = false;
   addEventListener("scroll", () => {
@@ -131,8 +175,11 @@ export const script = `(() => {
     requestAnimationFrame(() => {
       framed = false;
       chrome();
+      requestAnimationFrame(() => root.classList.add("chrome-ready"));
     });
   }, { passive: true });
+  addEventListener("resize", remeasure, { passive: true });
+  if (document.fonts && typeof document.fonts.addEventListener === "function") document.fonts.addEventListener("loadingdone", remeasure);
 
   let request = 0;
   let loading = null;
@@ -173,12 +220,14 @@ export const script = `(() => {
     const stream = bar.parentElement;
     const top = headerBottom();
     const rest = restingTop(bar);
-    if (rest < top) scrollTo(0, scrollY + rest - top);
+    const merged = bar.classList.contains("merged");
+    const target = merged ? top - bar.getBoundingClientRect().height : top;
+    if (rest < target) scrollTo(0, scrollY + rest - target);
     chrome();
     const body = stream.querySelector(".stream-body");
     if (!body || !root.classList.contains("vt-filter")) return;
     const box = body.getBoundingClientRect();
-    const visibleTop = bar.classList.contains("stuck") ? Math.max(top, bar.getBoundingClientRect().bottom) : top;
+    const visibleTop = bar.classList.contains("stuck") && !merged ? Math.max(top, bar.getBoundingClientRect().bottom) : top;
     const nav = narrow.matches ? document.querySelector(".site-nav") : null;
     const visibleBottom = nav ? nav.getBoundingClientRect().top : innerHeight;
     root.style.setProperty("--vt-clip", Math.max(0, visibleTop - box.top) + "px -100vw " + (box.bottom - visibleBottom) + "px");
@@ -392,7 +441,7 @@ export const script = `(() => {
 
   function start() {
     folding.disconnect();
-    chrome();
+    remeasure();
     scrollIndicator();
     for (const list of document.querySelectorAll("[data-edges]")) edges(list);
     rows();

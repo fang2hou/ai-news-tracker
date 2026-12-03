@@ -3,11 +3,15 @@
 // across on narrow ones, and fades each edge that has more to show while the script runs. A row
 // lights up as one rounded block, a little wider than its content, and its link covers it. The
 // panel's versions, count and rules end on the content's right edge, like the rows below. The
-// filters stick under the header while it scrolls. Their backdrop is always
-// drawn, in the page's own colour so it is unseen at rest, and needs no script; the script adds
-// only the hairline once they are stuck. Between the breakpoints the panel keeps a floor wide
-// enough for a whole tool name, and the hero gives back the same width from its end padding, so
-// its text keeps the width it would have had without the floor. Tool names never wrap, and the
+// filters stick under the header while it scrolls. Their frosted backdrop is always drawn, so it
+// is unseen at rest over the plain page, and needs no script; the script adds the hairline once
+// they are stuck. Where the header's first row has room for them beside the brand and the
+// navigation, the script merges them into it once they stick: the list glides into that row by a
+// transform alone, so nothing it measures moves, and the bar's backdrop fades, leaving only the
+// links to catch the pointer. On a narrow screen the list scrolls across inside the bar. Between
+// the breakpoints the panel keeps a floor wide enough for a whole tool name, and the hero gives
+// back the same width from its end padding, so its text keeps the width it would have had
+// without the floor. Tool names never wrap, and the
 // panel title shares its first row with the count, wrapping only between phrases if ever.
 export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 780fr) minmax(0, 372fr); gap: 3rem; margin-top: 1.25rem; }
 .top-panel { grid-template-columns: minmax(0, 1fr); }
@@ -68,6 +72,10 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
 .filters { position: sticky; top: var(--header-h); z-index: 15; display: flex; justify-content: flex-end; padding: 0.5rem 0; }
 .filters::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(50% - 50vw); right: calc(50% - 50vw); border-bottom: 1px solid transparent; background: rgb(247 245 240 / 0.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); pointer-events: none; }
 .filters.stuck::before { border-bottom-color: var(--line); }
+.filters.merged { z-index: 26; pointer-events: none; }
+.filters.merged::before { opacity: 0; }
+.filters.merged ul { transform: translate(var(--merge-x, 0), var(--merge-y, 0)); }
+.filters.merged a { pointer-events: auto; }
 .filters ul { display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .filter { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 1.125rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: 0.875rem; font-weight: 500; line-height: 1.3125rem; text-decoration: none; white-space: nowrap; }
 .filter:hover { color: var(--ink); }
@@ -96,7 +104,7 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
 .row-origin { min-width: 0; }
 .row-metric { justify-self: end; }
 .row-pulse { display: flex; align-items: center; gap: 0.625rem; }
-.row-pulse svg { width: 6.5rem; height: 2rem; }
+.row-pulse .sparkline > svg { width: 6.5rem; height: 2rem; }
 .pulse-number { display: inline-block; min-width: 3.5rem; font-size: 1.375rem; font-weight: 600; line-height: 2rem; text-align: right; }
 .row-figure { font-size: 1.625rem; font-weight: 600; line-height: 2.25rem; }
 .pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.375rem; }
@@ -133,10 +141,9 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
   .figure-label { font-size: 0.875rem; line-height: 1.125rem; }
   .figure-row time { margin-left: 0.125rem; font-size: 0.6875rem; }
   .stream { margin-top: 2.25rem; }
-  .filters { display: block; margin: -0.25rem calc(-1 * var(--gutter)) 1rem; padding: 0.5rem var(--gutter); border-bottom: 1px solid transparent; background: var(--paper); overflow-x: auto; scrollbar-width: none; }
-  .filters::before { content: none; }
-  .filters.stuck { border-bottom-color: var(--line); }
-  .filters::-webkit-scrollbar { display: none; }
+  .filters { display: block; margin: -0.25rem calc(-1 * var(--gutter)) 1rem; padding: 0; }
+  .filters ul { padding: 0.5rem var(--gutter); overflow-x: auto; scrollbar-width: none; }
+  .filters ul::-webkit-scrollbar { display: none; }
   .day-title { font-size: 1.25rem; line-height: 2rem; }
   .rows { margin-top: 1.25rem; }
   .row { --row-inset: -0.5rem -0.75rem 0.375rem; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tier time" "text text" "origin metric"; padding: 0 0 0.875rem; margin-bottom: 0.875rem; }
@@ -149,7 +156,7 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
   .row-origin .origin-name { font-size: 0.8125rem; }
   .row-metric { grid-area: metric; margin-top: 0.5rem; }
   .row-pulse { gap: 0.625rem; }
-  .row-pulse svg { width: 4.75rem; height: 1.5rem; }
+  .row-pulse .sparkline > svg { width: 4.75rem; height: 1.5rem; }
   .pulse-number { min-width: 1.75rem; font-size: 1rem; line-height: 1.375rem; }
   .row-figure { display: none; }
 }

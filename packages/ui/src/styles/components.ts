@@ -18,10 +18,12 @@ export const components = `.signal { --on: var(--gold-6); --off: var(--line); di
 .origin-name { overflow: hidden; color: var(--ink); font-family: var(--font-latin); font-size: 0.875rem; font-weight: 500; line-height: 1.375rem; text-overflow: ellipsis; white-space: nowrap; }
 
 .sparkline { display: inline-block; vertical-align: middle; line-height: 0; }
-.sparkline svg { display: block; overflow: visible; }
+.sparkline > svg { display: block; overflow: visible; }
 .sparkline-strong { color: var(--gold-6); }
 .sparkline-normal { color: var(--gold-5); }
 .sparkline-quiet { color: var(--soft); }
+.spark-under { color: var(--soft); }
+.spark-threshold { color: var(--soft); opacity: 0.5; }
 .sparkline-empty { color: var(--soft); font-size: 0.8125rem; line-height: 1.5; }
 .spark-end { transform-box: fill-box; transform-origin: center; }
 

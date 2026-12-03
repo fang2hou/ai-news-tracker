@@ -454,8 +454,14 @@ test("the trend page shows each story's line and heat, its counts beside their i
   const [first, second] = found;
   assert.equal(first?.cells["24-hour trend"], "Momentum falling from 40 to 12 12");
   assert.equal(second?.cells["24-hour trend"], "Momentum rising from 40 to 62 62");
-  assert.match(first?.raw ?? "", /class="sparkline sparkline-quiet sparkline-fit"/u);
+  assert.match(first?.raw ?? "", /class="sparkline sparkline-normal sparkline-fit"/u);
   assert.match(second?.raw ?? "", /class="sparkline sparkline-normal sparkline-fit"/u);
+  // Both cross the burst gate's heat, 60 by default: y = 2 + 0.4 * 36 on a 40-high line.
+  for (const row of [first, second]) {
+    assert.match(row?.raw ?? "", /<line\s+class="spark-threshold"[^>]*y1="16.4"/u);
+  }
+  assert.match(first?.raw ?? "", /class="spark-end spark-under"/u, "12 ends below the heat");
+  assert.match(second?.raw ?? "", /class="spark-end"/u, "62 ends above it");
   assert.match(first?.raw ?? "", /<span class="rank">1<\/span>/u);
   const raw = (first?.raw ?? "").replace(/\s+/gu, " ");
   assert.match(raw, /<details class="story" name="trend-story">/u);
@@ -594,7 +600,7 @@ function lines(markup: string): { readonly label: string; readonly points: numbe
       const label = /aria-label="([^"]*)"/u.exec(inner)?.[1] ?? text(inner);
       const points =
         /points="([^"]*)"/u.exec(inner)?.[1]?.split(" ").length ??
-        (inner.includes('class="spark-end"') ? 1 : 0);
+        (/class="spark-end[" ]/u.test(inner) ? 1 : 0);
       return { label: text(label), points };
     },
   );
@@ -666,6 +672,29 @@ test("a story with one point on its line shows a dot, and no list appears when n
   const markup = String((await page.render(ctx, { url: TREND_URL })).html);
   assert.deepEqual(lines(markup), [{ label: "Momentum 55, one reading so far", points: 1 }]);
   assert.ok(!markup.includes("<h2"));
+});
+
+const rule = (raw: string) => /class="spark-threshold"[^>]*y1="([\d.]+)"/u.exec(raw)?.[1];
+
+test("each heat line is ruled at the heat from the configuration that matters to its row", async () => {
+  const custom = trendPage(
+    parseConfig({
+      heatLevels: { h1: 50, h2: 75, h3: 90 },
+      gates: { burst: { heat: 70 } },
+      push: { borderlineMinHeatLevel: "H2" },
+    }),
+  );
+  const { ctx } = await seeded("en");
+  const markup = String((await custom.render(ctx, { url: TREND_URL })).html);
+  const head = markup.indexOf('<h2 id="left-title">');
+  // On the board, the burst gate's heat, the higher of the gate's own and the first level.
+  for (const row of rows(markup.slice(0, head)).filter((one) => one.raw.includes("spark-line"))) {
+    assert.equal(rule(row.raw), "12.8");
+  }
+  // Below it, the heat at which a story on the timeline can still be raised to a notification.
+  const departed = rows(markup.slice(head)).filter((one) => one.raw.includes("spark-line"));
+  assert.ok(departed.length > 0);
+  for (const row of departed) assert.equal(rule(row.raw), "11");
 });
 
 test("a board stored before departed stories had a left time still renders", async () => {

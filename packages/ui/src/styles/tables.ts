@@ -53,7 +53,7 @@ a:has(> .badge) { text-decoration: none; }
 .data-table tbody tr:first-child .rank { color: var(--gold-6); }
 .heat { display: inline-flex; align-items: center; gap: 1rem; }
 .heat .sparkline { min-width: 0; }
-.heat svg { width: 100%; max-width: 9.375rem; height: 2.5rem; }
+.heat .sparkline > svg { width: 100%; max-width: 9.375rem; height: 2.5rem; }
 .heat-value { min-width: 3rem; font-family: var(--font-latin); font-size: 1.375rem; font-weight: 600; line-height: 2rem; }
 .board-left .heat-value { color: var(--muted); }
 .cell-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.375rem; justify-items: center; margin: 0; padding: 0; list-style: none; }
@@ -102,7 +102,7 @@ a:has(> .badge) { text-decoration: none; }
   .rank { font-size: 1.5rem; line-height: 1.75rem; }
   .data-table .heat { display: flex; flex: 1 1 auto; min-width: 0; gap: 0.75rem; }
   .heat .sparkline { flex: 1 1 auto; min-width: 0; }
-  .heat svg { width: 100%; max-width: none; height: 2rem; }
+  .heat .sparkline > svg { width: 100%; max-width: none; height: 2rem; }
   .heat .sparkline-empty { display: flex; align-items: center; min-height: 2rem; line-height: 1.25rem; }
   .heat-value { flex: none; text-align: right; }
   .cell-list { justify-items: center; }

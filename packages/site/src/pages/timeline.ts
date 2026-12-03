@@ -208,7 +208,18 @@ function pulseValue(ctx: PageContext, value: number): Html {
   >`;
 }
 
-function metric(ctx: PageContext, entry: Entry): Html {
+// Each source's pulse threshold, by source id.
+type Thresholds = ReadonlyMap<string, number>;
+
+function thresholdsOf(sources: readonly AnySource[]): Thresholds {
+  return new Map(
+    sources.flatMap((source) =>
+      source.pulseThreshold === undefined ? [] : [[source.id, source.pulseThreshold] as const],
+    ),
+  );
+}
+
+function metric(ctx: PageContext, entry: Entry, thresholds: Thresholds): Html {
   if (entry.pulse !== null) {
     const latest = Math.round(entry.pulse.values.at(-1) ?? 0);
     return html`<span class="row-metric row-pulse"
@@ -219,6 +230,7 @@ function metric(ctx: PageContext, entry: Entry): Html {
         width: 104,
         height: 32,
         tone: latest >= STRONG_PULSE ? "strong" : "normal",
+        threshold: thresholds.get(entry.source),
       })}${pulseValue(ctx, latest)}</span
     >`;
   }
@@ -233,7 +245,7 @@ function titleOf(document: Document | null, entry: Entry): Html | string {
   return document === null ? entry.title : prose(document.headline);
 }
 
-function row(ctx: PageContext, { entry, reading }: Item): Html {
+function row(ctx: PageContext, thresholds: Thresholds, { entry, reading }: Item): Html {
   const document = reading?.document ?? null;
   const at = entry.listedAt ?? 0;
   const href = ctx.sitePath(entryPath(entry.id));
@@ -253,7 +265,7 @@ function row(ctx: PageContext, { entry, reading }: Item): Html {
       }
     </div>
     <span class="row-origin">${originMark(entry.origin)}</span>
-    ${metric(ctx, entry)}
+    ${metric(ctx, entry, thresholds)}
   </li>`;
 }
 
@@ -265,7 +277,7 @@ function dayTitle(ctx: PageContext, day: string, at: number): string {
   return formatDay(ctx.pack.id, at, ctx.timeZone);
 }
 
-function days(ctx: PageContext, items: readonly Item[]): Html[] {
+function days(ctx: PageContext, thresholds: Thresholds, items: readonly Item[]): Html[] {
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const day = calendarDay(item.entry.listedAt ?? 0, ctx.timeZone);
@@ -276,7 +288,7 @@ function days(ctx: PageContext, items: readonly Item[]): Html[] {
       html`<section class="day">
         <h2 class="day-title">${dayTitle(ctx, day, group[0]?.entry.listedAt ?? 0)}</h2>
         <ol class="rows">
-          ${group.map((item) => row(ctx, item))}
+          ${group.map((item) => row(ctx, thresholds, item))}
         </ol>
       </section>`,
   );
@@ -422,7 +434,7 @@ export async function timelinePage(
           ${
             items.length === 0
               ? html`<p class="empty">${label("site.timeline.empty")}</p>`
-              : days(ctx, items)
+              : days(ctx, thresholdsOf(deps.sources), items)
           }
           ${pager}
         </div>

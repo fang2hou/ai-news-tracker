@@ -153,11 +153,14 @@ pulse: Pulse | null;     // how attention moved: display only, never read by a r
 
 // on PollContext.entries
 pulse(key: string, pulse: Pulse): Promise<void>;
+// on Source
+pulseThreshold?: number; // a value on the pulse scale that matters to the source's rule
 ```
 
 - `propose` sets `origin` and `figure`, and `revise` may change them. The schemas bound every field. An icon path is plain segments under `/`, with no scheme, host, dot segment, query or fragment.
 - `pulse` is outside revisions: it starts no new reading and does not change `version` or `updatedAt`. The store's `setEntryPulse` writes `pulse` alone, so it never makes a concurrent compare-and-set or reading claim fail. An unknown key is ignored.
   - A compare-and-set writes the whole row, `pulse` included. A pulse set while an entry is being read therefore reverts to the one the read claimed, until the next pulse.
+- `Source.pulseThreshold` is display only, like the pulse. The timeline draws it on every line of the source's entries as a faint dashed rule, the line grey below it, when it falls within the line's range; a source without one gets the plain line.
 - `Source.title` is the filter label for the source's entries. It is per locale, like a page's `nav`.
 - `explain` turns a stored verdict's reasons and inputs into the rows a reader sees under "why this was selected", in the locale's words: `{ label, value, meter? }`. A value that is a score on a short scale (a release's impact, 0 to 3) also gives `meter: { value, max }`; the site draws it as segments and keeps `value` as its text. The site adds the generic rows itself: tier, notification state and time.
 - A source may fill a panel on a generic page. A panel renders under the rules of a source page and returns `null` when it has nothing to show:

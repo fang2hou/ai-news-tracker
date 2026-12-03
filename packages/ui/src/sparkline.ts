@@ -30,11 +30,18 @@ export interface SparklineProps {
   // Drawn to fill whatever box the page gives it: the line stretches across while its stroke
   // and the end dot keep their size and shape.
   readonly fit?: boolean;
+  // A value that matters for the series, on its own axis. Within the drawn range it is a faint
+  // dashed rule; the line keeps its tone on and above it and turns grey below it, changing colour
+  // exactly where it crosses, and so does the end dot.
+  readonly threshold?: number | undefined;
 }
 
 export type Trend = "rising" | "steady" | "falling";
 
 const INSET = 2;
+// How far the halves of a line split at a threshold reach past the drawing, so neither cuts off
+// the outer edge of a stroke or of the end dot.
+const BLEED = 6;
 
 // A drawing size: whole pixels, room for the dot, and the default when it is not a number.
 const size = (value: number | undefined, fallback: number): number =>
@@ -79,6 +86,54 @@ function bounds(values: readonly number[], scale: SparklineProps["scale"]) {
   return { min: Math.min(...values), max: Math.max(...values) };
 }
 
+function thresholdRule(width: number, at: number, fit: boolean): Html {
+  const level = coordinate(at);
+  return html`<line
+    class="spark-threshold"
+    x1="0"
+    x2="${String(width)}"
+    y1="${level}"
+    y2="${level}"
+    stroke="currentColor"
+    stroke-width="1"
+    stroke-dasharray="2 3"
+    ${fit ? html` vector-effect="non-scaling-stroke"` : nothing}
+  />`;
+}
+
+// Two copies of the line, each in a nested viewport that clips it to one side of the threshold:
+// no element ids, so any number of lines can share a page.
+function splitAt(width: number, height: number, at: number, polyline: Html): Html {
+  const left = String(-BLEED);
+  const wide = String(width + 2 * BLEED);
+  const level = coordinate(at);
+  const above = coordinate(at + BLEED);
+  const below = coordinate(height + BLEED - at);
+  return html`<svg
+      class="spark-over"
+      x="${left}"
+      y="${left}"
+      width="${wide}"
+      height="${above}"
+      viewBox="${left} ${left} ${wide} ${above}"
+      preserveAspectRatio="none"
+      overflow="hidden"
+    >
+      ${polyline}</svg
+    ><svg
+      class="spark-under"
+      x="${left}"
+      y="${level}"
+      width="${wide}"
+      height="${below}"
+      viewBox="${left} ${level} ${wide} ${below}"
+      preserveAspectRatio="none"
+      overflow="hidden"
+    >
+      ${polyline}
+    </svg>`;
+}
+
 /**
  * A small line of a numeric series, drawn as inline SVG on the server with no script. The latest
  * value carries a dot. The SVG is an image whose name is a sentence stating the trend in words,
@@ -104,9 +159,10 @@ export function sparkline(props: SparklineProps): Html {
   };
   const points = values.map((value, index) => `${coordinate(x(index))},${coordinate(y(value))}`);
   const last = values.length - 1;
+  const latest = values[last] ?? 0;
   const fit = props.fit === true;
   const stroke = fit ? html` vector-effect="non-scaling-stroke"` : nothing;
-  const line =
+  const polyline =
     values.length > 1
       ? html`<polyline
           class="spark-line"
@@ -120,19 +176,36 @@ export function sparkline(props: SparklineProps): Html {
           ${stroke}
         />`
       : nothing;
+  const threshold =
+    props.threshold !== undefined && Number.isFinite(props.threshold) ? props.threshold : null;
+  const ruled = threshold !== null && span > 0 && threshold >= min && threshold <= max;
+  const under = threshold !== null && latest < threshold;
+  let line: Html = polyline;
+  if (ruled && values.length > 1) {
+    line = html`${thresholdRule(width, y(threshold), fit)}${splitAt(width, height, y(threshold), polyline)}`;
+  } else if (ruled) {
+    line = thresholdRule(width, y(threshold), fit);
+  } else if (
+    threshold !== null &&
+    values.length > 1 &&
+    values.every((value) => value < threshold)
+  ) {
+    line = html`<g class="spark-under">${polyline}</g>`;
+  }
   const endX = coordinate(x(last));
-  const endY = coordinate(y(values[last] ?? 0));
+  const endY = coordinate(y(latest));
+  const endKind = under ? "spark-end spark-under" : "spark-end";
   // A circle would stretch with the line; a round cap on a stroke of no length stays a dot.
   const end = fit
     ? html`<path
         d="M${endX} ${endY}h0"
-        class="spark-end"
+        class="${endKind}"
         stroke="currentColor"
         stroke-width="8"
         stroke-linecap="round"
         vector-effect="non-scaling-stroke"
       />`
-    : html`<circle cx="${endX}" cy="${endY}" r="4" class="spark-end" fill="currentColor" />`;
+    : html`<circle cx="${endX}" cy="${endY}" r="4" class="${endKind}" fill="currentColor" />`;
   const kind = `sparkline-${props.tone ?? "normal"}${fit ? " sparkline-fit" : ""}`;
   return html`<span class="sparkline ${kind}"
     ><svg
