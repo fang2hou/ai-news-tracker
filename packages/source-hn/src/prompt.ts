@@ -18,6 +18,10 @@ export const PROSE_LIMITS = {
   stance: 200,
 } as const;
 
+// The prompt, the schema and the document all use this one number: a model fills a list
+// towards whatever count it can see.
+export const MAX_POINTS = 5;
+
 const prose = (limit: number) =>
   z
     .string()
@@ -88,7 +92,8 @@ const COMMON = [
 const BRIEFING = [
   "Write a short briefing for a curious reader who has not opened the link and is not a specialist in this subject.",
   `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most: what this is and what is being claimed. Do not restate the title and do not say that it is interesting.`,
-  `points carries the whole reading, at most six points, each one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Spend them on what the piece actually says and on where the discussion lands: the claim being made, the part people found convincing, the part they pushed back on, and anything a commenter knows first-hand that the piece does not.`,
+  `points reports the linked piece and nothing else: at most ${MAX_POINTS} points, each holding one claim, finding or number from the piece in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two findings mean two points. The summary is printed above the points, so no point repeats it.`,
+  "What commenters said goes in discussion and nowhere else, including a commenter's first-hand correction of the piece. When piece is null, there is no piece to report: write the points from the comments, and when url is set, say in summary that the linked page could not be read.",
   "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
   "A point's implication field is what this means for the reader, one plain sentence. Use null whenever the point already says it; most points need none.",
   "Leave out vote counts, karma, rankings, who said it and how many people said it. Describe the balance of opinion in words.",
@@ -98,7 +103,7 @@ const BRIEFING = [
 const DISCUSSION = `Set discussion from the comments: summary is the overall mood and where the discussion lands, in at most ${PROSE_LIMITS.discussion} characters, and stances holds up to four of the strongest positions, each with its side (for, against, or context for first-hand knowledge or a correction that takes no side) and one sentence. Describe the balance in words; never report percentages or vote counts. Use null for discussion when the evidence contains no comments.`;
 
 const REFRESH =
-  "When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. Never mention that a previous version existed.";
+  "When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. What newer comments add goes in discussion, and the points still report only the piece. Never mention that a previous version existed.";
 
 const RUBRIC_LEAD =
   "Score the rubric on the linked piece, using the discussion as further evidence: a commenter's first-hand account or reproduction counts, while the size or heat of the discussion does not.";
@@ -126,7 +131,7 @@ export const deepSchema = z.strictObject({
       }),
     )
     .min(1)
-    .max(8),
+    .max(MAX_POINTS),
   discussion: z
     .strictObject({
       summary: prose(PROSE_LIMITS.discussion),

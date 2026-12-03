@@ -18,13 +18,12 @@ import type { HnConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { stanceLabel } from "./labels.ts";
-import { PROSE_LIMITS, deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
+import { MAX_POINTS, PROSE_LIMITS, deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
 import type { DeepAnswer, Evidence } from "./prompt.ts";
 import { READING, readRow, readingKey, readingRowSchema, storyKey } from "./state.ts";
 import type { ReadingRow } from "./state.ts";
 
 const HOUR_MS = 3_600_000;
-const MAX_POINTS = 6;
 const MAX_STANCES = 4;
 // A comment longer than this adds little the reading needs, and the budget goes further.
 const MAX_COMMENT_CHARS = 1500;

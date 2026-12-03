@@ -23,6 +23,7 @@ import type { HnOptions } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { STANCE_LABELS } from "./labels.ts";
 import {
+  MAX_POINTS,
   PROSE_LIMITS,
   deepSchema,
   deepSystem,
@@ -41,7 +42,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "a714e8f8904aa3ae388f86850a4c791860b9b291dcffb4c3d52b4152cb8ae3e4";
+const GOLDEN_DEEP_HASH = "323a54bfe31e764b2c09a5a97c51d23d8116d1839cde02afb57d0bc4a6330e82";
 const GOLDEN_RELEVANCE_HASH = "8cc2eb77a576c53dbf9e16c78b1e48948ab3ec62925c34a4fa6a052d7f612936";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -534,4 +535,19 @@ test("golden: the reading prompt's and the title screen's hashes", async () => {
   // The title screen depends on neither the locale nor anything a deployment writes but the profile.
   assert.ok(!relevanceSystem(config.profile).includes("Write in the"));
   assert.ok(deepSystem(config.profile, testLocale("ja")).includes("Japanese"));
+});
+
+test("the prompt and the schema ask for the same number of points, and a reading keeps them all", async () => {
+  const config = parseConfig({});
+  assert.ok(deepSystem(config.profile, testLocale("en")).includes(`at most ${MAX_POINTS} points`));
+  const points = Array.from({ length: MAX_POINTS + 1 }, (_, index) => ({
+    text: `Finding ${index + 1} of the piece.`,
+    implication: null,
+  }));
+  assert.equal(deepSchema.safeParse(answer({ points })).success, false);
+  const { outcome } = await read({ answer: answer({ points: points.slice(0, MAX_POINTS) }) });
+  assert.ok(outcome.kind === "document");
+  const [block] = outcome.document.blocks;
+  assert.ok(block?.kind === "points");
+  assert.equal(block.items.length, MAX_POINTS);
 });
