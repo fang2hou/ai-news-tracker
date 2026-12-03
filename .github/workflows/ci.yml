@@ -43,3 +43,9 @@ jobs:
 
       - name: Check every commit message
         run: cog check
+
+      - name: Scan the new commits for secrets
+        env:
+          FROM: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TO: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: mise run secrets "${FROM}..${TO}"

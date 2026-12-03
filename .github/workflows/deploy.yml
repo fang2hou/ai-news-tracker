@@ -132,14 +132,19 @@ jobs:
         run: |
           path=platforms/cloudflare/src/schema.ts
           deployed=""
-          while read -r run sha; do
-            if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" \
-              --jq '.jobs[] | select(.name == "Deploy to Cloudflare" and .conclusion == "success") | .id' | grep -q .; then
-              deployed=$sha
+          for workflow in deploy.yml ci.yml; do
+            while read -r run sha; do
+              if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" \
+                --jq '.jobs[] | select(.name == "Deploy to Cloudflare" and .conclusion == "success") | .id' | grep -q .; then
+                deployed=$sha
+                break
+              fi
+            done < <(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/runs?branch=main&status=success&per_page=50" \
+              --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
+            if [[ -n "$deployed" ]]; then
               break
             fi
-          done < <(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=50" \
-            --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
+          done
           if [[ -z "$deployed" ]]; then
             echo "::error::Not uploading: no successful Deploy to Cloudflare run on main was found."
             exit 1

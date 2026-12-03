@@ -31,4 +31,4 @@ jobs:
         run: |
           cog=$(mise which cog)
           cd "$RUNNER_TEMP"
-          "$cog" verify "$PR_TITLE"
+          "$cog" verify -- "$PR_TITLE"

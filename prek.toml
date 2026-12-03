@@ -39,3 +39,12 @@ language = "system"
 pass_filenames = false
 always_run = true
 stages = ["pre-push"]
+
+[[repos.hooks]]
+id = "secrets-in-commits"
+name = "Scan the commits being pushed for secrets"
+entry = "sh -c 'mise run secrets \"$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF\"'"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-push"]

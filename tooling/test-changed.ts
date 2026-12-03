@@ -11,18 +11,19 @@ interface Manifest {
   readonly devDependencies?: Readonly<Record<string, string>>;
 }
 
-function git(args: readonly string[]): string[] {
-  const child = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+function gitPaths(args: readonly string[]): string[] {
+  const child = spawnSync("git", [...args, "-z"], { cwd: root, encoding: "utf8" });
   if (child.error !== undefined) throw child.error;
   if (child.status !== 0) throw new Error(`git ${args.join(" ")} failed:\n${child.stderr}`);
-  return child.stdout.split("\n").filter((line) => line !== "");
+  return child.stdout.split("\0").filter((path) => path !== "");
 }
 
-function changedFiles(): string[] {
-  const hasHead = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: root });
-  const tracked =
-    hasHead.status === 0 ? ["diff", "--name-only", "--no-renames", "HEAD"] : ["ls-files"];
-  return [...git(tracked), ...git(["ls-files", "--others", "--exclude-standard"])];
+function changedFiles(): Set<string> {
+  return new Set([
+    ...gitPaths(["diff", "--cached", "--name-only", "--no-renames"]),
+    ...gitPaths(["diff", "--name-only", "--no-renames"]),
+    ...gitPaths(["ls-files", "--others", "--exclude-standard"]),
+  ]);
 }
 
 function workspaces(): Map<string, Manifest> {

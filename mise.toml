@@ -25,7 +25,7 @@ run = [
 ]
 
 [tasks.secrets]
-run = "gitleaks dir . --redact --no-banner"
+run = "node tooling/secrets.ts"
 
 [tasks.check]
 depends = ["format-check", "lint", "boundaries", "typecheck", "secrets"]
