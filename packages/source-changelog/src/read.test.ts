@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { insightInstructions } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry, LocaleId } from "@tracker/engine";
 import { manualClock, memoryBlobs } from "@tracker/engine/memory";
@@ -30,7 +31,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "34413e217c33db90ec46437f08ec92a05cfeceb0d7ddbc64d67a1b750848d065";
+const GOLDEN_PROMPT_HASH = "afbba2bae99d613dc84e7beeb1581955bb0de5ff568a07e4c12fa014255e7665";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -294,4 +295,5 @@ test("the prompt hash is pinned", async () => {
     GOLDEN_PROMPT_HASH,
   );
   assert.ok(!systemPrompt(locale).includes("2.1.333"), "the system text holds no release data");
+  assert.ok(systemPrompt(locale).includes(insightInstructions(PROSE_LIMITS.implication)));
 });

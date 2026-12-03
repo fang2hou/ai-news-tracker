@@ -1,3 +1,4 @@
+export { insightInstructions } from "./insight.ts";
 export { READER_PROFILE, profileLines, profileSchema } from "./profile.ts";
 export type { Profile } from "./profile.ts";
 export {

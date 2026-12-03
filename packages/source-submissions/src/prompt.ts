@@ -1,4 +1,9 @@
-import { READER_PROFILE, RUBRIC_INSTRUCTIONS, profileLines } from "@tracker/editorial";
+import {
+  READER_PROFILE,
+  RUBRIC_INSTRUCTIONS,
+  insightInstructions,
+  profileLines,
+} from "@tracker/editorial";
 import type { Profile } from "@tracker/editorial";
 import type { LocaleId, LocalePack } from "@tracker/engine";
 import { z } from "zod";
@@ -35,8 +40,8 @@ const BRIEFING = [
   `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most: what the piece is and what it claims. Do not restate the title and do not say that it is interesting.`,
   `points carries the whole reading, at most six points, each one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Spend them on the claims, findings, techniques and numbers the piece actually gives, and name the specifics it names: tools, models, versions, commands and settings.`,
   "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
-  "A point's implication field is what this means for an engineer using AI coding tools, one plain sentence. Use null whenever the point already says it; most points need none.",
-  "Give no advice the piece does not support, and do not predict what will happen next.",
+  insightInstructions(PROSE_LIMITS.implication),
+  "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
 ];
 
 const RUBRIC_LEAD =

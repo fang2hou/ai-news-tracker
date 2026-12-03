@@ -1,4 +1,10 @@
-import { READER_PROFILE, RELEVANCE, RUBRIC_INSTRUCTIONS, profileLines } from "@tracker/editorial";
+import {
+  READER_PROFILE,
+  RELEVANCE,
+  RUBRIC_INSTRUCTIONS,
+  insightInstructions,
+  profileLines,
+} from "@tracker/editorial";
 import type { Profile } from "@tracker/editorial";
 import type { LocaleId, LocalePack } from "@tracker/engine";
 import { z } from "zod";
@@ -98,11 +104,11 @@ const BRIEFING = [
   "Write a short briefing for a curious reader who has not opened the link and is not a specialist in this subject.",
   `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most: what this is and what is being claimed. Do not restate the title and do not say that it is interesting.`,
   `points reports the linked piece and nothing else: one point for each separate claim, finding or number in the piece that a reader would want to know, in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two different findings mean two points, while the details of one change stay together in one point. The piece sets the count: a short piece gives few points, and no point is added to fill the list, while a long piece keeps every point that is useful on its own, however many that is. Put the most important first. The summary is printed above the points, so no point repeats it.`,
-  "What the Hacker News comments in comments said goes in discussion and nowhere else, including a commenter's first-hand correction of the piece. Replies on the linked page itself, such as a maintainer's answer on an issue or the replies in a thread, are part of the piece, but a reply or quote that brings no finding of its own is not a point. When piece is null, there is no piece to report: write the points from the comments, and when url is set, say in summary that the linked page could not be read.",
+  "What the Hacker News comments in comments said goes in discussion and nowhere else, never in a point's implication, including a commenter's first-hand correction of the piece. Replies on the linked page itself, such as a maintainer's answer on an issue or the replies in a thread, are part of the piece, but a reply or quote that brings no finding of its own is not a point. When piece is null, there is no piece to report: write the points from the comments, and when url is set, say in summary that the linked page could not be read.",
   "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
-  "A point's implication field is what this means for the reader, one plain sentence. Use null whenever the point already says it; most points need none.",
+  insightInstructions(PROSE_LIMITS.implication),
   "Leave out vote counts, karma, rankings, who said it and how many people said it. Describe the balance of opinion in words.",
-  "Give no advice the discussion does not support, and do not predict what will happen next.",
+  "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
 ];
 
 const DISCUSSION = `Set discussion from the comments: summary is the overall mood and where the discussion lands, in at most ${PROSE_LIMITS.discussion} characters, and stances holds up to four of the strongest positions, each with its side (for, against, or context for first-hand knowledge or a correction that takes no side) and one sentence. Describe the balance in words; never report percentages or vote counts. Use null for discussion when the evidence contains no comments.`;
