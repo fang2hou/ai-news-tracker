@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -13,18 +13,30 @@ function run(command: string, args: readonly string[], cwd: string): number {
 }
 
 // A range `<from>..<to>` scans the commits in it, so a secret added and removed again before a
-// push or a merge is still found. An unknown `<from>` (an all-zero or empty ref) scans what no
-// remote has yet.
+// push or a merge is still found. Merge commits are diffed against their first parent, because
+// git log shows no patch for them by default and a conflict resolution can add a secret. An
+// unknown `<from>` (an all-zero or empty ref) scans what no remote has yet.
 function scanCommits(range: string): number {
   const [from = "", to = ""] = range.split("..");
   if (to === "") throw new Error(`Expected <from>..<to>, got "${range}".`);
-  const logOpts = /^0*$/u.test(from) ? `${to} --not --remotes` : `${from}..${to}`;
+  const commits = /^0*$/u.test(from) ? `${to} --not --remotes` : `${from}..${to}`;
+  const logOpts = `--diff-merges=first-parent ${commits}`;
   return run("gitleaks", ["git", ".", ...gitleaks, `--log-opts=${logOpts}`], root);
 }
 
 // gitleaks reads ignored files too, so a local `.dev.vars` or `.env.local` would fail every
 // commit. Scanning a copy of the files Git tracks or would track keeps the scan to what can
-// be committed, with the same command in the hook and in CI.
+// be committed, with the same command in the hook and in CI. Only regular files are copied:
+// Git stores a symlink as its target path, not the content it points to.
+function isRegularFile(path: string): boolean {
+  try {
+    return lstatSync(path).isFile();
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
 function scanTree(): number {
   const listed = spawnSync(
     "git",
@@ -39,7 +51,7 @@ function scanTree(): number {
   const snapshot = mkdtempSync(join(realpathSync(tmpdir()), "tracker-secrets-"));
   try {
     for (const file of listed.stdout.split("\0")) {
-      if (file === "" || !existsSync(join(root, file))) continue;
+      if (file === "" || !isRegularFile(join(root, file))) continue;
       mkdirSync(join(snapshot, dirname(file)), { recursive: true });
       copyFileSync(join(root, file), join(snapshot, file));
     }

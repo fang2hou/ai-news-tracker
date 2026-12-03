@@ -131,20 +131,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           path=platforms/cloudflare/src/schema.ts
-          deployed=""
-          for workflow in deploy.yml ci.yml; do
+          api() {
+            gh api "repos/${GITHUB_REPOSITORY}/$1" --jq "$2"
+          }
+          last_deploy() {
+            local runs run sha jobs
+            runs=$(api "actions/workflows/$1/runs?branch=main&status=success&per_page=50" '.workflow_runs[] | "\(.id) \(.head_sha)"') || return 1
             while read -r run sha; do
-              if gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" \
-                --jq '.jobs[] | select(.name == "Deploy to Cloudflare" and .conclusion == "success") | .id' | grep -q .; then
-                deployed=$sha
-                break
+              [[ -n "$run" ]] || continue
+              jobs=$(api "actions/runs/${run}/jobs" '.jobs[] | select(.name == "Deploy to Cloudflare" and .conclusion == "success") | .id') || return 1
+              if [[ -n "$jobs" ]]; then
+                echo "$sha"
+                return 0
               fi
-            done < <(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/runs?branch=main&status=success&per_page=50" \
-              --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
-            if [[ -n "$deployed" ]]; then
-              break
+            done <<< "$runs"
+          }
+          unreadable() {
+            echo "::error::Not uploading: the workflow runs could not be read, so the deployed commit is unknown."
+            exit 1
+          }
+          deployed=$(last_deploy deploy.yml) || unreadable
+          if [[ -z "$deployed" ]]; then
+            runs=$(api "actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1" .total_count) || unreadable
+            if [[ "$runs" == 0 ]]; then
+              deployed=$(last_deploy ci.yml) || unreadable
             fi
-          done
+          fi
           if [[ -z "$deployed" ]]; then
             echo "::error::Not uploading: no successful Deploy to Cloudflare run on main was found."
             exit 1
