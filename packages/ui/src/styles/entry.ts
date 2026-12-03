@@ -26,6 +26,7 @@ export const entry = `.edge-label { position: relative; justify-self: start; dis
 .point-label-strong { background: var(--ink); color: var(--white); }
 .point-text { font-size: 1.1875rem; font-weight: 700; line-height: 2rem; }
 .point-note { margin-top: 0.25rem; color: var(--muted); font-size: 0.9375rem; line-height: 1.625rem; }
+.point-note-label { color: var(--ink); font-weight: 700; }
 .discussion-summary { margin-top: 0.625rem; font-size: 1rem; line-height: 1.875rem; }
 .stances { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 1rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
 .stance { padding: 1.5rem 1.75rem 1.75rem; border-radius: 1.5rem; background: var(--white); }

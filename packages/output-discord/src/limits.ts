@@ -2,7 +2,7 @@ import { AppError } from "@tracker/kernel";
 
 // https://docs.discord.com/developers/resources/message#embed-object-embed-limits, and
 // https://docs.discord.com/developers/components/reference#button for the buttons. Checked
-// 2026-12-02.
+// 2026-12-03.
 export const DISCORD_LIMITS = {
   content: 2000,
   buttonsPerRow: 5,

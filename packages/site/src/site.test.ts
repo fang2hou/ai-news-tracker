@@ -242,7 +242,10 @@ test("the entry page sets code spans as code and keeps backticks out of the titl
     body,
     /<p class="point-text">Run <code>orca calendar update --where 空值<\/code><\/p>/u,
   );
-  assert.match(body, /<p class="point-note">Needs <code>x &amp; y<\/code><\/p>/u);
+  assert.match(
+    body,
+    /<p class="point-note">\s*<span class="point-note-label">AI take: <\/span>Needs <code>x &amp; y<\/code>\s*<\/p>/u,
+  );
   assert.match(body, /<title>TinyGo 0\.45\.0 ships · /u);
   assert.match(body, /<meta property="og:title" content="TinyGo 0\.45\.0 ships"/u);
   assert.match(

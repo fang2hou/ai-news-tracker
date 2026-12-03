@@ -64,7 +64,7 @@ The renderer shows the engine's `outline(document)`, the same rule on every chan
 | Comments | `card.comments` in bold, then the discussion's summary. Its stances are on the entry page |
 | Buttons | 📖 `card.details` (primary) to `message.detailUrl`, 🔗 `card.source` to `document.links.source` (or `entry.url` when that cannot be shown), and 💬 `card.thread` to `document.links.discussion` |
 
-- A message shows at most three points, two beside a discussion, and at most two readings, breaking points first.
+- A message shows every point with its reading. When Slack would refuse the blocks, as when there are more groups than a container holds, points go from the end, each with its reading, until it fits.
 - Each part is its own `rich_text` block, and every part but the last ends on an empty line. Inside a container, blocks sit flush against each other.
 - Without the container, the title leads as Slack's own `header` block when it fits one (plain, no inline code, at most 150 characters), falling back to the bold rich text title otherwise since `header` cannot carry formatting or go past that length. Then the source, its icon and the subtitle as a context line, then the same blocks, then a divider before the buttons when there is a body to separate from them.
 - The top-level `text`, the fallback that notifications and screen readers use, is the headline and the summary.
@@ -91,15 +91,15 @@ Every link in a message comes from a program-owned field.
 
 ## Limits
 
-From Slack's Block Kit reference and the `chat.postMessage` page, checked 2026-12-02:
+From Slack's Block Kit reference and the `chat.postMessage` page, checked 2026-12-03:
 
 | Part | Slack's limit | This message |
 | --- | --- | --- |
-| Blocks per message | 50 | 1 container, or at most 8 blocks without it |
-| Blocks in a container | 10 | at most 6 |
+| Blocks per message | 50 | 1 container, or without it the header, the source line, the summary, one block per group, the comments, a divider and the buttons |
+| Blocks in a container | 10 | the title, the summary, one per group, the comments and the buttons |
 | Container title and subtitle | 150 each | the source's name (100) and the byline |
 | A `header` block's text | 150 | the headline, plain and with no inline code, else the bold rich text title instead (200) |
-| A section or rich text part | 3000 | the summary 600, each point 300, each reading 300, the comments 400 |
+| A section or rich text part | 3000 for a section; none documented for rich text, held to 3000 here | the summary 600, each point 300, each reading 300, the comments 400; a run of points longer than 3000 is split into lists |
 | Context elements | 10 | at most 3 |
 | Button text | 75 | the mark and the locale's label |
 | Button URL | 3000 | addresses up to 2048 |
@@ -107,4 +107,4 @@ From Slack's Block Kit reference and the `chat.postMessage` page, checked 2026-1
 
 Lengths are measured in UTF-16 code units, which is never less than the characters Slack counts. A cut never splits a grapheme, an entity or a code span. It backs off to the last space or clause mark when one lies in the second half of what fits (`clipTokens` from `@tracker/kernel`), and it ends with `…` unless it ends a sentence. Slack rejects an empty text, so an empty part is left out.
 
-No cut drops a part: the outline already takes at most three points and two readings, and each text is cut on its own.
+Each text is cut on its own. The only part ever dropped is a point with its reading, from the end, when the message would break a block count; Slack documents no limit on a message's total length (`msg_blocks_too_long` names none).

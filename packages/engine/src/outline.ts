@@ -1,18 +1,13 @@
 import type { Document } from "./document.ts";
 
-// What a notification card shows of a document, the same on every channel. A card is read on a
-// phone, so it shows the summary, a few points and at most two readings of them; the rest is on
-// the entry page.
-export const OUTLINE_LIMITS = {
-  points: 3,
-  // A discussion takes the room of one point.
-  pointsWithDiscussion: 2,
-  notes: 2,
-} as const;
+// What a notification card shows of a document, the same on every channel: the summary, every
+// point with the model's reading right under it, and what the comments say. What the reader would
+// lose is worth more than a shorter card, so nothing is cut here; an output that cannot fit a
+// card into its platform's limits drops points from the end itself.
 
 export interface OutlinePoint {
   readonly text: string;
-  // The model's reading of this point, when it is one of the ones the card shows.
+  // The model's reading of this point.
   readonly note?: string;
 }
 
@@ -42,20 +37,15 @@ interface Candidate {
   readonly note: string | undefined;
   readonly label: string | undefined;
   readonly mark: string | undefined;
-  readonly strong: boolean;
 }
 
-/**
- * The outline of a card. Points are taken in document order; a point that is blank is skipped.
- * Notes go first to strong points, then in order.
- */
+/** The outline of a card. Points are taken in document order; a point that is blank is skipped. */
 export function outline(document: Document): Outline {
   const discussionBlock = document.blocks.find((block) => block.kind === "discussion");
   const discussion =
     discussionBlock === undefined || discussionBlock.summary.trim() === ""
       ? null
       : discussionBlock.summary;
-  const room = discussion === null ? OUTLINE_LIMITS.points : OUTLINE_LIMITS.pointsWithDiscussion;
 
   const candidates: Candidate[] = [];
   for (const [index, block] of document.blocks.entries()) {
@@ -69,24 +59,15 @@ export function outline(document: Document): Outline {
         note: item.note?.trim() === "" ? undefined : item.note,
         label: item.label,
         mark: item.mark,
-        strong: item.strong === true,
       });
     }
   }
-  const shown = candidates.slice(0, room);
-  const noted = new Set(
-    [...shown.filter((one) => one.strong), ...shown.filter((one) => !one.strong)]
-      .filter((one) => one.note !== undefined)
-      .slice(0, OUTLINE_LIMITS.notes),
-  );
 
   const groups: { key: string; group: OutlineGroup; points: OutlinePoint[] }[] = [];
-  for (const one of shown) {
+  for (const one of candidates) {
     const key = `${one.block}\n${one.label ?? ""}`;
     const point: OutlinePoint =
-      noted.has(one) && one.note !== undefined
-        ? { text: one.text, note: one.note }
-        : { text: one.text };
+      one.note === undefined ? { text: one.text } : { text: one.text, note: one.note };
     const last = groups.at(-1);
     if (last?.key === key) {
       last.points.push(point);
