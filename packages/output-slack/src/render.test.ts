@@ -262,7 +262,7 @@ test("buttons name only what they open, in each locale", () => {
   }
 });
 
-test("without the container, the same parts stand alone and the source is a context line", () => {
+test("without the container, the same parts stand alone, headed by a header and a divider before the buttons", () => {
   const msg = message({ blocks: [changelog], attribution: "Kenta" });
   const flat = render(msg, ja, false);
   const box = frame(render(msg, ja));
@@ -270,7 +270,12 @@ test("without the container, the same parts stand alone and the source is a cont
     flat.blocks.some((block) => block.type === "container"),
     false,
   );
-  assert.deepEqual(flat.blocks[0], box.child_blocks[0]);
+  // The title fits a header (short, no inline code), so the flat message leads with one instead
+  // of the container's bold rich_text title.
+  assert.deepEqual(flat.blocks[0], {
+    type: "header",
+    text: { type: "plain_text", text: "Tool 2.0" },
+  });
   assert.deepEqual(flat.blocks[1], {
     type: "context",
     elements: [
@@ -283,7 +288,47 @@ test("without the container, the same parts stand alone and the source is a cont
       { type: "mrkdwn", text: "Kenta さんが投稿", verbatim: true },
     ],
   });
-  assert.deepEqual(flat.blocks.slice(2), box.child_blocks.slice(1));
+  // The body (summary and groups) is the same as the container's, just with a divider and no
+  // frame around it.
+  assert.deepEqual(flat.blocks.slice(2, -2), box.child_blocks.slice(1, -1));
+  assert.deepEqual(flat.blocks.at(-2), { type: "divider" });
+  assert.deepEqual(flat.blocks.at(-1), box.child_blocks.at(-1));
+});
+
+test("a title with inline code, or one past 150 characters, keeps the bold rich_text title instead of a header", () => {
+  const coded = render(message({ headline: "Use `--flag` now" }), en, false);
+  assert.deepEqual(coded.blocks[0], {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [
+          { type: "text", text: "Use ", style: { bold: true } },
+          { type: "text", text: "--flag", style: { code: true } },
+          { type: "text", text: " now", style: { bold: true } },
+        ],
+      },
+    ],
+  });
+  const long = render(message({ headline: "x".repeat(151) }), en, false);
+  assert.deepEqual(long.blocks[0], {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [{ type: "text", text: "x".repeat(151), style: { bold: true } }],
+      },
+    ],
+  });
+});
+
+test("with no summary and no groups, there is no divider: the source sits right above the buttons", () => {
+  const msg = message({ summary: "", blocks: [] }, { origin: { name: "Tool", iconUrl: null } });
+  const flat = render(msg, en, false);
+  assert.deepEqual(
+    flat.blocks.map((block) => block.type),
+    ["header", "context", "actions"],
+  );
 });
 
 test("document text is shown as written: nothing links, mentions or formats", () => {
