@@ -17,7 +17,7 @@ The options are validated when the source is built. An invalid configuration thr
 | `minImportance` | 3 | The importance a submission needs to be published and sent: the predecessor's `push.submission.gate_min_importance`. |
 | `recentLimit` | 50 | How many submissions are remembered, newest first. |
 | `read` | `{ evidenceChars: 12000, pageBytes: 1048576, pageTimeoutMs: 10000 }` | The page one reading sends at most (the predecessor's gate excerpt), and the bounds of the fetch. |
-| `profile` | Topics: AI engineering, coding agents, model releases, developer tools. Products: Codex, Claude, GLM, Antigravity. | What the readers follow, from `@tracker/editorial`. The prompt includes these lists. |
+| `profile` | Readers: software and machine learning engineers who are passionate about AI and use it in their daily development. Topics: AI engineering, coding agents, model releases, developer tools. Products: Codex, Claude, GLM, Antigravity. | Who the readers are and what they follow, from `@tracker/editorial`. `readers` completes the prompt's opening sentence ("a news site read by …"); the prompt includes the lists. |
 
 ## Actions
 

@@ -35,7 +35,7 @@ The options are validated when the source is built. An invalid configuration thr
 | `refresh` | `{ minNewComments: 20, maxAgeHours: 24, intervalMinutes: 180 }` | When a published story is read again. |
 | `push` | `{ minImportance: 2, borderlineImportance: 3, borderlineMinHeatLevel: "H1" }` | The `decide` thresholds. |
 | `read` | `{ evidenceChars: 36000, maxComments: 16, commentRequests: 60, pageBytes: 1048576, pageTimeoutMs: 10000 }` | The evidence bounds for one reading. |
-| `profile` | Topics: AI engineering, coding agents, model releases, developer tools. Products: Codex, Claude, GLM, Antigravity. | What the readers follow. Both prompts include these lists. |
+| `profile` | Readers: software and machine learning engineers who are passionate about AI and use it in their daily development. Topics: AI engineering, coding agents, model releases, developer tools. Products: Codex, Claude, GLM, Antigravity. | Who the readers are and what they follow. `readers` is a noun phrase that completes the title screen's opening sentence ("You pick stories for …"); both prompts include the lists. A deployment may set any of the three, for example `{ readers: "the engineers who read this site" }`. |
 
 ## Reading Hacker News
 
@@ -217,7 +217,7 @@ A story's facts record how hot it ran when it qualified, and `decide` reads them
    - **The piece.** This is the linked page or, for a text post, its body. The page is read through `ctx.fetch` with `read.pageTimeoutMs` and `read.pageBytes`, and only `text/html`, `application/xhtml+xml`, `text/plain` and `text/markdown` are read. The text of its `<article>` is used, or else its `<main>` or `<body>`, cut to three quarters of `read.evidenceChars`. A page that cannot be read (a blocked or private address, a timeout, an error status, another type, no text) is logged, and the reading goes on from the discussion.
    - **The comments.** The comment tree takes at most `read.commentRequests` item requests, 30 replies to the story, two levels below them, and 800 characters a comment. The reading sends at most `read.maxComments` comments in display order, each at most 1,500 characters, within the remaining budget. On a refresh, the comments the previous reading did not see come first.
    - **The prior reading.** On a refresh, this is the previous reading's summary, points and discussion summary.
-   - **How it ran on Hacker News.** The heat level, points and comments in the entry's facts, as `hackerNews`. The prompt lets H2 or H3 break a tie the content leaves open, settling an essay on how AI changes engineering work that is grounded but not clearly fresh at `impact` 2 rather than 1 (scope comes first, so an account of one project's or team's own practice with nothing beyond it stays at 1), and never lets them move `fit` or raise anything the anchors place lower. A story that runs hotter after its reading is read again only when the earned facts move the verdict under the stored rubric (see [Raise](#raise)), so heat alone does not prompt that tie to be broken again. The rank is not in the facts, so the reading does not see it.
+   - **How it ran on Hacker News.** The heat level, points and comments in the entry's facts, as `hackerNews`. The prompt asks for scores on the content and lets heat break one tie: a grounded essay on how AI changes engineering work or organizations, with implications beyond its own team, that falls between `impact` 1 and 2 is 2 at H2 or H3. Heat never moves `fit`. A story that runs hotter after its reading is read again only when the earned facts move the verdict under the stored rubric (see [Raise](#raise)), so heat alone does not prompt that tie to be broken again. The rank is not in the facts, so the reading does not see it.
 3. If there is neither a piece nor a comment, the outcome is `nothing` (`no_evidence`) with no model call.
 4. Make one `deep` call. The model writes the headline (null when the title is already in the locale's language), the summary, up to six points with optional implications, the discussion, and the editorial rubric (`fit`, `impact`, `substance`, `evidence`, each 0 to 3). The schema caps every length. Each prose field has a length the prompt asks for (`PROSE_LIMITS` in `src/prompt.ts`); the schema allows twice that, because a provider that decodes against the schema closes a string at its `maxLength` mid-word. Lengths are counted in code points, as zod counts them. Cleaning then holds the field to its length by dropping whole trailing sentences, never splitting a code span, so a field that runs long never ends mid-clause. When even the first sentence is too long, a complete one is kept whole, and a fragment with no end of its own (one a length bound cut off) is cut at its last space or clause mark and ends with `…`.
 5. Record what the reading saw in state, for the refresh rule and the next reading.
@@ -253,16 +253,18 @@ The rule, `hn.story`, picks the first outcome that applies:
 | Outcome | When | Reasons |
 | --- | --- | --- |
 | `discard` | The rubric is not publishable: `fit`, `impact` or `substance` is 0, or `substance` 1 with `evidence` 0. `read` already returns `nothing` for these, so this only matters when stored inputs are judged again. | `rubric.not_publishable` |
+| `discard` | `fit` is 1: little bearing on the readers' work, such as news specific to a language outside their stack. | `rubric.low_fit` |
+| `discard` | `fit` is below 3 and `impact` is 1: outside the readers' focus with little to act on, such as one project's own response to a wider change, a minor update or a curiosity, whatever its importance. | `rubric.low_impact` |
 | `timeline` | The story qualified through the product-release gate alone and its rubric is below `fit` 3 with at least 2 in each of `impact`, `substance` and `evidence`. | `product_release.below_floor` |
 | `notify` | The importance is at least `push.minImportance`. | `push.importance` |
 | `notify` | The importance is at least `push.borderlineImportance` and the heat level at qualification is at least `push.borderlineMinHeatLevel`. | `push.borderline` |
 | `timeline` | Otherwise. | `push.below_floor` |
 
 - **Tier.** H3 gives tier 3, H2 tier 2, and anything else tier 1.
-- **Reasons.** Every verdict also carries `importance.<n>` and `heat.<level>`.
-- **Rule version.** The rule's `ruleVersion` covers the three `push` thresholds. Its revision is 2 since `fit` 1 derives importance 1.
+- **Reasons.** Every verdict except `rubric.not_publishable` also carries `importance.<n>` and `heat.<level>`, so a discarded near miss (`rubric.low_impact`, often importance 3) reads apart from a story outside the readers' stack (`rubric.low_fit`, importance 1).
+- **Rule version.** The rule's `ruleVersion` covers the three `push` thresholds. Its revision is 2 since `fit` 1 derives importance 1 and the two discard rules were added.
 
-The anchors in the prompt carry the editorial tuning: what the derivation cannot tell apart is scored apart by the model. A physical-access hardware exploit scores `fit` 1 and `impact` 0, so it is not even listed. At the default floors, `fit` 1 alone keeps a publishable piece off notifications at any heat (a floor of 1 would still send it): an update to a language outside the readers' languages, or one project's or protocol's own response to a wider change, is listed but not sent, while the wider change itself, such as an industry-wide advisory, scores `fit` 2 and is sent. `decide.test.ts` pins four such stories with the scores the anchors are written to give them.
+The anchors in the prompt carry the editorial tuning: what the derivation cannot tell apart is scored apart by the model. A physical-access hardware exploit scores `fit` 1 and `impact` 0, so it is not publishable at all. An update to a language outside the readers' languages scores `fit` 1, and one project's or protocol's own response to a wider change scores `impact` 1 with the `fit` of its subject; outside the focus, both are discarded. The wider change itself, such as an industry-wide advisory, scores `fit` 2 and `impact` 2 or 3 and is sent, and a project's response that is itself about how AI changes engineering work stays `fit` 3 and is judged by the ordinary floor. `decide.test.ts` pins four such stories with the scores the anchors are written to give them.
 
 ## Presentation
 
@@ -288,6 +290,8 @@ What the reader site shows for a story, without knowing it came from Hacker News
 | `push.below_floor` | 通知の基準には届かず、タイムラインにのみ掲載 | 未达到推送标准，只收录到时间线 | Below the bar for a notification, so on the timeline only |
 | `product_release.below_floor` | 製品リリースとして拾ったが、その基準には届かず、タイムラインにのみ掲載 | 作为产品发布收录，但未达到相应标准，只收录到时间线 | Found as a product release but below the bar for one, so on the timeline only |
 | `rubric.not_publishable` | 掲載するほどの内容はないと判断 | 判定为没有值得收录的内容 | Nothing in it worth publishing |
+| `rubric.low_fit` | 読者の関心領域から遠いため、掲載を見送り | 与读者关注的领域相距较远，不予收录 | Too far from what the readers follow to publish |
+| `rubric.low_impact` | 読者の関心には沿うが、実務への影響が小さいため、掲載を見送り | 与读者关注的领域相关，但对实际工作影响有限，不予收录 | Relevant to the readers, but too little to act on to publish |
 
 The editorial score row also carries `meter: { value: importance, max: 5 }`, which the entry page draws as five segments; the value above stays its text.
 
@@ -299,7 +303,7 @@ The editorial score row also carries `meter: { value: importance, max: 5 }`, whi
 | What gets sent | `push.*` | The rule version changes. Stored verdicts are judged again only by the engine's explicit re-judge command. |
 | How often a story is re-read | `refresh.*` | Takes effect on the next poll. |
 | Cost of a reading | `read.*` | Changes the input hash, so the next reading of an entry is a new one. |
-| Who the readers are | `profile` | Changes both prompt hashes: every tracked story is screened again, and the golden tests must be updated. |
+| Who the readers are | `profile` (`readers`, `topics`, `products`) | Changes both prompt hashes: every tracked story is screened again, and the golden tests must be updated. |
 | The readers' languages and plans | `READER_PROFILE` in `@tracker/editorial` | Changes the reading's prompt hash only: the title screen does not include it, so what gets read does not move. |
 
 A change to either prompt's text or schema shows up as a deliberate diff in the golden hashes in `src/read.test.ts`.
