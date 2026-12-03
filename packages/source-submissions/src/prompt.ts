@@ -14,6 +14,10 @@ import { z } from "zod";
 // essay in one bullet.
 export const PROSE_LIMITS = { summary: 220, point: 180, implication: 120 } as const;
 
+// A technical budget that refuses a runaway answer, not an editorial count: the prompt names no
+// number of points, and a reading keeps every point the model gives within it.
+export const POINTS_BUDGET = 24;
+
 const prose = (limit: number) =>
   z
     .string()
@@ -33,13 +37,14 @@ const STYLE = [
   'Report the subject itself. Never refer to the supplied material as "the item", "the post", "the article", "the page", "the submission" or "the note": write the finding directly.',
   "Wrap an identifier, command, flag, path, setting key or version string in single backticks, as in `claude auth login` or `todo.backend`. A product name, a model name, a plan name and ordinary prose stay bare: write Antigravity and Gemini 4 Neon, never `Antigravity`. Use no other markup anywhere: no asterisks, hash signs, underscores, bullet characters, headings, tables or bracketed links, and never a code block.",
   "Use only supplied evidence.",
+  "State as fact only what the source shows: something released, merged or documented, or a result it shows how it measured. What it only asserts, such as a result it does not show how it got, a forecast or a motive, is reported as its claim, with a verb such as says, claims or expects.",
   "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside any field. Every field is prose and ends with the sentence. Name a product, site, or account in words instead.",
 ];
 
 const BRIEFING = [
-  `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most: what the piece is and what it claims. Do not restate the title and do not say that it is interesting.`,
-  `points carries the whole reading, at most six points, each one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Spend them on the claims, findings, techniques and numbers the piece actually gives, and name the specifics it names: tools, models, versions, commands and settings.`,
-  "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
+  `summary is one or two sentences, ${PROSE_LIMITS.summary} characters at the most. Its first sentence is shown alone in lists and opens the card, so it must carry the news by itself: the most consequential thing the piece reports or argues, with the name, number or condition that makes it concrete, and something the headline does not already say. For an argument, lead with the thesis and attribute it to its author. For a release or a finding, lead with what changed or what was measured. Do not open with what kind of piece it is. The second sentence gives the next most important fact. Do not say that it is interesting.`,
+  `points carries the whole reading: one point for each separate claim, finding, technique or number the piece gives that a reader would want to know, in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own, naming the specifics it names: tools, models, versions, commands and settings. Two different findings mean two points, while the details and numbers of one finding or change stay together in one point. The piece sets the count: a short piece gives few points, and no point is added to fill the list, while a long piece keeps every point that is useful on its own, however many that is. The summary is printed above the points, so no point repeats it: the points start with the most important thing the summary leaves out.`,
+  "Explain before you judge: when a point names a tool, project or term a reader may not know, say what it is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
   insightInstructions(PROSE_LIMITS.implication),
   "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
 ];
@@ -76,7 +81,7 @@ export const deepSchema = z.strictObject({
       }),
     )
     .min(1)
-    .max(6),
+    .max(POINTS_BUDGET),
   rubric: z.strictObject({ fit: reason, impact: reason, substance: reason, evidence: reason }),
 });
 export type DeepAnswer = z.infer<typeof deepSchema>;

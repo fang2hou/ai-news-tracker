@@ -56,7 +56,7 @@ const common = [
 // it on an enterprise plan, and wants the changes they would act on, wherever the notes put them.
 const changelog = [
   "Write a briefing on one release for an engineer who uses this tool every day. Their organization runs it on an enterprise plan, and its administrators manage settings and policies for everyone. They want the changes they would use, set or be hit by, each stated once in plain words, and nothing else.",
-  `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most, stating what changed. Do not argue that it is important and do not restate the title.`,
+  `summary is one or two sentences, ${PROSE_LIMITS.summary} characters at the most. Its first sentence is shown alone in lists and opens the card: name the two or three changes you ranked first, a breaking change before anything else. The headline already carries the product and the release, so start with the change. Do not argue that it is important.`,
   `points carries the whole reading. Each point has a text field holding exactly one change, one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Two changes mean two points; a point that lists several is wrong even when every item in it is true. Order the points by how much they matter to this reader, most first, with a change to their own daily use ahead of an administrator setting of similar weight. The count follows the release: a routine release has two to five changes worth this reader's time, and a very large one about ten. When more pass the tests below, keep the ones that matter most, and never add a weaker one to make the list longer.`,
   // A point that names only a category is unreadable: the reader cannot tell whether it touches
   // anything they use.
@@ -83,7 +83,7 @@ const changelog = [
     '- Point: "Setting `strictSplit` to `true` keeps a Bash command as one argument; very long commands may then fail." Implication "Check how long your team\'s commands are before turning it on." is wrong: the caveat is in the notes, so it belongs in text, and the advice is what any reader would think of. Use null.',
     '- Point: "Runners must list the new host before users update, or clones fall back to HTTPS." Implication "Update the runners first." is wrong: the notes already give the step. Use null.',
   ].join("\n"),
-  "The notes are one release of one product. Cover that release only, and name its version in summary where the notes give one.",
+  "The notes are one release of one product. Cover that release only.",
   "Score impact from 0 (no meaningful change) to 3 (breaking change or major workflow shift). When nothing in the release would change how an engineer or an administrator uses the product, set impact to 0 and leave points empty.",
 ];
 
