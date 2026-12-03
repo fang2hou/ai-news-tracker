@@ -6,15 +6,17 @@ AI News Tracker judges AI tooling news from several sources and publishes it to 
 
 | Command | Does |
 | --- | --- |
-| `mise install && pnpm install` | Set up the toolchain and dependencies. |
+| `mise install && pnpm install && prek install` | Set up the toolchain, the dependencies and the Git hooks. |
 | `mise run test packages/engine` | Tests of one package (any directory under `packages/`, `platforms/` or `deployments/`). |
 | `mise run test` | All tests. |
+| `mise run test-changed` | Tests of the changed packages and every package that depends on them; all tests when a file outside the packages changed, other than Markdown. |
 | `mise run lint` | Lint only (type-aware). |
 | `mise run typecheck` | Typecheck only. |
 | `mise run boundaries` | Import boundary fixtures only. |
+| `mise run secrets` | Secret scan only (gitleaks) of the files Git tracks or would track; `mise run secrets <from>..<to>` scans the commits in a range. |
 | `mise run fix` | Apply lint fixes and format. |
 | `mise run serve` | Serve the personal deployment's reader site locally and offline. |
-| `mise run check` | Format check, lint, import boundaries, typecheck. Run before every commit. |
+| `mise run check` | Format check, lint, import boundaries, typecheck, secret scan. The pre-commit hook runs it. |
 
 Use `pnpm`, never `npm` or `npx`, and never eslint, prettier or biome. Call Wrangler as `pnpm --dir deployments/personal exec wrangler`; `pnpm --dir deployments/personal exec wrangler deploy --dry-run --outdir "$TMPDIR/worker"` bundles the Worker as CI does.
 
@@ -24,8 +26,9 @@ This project follows the shared engineering guidelines: <https://github.com/fang
 
 Project-specific overrides:
 
-- No `prek` hooks and no Cocogitto: `mise run check`, CI and the independent review are the gates, and the review checks the pull request title.
-- `mise run test` does not depend on `mise run check`; run both.
+- `mise run test` does not depend on `mise run check`; the pre-commit hook and CI's `Verify` run both ([ADR-0004](docs/adr/0004-quality-gates.md)).
+- The quality gates are the prek hooks, CI and the independent review ([ADR-0004](docs/adr/0004-quality-gates.md)). Never bypass a hook with `--no-verify`.
+- Record a decision that departs from the guidelines as an ADR in [docs/adr/](docs/adr/).
 
 ## Directory Layout
 

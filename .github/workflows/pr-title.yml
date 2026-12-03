@@ -1,0 +1,34 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate PR title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the toolchain from mise.toml
+        uses: jdx/mise-action@v5
+
+      - name: Verify the title outside the repository, where cog needs no Git identity
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          cog=$(mise which cog)
+          cd "$RUNNER_TEMP"
+          "$cog" verify -- "$PR_TITLE"
