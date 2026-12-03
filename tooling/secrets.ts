@@ -3,7 +3,7 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const root = join(import.meta.dirname, "..");
+const root = realpathSync(join(import.meta.dirname, ".."));
 const gitleaks = ["--redact", "--no-banner"];
 
 function run(command: string, args: readonly string[], cwd: string): number {
@@ -28,11 +28,18 @@ function scanCommits(range: string): number {
 // commit. Scanning a copy of the files Git tracks or would track keeps the scan to what can
 // be committed, with the same command in the hook and in CI. Only regular files are copied:
 // Git stores a symlink as its target path, not the content it points to.
+// A path whose real location differs runs through a symlinked directory, out of what Git records.
 function isRegularFile(path: string): boolean {
   try {
-    return lstatSync(path).isFile();
+    return lstatSync(path).isFile() && realpathSync(path) === path;
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      ["ENOENT", "ENOTDIR"].includes(String(error.code))
+    ) {
+      return false;
+    }
     throw error;
   }
 }

@@ -152,12 +152,6 @@ jobs:
           }
           deployed=$(last_deploy deploy.yml) || unreadable
           if [[ -z "$deployed" ]]; then
-            runs=$(api "actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1" .total_count) || unreadable
-            if [[ "$runs" == 0 ]]; then
-              deployed=$(last_deploy ci.yml) || unreadable
-            fi
-          fi
-          if [[ -z "$deployed" ]]; then
             echo "::error::Not uploading: no successful Deploy to Cloudflare run on main was found."
             exit 1
           fi
