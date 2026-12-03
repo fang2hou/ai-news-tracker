@@ -24,17 +24,17 @@ The gates are the prek hooks, CI and the independent review, each with its own s
 
 | Gate | Runs | Catches |
 | --- | --- | --- |
-| pre-commit hook | `mise run check` (format, lint, import boundaries, typecheck, gitleaks), then `mise run test-changed` | Broken code and secrets before they become a commit |
+| pre-commit hook | `mise run check` (format, lint, import boundaries, typecheck, gitleaks over the files Git tracks or would track), then `mise run test-changed` | Broken code and secrets before they become a commit |
 | commit-msg hook | `cog verify --ignore-merge-commits` | A message that is not a Conventional Commit |
-| pre-push hook | `mise run test` | A failure in a package the commit did not touch |
+| pre-push hook | `mise run test`; gitleaks over the commits being pushed | A failure in a package the commit did not touch; a secret in a commit made with `--no-verify`, before it is published |
 | CI `Verify` | `mise run check`, `mise run test`, `wrangler deploy --dry-run` | Anything a skipped or bypassed hook let through |
-| CI `Validate commit history` | `cog check`, merge commits ignored (`cog.toml`) | A commit pushed with `--no-verify` |
+| CI `Validate commit history` | `cog check`, merge commits ignored (`cog.toml`); gitleaks over the pull request's commits | A message or a secret in any commit of the pull request, including a secret added and removed again, from a contributor without the hooks |
 | CI `Validate PR title` | `cog verify` on the title | A title that would become an invalid commit on `main` |
 | Independent review | The diff and the repository, fresh | What no tool checks: behavior, scope, and whether the title's type, scope and `!` describe the change |
 
-prek, Cocogitto and gitleaks are pinned to exact versions in `mise.toml`, the single source of tool versions. The secret scan is a step of `mise run check`, so the hook and CI run the same scan.
+prek, Cocogitto and gitleaks are pinned to exact versions in `mise.toml`, the single source of tool versions. The tree scan is a step of `mise run check`, so the hook and CI run the same scan. It scans a copy of the files Git tracks or would track, because gitleaks reads ignored files too and a local `.dev.vars` or `.env.local` would otherwise fail every commit. The same task given a range (`mise run secrets <from>..<to>`) scans commits; history before this decision is not scanned, since it still holds the fake values replaced just before it.
 
-`mise run test` does not depend on `mise run check`. Every gate runs both, and a failing check does not stop the tests: prek runs every hook of a stage even after one fails, and CI's `Verify` runs the tests after a failed check step. One run reports both results, so an author fixes lint and tests together instead of one after the other.
+`mise run test` does not depend on `mise run check`. The pre-commit hook and CI's `Verify` run both, and a failing check does not stop the tests: prek runs every hook of a stage even after one fails, and CI's `Verify` runs the tests after a failed check step. One run reports both results, so an author fixes lint and tests together instead of one after the other.
 
 `mise run test-changed` tests the packages changed against `HEAD` and every workspace package that depends on them, read from the `workspace:` dependencies in each `package.json`. Any changed file outside `packages/`, `platforms/` and `deployments/`, except Markdown, runs every test, because root configuration and tooling affect every package.
 
@@ -62,13 +62,13 @@ prek, Cocogitto and gitleaks are pinned to exact versions in `mise.toml`, the si
 
 - Pros: one fewer step in the other place.
 - Cons: the hook can be bypassed, and CI alone finds a secret only after it has been pushed to a public repository.
-- Why not chosen: the scan is fast (under 0.1 seconds for the tree), and running it inside `mise run check` keeps the hook and CI identical.
+- Why not chosen: the scan is fast (about a second for the tree, most of it copying the files), and running it inside `mise run check` keeps the hook and CI identical.
 
 ## Consequences
 
 - A commit that fails format, lint, boundaries, types, the secret scan or the tests of the packages it changes is refused before it exists. Measured: about 9 seconds for a commit to one source package, and about 22 seconds when a root file changes. The full tests before a push take about 20 seconds.
 - Every clone runs `prek install` once. The hooks live in the clone's shared `.git/hooks`, so every worktree uses them, and a branch without `prek.toml` cannot commit until `main` is merged into it.
-- `git commit --no-verify` still bypasses the hooks. CI repeats each check, so a bypass fails the pull request instead of reaching `main`.
+- `git commit --no-verify` still bypasses the commit hooks. The pre-push hook scans every pushed commit for secrets, and CI repeats each check over the tree and over the pull request's commits, so a bypass fails before it reaches `main`. Only `git push --no-verify` from a contributor publishes a secret before CI sees it.
 - The independent review no longer checks title format, only whether the title is accurate.
 - `Validate commit history` reads the whole history on every pull request; one invalid commit on `main` would fail every pull request until it is fixed. `main` has been clean since the first commit.
 - `Validate PR title` runs `cog verify` outside the checkout: inside a Git repository Cocogitto resolves a Git identity even though it creates no commit, and the repository may not carry any email address other than its own.

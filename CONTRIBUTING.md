@@ -30,7 +30,7 @@ Every pull request runs these jobs, and each must pass:
 | Job | Workflow | Runs |
 | --- | --- | --- |
 | `Verify` | `.github/workflows/ci.yml` | `mise run check` (format check, lint, import boundaries, typecheck, secret scan), `mise run test` (every test, offline) and `wrangler deploy --dry-run` (Worker bundle check without Cloudflare credentials). |
-| `Validate commit history` | `.github/workflows/ci.yml` | `cog check`: every commit message follows Conventional Commits; merge commits are ignored. |
+| `Validate commit history` | `.github/workflows/ci.yml` | `cog check`: every commit message follows Conventional Commits; merge commits are ignored. A secret scan of the pull request's commits, so a secret added and removed again still fails. |
 | `Validate PR title` | `.github/workflows/pr-title.yml` | `cog verify` on the title, on every change to the title or the branch. |
 
 Pull request jobs run without Cloudflare secrets and never upload a preview. The deploy workflow, `.github/workflows/deploy.yml`, runs only on `main` and by hand.

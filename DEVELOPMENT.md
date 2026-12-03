@@ -37,6 +37,7 @@ Never use eslint, prettier or biome. Pin third-party versions once under `catalo
 | `mise run test` | Run all tests offline. |
 | `mise run test deployments/personal` | Run tests for one package. |
 | `mise run test-changed` | Run the tests of the packages changed against `HEAD` (staged, unstaged and untracked files) and of every package that depends on them. A changed file outside `packages/`, `platforms/` and `deployments/` runs every test, except Markdown. |
+| `mise run secrets <from>..<to>` | Scan the commits in a range for secrets. Without a range, `secrets` scans a copy of the files Git tracks or would track, so ignored local files such as `.dev.vars` never fail it. |
 | `mise run fix` | Apply lint fixes and format. |
 | `mise run serve` | Serve the personal deployment's reader site locally and offline (see [Running the site locally](#running-the-site-locally)). |
 | `mise run format-check`, `lint`, `boundaries`, `typecheck`, `secrets` | Run each step of `check` individually. |
@@ -48,7 +49,7 @@ Never use eslint, prettier or biome. Pin third-party versions once under `catalo
 1. Branch from `main`.
 2. Make the smallest complete change. Keep each source's changes inside its own package.
 3. Run tests for the packages you changed, for example `mise run test packages/source-hn`.
-4. Commit with a Conventional Commits message in English. The hooks run `mise run check`, `mise run test-changed` and `cog verify` on the commit, and `mise run test` before a push (see [Validation](#validation)). Never skip them with `--no-verify`.
+4. Commit with a Conventional Commits message in English. The hooks run `mise run check`, `mise run test-changed` and `cog verify` on the commit, and `mise run test` and a secret scan of the pushed commits before a push (see [Validation](#validation)). Never skip them with `--no-verify`.
 5. Push.
 6. Open a pull request, get an independent review and merge it as described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -59,7 +60,7 @@ Never use eslint, prettier or biome. Pin third-party versions once under `catalo
 | `packages/` | The shared code: `kernel`, `editorial`, `engine`, `llm`, `locale`, `ui`, `site`, and one package per source (`source-<id>`) and per output (`output-<id>`). |
 | `platforms/` | Infrastructure adapters: `memory` (in-process, for tests and local runs) and `cloudflare`. |
 | `deployments/` | Composition files: `personal`, the Cloudflare deployment. |
-| `tooling/` | The scripts behind `mise run boundaries`, `mise run test` and `mise run test-changed`, and the boundary fixtures. |
+| `tooling/` | The scripts behind `mise run boundaries`, `mise run secrets`, `mise run test` and `mise run test-changed`, and the boundary fixtures. |
 
 The dependency rule in [ARCHITECTURE.md](ARCHITECTURE.md#dependency-rule) defines which packages may import each other, and lint enforces it.
 
@@ -100,15 +101,15 @@ A source package also includes the files listed in [AGENTS.md](AGENTS.md#project
 
 ## Validation
 
-`mise run check` and `mise run test` are the validation entry points, and `test` does not depend on `check`: each gate runs both ([ADR-0004](docs/adr/0004-quality-gates.md)).
+`mise run check` and `mise run test` are the validation entry points, and `test` does not depend on `check`: the pre-commit hook and CI's `Verify` run both, and a failed check does not stop the tests ([ADR-0004](docs/adr/0004-quality-gates.md)).
 
 | Gate | Runs |
 | --- | --- |
 | pre-commit hook | `mise run check`, then `mise run test-changed`. |
 | commit-msg hook | `cog verify --ignore-merge-commits` on the message. Merge commits pass, since branches are updated by merging `main`. |
-| pre-push hook | `mise run test`. |
+| pre-push hook | `mise run test`, and `mise run secrets` over the commits being pushed. |
 | CI `Verify` (`.github/workflows/ci.yml`) | `mise run check`, `mise run test` and `wrangler deploy --dry-run` without Cloudflare credentials, on every pull request and push to `main`. |
-| CI `Validate commit history` (`.github/workflows/ci.yml`) | `cog check` over the full history, merge commits ignored (`cog.toml`). |
+| CI `Validate commit history` (`.github/workflows/ci.yml`) | `cog check` over the full history, merge commits ignored (`cog.toml`), and `mise run secrets` over the pull request's commits (or the pushed commits on `main`). |
 | CI `Validate PR title` (`.github/workflows/pr-title.yml`) | `cog verify` on the pull request title, which becomes the squashed commit on `main`. It runs outside the checkout, where `cog verify` needs no Git identity. |
 
 `.github/actions/verify` holds the steps of `Verify`, which the deploy workflow runs again before it deploys.
