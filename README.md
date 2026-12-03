@@ -55,12 +55,12 @@ Core code never names a platform. A deployment is a short composition file that 
 Runtime versions are pinned in `mise.toml`.
 
 ```bash
-mise install && pnpm install
+mise install && pnpm install && prek install
 mise run check
 mise run test
 ```
 
-`mise run check` runs the format check, lint, import boundaries and typecheck; `mise run test` runs every test offline. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow, [CONTRIBUTING.md](CONTRIBUTING.md) for pull requests, and [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
+`mise run check` runs the format check, lint, import boundaries, typecheck and secret scan; `mise run test` runs every test offline. `prek install` sets up the Git hooks that run them. See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow, [CONTRIBUTING.md](CONTRIBUTING.md) for pull requests, and [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 
 <details>
 <summary>Deployments</summary>

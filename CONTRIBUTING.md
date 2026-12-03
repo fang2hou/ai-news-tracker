@@ -13,8 +13,8 @@ This guide covers the steps and requirements for landing a change in this reposi
 
 1. Check that `git config user.email` is the personal address configured for this repository. Stop if it is not.
 2. Branch from `main`.
-3. Implement the change, then run `mise run check` and `mise run test` until both pass.
-4. Commit with a Conventional Commits message in English. Do not add co-author or contributor lines.
+3. Implement the change. Install the hooks once per clone with `prek install`; they run `mise run check` and the tests of the changed packages on every commit, and `mise run test` before every push. Never bypass them with `--no-verify`.
+4. Commit with a Conventional Commits message in English; the commit-msg hook rejects any other. Do not add co-author or contributor lines.
 5. Open a pull request whose title follows Conventional Commits in English (`<type>(<scope>): <subject>`), and fill in the [pull request template](.github/pull_request_template.md).
 6. Own the pull request until every CI check is green.
 7. Get an independent review from a reviewer other than the author, preferably from another model family or harness (see [Independent review](#independent-review)), and resolve every finding.
@@ -25,13 +25,15 @@ Merging to `main` deploys the `personal` deployment. Before merging, check the *
 
 ## Required checks
 
-The `Verify` job in `.github/workflows/ci.yml` runs on every pull request and must pass:
+Every pull request runs these jobs, and each must pass:
 
-- `mise run check`: format check, lint, import boundaries, typecheck.
-- `mise run test`: every test, offline.
-- `wrangler deploy --dry-run`: Worker bundle check without Cloudflare credentials.
+| Job | Workflow | Runs |
+| --- | --- | --- |
+| `Verify` | `.github/workflows/ci.yml` | `mise run check` (format check, lint, import boundaries, typecheck, secret scan), `mise run test` (every test, offline) and `wrangler deploy --dry-run` (Worker bundle check without Cloudflare credentials). |
+| `Validate commit history` | `.github/workflows/ci.yml` | `cog check`: every commit message follows Conventional Commits; merge commits are ignored. A secret scan of the pull request's commits, so a secret added and removed again still fails. |
+| `Validate PR title` | `.github/workflows/pr-title.yml` | `cog verify` on the title, on every change to the title or the branch. |
 
-Pull request jobs run without Cloudflare secrets and never upload a preview.
+Pull request jobs run without Cloudflare secrets and never upload a preview. The deploy workflow, `.github/workflows/deploy.yml`, runs only on `main` and by hand.
 
 ## Commit conventions
 
@@ -43,7 +45,7 @@ refactor(ui): serve the shared app icon and fonts from the ui package
 docs: align the project documents with the code
 ```
 
-No hook or CI job validates commit messages; the independent review checks the pull request title, which becomes the squashed commit.
+The commit-msg hook and `Validate commit history` check every commit's format, and `Validate PR title` checks the title, which becomes the squashed commit on `main`. The independent review checks what no tool can: that the type, the scope and any `!` describe the change.
 
 ## Pull request descriptions
 
@@ -70,5 +72,5 @@ An isolated review by a reviewer other than the author replaces routine human re
   - Leaves unrelated files, dependencies and scope untouched
   - Preserves the dependency rule and invariants in [ARCHITECTURE.md](ARCHITECTURE.md), and updates `ARCHITECTURE.md` or `docs/` when a contract changes
   - Introduces no secrets, company names or internal hosts
-  - Has a Conventional Commits title
+  - Has a title whose type, scope and any `!` describe the change (CI checks its format)
 - The author fixes or answers every finding, and records the reviewer, its family or harness, whether that is the same family as the author or another, and its result under **Verification** in the pull request.
