@@ -10,7 +10,7 @@ import { pack } from "@tracker/locale";
 
 import { discord } from "./discord.ts";
 
-const TOKEN = "s3cr3t-T0KEN-abcdefghijklmnop";
+const TOKEN = "not-a-real-token-for-tests";
 const WEBHOOK = `https://discord.com/api/webhooks/123/${TOKEN}`;
 
 const POST_URL = `https://discord.com/api/v10/webhooks/123/${TOKEN}?wait=true&with_components=true`;
