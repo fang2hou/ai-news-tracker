@@ -18,8 +18,8 @@ export const PROSE_LIMITS = {
   stance: 200,
 } as const;
 
-// The prompt, the schema and the document all use this one number: a model fills a list
-// towards whatever count it can see.
+// The count the prompt asks for and the document keeps. The schema allows twice as many, as it
+// does for the prose fields, so an answer that runs over is cut to its first points, not refused.
 export const MAX_POINTS = 5;
 
 const prose = (limit: number) =>
@@ -93,7 +93,7 @@ const BRIEFING = [
   "Write a short briefing for a curious reader who has not opened the link and is not a specialist in this subject.",
   `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most: what this is and what is being claimed. Do not restate the title and do not say that it is interesting.`,
   `points reports the linked piece and nothing else: at most ${MAX_POINTS} points, each holding one claim, finding or number from the piece in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two findings mean two points. The summary is printed above the points, so no point repeats it.`,
-  "What commenters said goes in discussion and nowhere else, including a commenter's first-hand correction of the piece. When piece is null, there is no piece to report: write the points from the comments, and when url is set, say in summary that the linked page could not be read.",
+  "What the Hacker News comments in comments said goes in discussion and nowhere else, including a commenter's first-hand correction of the piece. Replies on the linked page itself, such as a maintainer's answer on an issue or the replies in a thread, are part of the piece. When piece is null, there is no piece to report: write the points from the comments, and when url is set, say in summary that the linked page could not be read.",
   "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
   "A point's implication field is what this means for the reader, one plain sentence. Use null whenever the point already says it; most points need none.",
   "Leave out vote counts, karma, rankings, who said it and how many people said it. Describe the balance of opinion in words.",
@@ -131,7 +131,7 @@ export const deepSchema = z.strictObject({
       }),
     )
     .min(1)
-    .max(MAX_POINTS),
+    .max(MAX_POINTS * 2),
   discussion: z
     .strictObject({
       summary: prose(PROSE_LIMITS.discussion),
