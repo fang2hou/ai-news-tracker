@@ -38,6 +38,9 @@ export interface ShellProps {
   readonly skipLink: string;
   readonly nav: { readonly label: string; readonly items: readonly NavItem[] };
   readonly main: Html;
+  // The id of an empty element at the end of the main, for a page whose first paint must wait
+  // until all of it is parsed; otherwise the first paint waits only for the main to start.
+  readonly renderAfter?: string | undefined;
 }
 
 function openGraphTags(og: OpenGraph): Html {
@@ -64,8 +67,9 @@ function openGraphTags(og: OpenGraph): Html {
 
 /**
  * The whole document: head, skip link, header with navigation, and the page's main. The first
- * paint waits for the whole main, so a page reached through a view transition is captured, and
- * its script names the title it shares, only once that title has been parsed.
+ * paint waits until the main has started, or until `renderAfter` when the page names it, so a
+ * page reached through a view transition is captured, and its script names the title it shares,
+ * only once that part has been parsed.
  */
 export function documentShell(props: ShellProps): Html {
   const items = props.nav.items.map(
@@ -90,7 +94,7 @@ export function documentShell(props: ShellProps): Html {
         <link rel="icon" type="image/png" sizes="64x64" href="${ASSETS.favicon}" />
         <link rel="apple-touch-icon" href="${ASSETS.touchIcon}" />
         <link rel="stylesheet" href="${props.stylesheet}" />
-        <link rel="expect" href="#main" blocking="render" />
+        <link rel="expect" href="#${props.renderAfter ?? "main"}" blocking="render" />
         ${props.script === null ? nothing : html`<script src="${props.script}"></script>`}
       </head>
       <body>

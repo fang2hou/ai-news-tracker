@@ -35,8 +35,9 @@ const LOOKUPS_IN_FLIGHT = 10;
 const STEADY_HEAT = 5;
 // The board shows this many stories until the reader asks for the rest.
 const SHOWN = 8;
-// Heat from which a story's title is set bold and its line drawn in gold, and in the strong gold.
+// Heat from which a story's title is set bold.
 const WARM = 60;
+// Heat from which a story's line is drawn in the strong gold.
 const HOT = 80;
 
 type Story = Board["stories"][number];
@@ -226,8 +227,15 @@ function storyCell(
       </details>`;
 }
 
-// The line of how the heat moved, on the 0 to 100 scale every row shares, then the current heat.
-function heatCell(labels: TrendLabels, story: Story | Left, quiet: boolean): Html {
+// The line of how the heat moved, on the 0 to 100 scale every row shares, ruled at the floor of
+// heat level H1 as on the timeline, then the current heat. A story that left the board never
+// takes the strong gold.
+function heatCell(
+  labels: TrendLabels,
+  story: Story | Left,
+  threshold: number,
+  left: boolean,
+): Html {
   const line = sparkline({
     values: story.line,
     text: labels.line,
@@ -236,8 +244,9 @@ function heatCell(labels: TrendLabels, story: Story | Left, quiet: boolean): Htm
     steadyWithin: STEADY_HEAT,
     width: 150,
     height: 40,
-    tone: quiet || story.heat < WARM ? "quiet" : story.heat >= HOT ? "strong" : "normal",
+    tone: !left && story.heat >= HOT ? "strong" : "normal",
     fit: true,
+    threshold,
   });
   return html`<span class="heat"
     >${line}<span class="heat-value">${String(Math.round(story.heat))}</span></span
@@ -251,12 +260,17 @@ function qualifiedCell(labels: TrendLabels, story: Story): Html {
     : badge(labels.qualified.no, "neutral");
 }
 
-function cells(ctx: PageContext, labels: TrendLabels, row: Row): Record<TrendColumn, Html> {
+function cells(
+  ctx: PageContext,
+  labels: TrendLabels,
+  config: HnConfig,
+  row: Row,
+): Record<TrendColumn, Html> {
   const { story, entry, deliveries } = row;
   return {
     rank: html`<span class="rank">${String(story.rank)}</span>`,
     story: storyCell(ctx, labels, story, entry),
-    heat: heatCell(labels, story, false),
+    heat: heatCell(labels, story, config.heatLevels.h1, false),
     qualified: qualifiedCell(labels, story),
     timeline: timelineCell(labels, entry),
     notification: notificationCell(labels, deliveries),
@@ -296,8 +310,13 @@ function leftAtCell(ctx: PageContext, labels: TrendLabels, story: Left): Html {
   return html`<span class="cell-note left-at">${fill(labels.left.at, "time", time)}</span>`;
 }
 
-// The stories that left the board and are on the timeline, each with its heat line, drawn grey.
-async function leftSection(ctx: PageContext, labels: TrendLabels, board: Board): Promise<Html> {
+// The stories that left the board and are on the timeline, each with its heat line.
+async function leftSection(
+  ctx: PageContext,
+  labels: TrendLabels,
+  config: HnConfig,
+  board: Board,
+): Promise<Html> {
   const found = await inWaves(board.left, (story) => lookUp(ctx, story, true));
   const listed = found.filter(({ entry }) => timeline(entry) === "listed");
   if (listed.length === 0) return nothing;
@@ -307,7 +326,7 @@ async function leftSection(ctx: PageContext, labels: TrendLabels, board: Board):
     rows: listed.map(({ story, entry, deliveries }) => ({
       rank: leftAtCell(ctx, labels, story),
       story: storyCell(ctx, labels, story, entry),
-      heat: heatCell(labels, story, true),
+      heat: heatCell(labels, story, config.heatLevels.h1, true),
       qualified: badge(DASH, "muted"),
       timeline: timelineCell(labels, entry),
       notification: notificationCell(labels, deliveries),
@@ -347,7 +366,7 @@ async function renderTrend(ctx: PageContext, config: HnConfig, url: URL): Promis
   const table = dataTable({
     caption: labels.caption,
     columns: COLUMNS.map((column) => ({ ...column, label: labels.columns[column.key] })),
-    rows: rows.map((row) => cells(ctx, labels, row)),
+    rows: rows.map((row) => cells(ctx, labels, config, row)),
   });
   const rest = board.stories.length - shown.length;
   const more =
@@ -363,7 +382,7 @@ async function renderTrend(ctx: PageContext, config: HnConfig, url: URL): Promis
   const markup = html`${edgeTitle(labels.title, updatedLine(ctx, labels, board), trendingUpIcon)}
   ${stale ? notice(fill(labels.stale, "time", time), "warning") : nothing}
   ${board.stories.length === 0 ? notice(labels.empty, "empty") : html`${table}${more}`}
-  ${await leftSection(ctx, labels, board)}`;
+  ${await leftSection(ctx, labels, config, board)}`;
   return { title: labels.title, html: await toSafeHtml(markup) };
 }
 
