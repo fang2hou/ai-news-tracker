@@ -184,7 +184,7 @@ test("the predecessor's deep-check stories: the vent and the low-impact ones are
   assert.equal(critique.outcome === "notify" ? critique.tier : null, 2);
 });
 
-// Four front-page stories an editor judged by hand, with the scores the anchors are written to give
+// Six front-page stories an editor judged by hand, with the scores the anchors are written to give
 // them. These are the intended scores, not a model's output: they pin what the derivation and the
 // rule do with them at the default thresholds.
 test("the reader-stack and scope cases: an out-of-stack language update and one protocol's response are dropped for different reasons; an AI org-design essay, an industry-wide advisory, a web-format pitfall and an agent-first language are sent", () => {
