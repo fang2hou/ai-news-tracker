@@ -98,6 +98,19 @@ test("decide: the borderline rule sends a story hot enough when the floor is abo
   assert.equal(decide(rubric(2, 2, 1, 2), { level: "H3" }, strict).outcome, "timeline");
 });
 
+test("decide: fit 1, or fit below 3 with impact 1, is discarded whatever the importance and heat", () => {
+  assert.deepEqual(decide(rubric(1, 3, 3, 3), { level: "H3" }), {
+    outcome: "discard",
+    reasons: ["importance.1", "heat.h3", "rubric.low_fit"],
+  });
+  assert.deepEqual(decide(rubric(2, 1, 3, 3), { level: "H3" }), {
+    outcome: "discard",
+    reasons: ["importance.3", "heat.h3", "rubric.low_impact"],
+  });
+  assert.ok(sent(decide(rubric(2, 2, 3, 3), { level: "H1" })));
+  assert.ok(sent(decide(rubric(3, 1, 2, 3))));
+});
+
 test("decide: a rubric with nothing worth publishing is discarded", () => {
   assert.deepEqual(decide(rubric(2, 1, 1, 0)), {
     outcome: "discard",
@@ -139,9 +152,9 @@ test("PR 92: a hardware or physical-access exploit with no bearing on AI softwar
   assert.equal(rubricImportance(exploit), 1);
   assert.equal(rubricPublishable(exploit), false);
   assert.equal(decide(exploit, { level: "H3" }).outcome, "discard");
-  // The anchors must score it impact 0: the derivation alone would send a substantive fit 1 piece.
-  assert.equal(rubricImportance(rubric(1, 3, 3, 3)), push.minImportance);
-  assert.ok(sent(decide(rubric(1, 3, 3, 3))));
+  // Even at impact 3 a publishable fit 1 story is neither listed nor sent.
+  assert.equal(rubricImportance(rubric(1, 3, 3, 3)), 1);
+  assert.equal(decide(rubric(1, 3, 3, 3), { level: "H3" }).outcome, "discard");
 });
 
 test("PR 92: a supply-chain compromise or an AI coding tool flaw does qualify", () => {
@@ -151,16 +164,18 @@ test("PR 92: a supply-chain compromise or an AI coding tool flaw does qualify", 
   }
 });
 
-test("the predecessor's deep-check stories: the vent is dropped, the thin experiment stays on the timeline, the rest are sent", () => {
+// Outside the focus with little to act on (fit 2, impact 1), the reasoned essay and the routine
+// story were sent under the predecessor and the niche story was listed; all three are now dropped.
+test("the predecessor's deep-check stories: the vent and the low-impact ones are dropped, the thin experiment stays on the timeline, the rest are sent", () => {
   const cases: [string, Judgment, VerdictDraft["outcome"]][] = [
     ["an unsupported vent", rubric(2, 1, 1, 0), "discard"],
     ["an evidence-based critique", rubric(2, 2, 2, 3), "notify"],
     ["a thin first-hand experiment", rubric(3, 1, 1, 2), "timeline"],
     ["a first-hand AI coding release note", rubric(3, 1, 2, 3), "notify"],
-    ["a reasoned essay with thin support", rubric(2, 1, 2, 1), "notify"],
+    ["a reasoned essay with thin support", rubric(2, 1, 2, 1), "discard"],
     ["a material incident", rubric(3, 3, 2, 3), "notify"],
-    ["a niche, thin story", rubric(2, 1, 1, 1), "timeline"],
-    ["a routine but useful story", rubric(2, 1, 2, 2), "notify"],
+    ["a niche, thin story", rubric(2, 1, 1, 1), "discard"],
+    ["a routine but useful story", rubric(2, 1, 2, 2), "discard"],
   ];
   for (const [name, scores, outcome] of cases) {
     assert.equal(decide(scores, { level: "H2" }).outcome, outcome, name);
@@ -169,12 +184,71 @@ test("the predecessor's deep-check stories: the vent is dropped, the thin experi
   assert.equal(critique.outcome === "notify" ? critique.tier : null, 2);
 });
 
+// Six front-page stories an editor judged by hand, with the scores the anchors are written to give
+// them. These are the intended scores, not a model's output: they pin what the derivation and the
+// rule do with them at the default thresholds.
+test("the reader-stack and scope cases: an out-of-stack language update and one protocol's response are dropped for different reasons; an AI org-design essay, an industry-wide advisory, a web-format pitfall and an agent-first language are sent", () => {
+  const cases: [string, Judgment, HeatLevel, number, VerdictDraft["outcome"]][] = [
+    ["Zig gets an improved float parser and formatter", rubric(1, 1, 3, 3), "H1", 1, "discard"],
+    ["AI adoption is an org design problem", rubric(3, 2, 3, 2), "H1", 4, "notify"],
+    [
+      "Post-quantum WireGuard v2 and ongoing AI discoveries",
+      rubric(2, 1, 3, 3),
+      "H2",
+      3,
+      "discard",
+    ],
+    [
+      "What to make of the NSA advisory to move to post-quantum cryptography",
+      rubric(2, 2, 3, 3),
+      "H2",
+      4,
+      "notify",
+    ],
+    // An image format the web platform uses is in the readers' stack, whatever language reads it.
+    ["Take care redacting WebP images", rubric(2, 2, 2, 2), "H1", 3, "notify"],
+    // A language built for agent-written code is in the focus, so its impact is weighed by the floor.
+    [
+      "Truss: a programming language optimized for agent-written software",
+      rubric(3, 1, 2, 2),
+      "H1",
+      2,
+      "notify",
+    ],
+  ];
+  for (const [name, scores, level, importance, outcome] of cases) {
+    assert.ok(rubricPublishable(scores), name);
+    assert.equal(rubricImportance(scores), importance, name);
+    assert.equal(decide(scores, { level }).outcome, outcome, name);
+  }
+  // The WireGuard story is near the line, not far below it: it scores above the Zig story, is held
+  // back by its impact alone, and the same content at impact 2 is sent.
+  assert.deepEqual(decide(rubric(1, 1, 3, 3), { level: "H1" }).reasons, [
+    "importance.1",
+    "heat.h1",
+    "rubric.low_fit",
+  ]);
+  assert.deepEqual(decide(rubric(2, 1, 3, 3), { level: "H2" }).reasons, [
+    "importance.3",
+    "heat.h2",
+    "rubric.low_impact",
+  ]);
+  const wireGuardAtImpact2 = rubric(2, 2, 3, 3);
+  assert.equal(rubricImportance(wireGuardAtImpact2), 4);
+  assert.ok(sent(decide(wireGuardAtImpact2, { level: "H2" })));
+});
+
+test("a severe flaw in a widely deployed runtime is sent outside the readers' languages; one in a niche runtime is not, however hot", () => {
+  assert.ok(sent(decide(rubric(2, 3, 2, 3), { level: "H2" })));
+  assert.equal(decide(rubric(1, 3, 2, 3), { level: "H3" }).outcome, "discard");
+});
+
 test("the rule version carries every threshold", () => {
   const rule = storyRule(push);
   assert.equal(rule.id, "hn.story");
   assert.equal(
     rule.version,
-    'r1:{"borderlineImportance":3,"borderlineMinHeatLevel":"H1","minImportance":2}',
+    'r2:{"borderlineImportance":3,"borderlineMinHeatLevel":"H1","minImportance":2}',
   );
   assert.notEqual(storyRule({ ...push, minImportance: 3 }).version, rule.version);
 });

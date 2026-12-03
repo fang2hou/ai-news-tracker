@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { READER_PROFILE } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry, LocaleId, SourceState } from "@tracker/engine";
 import { manualClock, memoryBlobs, memorySourceState } from "@tracker/engine/memory";
@@ -42,8 +43,8 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "3704ef943231b0da6c38b68903d32fb974359691af0e0c4206fd4849d8897245";
-const GOLDEN_RELEVANCE_HASH = "8cc2eb77a576c53dbf9e16c78b1e48948ab3ec62925c34a4fa6a052d7f612936";
+const GOLDEN_DEEP_HASH = "070e077cc951e06de35792b9e6bb0bb9c3122ee3237723c5eabf208a22e76c20";
+const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
   return {
@@ -182,6 +183,7 @@ async function read(setup: Setup = {}) {
 const userPrompt = (llm: ReturnType<typeof scriptedLlm>) =>
   JSON.parse(llm.requests[0]?.prompt ?? "null") as {
     title: string;
+    hackerNews: { level: string | null; points: number; comments: number };
     url: string | null;
     piece: { title: string | null; text: string } | null;
     comments: { depth: number; text: string }[];
@@ -236,6 +238,7 @@ test("a reading becomes a document with a points block and a discussion block, l
     { depth: 0, text: "Running the whole suite on every diff is slow on a big repository." },
   ]);
   assert.equal(prompt.prior, null);
+  assert.deepEqual(prompt.hackerNews, { level: "H2", points: 140, comments: 40 });
 });
 
 test("the stance labels come from this source's table in the deployment's locale", async () => {
@@ -553,5 +556,18 @@ test("golden: the reading prompt's and the title screen's hashes", async () => {
   );
   // The title screen depends on neither the locale nor anything a deployment writes but the profile.
   assert.ok(!relevanceSystem(config.profile).includes("Write in the"));
+  // The reader profile steers the reading's rubric only, so the screen, and with it what gets
+  // read at all, does not move with it.
+  for (const line of READER_PROFILE) {
+    assert.ok(deepSystem(config.profile, testLocale("en")).includes(line));
+    assert.ok(!relevanceSystem(config.profile).includes(line));
+  }
   assert.ok(deepSystem(config.profile, testLocale("ja")).includes("Japanese"));
+});
+
+test("a deployment's readers open the title screen in place of the default ones", () => {
+  const config = parseConfig({ profile: { readers: "the readers of a placeholder site" } });
+  const screen = relevanceSystem(config.profile);
+  assert.ok(screen.startsWith("You pick stories for the readers of a placeholder site. "));
+  assert.ok(!screen.includes(parseConfig({}).profile.readers));
 });

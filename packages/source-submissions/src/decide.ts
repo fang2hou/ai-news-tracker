@@ -7,7 +7,7 @@ import type { Facts } from "./facts.ts";
 import { scoresOf, weakestDimension } from "./judgment.ts";
 import type { Judgment } from "./judgment.ts";
 
-const REVISION = 1;
+const REVISION = 2;
 
 export function submissionRule(config: Pick<SubmissionsConfig, "minImportance">): RuleRef {
   return {

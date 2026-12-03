@@ -21,7 +21,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "9733e2b80569acc1e4308a26929ab5fcd72a1606bb56a42ec0c6be04e37a4554";
+const GOLDEN_DEEP_HASH = "bd260ebdc1c405485a1682323861f9ed16005dd6218f6b825ad00c4347a1dd9b";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";
@@ -312,4 +312,14 @@ test("golden: the reading prompt's hash", async () => {
   const system = deepSystem(config.profile, testLocale("en"));
   for (const line of RUBRIC_INSTRUCTIONS) assert.ok(system.includes(line));
   assert.equal(await promptHash(system, deepSchema), GOLDEN_DEEP_HASH);
+});
+
+test("a deployment's readers replace the default ones in the reading", () => {
+  const custom = parseConfig({
+    access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" },
+    profile: { readers: "the readers of a placeholder site" },
+  });
+  const system = deepSystem(custom.profile, testLocale("en"));
+  assert.ok(system.includes("a news site read by the readers of a placeholder site. "));
+  assert.ok(!system.includes(config.profile.readers));
 });

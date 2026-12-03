@@ -272,6 +272,8 @@ export const DECISION_REASONS = [
   "push.below_floor",
   "product_release.below_floor",
   "rubric.not_publishable",
+  "rubric.low_fit",
+  "rubric.low_impact",
 ] as const;
 export type DecisionReason = (typeof DECISION_REASONS)[number];
 
@@ -306,6 +308,8 @@ export const EXPLAIN_LABELS: Readonly<Record<LocaleId, ExplainLabels>> = {
       "product_release.below_floor":
         "Found as a product release but below the bar for one, so on the timeline only",
       "rubric.not_publishable": "Nothing in it worth publishing",
+      "rubric.low_fit": "Too far from what the readers follow to publish",
+      "rubric.low_impact": "Relevant to the readers, but too little to act on to publish",
     },
   },
   ja: {
@@ -326,6 +330,8 @@ export const EXPLAIN_LABELS: Readonly<Record<LocaleId, ExplainLabels>> = {
       "product_release.below_floor":
         "製品リリースとして拾ったが、その基準には届かず、タイムラインにのみ掲載",
       "rubric.not_publishable": "掲載するほどの内容はないと判断",
+      "rubric.low_fit": "読者の関心領域から遠いため、掲載を見送り",
+      "rubric.low_impact": "読者の関心には沿うが、実務への影響が小さいため、掲載を見送り",
     },
   },
   "zh-CN": {
@@ -345,6 +351,8 @@ export const EXPLAIN_LABELS: Readonly<Record<LocaleId, ExplainLabels>> = {
       "push.below_floor": "未达到推送标准，只收录到时间线",
       "product_release.below_floor": "作为产品发布收录，但未达到相应标准，只收录到时间线",
       "rubric.not_publishable": "判定为没有值得收录的内容",
+      "rubric.low_fit": "与读者关注的领域相距较远，不予收录",
+      "rubric.low_impact": "与读者关注的领域相关，但对实际工作影响有限，不予收录",
     },
   },
 };

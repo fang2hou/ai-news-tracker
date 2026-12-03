@@ -6,7 +6,8 @@ The editorial rubric that more than one source judges a piece by, kept in one pl
 | --- | --- |
 | `RUBRIC_INSTRUCTIONS` | The anchor text for the four dimensions, included in a source's system prompt |
 | `rubricSchema`, `RUBRIC_DIMENSIONS` | `fit`, `impact`, `substance` and `evidence`, each a whole score from 0 to 3 |
-| `profileSchema`, `profileLines` | What the readers follow (topics and products) and its two prompt lines; the rubric's top `fit` is this focus |
+| `profileSchema`, `profileLines` | Who the readers are (`readers`, a noun phrase that completes the sentence opening a source's prompt, by default software and machine learning engineers who are passionate about AI) and what they follow (topics and products), with the two prompt lines for the lists; the rubric's top `fit` is this focus |
+| `READER_PROFILE` | The readers' stack, as fixed prompt lines: the languages they write (TypeScript and Python first, then Go, Rust and Java, besides SQL, shell and CSS that every such engineer uses), what those languages run on and handle every day (the web platform and browsers, common file, image and data formats, front-end and build tooling), and that their organization works under enterprise plans of AI coding tools. The `fit` anchors name "the readers' languages", so every prompt that scores the rubric includes these lines; a prompt that summarizes for the same readers may include them too |
 | `rubricRelevance` | `fit` 0 is `unrelated`, 3 is `core`, anything else `adjacent` |
 | `rubricImportance` | The 1 to 5 importance, below |
 | `rubricPublishable` | Whether the piece belongs on the site at all |
@@ -15,12 +16,13 @@ The model only scores. The program derives the rest:
 
 | Rubric | Importance |
 | --- | --- |
-| Any dimension is 0 | 1 |
+| Any dimension is 0, or `fit` is 1 | 1 |
 | Otherwise | `impact + substance − 1` |
 | `fit` 3 and `evidence` 3 | One higher, at most 5 |
 | `evidence` 1 | At most 3 |
-| `fit` 1 | At most 2 |
 
 A piece is not publishable when `fit`, `impact` or `substance` is 0, or when `substance` is 1 and `evidence` 0.
 
-The text is a prompt's input, so editing it, or the profile, changes the prompt hash of every source that includes it. Each such source pins its hash in a golden test, and the diff shows there.
+So `fit` 1 is the score for a piece with little bearing on the readers' work: it does not make a piece unpublishable on its own, but its importance of 1 is below every alert floor above 1 however hot it runs (the HN default floor is 2 and the submissions default is 3). The anchors give it to pieces that touch technology only in passing and to news specific to a language or ecosystem outside the readers' languages, unless that news reaches beyond the language's users by one of three routes the `fit` 1 anchor names: consequences shown across the industry, a severe flaw in a widely deployed language or runtime, or consequences for tools, dependencies or infrastructure the readers use. One project's or protocol's own response to a wider change is not a `fit` question: its `fit` follows its subject, and the anchors give it `impact` 1 when the readers will not act on it soon. What each source does with these scores is its own rule: Hacker News discards `fit` 1, and `fit` below 3 with `impact` 1, so neither is listed; a submission keeps its own gate.
+
+The text is a prompt's input, so editing it, the profile (including `readers`) or the reader profile, changes the prompt hash of every source that includes it. Each such source pins its hash in a golden test, and the diff shows there.

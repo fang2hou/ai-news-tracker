@@ -1,8 +1,9 @@
-import { RELEVANCE, RUBRIC_INSTRUCTIONS, profileLines } from "@tracker/editorial";
+import { READER_PROFILE, RELEVANCE, RUBRIC_INSTRUCTIONS, profileLines } from "@tracker/editorial";
 import type { Profile } from "@tracker/editorial";
 import type { LocaleId, LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
+import type { HeatLevel } from "./config.ts";
 import { judgmentSchema } from "./judgment.ts";
 import { STANCES } from "./labels.ts";
 
@@ -36,7 +37,6 @@ const DATA_ONLY = [
 
 // The title screen: a cheap pass over titles and links on the fast model, not an analysis.
 const RELEVANCE_INSTRUCTIONS = [
-  "You pick stories for engineers at a financial company who adopt new technology eagerly and use AI in their daily development. Classify each Hacker News story by how useful it is to them, judging only its title and link.",
   "core: AI itself, with first-hand AI coding developments first: official or original features and changelogs of agent harnesses and AI coding tools, materially impactful model releases, and reproducible first-hand findings. Any mainstream AI model or model family and anything that happens to it, such as releases, pricing, usage limits, outages, benchmarks, and policy changes (examples: GPT, Claude, Gemini, Llama, Grok, Mistral, DeepSeek, Qwen, Kimi, GLM, MiniMax); any mainstream agent harness or AI coding tool and how engineers work with it (examples: Codex, Claude Code, Gemini CLI, Antigravity, Cursor, GitHub Copilot, Windsurf, Cline, Aider, OpenCode, Pi, oh-my-pi, Amp, Kiro, Devin); using AI to raise productivity or in real company work; and how AI is changing engineers' work, teams, companies, and society, including research and analysis of its effect on productivity, jobs, and how organizations work. The supplied products are core too; the supplied topics are context only.",
   "adjacent: engineering that is not about AI but that these engineers would still want to know. Software engineering and developer tooling, including notable new features of the tools they use every day; AI research outside the core topics above, and niche models; security incidents with engineering substance or wide consequences for software these engineers build on or run, such as a major software vulnerability or an incident that caused broad harm; and industry, market, or regulatory shifts that change how software is built or bought.",
   "unrelated: stories with nothing for an engineer to act on or learn from. Personal or gossip angles on people and companies are unrelated even when the company is technical, unless the story is about the technical or market consequences. So are science, health, politics, and culture without an engineering angle.",
@@ -62,7 +62,12 @@ export type RelevanceAnswer = z.infer<typeof relevanceSchema>;
 
 /** The title screen's system text. The readers' topics and products are part of it. */
 export function relevanceSystem(profile: Profile): string {
-  return [...RELEVANCE_INSTRUCTIONS, ...profileLines(profile), ...DATA_ONLY].join("\n");
+  return [
+    `You pick stories for ${profile.readers}. Classify each Hacker News story by how useful it is to them, judging only its title and link.`,
+    ...RELEVANCE_INSTRUCTIONS,
+    ...profileLines(profile),
+    ...DATA_ONLY,
+  ].join("\n");
 }
 
 export interface ScreenedStory {
@@ -105,8 +110,10 @@ const DISCUSSION = `Set discussion from the comments: summary is the overall moo
 const REFRESH =
   "When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. What newer comments add goes in discussion, and the points still report only the piece. Never mention that a previous version existed.";
 
-const RUBRIC_LEAD =
-  "Score the rubric on the linked piece, using the discussion as further evidence: a commenter's first-hand account or reproduction counts, while the size or heat of the discussion does not.";
+const RUBRIC_LEAD = [
+  "Score the rubric on the linked piece, using the discussion as further evidence: a commenter's first-hand account or reproduction counts, while the size or heat of the discussion is not evidence for a claim.",
+  "hackerNews in the user JSON is how the story ran on Hacker News when it qualified: its heat level (H1 rising, H2 high, H3 very high, or null below them), points, and comments. Score on the content: heat never moves fit and never raises a score the content does not support, with one tie-break: a grounded essay on how AI is changing engineering work or organizations, with implications beyond its own team, that falls between impact 1 and 2 is impact 2 at H2 or H3.",
+];
 
 const PRODUCT_RELEASE =
   "A first-hand, material AI product release belongs in fit 3 if its capabilities or constraints inform teams building comparable products. Include AI workspaces, office and productivity suites, enterprise agent platforms, and other relevant competitive developments. A defined preview counts when it explains what engineers can evaluate and when. Minor cosmetic or maintenance changes have impact 1 and substance at most 1 when they add no engineering detail. A marketing piece with no verifiable new capability has substance 0 regardless of who published it.";
@@ -156,6 +163,7 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
     ...COMMON,
     ...BRIEFING,
     locale.writingRules,
+    ...READER_PROFILE,
     ...profileLines(profile),
     ...(profile.products.length === 0
       ? []
@@ -165,7 +173,7 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
     `Set headline to the source title rewritten in ${language}, or null when it is already in that language.`,
     DISCUSSION,
     REFRESH,
-    RUBRIC_LEAD,
+    ...RUBRIC_LEAD,
     ...RUBRIC_INSTRUCTIONS,
     PRODUCT_RELEASE,
     ...DATA_ONLY,
@@ -174,6 +182,12 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
 
 export interface Evidence {
   readonly title: string;
+  // How the story ran when it qualified, from the entry's facts.
+  readonly hackerNews: {
+    readonly level: HeatLevel | null;
+    readonly points: number;
+    readonly comments: number;
+  };
   // The linked page, or null for a text post.
   readonly url: string | null;
   // What the story links to or says: the page's text, or the text post's body.

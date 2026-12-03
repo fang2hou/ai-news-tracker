@@ -7,6 +7,7 @@ import { deepPrompt, deepSchema, relevancePrompt, relevanceSchema } from "./prom
 const story = JSON.parse(
   deepPrompt({
     title: "A new build tool",
+    hackerNews: { level: "H1", points: 120, comments: 30 },
     url: "https://example.com/a",
     piece: { title: "A new build tool", text: "It builds things quickly." },
     comments: [{ depth: 0, text: "It halved our build times." }],
