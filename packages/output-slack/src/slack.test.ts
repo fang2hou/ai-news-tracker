@@ -216,6 +216,6 @@ test("the container is one switch: off, the same message goes out without the fr
   );
   assert.deepEqual(
     flat?.blocks.map((block) => block.type),
-    ["rich_text", "context", "rich_text", "actions"],
+    ["header", "context", "rich_text", "divider", "actions"],
   );
 });
