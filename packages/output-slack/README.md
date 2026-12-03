@@ -66,7 +66,7 @@ The renderer shows the engine's `outline(document)`, the same rule on every chan
 
 - A message shows at most three points, two beside a discussion, and at most two readings, breaking points first.
 - Each part is its own `rich_text` block, and every part but the last ends on an empty line. Inside a container, blocks sit flush against each other.
-- Without the container, the title comes first, then the source, its icon and the subtitle as a context line, then the same blocks.
+- Without the container, the title leads as Slack's own `header` block when it fits one (plain, no inline code, at most 150 characters), falling back to the bold rich text title otherwise since `header` cannot carry formatting or go past that length. Then the source, its icon and the subtitle as a context line, then the same blocks, then a divider before the buttons when there is a body to separate from them.
 - The top-level `text`, the fallback that notifications and screen readers use, is the headline and the summary.
 - `unfurl_links` and `unfurl_media` are `false`, so the original's preview never crowds the message.
 - A maintainer notice is a 🚨 or ✅ mark with the title in bold, the body, and the time. It has no link.
@@ -83,7 +83,7 @@ Every link in a message comes from a program-owned field.
   - Whitespace collapses to one line, and control and bidirectional formatting characters are removed.
   - A balanced code span becomes a code element.
   - `@` is followed by a zero-width space, and `http://`, `https://` and `www.` get one too, so a client never turns text into a mention or a link.
-- **Plain text** (the container's header, button labels, alt text) is cleaned the same way and not escaped, because an escape would show.
+- **Plain text** (the container's header, the flat layout's `header` block, button labels, alt text) is cleaned the same way and not escaped, because an escape would show.
 - **mrkdwn**, used only by the flat context line, the fallback `text` and notices, is `verbatim: true`:
   - `&`, `<` and `>` become entities;
   - `@`, addresses and `*`, `_`, `~` and `` ` `` are broken with a zero-width space.
@@ -95,9 +95,10 @@ From Slack's Block Kit reference and the `chat.postMessage` page, checked 2026-1
 
 | Part | Slack's limit | This message |
 | --- | --- | --- |
-| Blocks per message | 50 | 1 container, or at most 7 blocks without it |
+| Blocks per message | 50 | 1 container, or at most 8 blocks without it |
 | Blocks in a container | 10 | at most 6 |
 | Container title and subtitle | 150 each | the source's name (100) and the byline |
+| A `header` block's text | 150 | the headline, plain and with no inline code, else the bold rich text title instead (200) |
 | A section or rich text part | 3000 | the summary 600, each point 300, each reading 300, the comments 400 |
 | Context elements | 10 | at most 3 |
 | Button text | 75 | the mark and the locale's label |

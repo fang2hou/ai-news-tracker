@@ -14,7 +14,7 @@ import type {
   SlackBlock,
   SlackPayload,
 } from "./limits.ts";
-import { mrkdwnLines, mrkdwnText, plainLine, plainText, richText } from "./text.ts";
+import { cleanLine, mrkdwnLines, mrkdwnText, plainLine, plainText, richText } from "./text.ts";
 
 // Below Slack's own limits: a message is read on a phone, and a part that fills its limit is a
 // wall of text there.
@@ -32,7 +32,8 @@ const NOTICE_MARKS = { problem: "🚨", recovered: "✅" } as const;
 
 export interface RenderOptions {
   // Wraps the message in one container block, the frame the source heads. When off, the same
-  // blocks stand on their own and the source is a context line under the title.
+  // blocks stand on their own: the title is Slack's own `header` block when it fits one, the
+  // source is a context line under it, and a divider sits between the body and the buttons.
   readonly container: boolean;
 }
 
@@ -111,7 +112,8 @@ function button(id: string, mark: string, label: string, url: string, primary = 
  * The message for one entry: where it came from, the headline, the summary, a few points with the
  * model's readings right under them, what the comments say, and buttons to the entry page, the
  * original and the thread. By default everything sits in one container block headed by the
- * source; `options.container` turns that frame off. It never shows the tier.
+ * source; `options.container` turns that frame off, heading the title with Slack's own `header`
+ * block where it fits one. It never shows the tier.
  */
 export function renderMessage(
   message: OutputMessage,
@@ -123,11 +125,11 @@ export function renderMessage(
   if (details === null) {
     throw new AppError("invalid_data", "The detail URL is not an http(s) address.");
   }
+  const headlineText = richText(document.headline, TITLE_LIMIT, true);
   const titleText =
-    richText(document.headline, TITLE_LIMIT, true).length > 0
-      ? richText(document.headline, TITLE_LIMIT, true)
-      : richText(entry.title, TITLE_LIMIT, true);
+    headlineText.length > 0 ? headlineText : richText(entry.title, TITLE_LIMIT, true);
   if (titleText.length === 0) throw new AppError("invalid_data", "The entry has no title to show.");
+  const rawTitle = headlineText.length > 0 ? document.headline : entry.title;
 
   const card = outline(document);
   // Every link comes from a program-owned field. The entry's own address stands in when the
@@ -190,6 +192,20 @@ export function renderMessage(
   const title: SlackBlock = { type: "rich_text", elements: [section(...titleText)] };
   const actions: SlackBlock = { type: "actions", elements: buttons };
 
+  // A `header` block is Slack's own prominent, larger title, but it is plain_text: no bold, no
+  // code span, and a hard 150-character limit Slack rejects a longer text against outright. A
+  // title that needs either stays the bold rich_text title instead, so nothing is truncated or
+  // loses its formatting. `cleanLine` is the same cleaning `plainLine` cuts to fit a limit, so an
+  // address or a mention is broken here exactly as everywhere else a title is shown unformatted;
+  // measuring its own length, after that breaking, keeps a title that only clears 150 once broken
+  // from being cut down to fit instead of falling back.
+  const headerTitle = cleanLine(rawTitle);
+  const titleHasCode = titleText.some((one) => one.style?.code === true);
+  const header: SlackBlock =
+    !titleHasCode && headerTitle.length > 0 && headerTitle.length <= SLACK_LIMITS.headerText
+      ? { type: "header", text: { type: "plain_text", text: headerTitle } }
+      : title;
+
   const blocks: SlackBlock[] = options.container
     ? [
         {
@@ -209,7 +225,7 @@ export function renderMessage(
         },
       ]
     : [
-        title,
+        header,
         {
           type: "context",
           elements: [
@@ -219,6 +235,9 @@ export function renderMessage(
           ],
         },
         ...body,
+        // Separates the body from the buttons, only when there is a body to separate: with no
+        // summary and no groups, the source line would already sit right above the buttons.
+        ...(body.length > 0 ? [{ type: "divider" as const }] : []),
         actions,
       ];
 
