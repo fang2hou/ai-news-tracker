@@ -24,6 +24,7 @@ import type { HnOptions } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { STANCE_LABELS } from "./labels.ts";
 import {
+  INSIGHT_WHEN,
   POINTS_BUDGET,
   PROSE_LIMITS,
   deepSchema,
@@ -43,7 +44,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "03ba533fd638bf588e3173c26288e3f49adf2e686cf724321cf8ab43e296f25c";
+const GOLDEN_DEEP_HASH = "6005a587bee4ccca5e7a71d0e000ab0f02eab910e9eb96f410ae29ced29ddfeb";
 const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -548,7 +549,7 @@ test("golden: the reading prompt's and the title screen's hashes", async () => {
   const config = parseConfig({});
   assert.ok(
     deepSystem(config.profile, testLocale("en")).includes(
-      insightInstructions(PROSE_LIMITS.implication),
+      insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN),
     ),
   );
   assert.equal(
