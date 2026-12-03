@@ -251,15 +251,17 @@ export const script = `(() => {
     return result;
   };
   // Whether swapping in this list moves the filters on screen. The swap lands a reader who was
-  // down the list at its top, the filters staying where they are, unless the new list is too
-  // short to scroll that far. It is laid out hidden for a moment to find its height.
+  // down the list at its top, the filters staying where they are; a new list too short to scroll
+  // that far stops the page higher, which moves them unless they still stick, or stay merged, in
+  // the same place. The new list is laid out hidden for a moment to find its height.
   const moves = (nextBody) => {
     const bar = document.querySelector(".filters");
     const body = document.querySelector(".stream-body");
     if (!bar || !bar.parentElement || !body) return false;
     const top = headerBottom();
     const rest = restingTop(bar);
-    const target = bar.classList.contains("merged") ? top - bar.getBoundingClientRect().height : top;
+    const merged = bar.classList.contains("merged");
+    const target = merged ? top - bar.getBoundingClientRect().height : top;
     const wanted = rest < target ? scrollY + rest - target : scrollY;
     const height = root.scrollHeight - body.getBoundingClientRect().height;
     nextBody.style.visibility = "hidden";
@@ -270,7 +272,9 @@ export const script = `(() => {
     nextBody.remove();
     nextBody.style.removeProperty("visibility");
     if (nextBody.getAttribute("style") === "") nextBody.removeAttribute("style");
-    return wanted > Math.max(0, reach) + 1;
+    const landed = rest + scrollY - Math.min(wanted, Math.max(0, reach));
+    const place = (at) => (room && at < (merged ? top + MERGE_HOLD : top - 0.5) ? -1 : Math.round(Math.max(at, top)));
+    return (merged ? -1 : Math.round(Math.max(rest, top))) !== place(landed);
   };
   const swap = (next, nextBody, url, push) => {
     const links = document.querySelectorAll(".filters a.filter");

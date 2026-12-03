@@ -742,8 +742,10 @@ test("a switch to a list too short to keep the filters in place moves the whole 
   assert.ok(!page.root.classes.has("vt-filter-move"));
 });
 
-test("a switch to a list long enough to keep the filters in place slides the background alone", async () => {
-  for (const height of [370, 2000]) {
+// At 340 the page stops at 540, short of 570, but the filters, 46 below the header's top
+// edge, stay merged within its 12 px margin, so they do not move.
+test("a switch that leaves the filters where they are slides the background alone, even when the page stops higher", async () => {
+  for (const height of [340, 370, 2000]) {
     const { page } = await switchFromHeader(height);
     assert.ok(page.root.classes.has("vt-filter"));
     assert.ok(!page.root.classes.has("vt-filter-move"), String(height));

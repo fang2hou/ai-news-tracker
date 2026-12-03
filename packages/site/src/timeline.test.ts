@@ -177,6 +177,16 @@ test("the hero names its origin and figure above the headline, and links to the 
     url: "https://example.com/release",
   });
   const { body } = await get(site(store), "/");
+  // Its first paint waits for the end of the list, so a step back down the list is captured
+  // once the browser has restored the scroll.
+  assert.match(body, /<link rel="expect" href="#stream-end" blocking="render" \/>/u);
+  assert.match(body, /<\/div>\s*<span id="stream-end" hidden><\/span>\s*<\/div>\s*<\/main>/u);
+  const entry = await get(site(store), `/e/${id}`);
+  assert.match(
+    entry.body,
+    /<link rel="expect" href="#main" blocking="render" \/>/u,
+    "other pages still wait for their main alone",
+  );
   assert.match(
     body,
     /<p class="hero-source"><span class="origin"\s*><span class="tile"\s*><\/span\s*><span class="origin-name">Tool 2\.4\.0<\/span><\/span\s*><\/p> <h2 class="hero-title">/u,
@@ -351,6 +361,7 @@ test("the filters sit apart from the list they switch, so a script can swap the 
     const inside = stream.slice(stream.indexOf('<div class="stream-body">'));
     assert.doesNotMatch(inside, /class="filters"/u, path);
     assert.match(inside, path === "/?source=beta" ? /class="empty"/u : /class="day"/u, path);
+    assert.equal(body.match(/id="stream-end"/gu)?.length, 1, `an empty list still ends: ${path}`);
   }
 });
 

@@ -30,6 +30,10 @@ const DAY = 24 * 3_600_000;
 // this size, at most this many pages.
 const HERO_SCAN_SIZE = 50;
 const HERO_SCAN_PAGES = 4;
+// Marks the end of the list. A step back to a page down the list is revealed only once the list
+// is parsed, so the browser has restored the scroll before the filters are placed and the page is
+// captured.
+const STREAM_END = "stream-end";
 // A pulse this high draws its line in the strong gold.
 const STRONG_PULSE = 80;
 
@@ -444,6 +448,8 @@ export async function timelinePage(
           }
           ${pager}
         </div>
+        <span id="${STREAM_END}" hidden></span>
       </div>`,
+    renderAfter: STREAM_END,
   });
 }
