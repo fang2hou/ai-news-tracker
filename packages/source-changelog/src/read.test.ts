@@ -20,7 +20,14 @@ import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import { page, parseConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { pollChangelog } from "./poll.ts";
-import { MAX_POINTS, PROSE_LIMITS, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
+import {
+  INSIGHT_WHEN,
+  MAX_POINTS,
+  PROSE_LIMITS,
+  releasePrompt,
+  responseSchema,
+  systemPrompt,
+} from "./prompt.ts";
 import { readRelease } from "./read.ts";
 
 const PAGE = "https://code.claude.com/docs/en/changelog";
@@ -31,7 +38,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "e12aa9cc0c6d4b2294b80b2cb5e34d574de079d1c50f368e80770305c692e51d";
+const GOLDEN_PROMPT_HASH = "cc1f2a8de94aa41273c85137ecc5cb05bd1d15259bb3f1826bc1f0476f7669f0";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -295,5 +302,7 @@ test("the prompt hash is pinned", async () => {
     GOLDEN_PROMPT_HASH,
   );
   assert.ok(!systemPrompt(locale).includes("2.1.333"), "the system text holds no release data");
-  assert.ok(systemPrompt(locale).includes(insightInstructions(PROSE_LIMITS.implication)));
+  assert.ok(
+    systemPrompt(locale).includes(insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN)),
+  );
 });

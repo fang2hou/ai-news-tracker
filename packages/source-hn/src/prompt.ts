@@ -99,6 +99,11 @@ const COMMON = [
   "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside the headline, the summary, a point's text or implication, or the discussion. Those fields are prose and end with the sentence.",
 ];
 
+// Few points here carry an inference worth more than the point itself, and an empty insight costs
+// the reader nothing.
+export const INSIGHT_WHEN =
+  "Write one only when the point opens a new way of working, replaces a workaround, gives a clear gain such as fewer approvals, lower cost or no lost work, or carries a limit or risk that follows from the source but that it does not state. Use null otherwise, which is most points.";
+
 // A discussion: there is no release to sort and no upgrade to decide. The reader wants to know
 // what was claimed and what the room made of it.
 const BRIEFING = [
@@ -107,15 +112,17 @@ const BRIEFING = [
   `points reports the linked piece and nothing else: one point for each separate claim, finding or number in the piece that a reader would want to know, in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two different findings mean two points, while the details and numbers of one finding or change stay together in one point. The piece sets the count: a short piece gives few points, and no point is added to fill the list, while a long piece keeps every point that is useful on its own, however many that is. The summary is printed above the points, so no point repeats it: the points start with the most important thing the summary leaves out.`,
   "What the Hacker News comments (the comments field) said goes in discussion and nowhere else, never in a point's implication, including a commenter's first-hand correction of the piece. Replies on the linked page itself, such as a maintainer's answer on an issue or the replies under a linked post, are part of the piece, but a reply that only agrees, objects or jokes, with no fact, number or first-hand account, is not a point, and neither is a quote whose content the page does not show. When piece is null, the comments stand in for the piece: write the points from the claims, findings and numbers in the comments, one each, and when url is set, say in the summary's second sentence, not in a point, that the linked page could not be read.",
   "Explain before you judge: when a point names a tool, project or term a reader may not know, say what it is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
-  insightInstructions(PROSE_LIMITS.implication),
+  insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN),
   "In discussion, leave out vote counts, karma, rankings, commenters' names and how many commenters said something. Describe the balance of opinion in words.",
   "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
 ];
 
 const DISCUSSION = `Set discussion from the comments: summary is the overall mood and where the discussion lands, in at most ${PROSE_LIMITS.discussion} characters, and stances holds up to four of the strongest positions, each with its side (for, against, or context for first-hand knowledge or a correction that takes no side) and one sentence. Describe the balance in words; never report percentages or vote counts. Use null for discussion when the evidence contains no comments.`;
 
+// A refresh sees the prior points next to the same piece, and left alone it keeps all of them and
+// adds what it finds again, so the list grows with every refresh.
 const REFRESH =
-  "When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. What newer comments add goes in discussion, and the points still report only the piece. Write for a reader who never saw the earlier reading: never mention it, and use no word that compares with it, such as still, so far, unchanged or newer; new or now is right only where the piece itself says what changed.";
+  "When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. The prior points are the selection a reading of this piece already made, so keep that selection: correct a prior point only where it misreads the piece, drop one the piece does not support, and add a point only for something the piece says that none of them covers and that matters more than the least important of them. Keeping every prior point and adding more on top is wrong. What newer comments add goes in discussion, and the points still report only the piece. Write for a reader who never saw the earlier reading: never mention it, and use no word that compares with it, such as still, so far, unchanged or newer; new or now is right only where the piece itself says what changed.";
 
 const RUBRIC_LEAD = [
   "Score the rubric on the linked piece, using the discussion as further evidence: a commenter's first-hand account or reproduction counts, while the size or heat of the discussion is not evidence for a claim.",
