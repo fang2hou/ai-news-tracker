@@ -522,21 +522,6 @@ test("the comment selection puts unseen comments first and stays within its coun
   assert.equal(long[0]?.text.length, 1500);
 });
 
-test("golden: the reading prompt's and the title screen's hashes", async () => {
-  const config = parseConfig({});
-  assert.equal(
-    await promptHash(deepSystem(config.profile, testLocale("en")), deepSchema),
-    GOLDEN_DEEP_HASH,
-  );
-  assert.equal(
-    await promptHash(relevanceSystem(config.profile), relevanceSchema),
-    GOLDEN_RELEVANCE_HASH,
-  );
-  // The title screen depends on neither the locale nor anything a deployment writes but the profile.
-  assert.ok(!relevanceSystem(config.profile).includes("Write in the"));
-  assert.ok(deepSystem(config.profile, testLocale("ja")).includes("Japanese"));
-});
-
 test("the prompt and the schema ask for the same number of points, and a reading keeps them all", async () => {
   const config = parseConfig({});
   assert.ok(deepSystem(config.profile, testLocale("en")).includes(`at most ${MAX_POINTS} points`));
@@ -550,4 +535,19 @@ test("the prompt and the schema ask for the same number of points, and a reading
   const [block] = outcome.document.blocks;
   assert.ok(block?.kind === "points");
   assert.equal(block.items.length, MAX_POINTS);
+});
+
+test("golden: the reading prompt's and the title screen's hashes", async () => {
+  const config = parseConfig({});
+  assert.equal(
+    await promptHash(deepSystem(config.profile, testLocale("en")), deepSchema),
+    GOLDEN_DEEP_HASH,
+  );
+  assert.equal(
+    await promptHash(relevanceSystem(config.profile), relevanceSchema),
+    GOLDEN_RELEVANCE_HASH,
+  );
+  // The title screen depends on neither the locale nor anything a deployment writes but the profile.
+  assert.ok(!relevanceSystem(config.profile).includes("Write in the"));
+  assert.ok(deepSystem(config.profile, testLocale("ja")).includes("Japanese"));
 });
