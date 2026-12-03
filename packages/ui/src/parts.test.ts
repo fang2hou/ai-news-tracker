@@ -168,7 +168,10 @@ test("every view transition name is given only without a reduced-motion preferen
   const outside = stylesheet.replace(guarded, "");
   assert.doesNotMatch(outside, /view-transition-name|vt-entry-title|::view-transition-group/u);
   assert.doesNotMatch(stylesheet, /view-transition-name: stream;/u);
-  assert.match(guarded, /\.stream-body \{ view-transition-name: stream-body; \}/u);
+  assert.match(
+    guarded,
+    /:root:active-view-transition \.stream-body \{ view-transition-name: stream-body; \}/u,
+  );
   assert.match(guarded, /::view-transition-group\(stream-body\) \{ animation-name: none;/u);
   assert.match(
     guarded,
@@ -176,26 +179,72 @@ test("every view transition name is given only without a reduced-motion preferen
   );
 });
 
-test("a filter switch animates only the chosen filter, the labels and the list", () => {
+// A named element is a backdrop root and a stacking context, so a name given at rest would stop
+// the header and the filters blurring what is behind them, and would leave the current filter's
+// dark group frozen in place while a page changes.
+test("nothing is named at rest: a page change names the page, and a filter switch only the filters and the list", () => {
   const [guarded = ""] = blocks(motion, STILL);
-  const off = rules(guarded).find((rule) => rule.selector.startsWith(":root.vt-filter"));
-  assert.ok(off !== undefined);
-  assert.equal(off.body.trim(), "view-transition-name: none;");
-  const hidden = /:is\(([^)]*)\)/u
-    .exec(off.selector)?.[1]
-    ?.split(",")
-    .map((part) => part.trim());
-  assert.deepEqual(hidden?.toSorted(), [
-    ".board",
-    ".brand",
-    ".hero",
-    ".site-header",
-    ".site-nav",
-    "main",
-  ]);
-  for (const kept of ["filter-current", "filter-label-1", "stream-body"]) {
-    assert.match(guarded, new RegExp(`view-transition-name: ${kept};`, "u"));
+  const named = new Map<string, string[]>();
+  for (const rule of rules(guarded)) {
+    const name = /view-transition-name: ([a-z0-9-]+);/u.exec(rule.body)?.[1];
+    if (name === undefined || name === "none") continue;
+    for (const one of selectors(rule.selector)) named.set(name, [...(named.get(name) ?? []), one]);
   }
+  const page = ":root:active-view-transition:not(.vt-filter) ";
+  for (const name of ["site-header", "page-main", "hero", "board", "site-brand", "site-nav"]) {
+    assert.ok(
+      named.get(name)?.every((one) => one.startsWith(page)),
+      name,
+    );
+  }
+  // A switch that keeps the filters in place slides the background under the labels; one that
+  // moves them names the bar alone, so it moves as one piece.
+  for (const name of ["filter-current", "filter-label-1", "filter-label-8"]) {
+    assert.ok(
+      named.get(name)?.every((one) => one.startsWith(":root.vt-filter:not(.vt-filter-move) ")),
+      name,
+    );
+  }
+  assert.deepEqual(named.get("filter-bar"), [
+    ":root:active-view-transition:not(.vt-filter) .filters.merged",
+    ":root.vt-filter-move .filters",
+  ]);
+  for (const part of [".filters", ".filters::before", ".filters ul"]) {
+    assert.match(
+      declarations(guarded, `:root.vt-filter-move ${part}`).join(" "),
+      /transition: none;/u,
+      `a moving bar is captured where it starts and ends, not part way through its own motion: ${part}`,
+    );
+  }
+  assert.deepEqual(named.get("stream-body"), [":root:active-view-transition .stream-body"]);
+  assert.deepEqual(named.get("entry-title"), [":root:active-view-transition .vt-entry-title"]);
+  assert.deepEqual([...named.keys()].toSorted(), [
+    "board",
+    "entry-title",
+    "filter-bar",
+    "filter-current",
+    "filter-label-1",
+    "filter-label-2",
+    "filter-label-3",
+    "filter-label-4",
+    "filter-label-5",
+    "filter-label-6",
+    "filter-label-7",
+    "filter-label-8",
+    "hero",
+    "page-main",
+    "site-brand",
+    "site-header",
+    "site-nav",
+    "stream-body",
+  ]);
+  const level = (name: string): number =>
+    Number(
+      /z-index: (\d+);/u.exec(
+        declarations(guarded, `::view-transition-group(${name})`).join(" "),
+      )?.[1],
+    );
+  assert.ok(level("filter-bar") > level("site-header"), "merged filters fade above the header");
 });
 
 test("a page reached through a transition does not replay its bars and sparklines", () => {
@@ -218,7 +267,7 @@ test("a page reached through a transition does not replay its bars and sparkline
 
 test("an entry title glides under the header without stretching", () => {
   const [guarded = ""] = blocks(motion, STILL);
-  assert.deepEqual(declarations(guarded, ".vt-entry-title"), [
+  assert.deepEqual(declarations(guarded, ":root:active-view-transition .vt-entry-title"), [
     "view-transition-name: entry-title; width: fit-content; max-width: 100%;",
   ]);
   assert.deepEqual(declarations(guarded, ".vt-entry-title .row-link::after"), ["display: none;"]);
@@ -249,7 +298,11 @@ test("the header sticks at one height and never traps the navigation fixed under
   assert.match(shell, /:root \{ --header-h: 4\.25rem; --sticky-top: var\(--header-h\); \}/u);
   const narrow = blocks(shell, NARROW).join("");
   assert.match(narrow, /:root \{ --header-h: 3\.25rem; \}/u);
-  assert.match(declarations(narrow, ".site-nav").join(" "), /position: fixed;.*bottom: 0;/u);
+  assert.match(
+    declarations(narrow, ".site-nav").join(" "),
+    /position: fixed;.*bottom: 0; background: rgb\(255 255 255 \/ 0\.86\);.* backdrop-filter: blur\(12px\);/u,
+    "the navigation fixed at the bottom is frosted too",
+  );
   for (const rule of rules(stylesheet)) {
     if (!selectors(rule.selector).some((part) => /(?:^|\s)\.site-header$/u.test(part))) continue;
     assert.doesNotMatch(
@@ -259,9 +312,13 @@ test("the header sticks at one height and never traps the navigation fixed under
     );
   }
   const [guarded = ""] = blocks(motion, STILL);
-  assert.deepEqual(declarations(blocks(guarded, NARROW).join(""), ".site-header"), [
-    "view-transition-name: none;",
-  ]);
+  assert.deepEqual(
+    declarations(
+      blocks(guarded, NARROW).join(""),
+      ":root:active-view-transition:not(.vt-filter) .site-header",
+    ),
+    ["view-transition-name: none;"],
+  );
 });
 
 test("the filters stick under the header, and anchors land below both", () => {
@@ -275,10 +332,7 @@ test("the filters stick under the header, and anchors land below both", () => {
   );
   const narrow = blocks(timeline, NARROW).join("");
   assert.doesNotMatch(declarations(narrow, ".filters").join(" "), /position:/u);
-  assert.match(
-    declarations(narrow, ".filters.stuck").join(" "),
-    /border-bottom-color: var\(--line\);/u,
-  );
+  assert.doesNotMatch(narrow, /\.filters::before/u, "the frosted backdrop is drawn at every width");
   assert.match(
     declarations(shell, "#main").join(" "),
     /scroll-margin-top: calc\(var\(--sticky-top\) \+ 1rem\);/u,
@@ -289,22 +343,42 @@ test("the filters stick under the header, and anchors land below both", () => {
   );
 });
 
-test("the stuck filters hide the rows under them without the script, and add only a hairline with it", () => {
+test("the stuck filters frost the rows under them without the script, and add only a hairline with it", () => {
   const wide = timeline.slice(0, timeline.indexOf(NARROW));
   assert.match(
     declarations(wide, ".filters::before").join(" "),
     /border-bottom: 1px solid transparent; background: rgb\(247 245 240 \/ 0\.86\);.*backdrop-filter: blur\(12px\);/u,
   );
   const narrow = blocks(timeline, NARROW).join("");
+  assert.doesNotMatch(declarations(narrow, ".filters").join(" "), /background|overflow/u);
   assert.match(
-    declarations(narrow, ".filters").join(" "),
-    /border-bottom: 1px solid transparent; background: var\(--paper\);/u,
+    declarations(narrow, ".filters ul").join(" "),
+    /flex-wrap: wrap;/u,
+    "a narrow screen wraps the filters rather than hiding some behind a scroll",
   );
+  assert.doesNotMatch(declarations(narrow, ".filters ul").join(" "), /overflow/u);
   for (const rule of rules(timeline)) {
     if (!rule.selector.includes(".stuck")) continue;
     assert.equal(rule.body.trim(), "border-bottom-color: var(--line);", rule.selector);
   }
   assert.doesNotMatch(declarations(wide, ".filters").join(" "), /margin|pointer-events/u);
+});
+
+test("merged filters move by a transform alone, above the header, and only their links take the pointer", () => {
+  assert.deepEqual(declarations(timeline, ".filters.merged"), [
+    "z-index: 26; pointer-events: none;",
+  ]);
+  assert.deepEqual(declarations(timeline, ".filters.merged::before"), ["opacity: 0;"]);
+  assert.deepEqual(declarations(timeline, ".filters.merged ul"), [
+    "transform: translate(var(--merge-x, 0), var(--merge-y, 0));",
+  ]);
+  assert.deepEqual(declarations(timeline, ".filters.merged a"), ["pointer-events: auto;"]);
+  const [guarded = ""] = blocks(motion, STILL);
+  assert.match(
+    declarations(guarded, ":root.chrome-ready .filters ul").join(" "),
+    /transition: transform/u,
+  );
+  assert.deepEqual(declarations(motion.replace(guarded, ""), ":root.chrome-ready .filters ul"), []);
 });
 
 test("on a narrow screen a gliding title passes under the header's backdrop", () => {
@@ -314,12 +388,14 @@ test("on a narrow screen a gliding title passes under the header's backdrop", ()
     declarations(narrow, ".brand::before").join(" "),
     /content: ""; position: absolute; inset: 0; z-index: -1;.*pointer-events: none;/u,
   );
-  const backdrop = declarations(
-    narrow,
-    ":root:is(.scrolled, :not(.page-scroll-ready)) .brand::before",
-  ).join(" ");
-  assert.match(backdrop, /background: var\(--paper\);/u);
-  assert.doesNotMatch(backdrop, /backdrop-filter|transform|filter:/u);
+  assert.match(
+    declarations(narrow, ".brand::before").join(" "),
+    /background: rgb\(247 245 240 \/ 0\.86\);.*backdrop-filter: blur\(12px\);/u,
+  );
+  assert.deepEqual(
+    declarations(narrow, ":root:is(.scrolled, :not(.page-scroll-ready)) .brand::before"),
+    ["border-bottom-color: var(--line);"],
+  );
   assert.doesNotMatch(
     declarations(shell, ".brand").join(" "),
     /position:/u,
@@ -327,7 +403,17 @@ test("on a narrow screen a gliding title passes under the header's backdrop", ()
   );
   const [guarded = ""] = blocks(motion, STILL);
   const moving = blocks(guarded, NARROW).join("");
-  assert.deepEqual(declarations(moving, ".brand"), ["view-transition-name: site-brand;"]);
+  assert.deepEqual(declarations(moving, ":root:active-view-transition:not(.vt-filter) .brand"), [
+    "view-transition-name: site-brand;",
+  ]);
+  // A named brand blurs nothing behind it, so while a page changes its backdrop is opaque.
+  assert.deepEqual(
+    declarations(
+      guarded,
+      ":root:active-view-transition:not(.vt-filter) :is(.site-header, .brand)::before",
+    ),
+    ["background: var(--paper);"],
+  );
   const level = (name: string): number =>
     Number(
       /z-index: (\d+);/u.exec(

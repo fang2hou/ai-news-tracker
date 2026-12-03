@@ -66,6 +66,8 @@ export interface PageProps {
   readonly section: Section;
   readonly openGraph?: Omit<OpenGraph, "url" | "siteName" | "locale">;
   readonly main: Html;
+  // See `ShellProps.renderAfter`.
+  readonly renderAfter?: string;
 }
 
 export function page(ctx: PageContext, props: PageProps): Html {
@@ -100,5 +102,6 @@ export function page(ctx: PageContext, props: PageProps): Html {
     skipLink: ctx.pack.label("site.skipLink"),
     nav: { label: ctx.pack.label("site.nav.label"), items },
     main: props.main,
+    renderAfter: props.renderAfter,
   });
 }

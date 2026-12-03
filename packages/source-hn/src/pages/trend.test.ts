@@ -454,8 +454,14 @@ test("the trend page shows each story's line and heat, its counts beside their i
   const [first, second] = found;
   assert.equal(first?.cells["24-hour trend"], "Momentum falling from 40 to 12 12");
   assert.equal(second?.cells["24-hour trend"], "Momentum rising from 40 to 62 62");
-  assert.match(first?.raw ?? "", /class="sparkline sparkline-quiet sparkline-fit"/u);
+  assert.match(first?.raw ?? "", /class="sparkline sparkline-normal sparkline-fit"/u);
   assert.match(second?.raw ?? "", /class="sparkline sparkline-normal sparkline-fit"/u);
+  // Both cross the burst gate's heat, 60 by default: y = 2 + 0.4 * 36 on a 40-high line.
+  for (const row of [first, second]) {
+    assert.match(row?.raw ?? "", /<line\s+class="spark-threshold"[^>]*y1="16.4"/u);
+  }
+  assert.match(first?.raw ?? "", /class="spark-end spark-under"/u, "12 ends below the heat");
+  assert.match(second?.raw ?? "", /class="spark-end"/u, "62 ends above it");
   assert.match(first?.raw ?? "", /<span class="rank">1<\/span>/u);
   const raw = (first?.raw ?? "").replace(/\s+/gu, " ");
   assert.match(raw, /<details class="story" name="trend-story">/u);
@@ -594,7 +600,7 @@ function lines(markup: string): { readonly label: string; readonly points: numbe
       const label = /aria-label="([^"]*)"/u.exec(inner)?.[1] ?? text(inner);
       const points =
         /points="([^"]*)"/u.exec(inner)?.[1]?.split(" ").length ??
-        (inner.includes('class="spark-end"') ? 1 : 0);
+        (/class="spark-end[" ]/u.test(inner) ? 1 : 0);
       return { label: text(label), points };
     },
   );
@@ -652,7 +658,10 @@ for (const locale of LOCALES) {
       ),
     );
     assert.equal(departed[1]?.cells[labels.columns.rank], "");
-    for (const row of departed.slice(0, 2)) assert.match(row.raw, /sparkline-quiet/u);
+    // A departed line takes the plain gold above the rule and grey below it, never the strong gold.
+    for (const row of departed.slice(0, 2)) assert.match(row.raw, /sparkline-normal/u);
+    assert.match(departed[0]?.raw ?? "", /class="spark-over"/u, "70 to 20 crosses the rule");
+    assert.match(departed[1]?.raw ?? "", /<g class="spark-under">/u, "29 to 31 stays below it");
   });
 }
 
@@ -666,6 +675,30 @@ test("a story with one point on its line shows a dot, and no list appears when n
   const markup = String((await page.render(ctx, { url: TREND_URL })).html);
   assert.deepEqual(lines(markup), [{ label: "Momentum 55, one reading so far", points: 1 }]);
   assert.ok(!markup.includes("<h2"));
+});
+
+const rule = (raw: string) => /class="spark-threshold"[^>]*y1="([\d.]+)"/u.exec(raw)?.[1];
+const drawn = (part: string) => rows(part).filter((one) => /class="spark-end/u.test(one.raw));
+
+test("every heat line is ruled at the configured floor of heat level H1, on the board and below it", async () => {
+  const custom = trendPage(
+    parseConfig({
+      heatLevels: { h1: 50, h2: 75, h3: 90 },
+      gates: { burst: { heat: 70 } },
+      push: { borderlineMinHeatLevel: "H2" },
+    }),
+  );
+  const { ctx } = await seeded("en");
+  const markup = String((await custom.render(ctx, { url: TREND_URL })).html);
+  const head = markup.indexOf('<h2 id="left-title">');
+  assert.ok(drawn(markup.slice(0, head)).length > 0);
+  assert.ok(drawn(markup.slice(head)).length > 0, "the departed rows take the same rule");
+  // y = 2 + (1 - 0.5) * 36, whatever the gates and the notification levels say.
+  for (const row of drawn(markup)) assert.equal(rule(row.raw), "20");
+  const defaults = String((await page.render(ctx, { url: TREND_URL })).html);
+  for (const row of drawn(defaults)) {
+    assert.equal(rule(row.raw), "16.4", "60 by default");
+  }
 });
 
 test("a board stored before departed stories had a left time still renders", async () => {
