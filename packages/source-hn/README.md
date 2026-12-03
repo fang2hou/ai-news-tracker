@@ -262,7 +262,7 @@ The rule, `hn.story`, picks the first outcome that applies:
 - **Reasons.** Every verdict also carries `importance.<n>` and `heat.<level>`.
 - **Rule version.** The rule's `ruleVersion` covers the three `push` thresholds. Its revision is 2 since `fit` 1 derives importance 1.
 
-The anchors in the prompt carry the editorial tuning: what the derivation cannot tell apart is scored apart by the model. A physical-access hardware exploit scores `fit` 1 and `impact` 0, so it is not even listed. `fit` 1 alone keeps a piece on the timeline at any heat: an update to a language outside the readers' languages, or one project's or protocol's own response to a wider change, is listed but not sent, while the wider change itself, such as an industry-wide advisory, scores `fit` 2 and is sent. `decide.test.ts` pins four such stories with the scores the anchors are written to give them.
+The anchors in the prompt carry the editorial tuning: what the derivation cannot tell apart is scored apart by the model. A physical-access hardware exploit scores `fit` 1 and `impact` 0, so it is not even listed. At the default floors, `fit` 1 alone keeps a publishable piece off notifications at any heat (a floor of 1 would still send it): an update to a language outside the readers' languages, or one project's or protocol's own response to a wider change, is listed but not sent, while the wider change itself, such as an industry-wide advisory, scores `fit` 2 and is sent. `decide.test.ts` pins four such stories with the scores the anchors are written to give them.
 
 ## Presentation
 
