@@ -322,6 +322,18 @@ test("a title with inline code, or one past 150 characters, keeps the bold rich_
   });
 });
 
+test("a header breaks an address and a mention exactly like plainLine does, never making a link or mention of its own", () => {
+  const msg = message({ headline: "See https://evil.example now, @channel" });
+  const flat = render(msg, en, false);
+  assert.deepEqual(flat.blocks[0], {
+    type: "header",
+    text: { type: "plain_text", text: `See h${ZWSP}ttps://evil.example now, @${ZWSP}channel` },
+  });
+  const text = JSON.stringify(flat.blocks[0]);
+  assert.ok(!text.includes("https://evil"));
+  assert.ok(!/@channel/u.test(text));
+});
+
 test("with no summary and no groups, there is no divider: the source sits right above the buttons", () => {
   const msg = message({ summary: "", blocks: [] }, { origin: { name: "Tool", iconUrl: null } });
   const flat = render(msg, en, false);

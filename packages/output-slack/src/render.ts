@@ -14,7 +14,7 @@ import type {
   SlackBlock,
   SlackPayload,
 } from "./limits.ts";
-import { mrkdwnLines, mrkdwnText, plainLine, plainText, richText } from "./text.ts";
+import { cleanLine, mrkdwnLines, mrkdwnText, plainLine, plainText, richText } from "./text.ts";
 
 // Below Slack's own limits: a message is read on a phone, and a part that fills its limit is a
 // wall of text there.
@@ -195,12 +195,15 @@ export function renderMessage(
   // A `header` block is Slack's own prominent, larger title, but it is plain_text: no bold, no
   // code span, and a hard 150-character limit Slack rejects a longer text against outright. A
   // title that needs either stays the bold rich_text title instead, so nothing is truncated or
-  // loses its formatting.
-  const flatTitle = plainText(rawTitle);
+  // loses its formatting. `cleanLine` is the same cleaning `plainLine` cuts to fit a limit, so an
+  // address or a mention is broken here exactly as everywhere else a title is shown unformatted;
+  // measuring its own length, after that breaking, keeps a title that only clears 150 once broken
+  // from being cut down to fit instead of falling back.
+  const headerTitle = cleanLine(rawTitle);
   const titleHasCode = titleText.some((one) => one.style?.code === true);
   const header: SlackBlock =
-    !titleHasCode && flatTitle.length > 0 && flatTitle.length <= SLACK_LIMITS.headerText
-      ? { type: "header", text: { type: "plain_text", text: flatTitle } }
+    !titleHasCode && headerTitle.length > 0 && headerTitle.length <= SLACK_LIMITS.headerText
+      ? { type: "header", text: { type: "plain_text", text: headerTitle } }
       : title;
 
   const blocks: SlackBlock[] = options.container

@@ -83,7 +83,7 @@ Every link in a message comes from a program-owned field.
   - Whitespace collapses to one line, and control and bidirectional formatting characters are removed.
   - A balanced code span becomes a code element.
   - `@` is followed by a zero-width space, and `http://`, `https://` and `www.` get one too, so a client never turns text into a mention or a link.
-- **Plain text** (the container's header, button labels, alt text) is cleaned the same way and not escaped, because an escape would show.
+- **Plain text** (the container's header, the flat layout's `header` block, button labels, alt text) is cleaned the same way and not escaped, because an escape would show.
 - **mrkdwn**, used only by the flat context line, the fallback `text` and notices, is `verbatim: true`:
   - `&`, `<` and `>` become entities;
   - `@`, addresses and `*`, `_`, `~` and `` ` `` are broken with a zero-width space.

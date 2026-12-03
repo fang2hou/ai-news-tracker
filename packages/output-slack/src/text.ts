@@ -122,9 +122,14 @@ export function richText(input: string, limit: number, bold = false): RichText[]
   return elements.filter((one) => one.text !== "");
 }
 
-// Text for a place that renders no markup (a container's header, a button): cleaned and cut, with
-// no mention and no address, and nothing escaped because an escape would show.
+// Text for a place that renders no markup (a container's header, a button): one line, with no
+// mention and no address, and nothing escaped because an escape would show. Not cut, so a caller
+// can measure it against its own limit before deciding whether it needs `plainLine`'s cut at all.
+export function cleanLine(input: string): string {
+  return unlinked(plainText(input)).replaceAll("@", `@${ZWSP}`);
+}
+
+// `cleanLine`, cut to fit.
 export function plainLine(input: string, limit: number): string {
-  const tokens = graphemes(unlinked(plainText(input)).replaceAll("@", `@${ZWSP}`));
-  return fit(tokens, limit);
+  return fit(graphemes(cleanLine(input)), limit);
 }
