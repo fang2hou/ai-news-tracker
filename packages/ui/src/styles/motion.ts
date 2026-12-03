@@ -95,7 +95,7 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   @media (max-width: 720px) {
     :root:active-view-transition:not(.vt-filter) .site-header { view-transition-name: none; }
     :root:active-view-transition:not(.vt-filter) .brand { view-transition-name: site-brand; }
-    :root:active-view-transition:not(.vt-filter) .site-nav { view-transition-name: site-nav; }
+    :root:active-view-transition:not(.vt-filter) .site-nav { view-transition-name: site-nav; background: var(--white); }
   }
   ::view-transition-group(*) { animation-duration: 180ms; animation-timing-function: ease-out; }
   ::view-transition-group(site-header), ::view-transition-group(site-brand), ::view-transition-group(site-nav) { z-index: 10; }

@@ -522,7 +522,7 @@ function mergeable(
   Object.assign(list, { firstElementChild: first, lastElementChild: last });
   bar.found.set("ul", list);
   header.box = at({ top: 0, bottom: 68, height: 68 });
-  return { brand, navigation, list };
+  return { brand, navigation, list, last };
 }
 
 test("stuck filters merge into the header's first row where it has room, and leave it a little past the edge", () => {
@@ -552,6 +552,25 @@ test("stuck filters merge into the header's first row where it has room, and lea
   assert.deepEqual(restAt(79), [false, true]);
   assert.deepEqual(restAt(81), [false, false]);
   assert.deepEqual(restAt(72), [false, false], "and not merged again until it sticks");
+});
+
+test("filters that wrap onto a second line never merge into the header", () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      const { last } = mergeable(document, parts);
+      if (last) last.box = at({ right: 900, top: 120, bottom: 156 });
+    },
+  });
+  const bar = parts["bar"] ?? assert.fail();
+  const stream = parts["stream"] ?? assert.fail();
+  stream.box = { top: -18, bottom: 2382, height: 2400 };
+  page.dispatch("scroll");
+  assert.ok(bar.classes.has("stuck"));
+  assert.ok(!bar.classes.has("merged"));
+  assert.equal(bar.styles.get("--merge-x"), undefined);
 });
 
 test("filters without room in the header's first row stay stuck under it", () => {

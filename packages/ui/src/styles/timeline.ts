@@ -142,8 +142,7 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
   .figure-row time { margin-left: 0.125rem; font-size: 0.6875rem; }
   .stream { margin-top: 2.25rem; }
   .filters { display: block; margin: -0.25rem calc(-1 * var(--gutter)) 1rem; padding: 0; }
-  .filters ul { padding: 0.5rem var(--gutter); overflow-x: auto; scrollbar-width: none; }
-  .filters ul::-webkit-scrollbar { display: none; }
+  .filters ul { flex-wrap: wrap; padding: 0.5rem var(--gutter); }
   .day-title { font-size: 1.25rem; line-height: 2rem; }
   .rows { margin-top: 1.25rem; }
   .row { --row-inset: -0.5rem -0.75rem 0.375rem; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "tier time" "text text" "origin metric"; padding: 0 0 0.875rem; margin-bottom: 0.875rem; }

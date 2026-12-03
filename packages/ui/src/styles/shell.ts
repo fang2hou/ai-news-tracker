@@ -48,7 +48,7 @@ body { overflow-x: clip; container-type: inline-size; }
   .site-header::before { content: none; }
   .brand::before { content: ""; position: absolute; inset: 0; z-index: -1; border-bottom: 1px solid transparent; background: rgb(247 245 240 / 0.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); pointer-events: none; }
   :root:is(.scrolled, :not(.page-scroll-ready)) .brand::before { border-bottom-color: var(--line); }
-  .site-nav { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: var(--white); padding-bottom: env(safe-area-inset-bottom); }
+  .site-nav { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: rgb(255 255 255 / 0.86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); padding-bottom: env(safe-area-inset-bottom); }
   .site-nav ul { justify-content: space-around; margin: 0; }
   .site-nav li { flex: 1; }
   .site-nav a { padding: 1.875rem 0 1.75rem; color: var(--soft); font-size: 0.8125rem; line-height: 1.375rem; }

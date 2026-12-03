@@ -143,6 +143,7 @@ export const script = `(() => {
     const end = nav ? nav.getBoundingClientRect().left - MERGE_GAP : wrap.getBoundingClientRect().right;
     const start = first.getBoundingClientRect();
     const finish = last.getBoundingClientRect();
+    if (Math.abs(finish.top - start.top) > 1) return;
     if (end - (finish.right - start.left) < brand.getBoundingClientRect().right + MERGE_GAP) return;
     // Where the list sits now, less where its layout puts it: the move it is making, if any.
     const box = bar.getBoundingClientRect();

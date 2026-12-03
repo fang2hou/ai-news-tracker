@@ -293,7 +293,11 @@ test("the header sticks at one height and never traps the navigation fixed under
   assert.match(shell, /:root \{ --header-h: 4\.25rem; --sticky-top: var\(--header-h\); \}/u);
   const narrow = blocks(shell, NARROW).join("");
   assert.match(narrow, /:root \{ --header-h: 3\.25rem; \}/u);
-  assert.match(declarations(narrow, ".site-nav").join(" "), /position: fixed;.*bottom: 0;/u);
+  assert.match(
+    declarations(narrow, ".site-nav").join(" "),
+    /position: fixed;.*bottom: 0; background: rgb\(255 255 255 \/ 0\.86\);.* backdrop-filter: blur\(12px\);/u,
+    "the navigation fixed at the bottom is frosted too",
+  );
   for (const rule of rules(stylesheet)) {
     if (!selectors(rule.selector).some((part) => /(?:^|\s)\.site-header$/u.test(part))) continue;
     assert.doesNotMatch(
@@ -342,7 +346,12 @@ test("the stuck filters frost the rows under them without the script, and add on
   );
   const narrow = blocks(timeline, NARROW).join("");
   assert.doesNotMatch(declarations(narrow, ".filters").join(" "), /background|overflow/u);
-  assert.match(declarations(narrow, ".filters ul").join(" "), /overflow-x: auto;/u);
+  assert.match(
+    declarations(narrow, ".filters ul").join(" "),
+    /flex-wrap: wrap;/u,
+    "a narrow screen wraps the filters rather than hiding some behind a scroll",
+  );
+  assert.doesNotMatch(declarations(narrow, ".filters ul").join(" "), /overflow/u);
   for (const rule of rules(timeline)) {
     if (!rule.selector.includes(".stuck")) continue;
     assert.equal(rule.body.trim(), "border-bottom-color: var(--line);", rule.selector);
