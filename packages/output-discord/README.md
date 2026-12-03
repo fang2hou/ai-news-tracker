@@ -29,7 +29,7 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 | Comments | `card.comments` in bold, then the discussion's summary. Its stances are on the entry page |
 | Buttons | Link buttons: `card.source` (🔗) to `document.links.source`, or `entry.url` when that cannot be shown, and `card.thread` (💬) to `document.links.discussion` |
 
-- A card shows at most three points, two beside a discussion, and at most two readings. Readings go to breaking points first.
+- A card shows every point with its reading. When the description would pass Discord's 4096, points go from the end, each with its reading, until it fits; the summary and the comments always stay.
 - The entry page is the title link, so there is no separate button for it.
 - There is no timestamp: Discord shows when the message arrived.
 - A label's own trailing space is kept outside the bold, because Markdown does not close `**` after a space.
@@ -49,14 +49,15 @@ Every link on the card comes from a program-owned field. Document text is cleane
 
 ## Limits
 
-From Discord's [embed limits](https://docs.discord.com/developers/resources/message#embed-object-embed-limits) and [button](https://docs.discord.com/developers/components/reference#button) reference, checked 2026-12-02:
+From Discord's [embed limits](https://docs.discord.com/developers/resources/message#embed-object-embed-limits) and [button](https://docs.discord.com/developers/components/reference#button) reference, checked 2026-12-03:
 
 | Part | Discord's limit | This card |
 | --- | --- | --- |
 | Message text | 2000 | the submitter line |
 | Title | 256 | 256 |
 | Author name | 256 | 256: the source's name (128) and the byline |
-| Description | 4096 | the summary (600), each point (300), each reading (300) and the comments (400) |
+| Description | 4096 | the summary (600), each point (300), each reading (300) and the comments (400); trailing points are dropped beyond 4096 |
+| All embed text | 6000 | the title, the author name and the description, at most 4608 |
 | Buttons in a row | 5 | 2 at most |
 | Button label | 80 | the locale's label |
 | Button URL | 512 | longer addresses are not linked |

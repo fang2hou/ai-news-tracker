@@ -7,7 +7,7 @@ import { renderBlock } from "./blocks.ts";
 import type { BlockCopy } from "./blocks.ts";
 import { renderToString } from "./html.ts";
 
-const copy: BlockCopy = { points: "Key points", discussion: "Discussion" };
+const copy: BlockCopy = { points: "Key points", discussion: "Discussion", insight: "AI take: " };
 const HOSTILE = `<script>alert("x")</script><img src=x onerror='y'>&`;
 
 const render = (block: Block): Promise<string> => renderToString(renderBlock(block, copy));
@@ -20,7 +20,10 @@ test("points render their title, labels, texts and notes in order", async () => 
   });
   assert.match(out, /<h2>What changed<\/h2>/u);
   assert.match(out, /point-label">New<\/span>/u);
-  assert.match(out, /<p class="point-note">A note<\/p>/u);
+  assert.match(
+    out,
+    /<p class="point-note">\s*<span class="point-note-label">AI take: <\/span>A note\s*<\/p>/u,
+  );
   assert.match(out, /<ul class="points points-labelled">/u);
   // An item without a label keeps the empty label column, so the texts line up.
   assert.match(out, /<span class="point-label"><\/span>/u);
@@ -101,7 +104,10 @@ test("every prose field of a block sets its code spans in code elements", async 
     items: [{ text: "Run `a --b`", note: "Set `c.d`" }],
   });
   assert.match(points, /<p class="point-text">Run <code>a --b<\/code><\/p>/u);
-  assert.match(points, /<p class="point-note">Set <code>c\.d<\/code><\/p>/u);
+  assert.match(
+    points,
+    /<p class="point-note">\s*<span class="point-note-label">AI take: <\/span>Set <code>c\.d<\/code>\s*<\/p>/u,
+  );
   const discussion = await render({
     kind: "discussion",
     summary: "Split on `x`",

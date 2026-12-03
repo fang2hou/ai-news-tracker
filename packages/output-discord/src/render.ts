@@ -51,19 +51,22 @@ function heading(group: OutlineGroup, locale: LocalePack): string {
   return `**${title === "" ? markdownText(locale.label("card.points"), HEADING_LIMIT) : title}**`;
 }
 
-// A part of the description: a heading, then its lines. Each point is a list item; the model's
-// reading of it is a quote right under it, opened by a label that says whose reading it is.
-function groupLines(group: OutlineGroup, locale: LocalePack): string[] {
-  const lines: string[] = [];
+// A group's heading and the lines of each point, rendered once. Each point is a list item; the
+// model's reading of it is a quote right under it, opened by a label that says whose reading it is.
+interface GroupLines {
+  readonly head: string;
+  readonly points: readonly (readonly string[])[];
+}
+
+function groupLines(group: OutlineGroup, locale: LocalePack): GroupLines {
+  const points: string[][] = [];
   for (const point of group.points) {
     const text = markdownText(point.text, POINT_LIMIT);
     if (text === "") continue;
-    lines.push(`- ${text}`);
     const note = point.note === undefined ? "" : markdownText(point.note, NOTE_LIMIT);
-    if (note !== "") lines.push(`> ${insightLabel(locale)}${note}`);
+    points.push(note === "" ? [`- ${text}`] : [`- ${text}`, `> ${insightLabel(locale)}${note}`]);
   }
-  const head = heading(group, locale);
-  return lines.length === 0 ? [] : [...(head === "" ? [] : [head]), ...lines];
+  return { head: heading(group, locale), points };
 }
 
 // Bold stops before the label's own trailing space: Markdown does not close `**` after a space.
@@ -85,7 +88,7 @@ function linkButton(label: string, mark: string, url: string): LinkButton {
 
 /**
  * The card for one entry: where it came from, its headline (a link to the entry page), the
- * summary, a few points with the model's readings beside them, and what the comments say, as one
+ * summary, its points with the model's readings beside them, and what the comments say, as one
  * embed; the original and the thread as buttons; and, for a reader's submission, a line naming
  * who sent it in. It never shows the tier.
  */
@@ -121,20 +124,39 @@ export function renderCard(message: OutputMessage, locale: LocalePack): WebhookP
   );
   const icon = safeUrl(message.origin.iconUrl, TITLE_URL_LIMIT);
 
-  // An empty line before each part: an embed has no other way to set parts apart.
-  const parts: string[][] = [];
   const summary = markdownText(card.summary, SUMMARY_LIMIT);
-  if (summary !== "") parts.push([summary]);
-  for (const group of card.groups) {
-    const lines = groupLines(group, locale);
-    if (lines.length > 0) parts.push(lines);
-  }
   const discussion =
     card.discussion === null ? "" : markdownText(card.discussion, DISCUSSION_LIMIT);
-  if (discussion !== "") {
-    parts.push([`**${markdownText(locale.label("card.comments"), HEADING_LIMIT)}**`, discussion]);
+  const groups = card.groups.map((group) => groupLines(group, locale));
+  // An empty line before each part: an embed has no other way to set parts apart. Only the first
+  // `shown` points are described, in order.
+  const describe = (shown: number): string => {
+    const parts: string[][] = [];
+    if (summary !== "") parts.push([summary]);
+    let left = shown;
+    for (const group of groups) {
+      const points = group.points.slice(0, Math.max(left, 0));
+      left -= points.length;
+      if (points.length > 0)
+        parts.push([...(group.head === "" ? [] : [group.head]), ...points.flat()]);
+    }
+    if (discussion !== "") {
+      parts.push([`**${markdownText(locale.label("card.comments"), HEADING_LIMIT)}**`, discussion]);
+    }
+    return parts.map((lines) => lines.join("\n")).join("\n\n");
+  };
+  // The card shows every point unless Discord would refuse the description; then points go from
+  // the end, each with its reading, until it fits. The summary and the comments alone always fit,
+  // and with the title and author name they stay within the embed's total. A description only
+  // grows with each point, so the most that fit is found by halving.
+  let fits = 0;
+  let over = groups.reduce((total, group) => total + group.points.length, 0) + 1;
+  while (over - fits > 1) {
+    const middle = Math.floor((fits + over) / 2);
+    if (describe(middle).length <= DISCORD_LIMITS.description) fits = middle;
+    else over = middle;
   }
-  const description = parts.map((lines) => lines.join("\n")).join("\n\n");
+  const description = describe(fits);
 
   const buttons = [
     ...(source === null

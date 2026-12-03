@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Block, Document } from "./document.ts";
-import { OUTLINE_LIMITS, outline } from "./outline.ts";
+import { outline } from "./outline.ts";
 
 function doc(blocks: Block[]): Document {
   return { headline: "H", summary: "S", blocks, links: { source: "https://example.com/a" } };
@@ -26,6 +26,7 @@ test("a changelog's points group by label, each under its own mark", () => {
   assert.deepEqual(result.groups, [
     { label: "Breaking", mark: "⚠️", points: [{ text: "Flag removed" }] },
     { label: "New", mark: "✨", points: [{ text: "Tasks" }, { text: "Hooks" }] },
+    { label: "Fixed", mark: "🔧", points: [{ text: "Stall" }] },
   ]);
 });
 
@@ -45,7 +46,7 @@ test("unlabelled points sit under their block's title, or none when it has none"
   );
 });
 
-test("each note stays on its own point, at most two per card, strong points first", () => {
+test("every note stays on its own point", () => {
   const result = outline(
     doc([
       {
@@ -59,15 +60,20 @@ test("each note stays on its own point, at most two per card, strong points firs
     ]),
   );
   assert.deepEqual(result.groups, [
-    { points: [{ text: "a", note: "na" }, { text: "b" }, { text: "c", note: "nc" }] },
+    {
+      points: [
+        { text: "a", note: "na" },
+        { text: "b", note: "nb" },
+        { text: "c", note: "nc" },
+      ],
+    },
   ]);
-  assert.equal(OUTLINE_LIMITS.notes, 2);
 });
 
-test("a card shows three points, or two beside a discussion", () => {
-  const items = ["a", "b", "c", "d"].map((text) => ({ text }));
+test("a card shows every point, beside a discussion too", () => {
+  const items = Array.from({ length: 24 }, (_, index) => ({ text: `p${index}` }));
   const plain = outline(doc([{ kind: "points", items }]));
-  assert.deepEqual(plain.groups, [{ points: [{ text: "a" }, { text: "b" }, { text: "c" }] }]);
+  assert.deepEqual(plain.groups, [{ points: items }]);
   assert.equal(plain.discussion, null);
   const discussed = outline(
     doc([
@@ -75,7 +81,7 @@ test("a card shows three points, or two beside a discussion", () => {
       { kind: "discussion", summary: "Split views.", stances: [{ label: "For", text: "t" }] },
     ]),
   );
-  assert.deepEqual(discussed.groups, [{ points: [{ text: "a" }, { text: "b" }] }]);
+  assert.deepEqual(discussed.groups, [{ points: items }]);
   assert.equal(discussed.discussion, "Split views.");
 });
 
