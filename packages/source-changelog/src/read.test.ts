@@ -19,7 +19,7 @@ import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import { page, parseConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { pollChangelog } from "./poll.ts";
-import { PROSE_LIMITS, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
+import { MAX_POINTS, PROSE_LIMITS, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
 import { readRelease } from "./read.ts";
 
 const PAGE = "https://code.claude.com/docs/en/changelog";
@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "902a9742f2db61bd451fdafcf142ebbd80d918046b664fc98f5b07aa41651e84";
+const GOLDEN_PROMPT_HASH = "5b23b9c290ca1621fa7aa002c6b6ce9ed53c538947cb36bc54e7991b04e1c16c";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -132,35 +132,24 @@ test("a reading becomes a document from the closed block vocabulary", async () =
   assert.deepEqual(log.records, []);
 });
 
-test("the six-point cap keeps the model's order, then groups by category", async () => {
+test("the point cap keeps the model's first points, then groups by category", async () => {
   const { entry, blobs } = await release();
-  const result = await read(entry, blobs, {
-    ...reading,
-    points: [
-      point("new", "First new point."),
-      point("fix", "Important fix that ranks second."),
-      point("new", "Third point."),
-      point("change", "Fourth point."),
-      point("new", "Fifth point."),
-      point("new", "Sixth point."),
-      point("new", "Seventh point, cut."),
-      point("breaking", "Eighth point, cut."),
-    ],
-  }).outcome;
+  const ranked = Array.from({ length: MAX_POINTS + 2 }, (_, index) =>
+    point(index === 1 ? "fix" : index === MAX_POINTS ? "breaking" : "new", `Point ${index + 1}.`),
+  );
+  const result = await read(entry, blobs, { ...reading, points: ranked }).outcome;
   assert.ok(result.kind === "document");
   const points = result.document.blocks[0];
   assert.ok(points?.kind === "points");
+  assert.equal(points.items.length, MAX_POINTS);
   assert.deepEqual(
     points.items.map((item) => item.text),
     [
-      "First new point.",
-      "Third point.",
-      "Fifth point.",
-      "Sixth point.",
-      "Fourth point.",
-      "Important fix that ranks second.",
-    ],
+      ...ranked.slice(0, MAX_POINTS).filter((one) => one.category === "new"),
+      ...ranked.slice(0, MAX_POINTS).filter((one) => one.category === "fix"),
+    ].map((one) => one.text),
   );
+  assert.ok(!points.items.some((item) => item.strong === true), "a point past the cap is dropped");
 });
 
 test("the points title and category labels follow the deployment locale", async () => {
