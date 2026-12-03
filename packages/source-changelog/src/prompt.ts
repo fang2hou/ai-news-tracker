@@ -1,4 +1,3 @@
-import { insightInstructions } from "@tracker/editorial";
 import type { LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
@@ -52,11 +51,6 @@ const common = [
   "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside summary, a point's text or a point's implication. Those fields are prose and end with the sentence.",
 ];
 
-// Release notes state a change plainly and leave its use unsaid, so the reader gets most from an
-// insight here: a release asks for one wherever a concrete use can be named.
-export const INSIGHT_WHEN =
-  "Look for one in every point: write one whenever you can name what the change is good for in practice that the notes leave unsaid, such as a concrete task it can be put to, a workaround or manual step it replaces, a new way of working it opens, a clear gain such as fewer approvals, lower cost or no lost work, or a risk that follows from the notes but that they do not state. A plainly worded change often hides the most useful one, so weigh every new command, option, setting, hook and changed default. Naming a concrete use the notes do not state is an inference, not the advice ruled out below. Use null only when all you could write restates the point, repeats the notes or would fit any change.";
-
 // A release note. The reader works with this tool every day on a team whose organization runs
 // it on an enterprise plan, and wants the changes they would act on, wherever the notes put them.
 const changelog = [
@@ -80,11 +74,13 @@ const changelog = [
   // not say what the change does, so the model cannot judge it against the tests above.
   "When the notes give a curated list of changes followed by a raw list of merged pull requests, build the points from the curated list only and ignore the raw list.",
   'Set each point\'s category: "breaking" when something that worked stops working or is removed, "new" for a capability that did not exist, "change" for a default, behaviour or workflow that moved, "fix" for a bug that is now fixed. When a point fits two, take the one a reader would care about more, in that order.',
-  insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN),
+  // The page and the card print the implication under its point, labelled as the AI's reading,
+  // so it must not repeat the fact above it, carry a fact of the notes, or be written for every
+  // point.
+  `text states the change as the notes give it, with no reasoning of your own. Anything the notes themselves state, including a caveat, a warning or a required step, is fact and belongs in text, never in implication. A point's implication field is your insight into it, printed under the point with a label saying it is the AI's reading: one sentence of at most ${PROSE_LIMITS.implication} characters on what the change makes possible or what it means in practice that neither the point nor the notes say. Write one when a plainly worded change opens a new way of working, replaces a workaround, gives a clear gain such as fewer approvals, lower cost or no lost work, or carries a risk that follows from the notes but that they do not state. Use null otherwise, which is most points. Reason only from what the notes say and add no fact they do not give; do not say how something worked before unless the notes do. Never restate the change in other words and never write a generic line such as "improves the experience" or "saves time"; either is worse than null.`,
   [
     "Examples of implication:",
     '- Point: "Project settings can now be stored in the repository\'s `.tool/settings.json`." Implication: "A team can share one configuration through the repository instead of each person setting it by hand." This is an insight: the point does not say it.',
-    '- Point: "A new `--max-turns` flag stops a non-interactive run after the given number of turns." Implication: "An unattended run in CI can be given a hard stop, so a looping agent cannot keep spending until someone notices." This is an insight: it names a use the notes do not state.',
     '- Point: "`/login` can sign in through the organization\'s identity provider, including over SSH." Implication "Signing in now works over SSH." is wrong: it restates the point. Use null.',
     '- Point: "Setting `strictSplit` to `true` keeps a Bash command as one argument; very long commands may then fail." Implication "Check how long your team\'s commands are before turning it on." is wrong: the caveat is in the notes, so it belongs in text, and the advice is what any reader would think of. Use null.',
     '- Point: "Runners must list the new host before users update, or clones fall back to HTTPS." Implication "Update the runners first." is wrong: the notes already give the step. Use null.',

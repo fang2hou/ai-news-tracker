@@ -41,16 +41,11 @@ const STYLE = [
   "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside any field. Every field is prose and ends with the sentence. Name a product, site, or account in words instead.",
 ];
 
-// Few points here carry an inference worth more than the point itself, and an empty insight costs
-// the reader nothing.
-export const INSIGHT_WHEN =
-  "Write one only when the point opens a new way of working, replaces a workaround, gives a clear gain such as fewer approvals, lower cost or no lost work, or carries a limit or risk that follows from the source but that it does not state. Use null otherwise, which is most points.";
-
 const BRIEFING = [
   `summary is one or two sentences, ${PROSE_LIMITS.summary} characters at the most. Its first sentence is shown alone in lists and opens the card, so it must carry the news by itself: the most consequential thing the piece reports or argues, with the name, number or condition that makes it concrete, and something the headline does not already say. For an argument, lead with the thesis and attribute it to its author. For a release or a finding, lead with what changed or what was measured. Do not open with what kind of piece it is. The second sentence gives the next most important fact. Do not say that it is interesting.`,
   `points carries the whole reading: one point for each separate claim, finding, technique or number the piece gives that a reader would want to know, in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own, naming the specifics it names: tools, models, versions, commands and settings. Two different findings mean two points, while the details and numbers of one finding or change stay together in one point. The piece sets the count: a short piece gives few points, and no point is added to fill the list, while a long piece keeps every point that is useful on its own, however many that is. The summary is printed above the points, so no point repeats it: the points start with the most important thing the summary leaves out.`,
   "Explain before you judge: when a point names a tool, project or term a reader may not know, say what it is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
-  insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN),
+  insightInstructions(PROSE_LIMITS.implication),
   "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
 ];
 

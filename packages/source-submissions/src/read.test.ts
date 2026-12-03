@@ -19,7 +19,7 @@ import { AppError, sha256Hex } from "@tracker/kernel";
 import { parseConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
-import { INSIGHT_WHEN, POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
+import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
 const GOLDEN_DEEP_HASH = "0a6770e1760fda02e50727db9a6b152f55014a38f208a1663fc9e718abb051ac";
 
@@ -335,7 +335,7 @@ test("model errors pass through for the engine to retry", async () => {
 test("golden: the reading prompt's hash", async () => {
   const system = deepSystem(config.profile, testLocale("en"));
   for (const line of RUBRIC_INSTRUCTIONS) assert.ok(system.includes(line));
-  assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN)));
+  assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication)));
   assert.equal(await promptHash(system, deepSchema), GOLDEN_DEEP_HASH);
 });
 

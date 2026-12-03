@@ -378,9 +378,6 @@ importers:
 
   packages/source-changelog:
     dependencies:
-      '@tracker/editorial':
-        specifier: workspace:*
-        version: link:../editorial
       '@tracker/engine':
         specifier: workspace:*
         version: link:../engine
