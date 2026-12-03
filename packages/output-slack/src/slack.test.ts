@@ -13,7 +13,7 @@ import { slack } from "./slack.ts";
 import type { SlackTransport } from "./slack.ts";
 import { incomingWebhook } from "./webhook.ts";
 
-const TOKEN = "s3cr3tT0KENabcdefghijklmn";
+const TOKEN = "not-a-real-token-for-tests";
 const WEBHOOK = `https://hooks.slack.com/services/T0001/B0002/${TOKEN}`;
 
 type Answer = CannedResponse | AppError | ((call: FetchCall) => Response);
