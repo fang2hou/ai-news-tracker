@@ -2,7 +2,7 @@ import { AppError } from "@tracker/kernel";
 
 // https://docs.slack.dev/reference/block-kit/blocks and the block, element and text object pages
 // under it, and https://docs.slack.dev/reference/methods/chat.postMessage for `text`. Checked
-// 2026-12-02.
+// 2026-12-03.
 export const SLACK_LIMITS = {
   blocks: 50,
   text: 3000,
