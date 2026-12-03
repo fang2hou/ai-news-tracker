@@ -150,13 +150,25 @@ test("a value on the threshold counts as reaching it, and so does the end dot", 
   assert.doesNotMatch(out, /spark-end spark-under/u);
 });
 
-test("a line wholly on one side keeps the rule within a fixed scale", async () => {
+test("a line wholly on one side keeps the rule within a fixed scale and is drawn whole", async () => {
   const above = await render({ values: [70, 90], scale: { min: 0, max: 100 }, threshold: 60 });
   assert.equal(rule(above), "10");
+  assert.deepEqual(halves(above), []);
+  assert.doesNotMatch(above, /spark-under/u);
   assert.match(above, /class="spark-end"/u);
   const below = await render({ values: [10, 30], scale: { min: 0, max: 100 }, threshold: 60 });
   assert.equal(rule(below), "10");
+  assert.deepEqual(halves(below), []);
+  assert.match(below, /<g class="spark-under"><polyline/u);
   assert.match(below, /class="spark-end spark-under"/u);
+});
+
+test("a line resting on the threshold keeps its tone throughout, on the rule", async () => {
+  const out = await render({ values: [60, 60, 60], scale: { min: 0, max: 100 }, threshold: 60 });
+  assert.equal(rule(out), "10");
+  assert.deepEqual(halves(out), [], "nothing below it to turn grey");
+  assert.doesNotMatch(out, /spark-under/u);
+  assert.match(out, /points="2,10 50,10 98,10"/u);
 });
 
 test("on the series' own range a threshold outside it draws no rule, only the side's colour", async () => {

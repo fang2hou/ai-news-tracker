@@ -658,7 +658,10 @@ for (const locale of LOCALES) {
       ),
     );
     assert.equal(departed[1]?.cells[labels.columns.rank], "");
-    for (const row of departed.slice(0, 2)) assert.match(row.raw, /sparkline-quiet/u);
+    // A departed line takes the plain gold above the rule and grey below it, never the strong gold.
+    for (const row of departed.slice(0, 2)) assert.match(row.raw, /sparkline-normal/u);
+    assert.match(departed[0]?.raw ?? "", /class="spark-over"/u, "70 to 20 crosses the rule");
+    assert.match(departed[1]?.raw ?? "", /<g class="spark-under">/u, "29 to 31 stays below it");
   });
 }
 
@@ -675,8 +678,9 @@ test("a story with one point on its line shows a dot, and no list appears when n
 });
 
 const rule = (raw: string) => /class="spark-threshold"[^>]*y1="([\d.]+)"/u.exec(raw)?.[1];
+const drawn = (part: string) => rows(part).filter((one) => /class="spark-end/u.test(one.raw));
 
-test("each heat line is ruled at the heat from the configuration that matters to its row", async () => {
+test("every heat line is ruled at the configured floor of heat level H1, on the board and below it", async () => {
   const custom = trendPage(
     parseConfig({
       heatLevels: { h1: 50, h2: 75, h3: 90 },
@@ -687,14 +691,14 @@ test("each heat line is ruled at the heat from the configuration that matters to
   const { ctx } = await seeded("en");
   const markup = String((await custom.render(ctx, { url: TREND_URL })).html);
   const head = markup.indexOf('<h2 id="left-title">');
-  // On the board, the burst gate's heat, the higher of the gate's own and the first level.
-  for (const row of rows(markup.slice(0, head)).filter((one) => one.raw.includes("spark-line"))) {
-    assert.equal(rule(row.raw), "12.8");
+  assert.ok(drawn(markup.slice(0, head)).length > 0);
+  assert.ok(drawn(markup.slice(head)).length > 0, "the departed rows take the same rule");
+  // y = 2 + (1 - 0.5) * 36, whatever the gates and the notification levels say.
+  for (const row of drawn(markup)) assert.equal(rule(row.raw), "20");
+  const defaults = String((await page.render(ctx, { url: TREND_URL })).html);
+  for (const row of drawn(defaults)) {
+    assert.equal(rule(row.raw), "16.4", "60 by default");
   }
-  // Below it, the heat at which a story on the timeline can still be raised to a notification.
-  const departed = rows(markup.slice(head)).filter((one) => one.raw.includes("spark-line"));
-  assert.ok(departed.length > 0);
-  for (const row of departed) assert.equal(rule(row.raw), "11");
 });
 
 test("a board stored before departed stories had a left time still renders", async () => {

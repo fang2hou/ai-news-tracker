@@ -229,26 +229,46 @@ test("a row shows the pulse as a line with its latest value, else the figure, el
   assert.match(rows[2] ?? "", /<p class="row-summary">First of plain\.<\/p>/u);
 });
 
-test("a row's line is ruled at its own source's pulse threshold, and only where the source gives one", async () => {
+test("a source's pulse threshold rules every line of its rows on the whole pulse scale", async () => {
   const store = memoryStore();
-  await seed(store, { key: "cross", source: "beta", listedAt: tokyo(2, 9), pulse: [40, 70, 50] });
-  await seed(store, { key: "under", source: "beta", listedAt: tokyo(2, 8), pulse: [10, 30] });
-  await seed(store, { key: "plain", source: "alpha", listedAt: tokyo(2, 7), pulse: [40, 70, 50] });
+  const lines = {
+    cross: [40, 70, 50],
+    under: [10, 30],
+    over: [85, 64],
+    level: [60, 60],
+    one: [72],
+  };
+  let hour = 12;
+  for (const [key, pulse] of Object.entries(lines)) {
+    hour -= 1;
+    await seed(store, { key, source: "beta", listedAt: tokyo(2, hour), pulse });
+  }
+  await seed(store, { key: "plain", source: "alpha", listedAt: tokyo(2, 1), pulse: [40, 70, 50] });
   const sources = [
     source("alpha", "Releases"),
     { ...source("beta", "Community"), pulseThreshold: 60 },
   ];
   const { body } = await get(site(store, { sources }), "/");
   const rows = body.split('<li class="row">').slice(1);
-  assert.equal(rows.length, 3);
-  // On the series' own range, 40 to 70: y = 2 + (1 - 20 / 30) * 28.
-  assert.match(rows[0] ?? "", /<line class="spark-threshold" [^>]*y1="11.3"/u);
-  assert.match(rows[0] ?? "", /<svg class="spark-over"/u);
-  assert.match(rows[0] ?? "", /class="spark-end spark-under"/u);
-  assert.doesNotMatch(rows[1] ?? "", /spark-threshold/u, "60 is off this line's own range");
-  assert.match(rows[1] ?? "", /<g class="spark-under">/u);
-  assert.doesNotMatch(rows[2] ?? "", /spark-threshold|spark-under/u);
-  assert.match(rows[0] ?? "", /aria-label="Momentum rising from 40 to 50"/u);
+  assert.equal(rows.length, 6);
+  const [cross, under, over, level, one, plain] = rows;
+  // On 0 to 100: y = 2 + (1 - 0.6) * 28, whatever range the line itself covers.
+  for (const row of [cross, under, over, level, one]) {
+    assert.match(row ?? "", /<line class="spark-threshold" [^>]*y1="13.2"/u);
+  }
+  assert.match(cross ?? "", /<svg class="spark-over"/u);
+  assert.match(cross ?? "", /class="spark-end spark-under"/u, "50 ends below 60");
+  assert.match(cross ?? "", /points="2,18.8 52,10.4 102,16"/u);
+  assert.match(under ?? "", /<g class="spark-under">/u);
+  assert.match(under ?? "", /class="spark-end spark-under"/u);
+  for (const row of [over, level, one]) {
+    assert.doesNotMatch(row ?? "", /spark-under|spark-over/u);
+  }
+  assert.doesNotMatch(one ?? "", /<polyline/u);
+  // A source without one keeps its line on the line's own range, as before.
+  assert.doesNotMatch(plain ?? "", /spark-threshold|spark-under/u);
+  assert.match(plain ?? "", /points="2,30 52,2 102,20.7"/u);
+  assert.match(cross ?? "", /aria-label="Momentum rising from 40 to 50"/u);
 });
 
 test("a row's origin shows its icon over the generic tile, or the tile alone", async () => {

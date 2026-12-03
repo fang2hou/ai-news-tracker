@@ -131,8 +131,8 @@ export interface Source<Facts, Judgment> {
   readonly rule: RuleRef;
   // The filter label for this source's entries, per locale.
   readonly title: Readonly<Record<LocaleId, string>>;
-  // A value on its entries' pulse scale that matters to this source's rule, such as the heat that
-  // can promote an entry; the site draws it behind each entry's pulse. Display only.
+  // A reference value on its entries' 0 to 100 pulse scale, such as the floor of a heat level.
+  // The site then draws each entry's pulse on the whole scale, ruled at this value. Display only.
   readonly pulseThreshold?: number;
   poll?(ctx: PollContext<Facts>): Promise<void>;
   read(ctx: ReadContext, entry: Entry<Facts>): Promise<ReadOutcome<Judgment>>;

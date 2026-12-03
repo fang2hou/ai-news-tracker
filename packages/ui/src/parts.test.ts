@@ -191,24 +191,29 @@ test("nothing is named at rest: a page change names the page, and a filter switc
     for (const one of selectors(rule.selector)) named.set(name, [...(named.get(name) ?? []), one]);
   }
   const page = ":root:active-view-transition:not(.vt-filter) ";
-  for (const name of [
-    "site-header",
-    "page-main",
-    "hero",
-    "board",
-    "filter-bar",
-    "site-brand",
-    "site-nav",
-  ]) {
+  for (const name of ["site-header", "page-main", "hero", "board", "site-brand", "site-nav"]) {
     assert.ok(
       named.get(name)?.every((one) => one.startsWith(page)),
       name,
     );
   }
+  // A switch that keeps the filters in place slides the background under the labels; one that
+  // moves them names the bar alone, so it moves as one piece.
   for (const name of ["filter-current", "filter-label-1", "filter-label-8"]) {
     assert.ok(
-      named.get(name)?.every((one) => one.startsWith(":root.vt-filter ")),
+      named.get(name)?.every((one) => one.startsWith(":root.vt-filter:not(.vt-filter-move) ")),
       name,
+    );
+  }
+  assert.deepEqual(named.get("filter-bar"), [
+    ":root:active-view-transition:not(.vt-filter) .filters.merged",
+    ":root.vt-filter-move .filters",
+  ]);
+  for (const part of [".filters", ".filters::before", ".filters ul"]) {
+    assert.match(
+      declarations(guarded, `:root.vt-filter-move ${part}`).join(" "),
+      /transition: none;/u,
+      `a moving bar is captured where it starts and ends, not part way through its own motion: ${part}`,
     );
   }
   assert.deepEqual(named.get("stream-body"), [":root:active-view-transition .stream-body"]);

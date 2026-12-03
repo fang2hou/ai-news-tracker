@@ -12,7 +12,6 @@ import { SOURCE_TITLES } from "./labels.ts";
 import { trendPage } from "./pages/trend.ts";
 import { pollHn } from "./poll.ts";
 import { readHnStory } from "./read.ts";
-import { levelFloor } from "./scoring.ts";
 
 /**
  * The Hacker News source: samples the front page and the stories that left it, mostly through the
@@ -29,8 +28,8 @@ export function hn(options: HnOptions = {}): Source<Facts, Judgment> {
     judgment: judgmentSchema,
     rule: storyRule(config.push),
     title: SOURCE_TITLES,
-    // A published story reaching this heat can carry a borderline score to a notification.
-    pulseThreshold: levelFloor(config.push.borderlineMinHeatLevel, config.heatLevels),
+    // The floor of heat level H1, the first level, so a pulse shows when the story ran hot.
+    pulseThreshold: config.heatLevels.h1,
     poll: async (ctx) => {
       await pollHn(ctx, config);
     },

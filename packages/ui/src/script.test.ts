@@ -24,7 +24,9 @@ class FakeElement {
   replacement: FakeElement | null = null;
   readonly classList = {
     add: (name: string) => void this.classes.add(name),
-    remove: (name: string) => void this.classes.delete(name),
+    remove: (...names: string[]) => {
+      for (const name of names) this.classes.delete(name);
+    },
     contains: (name: string) => this.classes.has(name),
     toggle: (name: string, on: boolean) => {
       if (on) this.classes.add(name);
@@ -72,10 +74,28 @@ class FakeElement {
     const hit = this.found.get(selector);
     return Array.isArray(hit) ? hit : hit ? [hit] : [];
   }
+  // What the browser does as the element is replaced, such as restoring a scroll it owes.
+  onReplace: (() => void) | null = null;
   replaceWith(node: FakeElement): void {
     this.replacement = node;
+    this.onReplace?.();
   }
   append(): void {}
+  // A sibling laid out for a moment, to be measured, then taken out again.
+  readonly measured: { visibility: unknown; connected: boolean }[] = [];
+  after(node: FakeElement): void {
+    node.connected = true;
+    this.measured.push({
+      visibility: (node.style as Record<string, unknown>)["visibility"],
+      connected: true,
+    });
+  }
+  connected = false;
+  remove(): void {
+    this.connected = false;
+  }
+  scrollHeight = 0;
+  clientHeight = 0;
 }
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -110,6 +130,8 @@ interface PageOptions {
   readonly parsed?: Parsed | ((text: string) => Parsed | undefined);
   readonly transitions?: boolean | "manual";
   readonly setup?: (document: FakeElement) => void;
+  // Elements a resize observer watches, and the call that reports a change to them.
+  readonly resize?: { watched: unknown[]; report?: () => void };
 }
 
 function load(options: PageOptions): Page {
@@ -227,6 +249,17 @@ function load(options: PageOptions): Page {
         return { updateCallbackDone: Promise.resolve(), finished: Promise.resolve() };
       },
     });
+  }
+  if (options.resize !== undefined) {
+    const resize: { watched: unknown[]; report?: () => void } = options.resize;
+    context["ResizeObserver"] = class {
+      constructor(report: () => void) {
+        resize.report = report;
+      }
+      observe(element: unknown): void {
+        resize.watched.push(element);
+      }
+    };
   }
   context["window"] = context;
   new Script(script).runInContext(context);
@@ -444,6 +477,32 @@ test("the current filter and a modified click fetch nothing", async () => {
   assert.deepEqual(page.fetched, []);
 });
 
+test("a step through history keeps the reader where it began when the browser restores a scroll it owed", async () => {
+  for (const motion of [{ reduce: true }, { transitions: true }]) {
+    let parts: Record<string, FakeElement> = {};
+    const page = load({
+      href: `${ORIGIN}/news/?source=hn`,
+      answer: html(),
+      parsed: nextPage("all"),
+      ...motion,
+      setup: (document) => {
+        parts = timeline(document, () => `${ORIGIN}/news/`);
+      },
+    });
+    page.view.scrollY = 357;
+    const body = parts["body"] ?? assert.fail();
+    body.onReplace = () => {
+      page.view.scrollY = 690;
+    };
+    page.go(`${ORIGIN}/news/`);
+    page.dispatch("popstate", { state: null });
+    await settled();
+    assert.equal(body.replacement !== null, true);
+    assert.deepEqual(page.view.scrolledTo, [357], "the filters stay where they were");
+    assert.equal(page.view.scrollY, 357);
+  }
+});
+
 test("a step through history to another address swaps its list in, whatever its state, and one to the same address fetches nothing", async () => {
   let parts: Record<string, FakeElement> = {};
   const page = load({
@@ -554,6 +613,29 @@ test("stuck filters merge into the header's first row where it has room, and lea
   assert.deepEqual(restAt(72), [false, false], "and not merged again until it sticks");
 });
 
+test("the filters are measured again whenever the filters, the brand or the navigation change size", () => {
+  let parts: Record<string, FakeElement> = {};
+  let watching: FakeElement[] = [];
+  const resize: { watched: unknown[]; report?: () => void } = { watched: [] };
+  load({
+    href: `${ORIGIN}/news/`,
+    resize,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      const { brand, navigation, list } = mergeable(document, parts);
+      watching = [list ?? assert.fail(), brand ?? assert.fail(), navigation ?? assert.fail()];
+      document.found.set(".filters ul, .brand, .site-nav", watching);
+    },
+  });
+  const bar = parts["bar"] ?? assert.fail();
+  assert.deepEqual(resize.watched, watching);
+  assert.equal(bar.styles.get("--merge-x"), "-264px");
+  const navigation = watching[2] ?? assert.fail();
+  navigation.box = at({ left: 990 });
+  resize.report?.();
+  assert.equal(bar.styles.get("--merge-x"), "-269px", "a font swapped in widened the navigation");
+});
+
 test("filters that wrap onto a second line never merge into the header", () => {
   let parts: Record<string, FakeElement> = {};
   const page = load({
@@ -612,6 +694,88 @@ test("a filter chosen from the header's row lands the list right under the heade
   await settled();
   assert.deepEqual(page.view.scrolledTo, [2000 + (-1400 - 14) - (68 - 52)]);
   assert.ok(parts["bar"]?.classes.has("merged"));
+});
+
+// The page down the list with the filters merged, and a switch to a list `height` tall. The page
+// is 3000 tall with a list of 2000 in an 800 window, so the filters stay put if the page can
+// still scroll to 2000 + (-1400 - 14) - (68 - 52) = 570.
+async function switchFromHeader(height: number) {
+  let parts: Record<string, FakeElement> = {};
+  const next = nextPage();
+  const nextBody = next.querySelector(".stream-body") ?? assert.fail();
+  nextBody.box = { top: 0, bottom: height, height };
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    answer: html(),
+    parsed: next,
+    transitions: "manual",
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      mergeable(document, parts);
+    },
+  });
+  Object.assign(page.root, { scrollHeight: 3000, clientHeight: 800 });
+  page.view.scrollY = 2000;
+  const stream = parts["stream"] ?? assert.fail();
+  const body = parts["body"] ?? assert.fail();
+  stream.box = { top: -1400, bottom: 1000, height: 2400 };
+  body.box = { top: -1350, bottom: 650, height: 2000 };
+  page.dispatch("scroll");
+  assert.ok(parts["bar"]?.classes.has("merged"));
+  page.dispatchDocument("click", click(parts["hn"] ?? assert.fail()));
+  await settled();
+  return { page, body, nextBody };
+}
+
+test("a switch to a list too short to keep the filters in place moves the whole bar as one piece", async () => {
+  const { page, body, nextBody } = await switchFromHeader(300);
+  assert.ok(page.root.classes.has("vt-filter"));
+  assert.ok(page.root.classes.has("vt-filter-move"), "the page can scroll only to 500");
+  assert.deepEqual(body.measured, [{ visibility: "hidden", connected: true }]);
+  assert.ok(!nextBody.connected, "the new list is measured hidden, then taken out again");
+  const [switching] = page.pending;
+  switching?.run();
+  assert.equal(body.replacement, nextBody, "and that same list is swapped in");
+  switching?.finish();
+  await settled();
+  assert.ok(!page.root.classes.has("vt-filter"));
+  assert.ok(!page.root.classes.has("vt-filter-move"));
+});
+
+test("a switch to a list long enough to keep the filters in place slides the background alone", async () => {
+  for (const height of [370, 2000]) {
+    const { page } = await switchFromHeader(height);
+    assert.ok(page.root.classes.has("vt-filter"));
+    assert.ok(!page.root.classes.has("vt-filter-move"), String(height));
+  }
+});
+
+test("a step back revealed while the page still loads places the filters before its first snapshot", () => {
+  for (const passed of [true, false]) {
+    let parts: Record<string, FakeElement> = {};
+    const page = load({
+      href: `${ORIGIN}/news/`,
+      setup: (document) => {
+        parts = timeline(document, () => `${ORIGIN}/news/`);
+        mergeable(document, parts);
+        Object.assign(document, { readyState: "loading" });
+        const stream = parts["stream"] ?? assert.fail();
+        stream.box = { top: -1400, bottom: 1000, height: 2400 };
+        if (passed) Object.assign(parts["bar"] ?? {}, { nextElementSibling: parts["body"] });
+      },
+    });
+    const bar = parts["bar"] ?? assert.fail();
+    assert.ok(!bar.classes.has("merged"), "nothing is measured before the page is revealed");
+    page.dispatch("pagereveal", transition());
+    if (passed) {
+      assert.ok(bar.classes.has("merged"), "the parser has passed the filters");
+      assert.equal(bar.styles.get("--merge-x"), "-264px");
+    } else {
+      assert.ok(!bar.classes.has("merged"), "the filters may still be half parsed");
+      assert.equal(bar.styles.get("--merge-x"), undefined);
+    }
+    assert.ok(!page.root.classes.has("chrome-ready"), "and nothing animates into place");
+  }
 });
 
 function listing(document: FakeElement): FakeElement {

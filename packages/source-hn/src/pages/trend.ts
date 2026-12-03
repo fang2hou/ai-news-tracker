@@ -23,7 +23,6 @@ import type { BadgeTone, Html } from "@tracker/ui";
 import type { HnConfig } from "../config.ts";
 import { SKIP_REASONS, TREND_LABELS } from "../labels.ts";
 import type { NotificationState, TimelineState, TrendColumn, TrendLabels } from "../labels.ts";
-import { burstFloor, levelFloor } from "../scoring.ts";
 import { BOARD_KEY, META, boardSchema } from "../state.ts";
 import type { Board } from "../state.ts";
 
@@ -228,14 +227,14 @@ function storyCell(
       </details>`;
 }
 
-// The line of how the heat moved, on the 0 to 100 scale every row shares, against the heat that
-// matters to the row, then the current heat. The line is grey below that heat, and wholly grey
-// for a story that left the board.
+// The line of how the heat moved, on the 0 to 100 scale every row shares, ruled at the floor of
+// heat level H1 as on the timeline, then the current heat. A story that left the board never
+// takes the strong gold.
 function heatCell(
   labels: TrendLabels,
   story: Story | Left,
-  quiet: boolean,
   threshold: number,
+  left: boolean,
 ): Html {
   const line = sparkline({
     values: story.line,
@@ -245,7 +244,7 @@ function heatCell(
     steadyWithin: STEADY_HEAT,
     width: 150,
     height: 40,
-    tone: quiet ? "quiet" : story.heat >= HOT ? "strong" : "normal",
+    tone: !left && story.heat >= HOT ? "strong" : "normal",
     fit: true,
     threshold,
   });
@@ -271,8 +270,7 @@ function cells(
   return {
     rank: html`<span class="rank">${String(story.rank)}</span>`,
     story: storyCell(ctx, labels, story, entry),
-    // A story on the board qualifies by heat when its samples run at this heat.
-    heat: heatCell(labels, story, false, burstFloor(config)),
+    heat: heatCell(labels, story, config.heatLevels.h1, false),
     qualified: qualifiedCell(labels, story),
     timeline: timelineCell(labels, entry),
     notification: notificationCell(labels, deliveries),
@@ -312,7 +310,7 @@ function leftAtCell(ctx: PageContext, labels: TrendLabels, story: Left): Html {
   return html`<span class="cell-note left-at">${fill(labels.left.at, "time", time)}</span>`;
 }
 
-// The stories that left the board and are on the timeline, each with its heat line, drawn grey.
+// The stories that left the board and are on the timeline, each with its heat line.
 async function leftSection(
   ctx: PageContext,
   labels: TrendLabels,
@@ -328,13 +326,7 @@ async function leftSection(
     rows: listed.map(({ story, entry, deliveries }) => ({
       rank: leftAtCell(ctx, labels, story),
       story: storyCell(ctx, labels, story, entry),
-      // A story on the timeline can still be raised to a notification at this heat.
-      heat: heatCell(
-        labels,
-        story,
-        true,
-        levelFloor(config.push.borderlineMinHeatLevel, config.heatLevels),
-      ),
+      heat: heatCell(labels, story, config.heatLevels.h1, true),
       qualified: badge(DASH, "muted"),
       timeline: timelineCell(labels, entry),
       notification: notificationCell(labels, deliveries),

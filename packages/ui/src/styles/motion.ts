@@ -17,7 +17,10 @@
 // part, and only then are they named. The background slides sideways on a light spring, drawn by
 // its transition group so its height and corners never scale, under the labels, which stay where
 // they are. The list cross-fades where the new one lands, without moving or stretching, clipped
-// by the script to the part of the screen the sticky bars leave visible.
+// by the script to the part of the screen the sticky bars leave visible. A new list too short to
+// keep the filters where they are moves them, so the script marks that switch `vt-filter-move`
+// as well: the whole bar is then one layer, background, labels and outlines moving and fading
+// together, with its own motion held so the snapshots show where it starts and ends.
 //
 // A title followed between a list and its entry is named `entry-title` on both pages by the
 // script, and glides and scales from one place to the other above the page but under the
@@ -88,8 +91,11 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   :root:active-view-transition .stream-body { view-transition-name: stream-body; }
   :root:active-view-transition:not(.vt-filter) .filters.merged { view-transition-name: filter-bar; }
   :root:active-view-transition:not(.vt-filter) :is(.site-header, .brand)::before { background: var(--paper); }
-  :root.vt-filter .filter[aria-current="page"] { view-transition-name: filter-current; }
-  :root.vt-filter .filters li:nth-child(1) .filter-label { view-transition-name: filter-label-1; } :root.vt-filter .filters li:nth-child(2) .filter-label { view-transition-name: filter-label-2; } :root.vt-filter .filters li:nth-child(3) .filter-label { view-transition-name: filter-label-3; } :root.vt-filter .filters li:nth-child(4) .filter-label { view-transition-name: filter-label-4; } :root.vt-filter .filters li:nth-child(5) .filter-label { view-transition-name: filter-label-5; } :root.vt-filter .filters li:nth-child(6) .filter-label { view-transition-name: filter-label-6; } :root.vt-filter .filters li:nth-child(7) .filter-label { view-transition-name: filter-label-7; } :root.vt-filter .filters li:nth-child(8) .filter-label { view-transition-name: filter-label-8; }
+  :root.vt-filter:not(.vt-filter-move) .filter[aria-current="page"] { view-transition-name: filter-current; }
+  :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(1) .filter-label { view-transition-name: filter-label-1; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(2) .filter-label { view-transition-name: filter-label-2; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(3) .filter-label { view-transition-name: filter-label-3; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(4) .filter-label { view-transition-name: filter-label-4; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(5) .filter-label { view-transition-name: filter-label-5; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(6) .filter-label { view-transition-name: filter-label-6; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(7) .filter-label { view-transition-name: filter-label-7; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(8) .filter-label { view-transition-name: filter-label-8; }
+  :root.vt-filter-move .filters { view-transition-name: filter-bar; transition: none; }
+  :root.vt-filter-move .filters::before { background: var(--paper); transition: none; }
+  :root.vt-filter-move .filters ul { transition: none; }
   :root:active-view-transition .vt-entry-title { view-transition-name: entry-title; width: fit-content; max-width: 100%; }
   .vt-entry-title .row-link::after { display: none; }
   @media (max-width: 720px) {

@@ -219,9 +219,14 @@ function thresholdsOf(sources: readonly AnySource[]): Thresholds {
   );
 }
 
+// A pulse's whole scale, for a source that names a reference value on it: the rule then shows on
+// every line, and the lines compare across rows and with the source's own pages.
+const PULSE_SCALE = { min: 0, max: 100 } as const;
+
 function metric(ctx: PageContext, entry: Entry, thresholds: Thresholds): Html {
   if (entry.pulse !== null) {
     const latest = Math.round(entry.pulse.values.at(-1) ?? 0);
+    const threshold = thresholds.get(entry.source);
     return html`<span class="row-metric row-pulse"
       >${sparkline({
         values: entry.pulse.values,
@@ -230,7 +235,8 @@ function metric(ctx: PageContext, entry: Entry, thresholds: Thresholds): Html {
         width: 104,
         height: 32,
         tone: latest >= STRONG_PULSE ? "strong" : "normal",
-        threshold: thresholds.get(entry.source),
+        threshold,
+        ...(threshold === undefined ? {} : { scale: PULSE_SCALE }),
       })}${pulseValue(ctx, latest)}</span
     >`;
   }

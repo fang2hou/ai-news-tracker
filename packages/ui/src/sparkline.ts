@@ -180,18 +180,14 @@ export function sparkline(props: SparklineProps): Html {
     props.threshold !== undefined && Number.isFinite(props.threshold) ? props.threshold : null;
   const ruled = threshold !== null && span > 0 && threshold >= min && threshold <= max;
   const under = threshold !== null && latest < threshold;
+  const reaching = threshold === null ? 0 : values.filter((value) => value >= threshold).length;
   let line: Html = polyline;
-  if (ruled && values.length > 1) {
-    line = html`${thresholdRule(width, y(threshold), fit)}${splitAt(width, height, y(threshold), polyline)}`;
-  } else if (ruled) {
-    line = thresholdRule(width, y(threshold), fit);
-  } else if (
-    threshold !== null &&
-    values.length > 1 &&
-    values.every((value) => value < threshold)
-  ) {
-    line = html`<g class="spark-under">${polyline}</g>`;
+  if (threshold !== null && values.length > 1) {
+    if (reaching === 0) line = html`<g class="spark-under">${polyline}</g>`;
+    else if (ruled && reaching < values.length)
+      line = splitAt(width, height, y(threshold), polyline);
   }
+  if (ruled) line = html`${thresholdRule(width, y(threshold), fit)}${line}`;
   const endX = coordinate(x(last));
   const endY = coordinate(y(latest));
   const endKind = under ? "spark-end spark-under" : "spark-end";
