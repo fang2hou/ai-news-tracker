@@ -19,9 +19,9 @@ import { AppError, sha256Hex } from "@tracker/kernel";
 import { parseConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
-import { PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
+import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "bb98dbead50d4a4b4a65cfea0d45919c079c2f0077755a3164e3ea3e3ebf474a";
+const GOLDEN_DEEP_HASH = "0a4f36701b2063c7743024c72106162295c5de32a150aeb61a79aab67bb4fb5e";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";
@@ -300,6 +300,30 @@ test("prose past its length keeps whole sentences, and a fragment cut short ends
   // The fragment has no end of its own, so it is cut at its last clause mark within the limit.
   const clause = "さらに週に一度は見逃しの記録を全員で振り返る時間を設け";
   assert.equal(text, `${point.slice(0, point.indexOf(clause) + clause.length)}…`);
+});
+
+test("a reading keeps every point the model gives, and the schema refuses only a runaway answer", async () => {
+  assert.ok(!/at most \w+ points/u.test(deepSystem(config.profile, testLocale("en"))));
+  const points = Array.from({ length: POINTS_BUDGET + 1 }, (_, index) => ({
+    text: `ポイント ${index + 1}。`,
+    implication: null,
+  }));
+  assert.equal(deepSchema.safeParse(answer({ points })).success, false);
+  assert.equal(
+    deepSchema.safeParse(answer({ points: points.slice(0, POINTS_BUDGET) })).success,
+    true,
+  );
+  const kept = points.slice(0, 9);
+  const { ctx, llm } = setup({ [PAGE_URL]: html });
+  llm.answer("deep", answer({ points: kept }));
+  const outcome = await readSubmission(ctx, config, submission(PAGE_URL));
+  assert.ok(outcome.kind === "document");
+  const [block] = outcome.document.blocks;
+  assert.ok(block?.kind === "points");
+  assert.deepEqual(
+    block.items.map((item) => item.text),
+    kept.map((point) => point.text),
+  );
 });
 
 test("model errors pass through for the engine to retry", async () => {
