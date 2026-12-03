@@ -1,0 +1,26 @@
+name: Verify
+description: Install the toolchain and dependencies, run the checks and the tests, and bundle the Worker without uploading it.
+
+runs:
+  using: composite
+  steps:
+    - name: Install the toolchain from mise.toml
+      uses: jdx/mise-action@v5
+
+    - name: Install dependencies
+      id: install
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Check formatting, lint, import boundaries, types and secrets
+      shell: bash
+      run: mise run check
+
+    - name: Run the tests offline, even after a failed check
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      shell: bash
+      run: mise run test
+
+    - name: Bundle the Worker without uploading it
+      shell: bash
+      run: pnpm --dir deployments/personal exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
