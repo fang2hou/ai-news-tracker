@@ -168,7 +168,8 @@ test("a page that throws gives the generic error page and leaks nothing", async 
     assert.equal(response.headers.get("cache-control"), "no-store");
     assertSecure(response);
     assert.match(body, /<h1>This page is temporarily unavailable\. Try again later\.<\/h1>/u);
-    assert.doesNotMatch(body, /10\.0\.0\.7|sk-live|upstream_unavailable|TypeError|Error:/u);
+    assert.doesNotMatch(body, /10\.0\.0\.7|upstream_unavailable|TypeError|Error:/u);
+    assert.ok(!body.includes(SECRET), path);
   }
   assert.deepEqual(
     logger.records.map((record) => [record.event, record.fields["path"], record.fields["code"]]),
