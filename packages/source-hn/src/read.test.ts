@@ -23,7 +23,7 @@ import type { HnOptions } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { STANCE_LABELS } from "./labels.ts";
 import {
-  MAX_POINTS,
+  POINTS_BUDGET,
   PROSE_LIMITS,
   deepSchema,
   deepSystem,
@@ -42,7 +42,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "8374dde4adb32b124f259f780e3a1290e3e47fff4fa7baa5af4dbb147aad5fad";
+const GOLDEN_DEEP_HASH = "eb55c32e48fe0e78b3118f0f2979841794d45a58f6b9f27577602add5309dc0d";
 const GOLDEN_RELEVANCE_HASH = "8cc2eb77a576c53dbf9e16c78b1e48948ab3ec62925c34a4fa6a052d7f612936";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -522,21 +522,22 @@ test("the comment selection puts unseen comments first and stays within its coun
   assert.equal(long[0]?.text.length, 1500);
 });
 
-test("the prompt asks for MAX_POINTS points, and an answer that runs over is cut to its first ones", async () => {
+test("a reading keeps every point the model gives, and the schema refuses only a runaway answer", async () => {
   const config = parseConfig({});
-  assert.ok(deepSystem(config.profile, testLocale("en")).includes(`at most ${MAX_POINTS} points`));
-  const points = Array.from({ length: MAX_POINTS * 2 + 1 }, (_, index) => ({
+  assert.ok(!/at most \d+ points/u.test(deepSystem(config.profile, testLocale("en"))));
+  const points = Array.from({ length: POINTS_BUDGET + 1 }, (_, index) => ({
     text: `Finding ${index + 1} of the piece.`,
     implication: null,
   }));
   assert.equal(deepSchema.safeParse(answer({ points })).success, false);
-  const { outcome } = await read({ answer: answer({ points: points.slice(0, MAX_POINTS + 1) }) });
+  const kept = points.slice(0, 9);
+  const { outcome } = await read({ answer: answer({ points: kept }) });
   assert.ok(outcome.kind === "document");
   const [block] = outcome.document.blocks;
   assert.ok(block?.kind === "points");
   assert.deepEqual(
     block.items.map((item) => item.text),
-    points.slice(0, MAX_POINTS).map((point) => point.text),
+    kept.map((point) => point.text),
   );
 });
 

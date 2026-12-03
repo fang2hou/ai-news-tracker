@@ -18,9 +18,9 @@ export const PROSE_LIMITS = {
   stance: 200,
 } as const;
 
-// The count the prompt asks for and the document keeps. The schema allows twice as many, as it
-// does for the prose fields, so an answer that runs over is cut to its first points, not refused.
-export const MAX_POINTS = 5;
+// A technical budget that refuses a runaway answer, not an editorial count: the prompt names no
+// number of points, and a reading keeps every point the model gives within it.
+export const POINTS_BUDGET = 24;
 
 const prose = (limit: number) =>
   z
@@ -92,7 +92,7 @@ const COMMON = [
 const BRIEFING = [
   "Write a short briefing for a curious reader who has not opened the link and is not a specialist in this subject.",
   `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most: what this is and what is being claimed. Do not restate the title and do not say that it is interesting.`,
-  `points reports the linked piece and nothing else: at most ${MAX_POINTS} points, each holding one claim, finding or number from the piece in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two findings mean two points. The summary is printed above the points, so no point repeats it.`,
+  `points reports the linked piece and nothing else: one point for each separate claim, finding or number in the piece that a reader would want to know, in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two findings mean two points. The piece sets the count: a short piece gives few points, and no point is added to fill the list, while a long piece keeps every point that is useful on its own, however many that is. Put the most important first. The summary is printed above the points, so no point repeats it.`,
   "What the Hacker News comments in comments said goes in discussion and nowhere else, including a commenter's first-hand correction of the piece. Replies on the linked page itself, such as a maintainer's answer on an issue or the replies in a thread, are part of the piece. When piece is null, there is no piece to report: write the points from the comments, and when url is set, say in summary that the linked page could not be read.",
   "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
   "A point's implication field is what this means for the reader, one plain sentence. Use null whenever the point already says it; most points need none.",
@@ -131,7 +131,7 @@ export const deepSchema = z.strictObject({
       }),
     )
     .min(1)
-    .max(MAX_POINTS * 2),
+    .max(POINTS_BUDGET),
   discussion: z
     .strictObject({
       summary: prose(PROSE_LIMITS.discussion),

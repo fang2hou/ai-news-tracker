@@ -18,7 +18,7 @@ import type { HnConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { stanceLabel } from "./labels.ts";
-import { MAX_POINTS, PROSE_LIMITS, deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
+import { PROSE_LIMITS, deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
 import type { DeepAnswer, Evidence } from "./prompt.ts";
 import { READING, readRow, readingKey, readingRowSchema, storyKey } from "./state.ts";
 import type { ReadingRow } from "./state.ts";
@@ -152,7 +152,7 @@ async function gatherEvidence(
 }
 
 function pointsBlock(answer: DeepAnswer, locale: string): Block | null {
-  const items = answer.points.slice(0, MAX_POINTS).flatMap((point) => {
+  const items = answer.points.flatMap((point) => {
     const text = cleanModelText(point.text, { limit: PROSE_LIMITS.point, locale });
     if (text === null) return [];
     const note =
