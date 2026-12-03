@@ -8,7 +8,7 @@ import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { productReleaseFloor } from "./rubric.ts";
 
-const REVISION = 1;
+const REVISION = 2;
 
 export type DecideThresholds = HnConfig["push"];
 

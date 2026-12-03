@@ -90,7 +90,7 @@ The `mcp` action is a Model Context Protocol endpoint at `/s/submissions/mcp`, m
    - up to six points with optional implications;
    - the rubric, each of `fit`, `impact`, `substance` and `evidence` with a score from 0 to 3 and one short sentence in the deployment's language saying why.
 
-   The schema caps every length. Each prose field has a length the prompt asks for (`PROSE_LIMITS` in `src/prompt.ts`); the schema allows twice that, because a provider that decodes against the schema closes a string at its `maxLength` mid-word. Lengths are counted in code points, as zod counts them. Cleaning then holds the field to its length by dropping whole trailing sentences, never splitting a code span, so a field that runs long never ends mid-clause. When even the first sentence is too long, a complete one is kept whole, and a fragment with no end of its own (one a length bound cut off) is cut at its last space or clause mark and ends with `…`. The prompt is the predecessor's submission gate and its deep analysis of a submission, in one call, with the shared rubric from `@tracker/editorial`.
+   The schema caps every length. Each prose field has a length the prompt asks for (`PROSE_LIMITS` in `src/prompt.ts`); the schema allows twice that, because a provider that decodes against the schema closes a string at its `maxLength` mid-word. Lengths are counted in code points, as zod counts them. Cleaning then holds the field to its length by dropping whole trailing sentences, never splitting a code span, so a field that runs long never ends mid-clause. When even the first sentence is too long, a complete one is kept whole, and a fragment with no end of its own (one a length bound cut off) is cut at its last space or clause mark and ends with `…`. The prompt is the predecessor's submission gate and its deep analysis of a submission, in one call, with the shared rubric and reader profile from `@tracker/editorial`.
 4. **The document** is always written, whatever the scores, so a submission the rule declines still has one to publish if someone promotes it:
    - **Headline:** the model's, else the page's title, else the link's host and path.
    - **Body:** the summary and one `points` block.
@@ -104,7 +104,7 @@ Model errors, including `ai_paused`, pass through, and the engine puts the readi
 
 ## Deciding
 
-`decide` is pure. It derives the importance from the scores with `@tracker/editorial` and applies the predecessor's gate. The rule is `submissions.gate`, versioned by `minImportance`.
+`decide` is pure. It derives the importance from the scores with `@tracker/editorial` and applies the predecessor's gate. The rule is `submissions.gate`, versioned by `minImportance`; its revision is 2 since `fit` 1 derives importance 1, which declines such a submission at any `minImportance` above 1.
 
 | Outcome | When | Reasons |
 | --- | --- | --- |

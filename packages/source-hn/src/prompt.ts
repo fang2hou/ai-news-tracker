@@ -1,8 +1,9 @@
-import { RELEVANCE, RUBRIC_INSTRUCTIONS, profileLines } from "@tracker/editorial";
+import { READER_PROFILE, RELEVANCE, RUBRIC_INSTRUCTIONS, profileLines } from "@tracker/editorial";
 import type { Profile } from "@tracker/editorial";
 import type { LocaleId, LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
+import type { HeatLevel } from "./config.ts";
 import { judgmentSchema } from "./judgment.ts";
 import { STANCES } from "./labels.ts";
 
@@ -100,8 +101,10 @@ const DISCUSSION = `Set discussion from the comments: summary is the overall moo
 const REFRESH =
   "When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. Never mention that a previous version existed.";
 
-const RUBRIC_LEAD =
-  "Score the rubric on the linked piece, using the discussion as further evidence: a commenter's first-hand account or reproduction counts, while the size or heat of the discussion does not.";
+const RUBRIC_LEAD = [
+  "Score the rubric on the linked piece, using the discussion as further evidence: a commenter's first-hand account or reproduction counts, while the size or heat of the discussion is not evidence for a claim.",
+  "hackerNews in the user JSON is how the story ran on Hacker News when it qualified: its heat level (H1 rising, H2 high, H3 very high, or null below the levels) and its points and comments. It corroborates and never decides on its own, and it never moves fit. At H2 or H3 it can settle a grounded essay on how AI is changing engineering work or organizations at impact 2 rather than 1, and a severe flaw in a widely deployed language or runtime at impact 3 rather than 2, because many engineers are weighing it now. It raises nothing the anchors place lower on its content, such as an update for a language outside the readers' languages, a niche project, or one project's own response to a wider change.",
+];
 
 const PRODUCT_RELEASE =
   "A first-hand, material AI product release belongs in fit 3 if its capabilities or constraints inform teams building comparable products. Include AI workspaces, office and productivity suites, enterprise agent platforms, and other relevant competitive developments. A defined preview counts when it explains what engineers can evaluate and when. Minor cosmetic or maintenance changes have impact 1 and substance at most 1 when they add no engineering detail. A marketing piece with no verifiable new capability has substance 0 regardless of who published it.";
@@ -151,6 +154,7 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
     ...COMMON,
     ...BRIEFING,
     locale.writingRules,
+    ...READER_PROFILE,
     ...profileLines(profile),
     ...(profile.products.length === 0
       ? []
@@ -160,7 +164,7 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
     `Set headline to the source title rewritten in ${language}, or null when it is already in that language.`,
     DISCUSSION,
     REFRESH,
-    RUBRIC_LEAD,
+    ...RUBRIC_LEAD,
     ...RUBRIC_INSTRUCTIONS,
     PRODUCT_RELEASE,
     ...DATA_ONLY,
@@ -169,6 +173,12 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
 
 export interface Evidence {
   readonly title: string;
+  // How the story ran when it qualified, from the entry's facts.
+  readonly hackerNews: {
+    readonly level: HeatLevel | null;
+    readonly points: number;
+    readonly comments: number;
+  };
   // The linked page, or null for a text post.
   readonly url: string | null;
   // What the story links to or says: the page's text, or the text post's body.

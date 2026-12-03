@@ -16,6 +16,14 @@ export const profileSchema = z.strictObject({
 
 export type Profile = z.output<typeof profileSchema>;
 
+// Who the readers are, beyond what they follow: the languages they write and the plans they work
+// under. The rubric's fit anchors name "the readers' languages", so every prompt that scores the
+// rubric includes these lines, and a prompt that summarizes for the same readers may too.
+export const READER_PROFILE = [
+  "Reader profile: the readers write mainly TypeScript and Python, and also Go, Rust and Java. These are the readers' languages; another programming language and its ecosystem are outside their stack.",
+  "Their organization uses enterprise plans of AI coding tools and related services. A feature that only an enterprise plan offers, or that enterprise administrators manage, such as management policies, permissions, audit logs and organization-wide settings, concerns them as much as a feature for individual developers; never count it as less relevant for not being aimed at individuals.",
+];
+
 /** The profile as prompt lines. */
 export function profileLines(profile: Profile): string[] {
   return [

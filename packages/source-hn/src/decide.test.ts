@@ -139,9 +139,9 @@ test("PR 92: a hardware or physical-access exploit with no bearing on AI softwar
   assert.equal(rubricImportance(exploit), 1);
   assert.equal(rubricPublishable(exploit), false);
   assert.equal(decide(exploit, { level: "H3" }).outcome, "discard");
-  // The anchors must score it impact 0: the derivation alone would send a substantive fit 1 piece.
-  assert.equal(rubricImportance(rubric(1, 3, 3, 3)), push.minImportance);
-  assert.ok(sent(decide(rubric(1, 3, 3, 3))));
+  // Scored impact 1 instead, it would still be listed but never sent: fit 1 is importance 1.
+  assert.equal(rubricImportance(rubric(1, 3, 3, 3)), 1);
+  assert.equal(decide(rubric(1, 3, 3, 3), { level: "H3" }).outcome, "timeline");
 });
 
 test("PR 92: a supply-chain compromise or an AI coding tool flaw does qualify", () => {
@@ -169,12 +169,50 @@ test("the predecessor's deep-check stories: the vent is dropped, the thin experi
   assert.equal(critique.outcome === "notify" ? critique.tier : null, 2);
 });
 
+// Four front-page stories an editor judged by hand, with the scores the anchors are written to give
+// them. These are the intended scores, not a model's output: they pin what the derivation and the
+// rule do with them at the default thresholds.
+test("the reader-stack and scope cases: an out-of-stack language update and one protocol's response stay on the timeline; an AI org-design essay and an industry-wide advisory are sent", () => {
+  const cases: [string, Judgment, HeatLevel, number, VerdictDraft["outcome"]][] = [
+    ["Zig gets an improved float parser and formatter", rubric(1, 1, 3, 3), "H1", 1, "timeline"],
+    ["AI adoption is an org design problem", rubric(3, 2, 3, 2), "H1", 4, "notify"],
+    [
+      "Post-quantum WireGuard v2 and ongoing AI discoveries",
+      rubric(1, 1, 3, 3),
+      "H2",
+      1,
+      "timeline",
+    ],
+    [
+      "What to make of the NSA advisory to move to post-quantum cryptography",
+      rubric(2, 3, 3, 3),
+      "H2",
+      5,
+      "notify",
+    ],
+  ];
+  for (const [name, scores, level, importance, outcome] of cases) {
+    assert.ok(rubricPublishable(scores), name);
+    assert.equal(rubricImportance(scores), importance, name);
+    assert.equal(decide(scores, { level }).outcome, outcome, name);
+  }
+  // The WireGuard story is near the line, not far below it: the same content at fit 2 is sent.
+  const wireGuardAtFit2 = rubric(2, 1, 3, 3);
+  assert.equal(rubricImportance(wireGuardAtFit2), 3);
+  assert.ok(sent(decide(wireGuardAtFit2, { level: "H2" })));
+});
+
+test("a severe flaw in a widely deployed runtime is sent outside the readers' languages; one in a niche runtime is not, however hot", () => {
+  assert.ok(sent(decide(rubric(2, 3, 2, 3), { level: "H2" })));
+  assert.equal(decide(rubric(1, 3, 2, 3), { level: "H3" }).outcome, "timeline");
+});
+
 test("the rule version carries every threshold", () => {
   const rule = storyRule(push);
   assert.equal(rule.id, "hn.story");
   assert.equal(
     rule.version,
-    'r1:{"borderlineImportance":3,"borderlineMinHeatLevel":"H1","minImportance":2}',
+    'r2:{"borderlineImportance":3,"borderlineMinHeatLevel":"H1","minImportance":2}',
   );
   assert.notEqual(storyRule({ ...push, minImportance: 3 }).version, rule.version);
 });

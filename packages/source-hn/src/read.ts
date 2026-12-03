@@ -16,6 +16,7 @@ import { commentTree, discussionUrl, story as readStory } from "./api.ts";
 import type { Comment, Story } from "./api.ts";
 import type { HnConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
+import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { stanceLabel } from "./labels.ts";
 import { PROSE_LIMITS, deepPrompt, deepSchema, deepSystem } from "./prompt.ts";
@@ -119,6 +120,7 @@ async function gatherEvidence(
   ctx: ReadContext,
   config: HnConfig,
   story: Story,
+  facts: Facts,
   prior: ReadingRow | null,
 ): Promise<{ evidence: Evidence; commentIds: number[] }> {
   const budget = config.read.evidenceChars;
@@ -140,6 +142,7 @@ async function gatherEvidence(
   return {
     evidence: {
       title: story.title,
+      hackerNews: { level: facts.level, points: facts.points, comments: facts.comments },
       url: story.url,
       piece: piece === null || piece.text === "" ? null : piece,
       comments: selected.map(({ depth, text }) => ({ depth, text })),
@@ -210,7 +213,7 @@ export async function readHnStory(
     };
   }
   const prior = await priorReading(ctx, id, entry.revision);
-  const { evidence, commentIds } = await gatherEvidence(ctx, config, story, prior);
+  const { evidence, commentIds } = await gatherEvidence(ctx, config, story, facts, prior);
   const user = deepPrompt(evidence);
   const inputHash = await sha256Hex(user);
   if (evidence.piece === null && evidence.comments.length === 0) {

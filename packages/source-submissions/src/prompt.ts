@@ -1,4 +1,4 @@
-import { RUBRIC_INSTRUCTIONS, profileLines } from "@tracker/editorial";
+import { READER_PROFILE, RUBRIC_INSTRUCTIONS, profileLines } from "@tracker/editorial";
 import type { Profile } from "@tracker/editorial";
 import type { LocaleId, LocalePack } from "@tracker/engine";
 import { z } from "zod";
@@ -85,6 +85,7 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
     ...BRIEFING,
     `Write every prose field in ${language}, naturally, as a writer of that language would, even when the supplied text is in another language. Keep identifiers, commands, product names and version strings exactly as they appear in the source.`,
     locale.writingRules,
+    ...READER_PROFILE,
     ...profileLines(profile),
     ...(profile.products.length === 0
       ? []

@@ -217,6 +217,7 @@ A story's facts record how hot it ran when it qualified, and `decide` reads them
    - **The piece.** This is the linked page or, for a text post, its body. The page is read through `ctx.fetch` with `read.pageTimeoutMs` and `read.pageBytes`, and only `text/html`, `application/xhtml+xml`, `text/plain` and `text/markdown` are read. The text of its `<article>` is used, or else its `<main>` or `<body>`, cut to three quarters of `read.evidenceChars`. A page that cannot be read (a blocked or private address, a timeout, an error status, another type, no text) is logged, and the reading goes on from the discussion.
    - **The comments.** The comment tree takes at most `read.commentRequests` item requests, 30 replies to the story, two levels below them, and 800 characters a comment. The reading sends at most `read.maxComments` comments in display order, each at most 1,500 characters, within the remaining budget. On a refresh, the comments the previous reading did not see come first.
    - **The prior reading.** On a refresh, this is the previous reading's summary, points and discussion summary.
+   - **How it ran on Hacker News.** The heat level, points and comments in the entry's facts, as `hackerNews`. The prompt lets them settle `impact` between two neighbouring scores for a grounded essay on how AI changes engineering work and for a severe flaw in a widely deployed language or runtime, and never lets them move `fit` or raise anything the anchors place lower. The rank is not in the facts, so the reading does not see it.
 3. If there is neither a piece nor a comment, the outcome is `nothing` (`no_evidence`) with no model call.
 4. Make one `deep` call. The model writes the headline (null when the title is already in the locale's language), the summary, up to six points with optional implications, the discussion, and the editorial rubric (`fit`, `impact`, `substance`, `evidence`, each 0 to 3). The schema caps every length. Each prose field has a length the prompt asks for (`PROSE_LIMITS` in `src/prompt.ts`); the schema allows twice that, because a provider that decodes against the schema closes a string at its `maxLength` mid-word. Lengths are counted in code points, as zod counts them. Cleaning then holds the field to its length by dropping whole trailing sentences, never splitting a code span, so a field that runs long never ends mid-clause. When even the first sentence is too long, a complete one is kept whole, and a fragment with no end of its own (one a length bound cut off) is cut at its last space or clause mark and ends with `…`.
 5. Record what the reading saw in state, for the refresh rule and the next reading.
@@ -242,11 +243,10 @@ Model errors, including `ai_paused`, pass through, and the engine puts the readi
 
 | Rubric | Importance |
 | --- | --- |
-| Any dimension is 0 | 1 |
+| Any dimension is 0, or `fit` is 1 (little bearing on the readers' work) | 1 |
 | Otherwise | `impact + substance − 1` |
 | `fit` 3 and `evidence` 3 (a first-hand development in focus) | One higher, at most 5 |
 | `evidence` 1 | At most 3 |
-| `fit` 1 (only in passing) | At most 2 |
 
 The rule, `hn.story`, picks the first outcome that applies:
 
@@ -260,9 +260,9 @@ The rule, `hn.story`, picks the first outcome that applies:
 
 - **Tier.** H3 gives tier 3, H2 tier 2, and anything else tier 1.
 - **Reasons.** Every verdict also carries `importance.<n>` and `heat.<level>`.
-- **Rule version.** The rule's `ruleVersion` covers the three `push` thresholds.
+- **Rule version.** The rule's `ruleVersion` covers the three `push` thresholds. Its revision is 2 since `fit` 1 derives importance 1.
 
-The anchors in the prompt carry the editorial tuning: what the derivation cannot tell apart is scored apart by the model. A physical-access hardware exploit scores `fit` 1 and `impact` 0, because by the numbers alone a substantive `fit` 1 piece would be sent.
+The anchors in the prompt carry the editorial tuning: what the derivation cannot tell apart is scored apart by the model. A physical-access hardware exploit scores `fit` 1 and `impact` 0, so it is not even listed. `fit` 1 alone keeps a piece on the timeline at any heat: an update to a language outside the readers' languages, or one project's or protocol's own response to a wider change, is listed but not sent, while the wider change itself, such as an industry-wide advisory, scores `fit` 2 and is sent. `decide.test.ts` pins four such stories with the scores the anchors are written to give them.
 
 ## Presentation
 
@@ -300,6 +300,7 @@ The editorial score row also carries `meter: { value: importance, max: 5 }`, whi
 | How often a story is re-read | `refresh.*` | Takes effect on the next poll. |
 | Cost of a reading | `read.*` | Changes the input hash, so the next reading of an entry is a new one. |
 | Who the readers are | `profile` | Changes both prompt hashes: every tracked story is screened again, and the golden tests must be updated. |
+| The readers' languages and plans | `READER_PROFILE` in `@tracker/editorial` | Changes the reading's prompt hash only: the title screen does not include it, so what gets read does not move. |
 
 A change to either prompt's text or schema shows up as a deliberate diff in the golden hashes in `src/read.test.ts`.
 

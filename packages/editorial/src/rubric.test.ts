@@ -36,7 +36,7 @@ test("every rubric derives an importance from 1 to 5, and raising one dimension 
   }
 });
 
-test("the importance boundaries: impact + substance - 1, one more first-hand in focus, capped by thin evidence and passing fit", () => {
+test("the importance boundaries: impact + substance - 1, one more first-hand in focus, capped by thin evidence, and 1 at fit 1", () => {
   const boundaries: [Rubric, number][] = [
     [rubric(2, 1, 1, 2), 1],
     [rubric(2, 2, 1, 2), 2],
@@ -48,7 +48,8 @@ test("the importance boundaries: impact + substance - 1, one more first-hand in 
     [rubric(3, 1, 2, 3), 3],
     [rubric(3, 3, 3, 3), 5],
     [rubric(2, 3, 3, 1), 3],
-    [rubric(1, 3, 3, 3), 2],
+    [rubric(1, 3, 3, 3), 1],
+    [rubric(1, 1, 3, 3), 1],
   ];
   for (const [scores, importance] of boundaries) assert.equal(rubricImportance(scores), importance);
 });
