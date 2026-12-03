@@ -29,7 +29,7 @@ export type Profile = z.output<typeof profileSchema>;
 // under. The rubric's fit anchors name "the readers' languages", so every prompt that scores the
 // rubric includes these lines, and a prompt that summarizes for the same readers may too.
 export const READER_PROFILE = [
-  "Reader profile: the readers write mainly TypeScript and Python, and also Go, Rust and Java. These are the readers' languages; another programming language and its ecosystem are outside their stack, apart from the ones every such engineer uses alongside them, such as SQL, shell, and CSS.",
+  "Reader profile: the readers write mainly TypeScript and Python, and also Go, Rust and Java. These are the readers' languages; another programming language and its ecosystem are outside their stack, apart from the ones every such engineer uses alongside them, such as SQL, shell, and CSS. Their stack also covers what these languages run on and handle every day: the web platform and browsers, common file, image, and data formats, and front-end and build tooling.",
   "Their organization uses enterprise plans of AI coding tools and related services. A feature that only an enterprise plan offers, or that enterprise administrators manage, such as management policies, permissions, audit logs and organization-wide settings, concerns them as much as a feature for individual developers; never count it as less relevant for not being aimed at individuals.",
 ];
 

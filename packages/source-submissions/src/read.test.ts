@@ -21,7 +21,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "f6040048766e35378a7b0b9f7899f021868e6b55df7d3ed710274ce11c256399";
+const GOLDEN_DEEP_HASH = "bd260ebdc1c405485a1682323861f9ed16005dd6218f6b825ad00c4347a1dd9b";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";

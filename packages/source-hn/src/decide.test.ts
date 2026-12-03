@@ -187,7 +187,7 @@ test("the predecessor's deep-check stories: the vent and the low-impact ones are
 // Four front-page stories an editor judged by hand, with the scores the anchors are written to give
 // them. These are the intended scores, not a model's output: they pin what the derivation and the
 // rule do with them at the default thresholds.
-test("the reader-stack and scope cases: an out-of-stack language update and one protocol's response are dropped for different reasons; an AI org-design essay and an industry-wide advisory are sent", () => {
+test("the reader-stack and scope cases: an out-of-stack language update and one protocol's response are dropped for different reasons; an AI org-design essay, an industry-wide advisory, a web-format pitfall and an agent-first language are sent", () => {
   const cases: [string, Judgment, HeatLevel, number, VerdictDraft["outcome"]][] = [
     ["Zig gets an improved float parser and formatter", rubric(1, 1, 3, 3), "H1", 1, "discard"],
     ["AI adoption is an org design problem", rubric(3, 2, 3, 2), "H1", 4, "notify"],
@@ -203,6 +203,16 @@ test("the reader-stack and scope cases: an out-of-stack language update and one 
       rubric(2, 2, 3, 3),
       "H2",
       4,
+      "notify",
+    ],
+    // An image format the web platform uses is in the readers' stack, whatever language reads it.
+    ["Take care redacting WebP images", rubric(2, 2, 2, 2), "H1", 3, "notify"],
+    // A language built for agent-written code is in the focus, so its impact is weighed by the floor.
+    [
+      "Truss: a programming language optimized for agent-written software",
+      rubric(3, 1, 2, 2),
+      "H1",
+      2,
       "notify",
     ],
   ];
