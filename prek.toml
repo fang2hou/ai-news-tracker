@@ -1,0 +1,50 @@
+default_install_hook_types = ["pre-commit", "commit-msg", "pre-push"]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "check"
+name = "Check format, lint, boundaries, types and secrets"
+entry = "mise run check"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]
+priority = 0
+
+[[repos.hooks]]
+id = "test-changed"
+name = "Test the changed packages and their dependents"
+entry = "mise run test-changed"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-commit"]
+priority = 1
+
+[[repos.hooks]]
+id = "commit-message"
+name = "Verify the commit message"
+entry = "cog verify --ignore-merge-commits --file"
+language = "system"
+always_run = true
+stages = ["commit-msg"]
+
+[[repos.hooks]]
+id = "test"
+name = "Run every test offline"
+entry = "mise run test"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-push"]
+
+[[repos.hooks]]
+id = "secrets-in-commits"
+name = "Scan the commits being pushed for secrets"
+entry = "sh -c 'mise run secrets \"$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF\"'"
+language = "system"
+pass_filenames = false
+always_run = true
+stages = ["pre-push"]
