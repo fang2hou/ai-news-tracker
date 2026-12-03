@@ -33,7 +33,7 @@ Scope: every workspace package and `tooling/`. The Worker's separate typecheck (
 
 ## Consequences
 
-- Typecheck rejects the import mistakes this setup is prone to: a relative import without its extension, a directory import, and a package import that its `exports` does not declare. A dependency whose type declarations promise more than its JavaScript ships can still fail at run time; the offline tests load every package and catch that.
+- Typecheck rejects the import mistakes this setup is prone to: a relative import without its extension, a directory import, and a package import that its `exports` does not declare. A dependency whose type declarations promise more than its JavaScript ships can still fail at run time; the offline tests catch that only where they exercise the affected import.
 - Relative imports carry a `.ts` extension, and a workspace package is imported only through the entry points its `exports` declares.
 - Wrangler's bundler accepts the same code, so the Worker build needs no separate settings.
 - Contributors used to bundler projects must write explicit extensions; typecheck reports any they miss.

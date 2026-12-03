@@ -107,7 +107,7 @@ A source package also includes the files listed in [AGENTS.md](AGENTS.md#project
 | --- | --- |
 | pre-commit hook | `mise run check`, then `mise run test-changed`. |
 | commit-msg hook | `cog verify --ignore-merge-commits` on the message. Merge commits pass, since branches are updated by merging `main`. |
-| pre-push hook | `mise run test`, and `mise run secrets` over the commits being pushed. |
+| pre-push hook | `mise run test`, and `mise run secrets` over the commits being pushed (for the first ref only, when one push updates several). |
 | CI `Verify` (`.github/workflows/ci.yml`) | `mise run check`, `mise run test` and `wrangler deploy --dry-run` without Cloudflare credentials, on every pull request and push to `main`. |
 | CI `Validate commit history` (`.github/workflows/ci.yml`) | `cog check` over the full history, merge commits ignored (`cog.toml`), and `mise run secrets` over the pull request's commits (or the pushed commits on `main`). |
 | CI `Validate PR title` (`.github/workflows/pr-title.yml`) | `cog verify` on the pull request title, which becomes the squashed commit on `main`. It runs outside the checkout, where `cog verify` needs no Git identity. |
