@@ -10,10 +10,10 @@ export type Category = (typeof CATEGORIES)[number];
 // essay in one bullet.
 export const PROSE_LIMITS = { summary: 220, point: 180, implication: 120 } as const;
 
-// How many points a reading keeps. A bound on a runaway answer, not a target: a long release can
-// hold this many changes worth a reader's time. The schema allows a few more, so an answer that
-// runs over is cut to its first points rather than refused.
-export const MAX_POINTS = 20;
+// How many points a reading keeps. A bound on a runaway answer, not a target, so the prompt never
+// names it: the rules decide the count. The schema allows twice as many, as it does for the prose
+// fields, so an answer that runs over is cut to its first points rather than refused.
+export const MAX_POINTS = 15;
 
 const prose = (limit: number) =>
   z
@@ -21,7 +21,7 @@ const prose = (limit: number) =>
     .min(1)
     .max(limit * 2);
 
-// A card is read at a glance, so its shape is enforced here rather than asked for in prose.
+// The answer's shape and bounds are enforced here rather than asked for in prose.
 export const responseSchema = z.strictObject({
   summary: prose(PROSE_LIMITS.summary),
   points: z
@@ -33,7 +33,7 @@ export const responseSchema = z.strictObject({
         implication: prose(PROSE_LIMITS.implication).nullable(),
       }),
     )
-    .max(MAX_POINTS + 4),
+    .max(MAX_POINTS * 2),
   impact: z.int().min(0).max(3),
 });
 
@@ -52,12 +52,11 @@ const common = [
 ];
 
 // A release note. The reader works with this tool every day on a team whose organization runs
-// it on an enterprise plan, and wants every change they would use, set or be hit by, not only
-// the few that the notes put first.
+// it on an enterprise plan, and wants the changes they would act on, wherever the notes put them.
 const changelog = [
-  "Write a briefing on one release for an engineer who uses this tool every day. Their organization runs it on an enterprise plan, and its administrators manage settings and policies for everyone. They want every change they would use, set or be hit by, each stated once in plain words, and nothing else.",
+  "Write a briefing on one release for an engineer who uses this tool every day. Their organization runs it on an enterprise plan, and its administrators manage settings and policies for everyone. They want the changes they would use, set or be hit by, each stated once in plain words, and nothing else.",
   `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most, stating what changed. Do not argue that it is important and do not restate the title.`,
-  `points carries the whole reading. Each point has a text field holding exactly one change, one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Two changes mean two points; a point that lists several is wrong even when every item in it is true. Order the points by how much they matter to this reader, most first, with a change to their own daily use ahead of an administrator setting of similar weight. There is no target count: give a point for every change that passes the tests below and none for one that does not, so a small release may need two and a large one many more. ${MAX_POINTS} is a ceiling that most releases stay well below, never a number to reach.`,
+  `points carries the whole reading. Each point has a text field holding exactly one change, one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Two changes mean two points; a point that lists several is wrong even when every item in it is true. Order the points by how much they matter to this reader, most first, with a change to their own daily use ahead of an administrator setting of similar weight. The count follows the release: a routine release has two to five changes worth this reader's time, and a very large one about ten. When more pass the tests below, keep the ones that matter most, and never add a weaker one to make the list longer.`,
   // A point that names only a category is unreadable: the reader cannot tell whether it touches
   // anything they use.
   'Name the specifics the notes name: model names, version numbers, commands, settings, keys and defaults. "Added GPT-6.2 Sol and Astra to the model catalog, with Sol as the default" is a point; "expanded model discovery" is not.',
@@ -65,18 +64,27 @@ const changelog = [
   // Long releases hide their most useful changes in single plain lines; ranking by how loudly the
   // notes announce a change loses them.
   "Read every line of the notes before choosing, and judge each change by what it does for the reader, not by how prominently or how briefly the notes state it. A one-line addition of a command, flag, setting, hook event or shortcut is often the most useful change in a release.",
-  "Keep a change when it does one of these: gives the reader something new to use or configure (a command, option, setting, hook, integration or shortcut); changes a default, a workflow or what a key or command does; makes something work that did not; or fixes a bug that lost work, data or settings, or that got in the way of common use. A change limited to one platform or editor integration counts; say which one in the point.",
+  "Keep a change when it does one of these: gives the reader something new to use or configure (a command, option, setting, hook, integration or shortcut); changes a default, a workflow or what a key or command does; or fixes a bug that lost work, data or settings, or that got in the way of common use. A change limited to one platform or editor integration passes the same tests; say which one in the point.",
   // The reader's organization is on an enterprise plan, so what its administrators can enforce
   // shapes the tool the reader gets, even when the reader never sets it.
-  "Also keep what only an enterprise plan or an administrator can turn on, enforce or must act on: managed settings and policies, required plugins or servers, permissions and approvals, sign-in and identity provider options, audit and telemetry, organization-wide switches, and steps an administrator has to take before users update. Say in the point that it is for administrators or for enterprise plans.",
-  "Leave out what no user or administrator would notice: internal refactors, tests, build and release tooling, dependency bumps, tracing and telemetry plumbing, retries and performance work with no stated effect, rendering details, cosmetic glitches and rare edge cases. Leave out what only matters to people building on the product's SDK or API.",
-  // Vendors append a raw list of merged pull requests after the curated notes. Its titles are
-  // terse and mostly internal, so it fills gaps rather than setting the agenda.
-  "When the notes give a curated list of changes followed by a raw list of merged pull requests, build the points from the curated list. A pull request title adds a point only when it plainly names something a user would see or an administrator would set that the curated list does not cover.",
+  "Also keep a change that only an enterprise plan or an administrator can turn on or enforce, such as a managed setting or policy, a required plugin or server, a permission or sign-in option or an organization-wide switch, when it changes what people in the organization can do, must do or are stopped from doing; and keep any step an administrator has to take before users update. Word the point so it is clear who sets it, as the notes do, without a label in front of it, and add no purpose the notes do not state.",
+  "Before answering, go through the points once more and drop every one for which you cannot say what the reader would do, set or no longer run into because of it.",
+  "Leave out what the reader would not act on: renamed labels and menu items, reworded messages, output fields, changes that hold only for one cloud provider, one Git host or an unusual setup, internal refactors, tests, build and release tooling, dependency bumps, tracing and telemetry plumbing, retries and performance work with no stated effect, rendering details, cosmetic glitches and rare edge cases. Leave out what only matters to people building on the product's SDK or API.",
+  // Vendors append a raw list of merged pull requests after the curated notes. A title alone does
+  // not say what the change does, so the model cannot judge it against the tests above.
+  "When the notes give a curated list of changes followed by a raw list of merged pull requests, build the points from the curated list only and ignore the raw list.",
   'Set each point\'s category: "breaking" when something that worked stops working or is removed, "new" for a capability that did not exist, "change" for a default, behaviour or workflow that moved, "fix" for a bug that is now fixed. When a point fits two, take the one a reader would care about more, in that order.',
   // The page and the card print the implication under its point, labelled as the AI's reading,
-  // so it must not repeat the fact above it and must not be written for every point.
-  `text states the change as the notes give it, with no reasoning of your own. A point's implication field is your insight into it, printed under the point with a label saying it is the AI's reading: one sentence of at most ${PROSE_LIMITS.implication} characters on what the change makes possible or what it means in practice that the plain statement does not say. Write one when a plainly worded change opens a new way of working, replaces a workaround, gives a clear gain such as fewer approvals, lower cost or no lost work, or carries a risk the reader would not see at a glance: a setting that can now live in the repository lets a team share one configuration instead of each person setting it by hand; a fixed session-cache bug means a plan's quota goes further. Use null otherwise, which is most points: an insight that only says the fix works, or tells the reader to do what the change already implies, restates it. Reason only from what the notes say and add no fact they do not give. Never restate the change in other words and never write a generic line such as "improves the experience" or "saves time"; either is worse than null.`,
+  // so it must not repeat the fact above it, carry a fact of the notes, or be written for every
+  // point.
+  `text states the change as the notes give it, with no reasoning of your own. Anything the notes themselves state, including a caveat, a warning or a required step, is fact and belongs in text, never in implication. A point's implication field is your insight into it, printed under the point with a label saying it is the AI's reading: one sentence of at most ${PROSE_LIMITS.implication} characters on what the change makes possible or what it means in practice that neither the point nor the notes say. Write one when a plainly worded change opens a new way of working, replaces a workaround, gives a clear gain such as fewer approvals, lower cost or no lost work, or carries a risk that follows from the notes but that they do not state. Use null otherwise, which is most points. Reason only from what the notes say and add no fact they do not give; do not say how something worked before unless the notes do. Never restate the change in other words and never write a generic line such as "improves the experience" or "saves time"; either is worse than null.`,
+  [
+    "Examples of implication:",
+    '- Point: "Project settings can now be stored in the repository\'s `.tool/settings.json`." Implication: "A team can share one configuration through the repository instead of each person setting it by hand." This is an insight: the point does not say it.',
+    '- Point: "`/login` can sign in through the organization\'s identity provider, including over SSH." Implication "Signing in now works over SSH." is wrong: it restates the point. Use null.',
+    '- Point: "Setting `strictSplit` to `true` keeps a Bash command as one argument; very long commands may then fail." Implication "Check how long your team\'s commands are before turning it on." is wrong: the caveat is in the notes, so it belongs in text, and the advice is what any reader would think of. Use null.',
+    '- Point: "Runners must list the new host before users update, or clones fall back to HTTPS." Implication "Update the runners first." is wrong: the notes already give the step. Use null.',
+  ].join("\n"),
   "The notes are one release of one product. Cover that release only, and name its version in summary where the notes give one.",
   "Score impact from 0 (no meaningful change) to 3 (breaking change or major workflow shift). When nothing in the release would change how an engineer or an administrator uses the product, set impact to 0 and leave points empty.",
 ];
