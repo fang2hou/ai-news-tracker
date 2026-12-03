@@ -23,6 +23,7 @@ import type { HnOptions } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { STANCE_LABELS } from "./labels.ts";
 import {
+  POINTS_BUDGET,
   PROSE_LIMITS,
   deepSchema,
   deepSystem,
@@ -41,7 +42,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "a714e8f8904aa3ae388f86850a4c791860b9b291dcffb4c3d52b4152cb8ae3e4";
+const GOLDEN_DEEP_HASH = "3704ef943231b0da6c38b68903d32fb974359691af0e0c4206fd4849d8897245";
 const GOLDEN_RELEVANCE_HASH = "8cc2eb77a576c53dbf9e16c78b1e48948ab3ec62925c34a4fa6a052d7f612936";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -519,6 +520,25 @@ test("the comment selection puts unseen comments first and stays within its coun
     10_000,
   );
   assert.equal(long[0]?.text.length, 1500);
+});
+
+test("a reading keeps every point the model gives, and the schema refuses only a runaway answer", async () => {
+  const config = parseConfig({});
+  assert.ok(!/at most \d+ points/u.test(deepSystem(config.profile, testLocale("en"))));
+  const points = Array.from({ length: POINTS_BUDGET + 1 }, (_, index) => ({
+    text: `Finding ${index + 1} of the piece.`,
+    implication: null,
+  }));
+  assert.equal(deepSchema.safeParse(answer({ points })).success, false);
+  const kept = points.slice(0, 9);
+  const { outcome } = await read({ answer: answer({ points: kept }) });
+  assert.ok(outcome.kind === "document");
+  const [block] = outcome.document.blocks;
+  assert.ok(block?.kind === "points");
+  assert.deepEqual(
+    block.items.map((item) => item.text),
+    kept.map((point) => point.text),
+  );
 });
 
 test("golden: the reading prompt's and the title screen's hashes", async () => {
