@@ -139,7 +139,8 @@ jobs:
             runs=$(api "actions/workflows/$1/runs?branch=main&per_page=50" '.workflow_runs[] | "\(.id) \(.head_sha)"') || return 1
             while read -r run sha; do
               [[ -n "$run" ]] || continue
-              jobs=$(api "actions/runs/${run}/jobs?filter=all&per_page=100" '.jobs[] | select(.name == "Deploy to Cloudflare" and .conclusion == "success") | .id') || return 1
+              jobs=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs?filter=all&per_page=100" \
+                --jq '.jobs[] | select(.name == "Deploy to Cloudflare" and .conclusion == "success") | .id') || return 1
               if [[ -n "$jobs" ]]; then
                 echo "$sha"
                 return 0
