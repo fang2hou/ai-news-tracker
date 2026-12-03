@@ -98,11 +98,6 @@ const COMMON = [
   "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside the headline, the summary, a point's text or implication, or the discussion. Those fields are prose and end with the sentence.",
 ];
 
-// Few points here carry an inference worth more than the point itself, and an empty insight costs
-// the reader nothing.
-export const INSIGHT_WHEN =
-  "Write one only when the point opens a new way of working, replaces a workaround, gives a clear gain such as fewer approvals, lower cost or no lost work, or carries a limit or risk that follows from the source but that it does not state. Use null otherwise, which is most points.";
-
 // A discussion: there is no release to sort and no upgrade to decide. The reader wants to know
 // what was claimed and what the room made of it.
 const BRIEFING = [
@@ -111,7 +106,7 @@ const BRIEFING = [
   `points reports the linked piece and nothing else: one point for each separate claim, finding or number in the piece that a reader would want to know, in one or two sentences, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two different findings mean two points, while the details of one change stay together in one point. The piece sets the count: a short piece gives few points, and no point is added to fill the list, while a long piece keeps every point that is useful on its own, however many that is. Put the most important first. The summary is printed above the points, so no point repeats it.`,
   "What the Hacker News comments in comments said goes in discussion and nowhere else, never in a point's implication, including a commenter's first-hand correction of the piece. Replies on the linked page itself, such as a maintainer's answer on an issue or the replies in a thread, are part of the piece, but a reply or quote that brings no finding of its own is not a point. When piece is null, there is no piece to report: write the points from the comments, and when url is set, say in summary that the linked page could not be read.",
   "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
-  insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN),
+  insightInstructions(PROSE_LIMITS.implication),
   "Leave out vote counts, karma, rankings, who said it and how many people said it. Describe the balance of opinion in words.",
   "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
 ];

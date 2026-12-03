@@ -24,7 +24,6 @@ import type { HnOptions } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { STANCE_LABELS } from "./labels.ts";
 import {
-  INSIGHT_WHEN,
   POINTS_BUDGET,
   PROSE_LIMITS,
   deepSchema,
@@ -549,7 +548,7 @@ test("golden: the reading prompt's and the title screen's hashes", async () => {
   const config = parseConfig({});
   assert.ok(
     deepSystem(config.profile, testLocale("en")).includes(
-      insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN),
+      insightInstructions(PROSE_LIMITS.implication),
     ),
   );
   assert.equal(

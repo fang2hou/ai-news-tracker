@@ -7,7 +7,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@tracker/editorial": "workspace:*",
     "@tracker/engine": "workspace:*",
     "@tracker/kernel": "workspace:*",
     "@tracker/locale": "workspace:*",

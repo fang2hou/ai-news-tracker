@@ -36,16 +36,11 @@ const STYLE = [
   "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside any field. Every field is prose and ends with the sentence. Name a product, site, or account in words instead.",
 ];
 
-// Few points here carry an inference worth more than the point itself, and an empty insight costs
-// the reader nothing.
-export const INSIGHT_WHEN =
-  "Write one only when the point opens a new way of working, replaces a workaround, gives a clear gain such as fewer approvals, lower cost or no lost work, or carries a limit or risk that follows from the source but that it does not state. Use null otherwise, which is most points.";
-
 const BRIEFING = [
   `Keep summary to one or two sentences, ${PROSE_LIMITS.summary} characters at the most: what the piece is and what it claims. Do not restate the title and do not say that it is interesting.`,
   `points carries the whole reading, at most six points, each one or two sentences and ${PROSE_LIMITS.point} characters at the most, standing on its own. Spend them on the claims, findings, techniques and numbers the piece actually gives, and name the specifics it names: tools, models, versions, commands and settings.`,
   "Explain before you judge: say what the thing is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
-  insightInstructions(PROSE_LIMITS.implication, INSIGHT_WHEN),
+  insightInstructions(PROSE_LIMITS.implication),
   "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
 ];
 
