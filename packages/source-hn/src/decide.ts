@@ -36,7 +36,11 @@ function tierFor(level: HeatLevel | null): Tier {
  * while it ran at least `borderlineMinHeatLevel` hot; otherwise it goes on the timeline. A story
  * that qualified through the product-release gate alone also needs fit 3 and at least 2 in
  * impact, substance and evidence. The tier is the heat level it qualified at. A rubric that finds
- * nothing worth publishing is discarded, although `read` already returns `nothing` for it.
+ * nothing worth publishing is discarded, although `read` already returns `nothing` for it. So is a
+ * story with little bearing on the readers' work (fit 1), and one outside their focus (fit below 3)
+ * with little to act on (impact 1), whatever its importance: neither is listed or sent, and the
+ * verdict keeps the importance, so a near miss reads apart from a piece outside the readers'
+ * stack.
  */
 export function decideStory(
   thresholds: DecideThresholds,
@@ -52,6 +56,10 @@ export function decideStory(
     `importance.${importance}`,
     `heat.${level === null ? "none" : level.toLowerCase()}`,
   ];
+  if (rubric.fit === 1) return { outcome: "discard", reasons: [...reasons, "rubric.low_fit"] };
+  if (rubric.fit < 3 && rubric.impact === 1) {
+    return { outcome: "discard", reasons: [...reasons, "rubric.low_impact"] };
+  }
   if (
     input.facts.productRelease &&
     input.facts.gates.length === 0 &&

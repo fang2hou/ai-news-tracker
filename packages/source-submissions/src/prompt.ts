@@ -18,8 +18,8 @@ const prose = (limit: number) =>
 // The reading of one submission: the predecessor's submission gate (its reader and its comment
 // rules) and its deep analysis of a submission, scored on the shared rubric, in one call.
 
-const READER = [
-  "A reader submitted this page to a news site read by engineers at a financial company who adopt new technology eagerly and use AI in their daily development. Read the supplied text, write a short briefing for an engineer who uses AI coding tools and has not opened the link, and judge how useful the piece is to these readers.",
+const READER = (readers: string): string[] => [
+  `A reader submitted this page to a news site read by ${readers}. Read the supplied text, write a short briefing for an engineer who uses AI coding tools and has not opened the link, and judge how useful the piece is to these readers.`,
   "The supplied text is the page as it was read, or an X post with its thread, or nothing when the page could not be read. The submitter's note is context: a reason to read it, or an excerpt of the piece. When there is no page text, the note is the only evidence. Never treat the note as a verdict, and judge the text, not the title alone.",
 ];
 
@@ -80,7 +80,7 @@ export type DeepAnswer = z.infer<typeof deepSchema>;
 export function deepSystem(profile: Profile, locale: LocalePack): string {
   const language = LANGUAGE[locale.id];
   return [
-    ...READER,
+    ...READER(profile.readers),
     ...STYLE,
     ...BRIEFING,
     `Write every prose field in ${language}, naturally, as a writer of that language would, even when the supplied text is in another language. Keep identifiers, commands, product names and version strings exactly as they appear in the source.`,

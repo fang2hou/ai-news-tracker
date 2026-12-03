@@ -42,8 +42,8 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "2c1332c8f7a5ed25dd50ad4a868078e37ececc068f26dd0b763f5cb8ca045544";
-const GOLDEN_RELEVANCE_HASH = "8cc2eb77a576c53dbf9e16c78b1e48948ab3ec62925c34a4fa6a052d7f612936";
+const GOLDEN_DEEP_HASH = "745f7cdd8236c19005bce60e495bfd2cd6fa5aebecf2c29a037e75a46b1a3ecf";
+const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
   return {
@@ -543,4 +543,11 @@ test("golden: the reading prompt's and the title screen's hashes", async () => {
     assert.ok(!relevanceSystem(config.profile).includes(line));
   }
   assert.ok(deepSystem(config.profile, testLocale("ja")).includes("Japanese"));
+});
+
+test("a deployment's readers open the title screen in place of the default ones", () => {
+  const config = parseConfig({ profile: { readers: "the readers of a placeholder site" } });
+  const screen = relevanceSystem(config.profile);
+  assert.ok(screen.startsWith("You pick stories for the readers of a placeholder site. "));
+  assert.ok(!screen.includes(parseConfig({}).profile.readers));
 });

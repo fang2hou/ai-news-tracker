@@ -33,7 +33,6 @@ const DATA_ONLY = [
 
 // The title screen: a cheap pass over titles and links on the fast model, not an analysis.
 const RELEVANCE_INSTRUCTIONS = [
-  "You pick stories for engineers at a financial company who adopt new technology eagerly and use AI in their daily development. Classify each Hacker News story by how useful it is to them, judging only its title and link.",
   "core: AI itself, with first-hand AI coding developments first: official or original features and changelogs of agent harnesses and AI coding tools, materially impactful model releases, and reproducible first-hand findings. Any mainstream AI model or model family and anything that happens to it, such as releases, pricing, usage limits, outages, benchmarks, and policy changes (examples: GPT, Claude, Gemini, Llama, Grok, Mistral, DeepSeek, Qwen, Kimi, GLM, MiniMax); any mainstream agent harness or AI coding tool and how engineers work with it (examples: Codex, Claude Code, Gemini CLI, Antigravity, Cursor, GitHub Copilot, Windsurf, Cline, Aider, OpenCode, Pi, oh-my-pi, Amp, Kiro, Devin); using AI to raise productivity or in real company work; and how AI is changing engineers' work, teams, companies, and society, including research and analysis of its effect on productivity, jobs, and how organizations work. The supplied products are core too; the supplied topics are context only.",
   "adjacent: engineering that is not about AI but that these engineers would still want to know. Software engineering and developer tooling, including notable new features of the tools they use every day; AI research outside the core topics above, and niche models; security incidents with engineering substance or wide consequences for software these engineers build on or run, such as a major software vulnerability or an incident that caused broad harm; and industry, market, or regulatory shifts that change how software is built or bought.",
   "unrelated: stories with nothing for an engineer to act on or learn from. Personal or gossip angles on people and companies are unrelated even when the company is technical, unless the story is about the technical or market consequences. So are science, health, politics, and culture without an engineering angle.",
@@ -59,7 +58,12 @@ export type RelevanceAnswer = z.infer<typeof relevanceSchema>;
 
 /** The title screen's system text. The readers' topics and products are part of it. */
 export function relevanceSystem(profile: Profile): string {
-  return [...RELEVANCE_INSTRUCTIONS, ...profileLines(profile), ...DATA_ONLY].join("\n");
+  return [
+    `You pick stories for ${profile.readers}. Classify each Hacker News story by how useful it is to them, judging only its title and link.`,
+    ...RELEVANCE_INSTRUCTIONS,
+    ...profileLines(profile),
+    ...DATA_ONLY,
+  ].join("\n");
 }
 
 export interface ScreenedStory {
@@ -103,7 +107,7 @@ const REFRESH =
 
 const RUBRIC_LEAD = [
   "Score the rubric on the linked piece, using the discussion as further evidence: a commenter's first-hand account or reproduction counts, while the size or heat of the discussion is not evidence for a claim.",
-  "hackerNews in the user JSON is how the story ran on Hacker News when it qualified: its heat level (H1 rising, H2 high, H3 very high, or null below the levels) and its points and comments. It corroborates and never decides on its own, and it never moves fit. It makes one exception to the impact anchors: an essay on how AI is changing engineering work or organizations whose argument is grounded in concrete practice but whose insight is not clearly fresh, impact 1 by the anchors, is impact 2 at H2 or H3, because many engineers are weighing it now. The exception applies only when uncertain freshness is all that holds the essay at impact 1: the scope rule comes first, so an account of one project's or team's own practice with no implications beyond it stays impact 1. Such an essay with a fresh insight is impact 2 at any heat, and one that only restates known views stays impact 1 at any heat. For every other piece, score the content alone; a severe flaw in a widely deployed language or runtime that can reach business systems already in production scores impact 3 on its content without it, and attention never shows that an out-of-stack update has consequences across the industry. It raises nothing the anchors place lower on its content, such as an update for a language outside the readers' languages, a niche project, or one project's own response to a wider change.",
+  "hackerNews in the user JSON is how the story ran on Hacker News when it qualified: its heat level (H1 rising, H2 high, H3 very high, or null below them), points, and comments. Score on the content: heat never moves fit and never raises a score the content does not support, with one tie-break: a grounded essay on how AI is changing engineering work or organizations, with implications beyond its own team, that falls between impact 1 and 2 is impact 2 at H2 or H3.",
 ];
 
 const PRODUCT_RELEASE =

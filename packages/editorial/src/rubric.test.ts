@@ -101,7 +101,7 @@ test("the profile has the predecessor's defaults and reads as two prompt lines",
     "Supplied topics: AI engineering; coding agents; model releases; developer tools.",
     "Supplied products: Codex, Claude, GLM, Antigravity.",
   ]);
-  assert.deepEqual(profileLines({ topics: ["AI"], products: [] }), [
+  assert.deepEqual(profileLines({ ...profile, topics: ["AI"], products: [] }), [
     "Supplied topics: AI.",
     "Supplied products: none.",
   ]);

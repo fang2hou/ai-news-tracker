@@ -59,6 +59,8 @@ test("hn({}) is a working source with the predecessor's defaults", () => {
       pageTimeoutMs: 10_000,
     },
     profile: {
+      readers:
+        "software and machine learning engineers who are passionate about AI and use it in their daily development",
       topics: ["AI engineering", "coding agents", "model releases", "developer tools"],
       products: ["Codex", "Claude", "GLM", "Antigravity"],
     },
@@ -95,6 +97,7 @@ test("an invalid configuration fails at startup with invalid_config", () => {
     { bulk: { maxStaleMinutes: 0 } },
     { bulk: true },
     { profile: { topics: [] } },
+    { profile: { readers: "" } },
     { unknownOption: true },
     // The rotation over stories off the board and the scan's window are gone, with their options.
     { trackLimit: 60 },
