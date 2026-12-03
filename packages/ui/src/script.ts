@@ -9,16 +9,24 @@
 // - On a narrow screen, the reasons on an entry page start closed. The script closes them as
 //   the parser inserts them, before they are first drawn; on a wide screen they stay open and
 //   their heading is not a control.
-// - Once the page scrolls, the sticky header shows its backdrop, and the timeline filters show
-//   theirs once they leave their place and stick under it.
+// - Once the page scrolls, the sticky header shows its hairline, and the timeline filters show
+//   theirs once they leave their place and stick under it. Where the header's first row has room
+//   for the filters beside the brand and the navigation, sticking merges them into that row and
+//   leaving their place again puts them back, a little past the edge so a reader resting on it
+//   does not flip them. The room is measured when the page is revealed, once the parser has
+//   passed the filters, and again when it starts, resizes or the filters, the brand or the
+//   navigation change size as fonts load, never while it scrolls. The move is animated only
+//   once the page has scrolled, so a page restored down the list shows them in place at once,
+//   in its first snapshot.
 // - Choosing a timeline filter fetches its page and swaps only the list, in a same-document
 //   view transition, so the hero, the panel and the scroll position stay; a reader who was down
-//   the list lands at its top. Any surprise in the answer loads the page normally instead. A
-//   newer choice, a step through history or leaving the page cancels the switch in flight, and
-//   only the newest switch may change the page, its address or its transition marks. A page
-//   restored from the back-forward cache with a step through history cut short, or any step
-//   through history to another address, whatever its state, shows the list for its address;
-//   a step that changes only the fragment fetches nothing.
+//   the list lands at its top. When the new list is too short for that, the filters move, and
+//   the switch moves them as one piece. Any surprise in the answer loads the page normally
+//   instead. A newer choice, a step through history or leaving the page cancels the switch in
+//   flight, and only the newest switch may change the page, its address or its transition
+//   marks. A page restored from the back-forward cache with a step through history cut short,
+//   or any step through history to another address, whatever its state, shows the list for its
+//   address; a step that changes only the fragment fetches nothing.
 // - A title followed from a list into its entry, or back, glides between the two places. The
 //   leaving page names the title and leaves a short-lived note for browsers that cannot say
 //   where a page was reached from; the arriving page names its own title from that note.
@@ -106,6 +114,7 @@ export const script = `(() => {
   addEventListener("pagereveal", (event) => {
     const transition = event.viewTransition;
     if (transition) root.classList.add("revealed");
+    if (parsed()) remeasure();
     const id = handoff();
     if (!transition || id === null || still.matches) return;
     const here = entryOf(location.href);
@@ -119,10 +128,56 @@ export const script = `(() => {
   };
   const restingTop = (bar) =>
     bar.parentElement.getBoundingClientRect().top + (parseFloat(getComputedStyle(bar).marginTop) || 0);
+  // Whether the filters can be measured: the parser is done, or has passed them. A step back can
+  // reveal a page still loading, scrolled down the list already, and its first snapshot must show
+  // them where they belong.
+  const parsed = () => {
+    const bar = document.querySelector(".filters");
+    return document.readyState !== "loading" || !bar || Boolean(bar.nextElementSibling);
+  };
+  const MERGE_GAP = 24;
+  const MERGE_HOLD = 12;
+  let room = false;
+  const measure = () => {
+    const bar = document.querySelector(".filters");
+    const list = bar && bar.querySelector("ul");
+    const header = document.querySelector(".site-header");
+    const brand = document.querySelector(".brand");
+    const first = list && list.firstElementChild;
+    const last = list && list.lastElementChild;
+    room = false;
+    if (!first || !last || !header || !brand) return;
+    const head = header.getBoundingClientRect();
+    const nav = narrow.matches ? null : document.querySelector(".site-nav");
+    const wrap = header.querySelector(".wrap") || header;
+    const end = nav ? nav.getBoundingClientRect().left - MERGE_GAP : wrap.getBoundingClientRect().right;
+    const start = first.getBoundingClientRect();
+    const finish = last.getBoundingClientRect();
+    if (Math.abs(finish.top - start.top) > 1) return;
+    if (end - (finish.right - start.left) < brand.getBoundingClientRect().right + MERGE_GAP) return;
+    // Where the list sits now, less where its layout puts it: the move it is making, if any.
+    const box = bar.getBoundingClientRect();
+    const own = list.getBoundingClientRect();
+    const dx = own.left - box.left - list.offsetLeft;
+    const dy = own.top - box.top - list.offsetTop;
+    const x = end - (finish.right - dx);
+    const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - dy - box.top);
+    bar.style.setProperty("--merge-x", Math.round(x) + "px");
+    bar.style.setProperty("--merge-y", Math.round(y) + "px");
+    room = true;
+  };
   const chrome = () => {
     root.classList.toggle("scrolled", scrollY > 8);
     const bar = document.querySelector(".filters");
-    if (bar && bar.parentElement) bar.classList.toggle("stuck", restingTop(bar) < headerBottom() - 0.5);
+    if (!bar || !bar.parentElement) return;
+    const top = headerBottom();
+    const rest = restingTop(bar);
+    bar.classList.toggle("stuck", rest < top - 0.5);
+    bar.classList.toggle("merged", room && rest < (bar.classList.contains("merged") ? top + MERGE_HOLD : top - 0.5));
+  };
+  const remeasure = () => {
+    measure();
+    chrome();
   };
   let framed = false;
   addEventListener("scroll", () => {
@@ -131,8 +186,10 @@ export const script = `(() => {
     requestAnimationFrame(() => {
       framed = false;
       chrome();
+      requestAnimationFrame(() => root.classList.add("chrome-ready"));
     });
   }, { passive: true });
+  addEventListener("resize", remeasure, { passive: true });
 
   let request = 0;
   let loading = null;
@@ -150,7 +207,7 @@ export const script = `(() => {
   };
   const unmark = () => {
     switching = null;
-    root.classList.remove("vt-filter");
+    root.classList.remove("vt-filter", "vt-filter-move");
     root.style.removeProperty("--vt-clip");
   };
   addEventListener("pagehide", () => {
@@ -173,17 +230,53 @@ export const script = `(() => {
     const stream = bar.parentElement;
     const top = headerBottom();
     const rest = restingTop(bar);
-    if (rest < top) scrollTo(0, scrollY + rest - top);
+    const merged = bar.classList.contains("merged");
+    const target = merged ? top - bar.getBoundingClientRect().height : top;
+    if (rest < target) scrollTo(0, scrollY + rest - target);
     chrome();
     const body = stream.querySelector(".stream-body");
     if (!body || !root.classList.contains("vt-filter")) return;
     const box = body.getBoundingClientRect();
-    const visibleTop = bar.classList.contains("stuck") ? Math.max(top, bar.getBoundingClientRect().bottom) : top;
+    const visibleTop = bar.classList.contains("stuck") && !merged ? Math.max(top, bar.getBoundingClientRect().bottom) : top;
     const nav = narrow.matches ? document.querySelector(".site-nav") : null;
     const visibleBottom = nav ? nav.getBoundingClientRect().top : innerHeight;
     root.style.setProperty("--vt-clip", Math.max(0, visibleTop - box.top) + "px -100vw " + (box.bottom - visibleBottom) + "px");
   };
-  const swap = (next, url, push) => {
+  // A step through history can still owe the browser a scroll it restores as soon as the page is
+  // tall enough, which a longer list makes it. The reader stays where the switch began instead.
+  const held = (run) => {
+    const y = scrollY;
+    const result = run();
+    if (scrollY !== y) scrollTo(0, y);
+    return result;
+  };
+  // Whether swapping in this list moves the filters on screen. The swap lands a reader who was
+  // down the list at its top, the filters staying where they are; a new list too short to scroll
+  // that far stops the page higher, which moves them unless they still stick, or stay merged, in
+  // the same place. The new list is laid out hidden for a moment to find its height.
+  const moves = (nextBody) => {
+    const bar = document.querySelector(".filters");
+    const body = document.querySelector(".stream-body");
+    if (!bar || !bar.parentElement || !body) return false;
+    const top = headerBottom();
+    const rest = restingTop(bar);
+    const merged = bar.classList.contains("merged");
+    const target = merged ? top - bar.getBoundingClientRect().height : top;
+    const wanted = rest < target ? scrollY + rest - target : scrollY;
+    const height = root.scrollHeight - body.getBoundingClientRect().height;
+    nextBody.style.visibility = "hidden";
+    const reach = held(() => {
+      body.after(nextBody);
+      return height + nextBody.getBoundingClientRect().height - root.clientHeight;
+    });
+    nextBody.remove();
+    nextBody.style.removeProperty("visibility");
+    if (nextBody.getAttribute("style") === "") nextBody.removeAttribute("style");
+    const landed = rest + scrollY - Math.min(wanted, Math.max(0, reach));
+    const place = (at) => (room && at < (merged ? top + MERGE_HOLD : top - 0.5) ? -1 : Math.round(Math.max(at, top)));
+    return (merged ? -1 : Math.round(Math.max(rest, top))) !== place(landed);
+  };
+  const swap = (next, nextBody, url, push) => {
     const links = document.querySelectorAll(".filters a.filter");
     const nextLinks = next.querySelectorAll(".filters a.filter");
     nextLinks.forEach((link, index) => {
@@ -192,9 +285,7 @@ export const script = `(() => {
       if (link.getAttribute("aria-current") === "page") mine.setAttribute("aria-current", "page");
       else mine.removeAttribute("aria-current");
     });
-    const body = document.querySelector(".stream-body");
-    const nextBody = document.importNode(next.querySelector(".stream-body"), true);
-    body.replaceWith(nextBody);
+    held(() => document.querySelector(".stream-body").replaceWith(nextBody));
     document.title = next.title;
     for (const [selector, name] of [['link[rel="canonical"]', "href"], ['meta[property="og:url"]', "content"]]) {
       const mine = document.querySelector(selector);
@@ -251,13 +342,15 @@ export const script = `(() => {
         if (!usable(next)) throw new Error("unusable page");
         loading = null;
         clearTimeout(busy);
+        const nextBody = document.importNode(next.querySelector(".stream-body"), true);
         if (still.matches || typeof document.startViewTransition !== "function") {
-          swap(next, url, push);
+          swap(next, nextBody, url, push);
           return;
         }
+        root.classList.toggle("vt-filter-move", moves(nextBody));
         root.classList.add("vt-filter");
         const transition = document.startViewTransition(() => {
-          if (current()) swap(next, url, push);
+          if (current()) swap(next, nextBody, url, push);
         });
         switching = transition;
         transition.updateCallbackDone.catch(() => {
@@ -390,9 +483,20 @@ export const script = `(() => {
     }
   }
 
+  // Each font swapped in changes what fits, before the last one has loaded.
+  function sizes() {
+    if ("ResizeObserver" in window) {
+      const observer = new ResizeObserver(remeasure);
+      for (const part of document.querySelectorAll(".filters ul, .brand, .site-nav")) observer.observe(part);
+    } else if (document.fonts && typeof document.fonts.addEventListener === "function") {
+      document.fonts.addEventListener("loadingdone", remeasure);
+    }
+  }
+
   function start() {
     folding.disconnect();
-    chrome();
+    remeasure();
+    sizes();
     scrollIndicator();
     for (const list of document.querySelectorAll("[data-edges]")) edges(list);
     rows();

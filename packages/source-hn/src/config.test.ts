@@ -82,6 +82,15 @@ test("a deployment overrides only what it names", () => {
   assert.notEqual(hn({ push: { minImportance: 3 } }).rule.version, hn({}).rule.version);
 });
 
+test("the pulse threshold is the floor of heat level H1 and moves with it, apart from the push rule", () => {
+  assert.equal(hn({}).pulseThreshold, 60);
+  assert.equal(hn({ heatLevels: { h1: 50, h2: 75, h3: 90 } }).pulseThreshold, 50);
+  assert.equal(
+    hn({ push: { borderlineMinHeatLevel: "H2" }, gates: { burst: { heat: 70 } } }).pulseThreshold,
+    60,
+  );
+});
+
 test("an invalid configuration fails at startup with invalid_config", () => {
   const invalid: unknown[] = [
     { heatWeights: { vp: 0.5 } },
