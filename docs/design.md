@@ -49,7 +49,7 @@ interface OutputMessage {
 
 The engine builds both URLs from `siteOrigin`. `detailUrl` is under the site's base; `iconUrl` is not, because source icons are files the deployment serves at the root paths it gives them.
 
-Every channel builds notification cards with the same engine helper, `outline(document)`: the summary, at most three points (two beside a discussion) grouped by label, at most two notes on those points (strong points first), and the discussion summary. Full documents appear on the entry page.
+Every channel builds notification cards with the same engine helper, `outline(document)`: the summary, every point grouped by label, each with its note right under it, and the discussion summary. The outline cuts nothing; an output whose platform would refuse the whole card drops points from the end, each with its note, until it fits. The entry page shows the full document, including the discussion's stances.
 
 ## Prompts and models
 

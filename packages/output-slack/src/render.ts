@@ -3,7 +3,7 @@ import { outline } from "@tracker/engine";
 import type { OutlineGroup } from "@tracker/engine";
 import { AppError } from "@tracker/kernel";
 
-import { SLACK_LIMITS } from "./limits.ts";
+import { SLACK_LIMITS, limitViolations } from "./limits.ts";
 import type {
   Button,
   ImageElement,
@@ -77,25 +77,56 @@ function insightLabel(locale: LocalePack): RichText[] {
   return label.endsWith(" ") && word.length > 0 ? [...word, { type: "text", text: " " }] : word;
 }
 
-// A part of the body: its heading, the points as a list, and each reading as a quote right under
-// the point it reads. A quote keeps the full width, so it wraps no sooner than the point.
-function groupPart(group: OutlineGroup, locale: LocalePack): RichPart[] {
-  const parts: RichPart[] = [];
-  let run: RichSection[] = [];
+function textLength(elements: readonly RichText[]): number {
+  return elements.reduce((total, one) => total + one.text.length, 0);
+}
+
+// A group's heading and each point's text and reading, rendered once.
+interface GroupTexts {
+  readonly head: readonly RichText[];
+  readonly points: readonly { readonly text: RichText[]; readonly note: RichText[] }[];
+}
+
+function groupTexts(group: OutlineGroup, locale: LocalePack): GroupTexts {
+  const points: { text: RichText[]; note: RichText[] }[] = [];
   for (const point of group.points) {
     const text = richText(point.text, POINT_LIMIT);
     if (text.length === 0) continue;
+    points.push({ text, note: point.note === undefined ? [] : richText(point.note, NOTE_LIMIT) });
+  }
+  return { head: heading(group, locale), points };
+}
+
+// A part of the body: its heading, the points as a list, and each reading as a quote right under
+// the point it reads. A quote keeps the full width, so it wraps no sooner than the point. A long
+// run of points is split into lists that each stay within the text limit of one part.
+function groupPart(
+  group: GroupTexts,
+  points: GroupTexts["points"],
+  locale: LocalePack,
+): RichPart[] {
+  const parts: RichPart[] = [];
+  let run: RichSection[] = [];
+  let runLength = 0;
+  for (const { text, note } of points) {
+    if (run.length > 0 && runLength + textLength(text) > SLACK_LIMITS.text) {
+      parts.push({ type: "rich_text_list", style: "bullet", elements: run });
+      run = [];
+      runLength = 0;
+    }
     run.push(section(...text));
-    const note = point.note === undefined ? [] : richText(point.note, NOTE_LIMIT);
+    runLength += textLength(text);
     if (note.length > 0) {
       parts.push({ type: "rich_text_list", style: "bullet", elements: run });
       parts.push({ type: "rich_text_quote", elements: [...insightLabel(locale), ...note] });
       run = [];
+      runLength = 0;
     }
   }
   if (run.length > 0) parts.push({ type: "rich_text_list", style: "bullet", elements: run });
-  const head = heading(group, locale);
-  return parts.length === 0 ? [] : [...(head.length === 0 ? [] : [section(...head)]), ...parts];
+  return parts.length === 0
+    ? []
+    : [...(group.head.length === 0 ? [] : [section(...group.head)]), ...parts];
 }
 
 function button(id: string, mark: string, label: string, url: string, primary = false): Button {
@@ -109,7 +140,7 @@ function button(id: string, mark: string, label: string, url: string, primary = 
 }
 
 /**
- * The message for one entry: where it came from, the headline, the summary, a few points with the
+ * The message for one entry: where it came from, the headline, the summary, its points with the
  * model's readings right under them, what the comments say, and buttons to the entry page, the
  * original and the thread. By default everything sits in one container block headed by the
  * source; `options.container` turns that frame off, heading the title with Slack's own `header`
@@ -153,33 +184,9 @@ export function renderMessage(
       ? null
       : { type: "image", image_url: iconUrl, alt_text: plainLine(name, NAME_LIMIT) };
 
-  const parts: RichPart[][] = [];
-  for (const group of card.groups) {
-    const part = groupPart(group, locale);
-    if (part.length > 0) parts.push(part);
-  }
   const discussion = card.discussion === null ? [] : richText(card.discussion, DISCUSSION_LIMIT);
-  if (discussion.length > 0) {
-    parts.push([
-      section(...richText(locale.label("card.comments"), HEADING_LIMIT, true)),
-      section(...discussion),
-    ]);
-  }
   const summary = richText(card.summary, SUMMARY_LIMIT);
-  const body: SlackBlock[] = [
-    ...(summary.length === 0
-      ? []
-      : [
-          {
-            type: "rich_text" as const,
-            elements: [section(...summary), ...(parts.length > 0 ? [GAP] : [])],
-          },
-        ]),
-    ...parts.map((part, index) => ({
-      type: "rich_text" as const,
-      elements: index < parts.length - 1 ? [...part, GAP] : part,
-    })),
-  ];
+  const groups = card.groups.map((group) => groupTexts(group, locale));
   const buttons = [
     button("details", BUTTON_MARKS.details, locale.label("card.details"), details, true),
     ...(source === null
@@ -206,53 +213,95 @@ export function renderMessage(
       ? { type: "header", text: { type: "plain_text", text: headerTitle } }
       : title;
 
-  const blocks: SlackBlock[] = options.container
-    ? [
-        {
-          type: "container",
-          title: { type: "plain_text", text: plainLine(name, SLACK_LIMITS.containerTitle) },
-          ...(byline === ""
-            ? {}
-            : {
-                subtitle: {
-                  type: "plain_text" as const,
-                  text: plainLine(byline, SLACK_LIMITS.containerSubtitle),
-                },
-              }),
-          ...(icon === null ? {} : { icon }),
-          has_header_divider: true,
-          child_blocks: [title, ...body, actions],
-        },
-      ]
-    : [
-        header,
-        {
-          type: "context",
-          elements: [
-            ...(icon === null ? [] : [icon]),
-            mrkdwn(mrkdwnText(name, NAME_LIMIT)),
-            ...(byline === "" ? [] : [mrkdwn(mrkdwnText(byline, NAME_LIMIT))]),
-          ],
-        },
-        ...body,
-        // Separates the body from the buttons, only when there is a body to separate: with no
-        // summary and no groups, the source line would already sit right above the buttons.
-        ...(body.length > 0 ? [{ type: "divider" as const }] : []),
-        actions,
-      ];
-
+  // The blocks with only the first `shown` points, in order.
+  const blocksWith = (shown: number): SlackBlock[] => {
+    const parts: RichPart[][] = [];
+    let left = shown;
+    for (const group of groups) {
+      const points = group.points.slice(0, Math.max(left, 0));
+      left -= points.length;
+      const part = groupPart(group, points, locale);
+      if (part.length > 0) parts.push(part);
+    }
+    if (discussion.length > 0) {
+      parts.push([
+        section(...richText(locale.label("card.comments"), HEADING_LIMIT, true)),
+        section(...discussion),
+      ]);
+    }
+    const body: SlackBlock[] = [
+      ...(summary.length === 0
+        ? []
+        : [
+            {
+              type: "rich_text" as const,
+              elements: [section(...summary), ...(parts.length > 0 ? [GAP] : [])],
+            },
+          ]),
+      ...parts.map((part, index) => ({
+        type: "rich_text" as const,
+        elements: index < parts.length - 1 ? [...part, GAP] : part,
+      })),
+    ];
+    return options.container
+      ? [
+          {
+            type: "container",
+            title: { type: "plain_text", text: plainLine(name, SLACK_LIMITS.containerTitle) },
+            ...(byline === ""
+              ? {}
+              : {
+                  subtitle: {
+                    type: "plain_text" as const,
+                    text: plainLine(byline, SLACK_LIMITS.containerSubtitle),
+                  },
+                }),
+            ...(icon === null ? {} : { icon }),
+            has_header_divider: true,
+            child_blocks: [title, ...body, actions],
+          },
+        ]
+      : [
+          header,
+          {
+            type: "context",
+            elements: [
+              ...(icon === null ? [] : [icon]),
+              mrkdwn(mrkdwnText(name, NAME_LIMIT)),
+              ...(byline === "" ? [] : [mrkdwn(mrkdwnText(byline, NAME_LIMIT))]),
+            ],
+          },
+          ...body,
+          // Separates the body from the buttons, only when there is a body to separate: with no
+          // summary and no groups, the source line would already sit right above the buttons.
+          ...(body.length > 0 ? [{ type: "divider" as const }] : []),
+          actions,
+        ];
+  };
   const fallback = [
     mrkdwnText(document.headline || entry.title, TITLE_LIMIT),
     mrkdwnText(card.summary, SUMMARY_LIMIT),
   ]
     .filter((line) => line !== "")
     .join("\n");
-  return {
+  const payloadWith = (shown: number): SlackPayload => ({
     text: fallback || name,
-    blocks,
+    blocks: blocksWith(shown),
     unfurl_links: false,
     unfurl_media: false,
-  };
+  });
+
+  // A message shows every point unless Slack would refuse its blocks, as when there are more
+  // groups than a container holds; then points go from the end, each with its reading, until it
+  // fits. The blocks only grow with each point, so the most that fit is found by halving.
+  let most = 0;
+  let over = groups.reduce((total, group) => total + group.points.length, 0) + 1;
+  while (over - most > 1) {
+    const middle = Math.floor((most + over) / 2);
+    if (limitViolations(payloadWith(middle)).length === 0) most = middle;
+    else over = middle;
+  }
+  return payloadWith(most);
 }
 
 export interface NoticeContent {

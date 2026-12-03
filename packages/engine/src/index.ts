@@ -83,7 +83,7 @@ export type {
 } from "./records.ts";
 export { assertDistinctRoutes, routeId, routesFor } from "./routing.ts";
 export { ruleVersion } from "./rule.ts";
-export { OUTLINE_LIMITS, outline } from "./outline.ts";
+export { outline } from "./outline.ts";
 export type { Outline, OutlineGroup, OutlinePoint } from "./outline.ts";
 export { assetUrl, entryPath, entryUrl, siteAddress, sitePath, siteUrl } from "./site.ts";
 export type { SiteAddress } from "./site.ts";

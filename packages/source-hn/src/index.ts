@@ -28,6 +28,8 @@ export function hn(options: HnOptions = {}): Source<Facts, Judgment> {
     judgment: judgmentSchema,
     rule: storyRule(config.push),
     title: SOURCE_TITLES,
+    // The floor of heat level H1, the first level, so a pulse shows when the story ran hot.
+    pulseThreshold: config.heatLevels.h1,
     poll: async (ctx) => {
       await pollHn(ctx, config);
     },

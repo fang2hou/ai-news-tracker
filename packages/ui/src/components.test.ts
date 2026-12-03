@@ -100,7 +100,14 @@ test("the shell sets language, landmarks, skip link, stylesheet and current page
   assert.doesNotMatch(out, /<script(?! src="\/assets\/site\.)|style="|robots|og:/u);
 });
 
-test("the first paint waits for the whole main, so a transition finds the title it shares", async () => {
+test("a page can hold its first paint until the end of its main", async () => {
+  const out = await renderToString(documentShell(shell({ renderAfter: "stream-end" })));
+  const head = out.slice(0, out.indexOf("</head>"));
+  assert.match(head, /<link rel="expect" href="#stream-end" blocking="render" \/>/u);
+  assert.equal(head.match(/rel="expect"/gu)?.length, 1);
+});
+
+test("the first paint waits for the main, so a transition finds the title it shares", async () => {
   const out = await renderToString(documentShell(shell()));
   const head = out.slice(0, out.indexOf("</head>"));
   assert.match(head, /<link rel="expect" href="#main" blocking="render" \/>/u);

@@ -8,6 +8,8 @@ import { prose } from "./prose.ts";
 export interface BlockCopy {
   readonly points: string;
   readonly discussion: string;
+  // Opens a point's note, which is the model's reading of it rather than a fact from the source.
+  readonly insight: string;
 }
 
 // A strong item's label is set dark, so it reads before the others.
@@ -23,7 +25,13 @@ function points(block: Extract<Block, { kind: "points" }>, copy: BlockCopy): Htm
         ${labelled ? html`<span class="${labelClass(item)}">${item.label ?? ""}</span>` : nothing}
         <div class="point-body">
           <p class="point-text">${prose(item.text)}</p>
-          ${item.note === undefined ? nothing : html`<p class="point-note">${prose(item.note)}</p>`}
+          ${
+            item.note === undefined
+              ? nothing
+              : html`<p class="point-note">
+                  <span class="point-note-label">${copy.insight}</span>${prose(item.note)}
+                </p>`
+          }
         </div>
       </li>`,
   );

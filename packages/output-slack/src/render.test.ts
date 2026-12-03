@@ -148,7 +148,9 @@ test("a changelog's points sit in groups under their marks, with no label on eac
     "- Background tasks",
     "> *AI take:* Long jobs survive.",
     "- Hook ordering",
+    "\n",
   ]);
+  assert.deepEqual(lines(box.child_blocks[4]), ["🔧 *Fixed*", "- A stall"]);
 });
 
 test("a document stored before marks keeps its groups, headed by plain labels", () => {
@@ -165,7 +167,7 @@ test("a document stored before marks keeps its groups, headed by plain labels", 
   assert.deepEqual(lines(box.child_blocks[3]), ["*Fixed*", "- A stall"]);
 });
 
-test("each reading sits right under the point it reads, at most two, strong points first", () => {
+test("every reading sits right under the point it reads", () => {
   const block: Block = {
     kind: "points",
     items: [
@@ -180,9 +182,77 @@ test("each reading sits right under the point it reads, at most two, strong poin
     "- First",
     "> *AI解説：*On first.",
     "- Second",
+    "> *AI解説：*On second.",
     "- Third",
     "> *AI解説：*On third.",
   ]);
+});
+
+test("a message with more groups than a container holds drops points from the end", () => {
+  const items = Array.from({ length: 12 }, (_, index) => ({
+    text: `Point ${index}`,
+    label: `Group ${index}`,
+    note: `Reading ${index}`,
+  }));
+  const box = frame(
+    render(
+      message({
+        blocks: [
+          { kind: "points", items },
+          { kind: "discussion", summary: "Split views.", stances: [] },
+        ],
+      }),
+    ),
+  );
+  // The title, the summary, six groups, the comments and the buttons.
+  assert.equal(box.child_blocks.length, 10);
+  assert.deepEqual(lines(box.child_blocks[1]), ["A short summary.", "\n"]);
+  for (let index = 0; index < 6; index += 1) {
+    assert.deepEqual(lines(box.child_blocks[2 + index]), [
+      `*Group ${index}*`,
+      `- Point ${index}`,
+      `> *AI take:* Reading ${index}`,
+      "\n",
+    ]);
+  }
+  assert.deepEqual(lines(box.child_blocks[8]), ["*💬 In the comments*", "Split views."]);
+});
+
+test("without the container, the header and the divider count toward the 50 blocks a message holds", () => {
+  const items = Array.from({ length: 60 }, (_, index) => ({
+    text: `Point ${index}`,
+    label: `Group ${index}`,
+  }));
+  const payload = render(
+    message({
+      blocks: [
+        { kind: "points", items },
+        { kind: "discussion", summary: "Split views.", stances: [] },
+      ],
+    }),
+    en,
+    false,
+  );
+  // The header, the source line, the summary, 44 groups, the comments, the divider and the buttons.
+  assert.equal(payload.blocks.length, 50);
+  assert.equal(payload.blocks[0]?.type, "header");
+  assert.deepEqual(lines(payload.blocks[2]), ["A short summary.", "\n"]);
+  assert.deepEqual(lines(payload.blocks[46]), ["*Group 43*", "- Point 43", "\n"]);
+  assert.deepEqual(lines(payload.blocks[47]), ["*💬 In the comments*", "Split views."]);
+  assert.equal(payload.blocks[48]?.type, "divider");
+  assert.equal(payload.blocks[49]?.type, "actions");
+});
+
+test("a long run of points is split into lists that each fit one part", () => {
+  const items = Array.from({ length: 24 }, (_, index) => ({
+    text: `Point ${index} ${"p".repeat(280)}`,
+  }));
+  const box = frame(render(message({ blocks: [{ kind: "points", items }] })));
+  const block = box.child_blocks[2];
+  assert.ok(block?.type === "rich_text");
+  const lists = block.elements.filter((part) => part.type === "rich_text_list");
+  assert.ok(lists.length > 1);
+  assert.equal(lines(block).filter((one) => one.startsWith("- Point ")).length, items.length);
 });
 
 test("a discussion shows what the comments say, without its stances, and the thread button", () => {
@@ -209,7 +279,7 @@ test("a discussion shows what the comments say, without its stances, and the thr
   const box = frame(payload);
   assert.deepEqual(box.subtitle, { type: "plain_text", text: "requesty.ai の記事" });
   assert.equal(box.icon, undefined);
-  assert.deepEqual(lines(box.child_blocks[2]), ["*📌 要点*", "- a", "- b", "\n"]);
+  assert.deepEqual(lines(box.child_blocks[2]), ["*📌 要点*", "- a", "- b", "- c", "\n"]);
   assert.deepEqual(lines(box.child_blocks[3]), ["*💬 コメント欄*", "Most want a longer default."]);
   const text = JSON.stringify(payload);
   assert.ok(!text.includes("Builds take longer"));

@@ -25,7 +25,6 @@ import { READING, readRow, readingKey, readingRowSchema, storyKey } from "./stat
 import type { ReadingRow } from "./state.ts";
 
 const HOUR_MS = 3_600_000;
-const MAX_POINTS = 6;
 const MAX_STANCES = 4;
 // A comment longer than this adds little the reading needs, and the budget goes further.
 const MAX_COMMENT_CHARS = 1500;
@@ -156,7 +155,7 @@ async function gatherEvidence(
 }
 
 function pointsBlock(answer: DeepAnswer, locale: string): Block | null {
-  const items = answer.points.slice(0, MAX_POINTS).flatMap((point) => {
+  const items = answer.points.flatMap((point) => {
     const text = cleanModelText(point.text, { limit: PROSE_LIMITS.point, locale });
     if (text === null) return [];
     const note =

@@ -124,6 +124,9 @@ test("a changelog's points sit in groups under their marks, with no label on eac
       "- Background tasks",
       "> **AI take:** Long jobs survive a closed terminal.",
       "- Hook ordering",
+      "",
+      "🔧 **Fixed**",
+      "- A stall in long sessions",
     ].join("\n"),
   );
 });
@@ -143,7 +146,7 @@ test("a document stored before marks keeps its groups, headed by plain labels", 
   );
 });
 
-test("each reading sits right under the point it reads, at most two, strong points first", () => {
+test("every reading sits right under the point it reads", () => {
   const block: Block = {
     kind: "points",
     items: [
@@ -161,10 +164,35 @@ test("each reading sits right under the point it reads, at most two, strong poin
       "- First",
       "> **AI解説：**On first.",
       "- Second",
+      "> **AI解説：**On second.",
       "- Third",
       "> **AI解説：**On third.",
     ].join("\n"),
   );
+});
+
+test("a card too long for Discord drops points from the end, each with its reading", () => {
+  const items = Array.from({ length: 24 }, (_, index) => ({
+    text: `Point ${index} ${"p".repeat(280)}`,
+    note: `Reading ${index} ${"r".repeat(280)}`,
+  }));
+  const embed = embedOf(
+    message({
+      blocks: [
+        { kind: "points", items },
+        { kind: "discussion", summary: "Split views.", stances: [] },
+      ],
+    }),
+  );
+  const description = embed.description ?? "";
+  assert.ok(description.length <= 4096);
+  assert.ok(description.startsWith("A short summary."));
+  assert.ok(description.endsWith("**💬 In the comments**\nSplit views."));
+  const shown = description.split("\n").filter((line) => line.startsWith("- Point "));
+  const readings = description.split("\n").filter((line) => line.startsWith("> "));
+  assert.ok(shown.length > 0 && shown.length < items.length);
+  assert.equal(readings.length, shown.length);
+  assert.ok(shown.every((line, index) => line.startsWith(`- Point ${index} `)));
 });
 
 test("a discussion shows what the comments say, without its stances, and opens the thread", () => {
@@ -195,7 +223,7 @@ test("a discussion shows what the comments say, without its stances, and opens t
   assert.equal(embed.author?.name, "Hacker News　requesty.ai の記事");
   assert.equal(
     embed.description,
-    "A short summary.\n\n**📌 要点**\n- a\n- b\n\n**💬 コメント欄**\nMost want a longer default.",
+    "A short summary.\n\n**📌 要点**\n- a\n- b\n- c\n\n**💬 コメント欄**\nMost want a longer default.",
   );
   assert.ok(!JSON.stringify(payload).includes("Builds take longer"));
   assert.deepEqual(payload.components, [

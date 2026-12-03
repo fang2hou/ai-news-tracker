@@ -7,16 +7,22 @@ import { factsSchema } from "./facts.ts";
 import type { Facts } from "./facts.ts";
 import type { Judgment } from "./judgment.ts";
 import { CATEGORY_MARKS, POINTS_TITLES, categoryLabel } from "./labels.ts";
-import { CATEGORIES, PROSE_LIMITS, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
+import {
+  CATEGORIES,
+  MAX_POINTS,
+  PROSE_LIMITS,
+  releasePrompt,
+  responseSchema,
+  systemPrompt,
+} from "./prompt.ts";
 import type { Response } from "./prompt.ts";
 
-const MAX_POINTS = 6;
 const NOTHING = "no_engineer_facing_change";
 const NO_NOTES = "no_release_notes";
 const NO_MODEL = "none";
 const decoder = new TextDecoder();
 
-// The model orders points by how much they matter, so the cap keeps its first six readable ones;
+// The model orders points by how much they matter, so the cap keeps its first readable ones;
 // only then are they grouped by category for the reader.
 function pointsBlock(response: Response, locale: LocalePack): Block | null {
   const kept = response.points
