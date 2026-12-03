@@ -139,7 +139,7 @@ test("PR 92: a hardware or physical-access exploit with no bearing on AI softwar
   assert.equal(rubricImportance(exploit), 1);
   assert.equal(rubricPublishable(exploit), false);
   assert.equal(decide(exploit, { level: "H3" }).outcome, "discard");
-  // Scored impact 1 instead, it would still be listed but never sent: fit 1 is importance 1.
+  // Even at impact 3 a publishable fit 1 story is listed but not sent at the default floors.
   assert.equal(rubricImportance(rubric(1, 3, 3, 3)), 1);
   assert.equal(decide(rubric(1, 3, 3, 3), { level: "H3" }).outcome, "timeline");
 });
