@@ -12,6 +12,7 @@ export const SLACK_LIMITS = {
   containerChildren: 10,
   containerTitle: 150,
   containerSubtitle: 150,
+  headerText: 150,
   actionsElements: 25,
   buttonText: 75,
   buttonUrl: 3000,
@@ -72,6 +73,8 @@ export interface Button {
 }
 
 export type SlackBlock =
+  | { readonly type: "header"; readonly text: PlainText }
+  | { readonly type: "divider" }
   | { readonly type: "section"; readonly text: MrkdwnText }
   | { readonly type: "context"; readonly elements: readonly (MrkdwnText | ImageElement)[] }
   | { readonly type: "rich_text"; readonly elements: readonly RichPart[] }
@@ -113,6 +116,11 @@ export function limitViolations(payload: SlackPayload): string[] {
   };
   const visit = (where: string, block: SlackBlock): void => {
     switch (block.type) {
+      case "header":
+        check(`${where} text`, block.text.text, SLACK_LIMITS.headerText);
+        return;
+      case "divider":
+        return;
       case "section":
         check(`${where} text`, block.text.text, SLACK_LIMITS.text);
         return;

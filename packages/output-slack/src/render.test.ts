@@ -218,6 +218,31 @@ test("a message with more groups than a container holds drops points from the en
   assert.deepEqual(lines(box.child_blocks[8]), ["*💬 In the comments*", "Split views."]);
 });
 
+test("without the container, the header and the divider count toward the 50 blocks a message holds", () => {
+  const items = Array.from({ length: 60 }, (_, index) => ({
+    text: `Point ${index}`,
+    label: `Group ${index}`,
+  }));
+  const payload = render(
+    message({
+      blocks: [
+        { kind: "points", items },
+        { kind: "discussion", summary: "Split views.", stances: [] },
+      ],
+    }),
+    en,
+    false,
+  );
+  // The header, the source line, the summary, 44 groups, the comments, the divider and the buttons.
+  assert.equal(payload.blocks.length, 50);
+  assert.equal(payload.blocks[0]?.type, "header");
+  assert.deepEqual(lines(payload.blocks[2]), ["A short summary.", "\n"]);
+  assert.deepEqual(lines(payload.blocks[46]), ["*Group 43*", "- Point 43", "\n"]);
+  assert.deepEqual(lines(payload.blocks[47]), ["*💬 In the comments*", "Split views."]);
+  assert.equal(payload.blocks[48]?.type, "divider");
+  assert.equal(payload.blocks[49]?.type, "actions");
+});
+
 test("a long run of points is split into lists that each fit one part", () => {
   const items = Array.from({ length: 24 }, (_, index) => ({
     text: `Point ${index} ${"p".repeat(280)}`,
@@ -307,7 +332,7 @@ test("buttons name only what they open, in each locale", () => {
   }
 });
 
-test("without the container, the same parts stand alone and the source is a context line", () => {
+test("without the container, the same parts stand alone, headed by a header and a divider before the buttons", () => {
   const msg = message({ blocks: [changelog], attribution: "Kenta" });
   const flat = render(msg, ja, false);
   const box = frame(render(msg, ja));
@@ -315,7 +340,12 @@ test("without the container, the same parts stand alone and the source is a cont
     flat.blocks.some((block) => block.type === "container"),
     false,
   );
-  assert.deepEqual(flat.blocks[0], box.child_blocks[0]);
+  // The title fits a header (short, no inline code), so the flat message leads with one instead
+  // of the container's bold rich_text title.
+  assert.deepEqual(flat.blocks[0], {
+    type: "header",
+    text: { type: "plain_text", text: "Tool 2.0" },
+  });
   assert.deepEqual(flat.blocks[1], {
     type: "context",
     elements: [
@@ -328,7 +358,59 @@ test("without the container, the same parts stand alone and the source is a cont
       { type: "mrkdwn", text: "Kenta さんが投稿", verbatim: true },
     ],
   });
-  assert.deepEqual(flat.blocks.slice(2), box.child_blocks.slice(1));
+  // The body (summary and groups) is the same as the container's, just with a divider and no
+  // frame around it.
+  assert.deepEqual(flat.blocks.slice(2, -2), box.child_blocks.slice(1, -1));
+  assert.deepEqual(flat.blocks.at(-2), { type: "divider" });
+  assert.deepEqual(flat.blocks.at(-1), box.child_blocks.at(-1));
+});
+
+test("a title with inline code, or one past 150 characters, keeps the bold rich_text title instead of a header", () => {
+  const coded = render(message({ headline: "Use `--flag` now" }), en, false);
+  assert.deepEqual(coded.blocks[0], {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [
+          { type: "text", text: "Use ", style: { bold: true } },
+          { type: "text", text: "--flag", style: { code: true } },
+          { type: "text", text: " now", style: { bold: true } },
+        ],
+      },
+    ],
+  });
+  const long = render(message({ headline: "x".repeat(151) }), en, false);
+  assert.deepEqual(long.blocks[0], {
+    type: "rich_text",
+    elements: [
+      {
+        type: "rich_text_section",
+        elements: [{ type: "text", text: "x".repeat(151), style: { bold: true } }],
+      },
+    ],
+  });
+});
+
+test("a header breaks an address and a mention exactly like plainLine does, never making a link or mention of its own", () => {
+  const msg = message({ headline: "See https://evil.example now, @channel" });
+  const flat = render(msg, en, false);
+  assert.deepEqual(flat.blocks[0], {
+    type: "header",
+    text: { type: "plain_text", text: `See h${ZWSP}ttps://evil.example now, @${ZWSP}channel` },
+  });
+  const text = JSON.stringify(flat.blocks[0]);
+  assert.ok(!text.includes("https://evil"));
+  assert.ok(!/@channel/u.test(text));
+});
+
+test("with no summary and no groups, there is no divider: the source sits right above the buttons", () => {
+  const msg = message({ summary: "", blocks: [] }, { origin: { name: "Tool", iconUrl: null } });
+  const flat = render(msg, en, false);
+  assert.deepEqual(
+    flat.blocks.map((block) => block.type),
+    ["header", "context", "actions"],
+  );
 });
 
 test("document text is shown as written: nothing links, mentions or formats", () => {
