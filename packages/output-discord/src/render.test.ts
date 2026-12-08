@@ -69,7 +69,7 @@ const changelog: Block = {
       mark: "✨",
       note: "Long jobs survive a closed terminal.",
     },
-    { text: "Hook ordering", label: "New", mark: "✨" },
+    { text: "Hook ordering", label: "New", mark: "✨", note: "\u0007" },
     { text: "A stall in long sessions", label: "Fixed", mark: "🔧" },
   ],
 };
