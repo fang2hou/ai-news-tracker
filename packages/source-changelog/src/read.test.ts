@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "f013276ac683f5eb5930eeb69b6398fa43960caa393b4a9ad3633fa5d923806c";
+const GOLDEN_PROMPT_HASH = "1e71f17834f6750a4efaadd8053f5dc4424486d2b19667e4dab6572fcc96f9fc";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -132,7 +132,7 @@ test("a reading becomes a document from the closed block vocabulary", async () =
   assert.deepEqual(log.records, []);
 });
 
-test("the point cap keeps the model's first points, then groups by category", async () => {
+test("the point cap keeps every breaking point and the model's first others, then groups by category", async () => {
   const { entry, blobs } = await release();
   const ranked = Array.from({ length: MAX_POINTS + 2 }, (_, index) =>
     point(index === 1 ? "fix" : index === MAX_POINTS ? "breaking" : "new", `Point ${index + 1}.`),
@@ -142,14 +142,16 @@ test("the point cap keeps the model's first points, then groups by category", as
   const points = result.document.blocks[0];
   assert.ok(points?.kind === "points");
   assert.equal(points.items.length, MAX_POINTS);
+  const others = ranked.filter((one) => one.category !== "breaking").slice(0, MAX_POINTS - 1);
   assert.deepEqual(
     points.items.map((item) => item.text),
     [
-      ...ranked.slice(0, MAX_POINTS).filter((one) => one.category === "new"),
-      ...ranked.slice(0, MAX_POINTS).filter((one) => one.category === "fix"),
+      ...ranked.filter((one) => one.category === "breaking"),
+      ...others.filter((one) => one.category === "new"),
+      ...others.filter((one) => one.category === "fix"),
     ].map((one) => one.text),
   );
-  assert.ok(!points.items.some((item) => item.strong === true), "a point past the cap is dropped");
+  assert.equal(points.items[0]?.strong, true, "a breaking point past the cap is kept");
 });
 
 test("the points title and category labels follow the deployment locale", async () => {
