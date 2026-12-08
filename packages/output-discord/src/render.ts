@@ -25,6 +25,9 @@ const NOTICE_MARKS = { problem: "🚨", recovered: "✅" } as const;
 
 const BUTTON_MARKS = { source: "🔗", thread: "💬" } as const;
 
+// Every news card leads with the same mark, set here so no model text has to carry it.
+const NEWS_MARK = "💡";
+
 const NO_MENTIONS = { parse: [] } as const;
 
 // An http(s) address without credentials, with parentheses encoded so it cannot close a masked
@@ -98,10 +101,12 @@ export function renderCard(message: OutputMessage, locale: LocalePack): WebhookP
   if (url === null) {
     throw new AppError("invalid_data", "The detail URL is not an http(s) address.");
   }
-  const title =
-    markdownText(withoutCodeMarks(document.headline), DISCORD_LIMITS.title) ||
-    markdownText(withoutCodeMarks(entry.title), DISCORD_LIMITS.title);
-  if (title === "") throw new AppError("invalid_data", "The entry has no title to show.");
+  const titleLimit = DISCORD_LIMITS.title - NEWS_MARK.length - 1;
+  const headline =
+    markdownText(withoutCodeMarks(document.headline), titleLimit) ||
+    markdownText(withoutCodeMarks(entry.title), titleLimit);
+  if (headline === "") throw new AppError("invalid_data", "The entry has no title to show.");
+  const title = `${NEWS_MARK} ${headline}`;
 
   const card = outline(document);
   // Every link comes from a program-owned field. The entry's own address stands in when the

@@ -20,7 +20,7 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 | --- | --- |
 | Message text | For a reader's submission only: `card.submittedBy` with the attribution, above the card, the way a person posts a link |
 | Author line | `message.origin`: the source's name, with its icon when it has one. For a discussion of someone's piece (the document has a discussion link), also `card.articleOn` with the source link's host |
-| Title | The headline, linked to `message.detailUrl`; falls back to the entry title |
+| Title | 💡, then the headline, linked to `message.detailUrl`; falls back to the entry title. The mark is set by the renderer on every news card, never by model text |
 | Accent colour | One colour for every card |
 | Description | The parts below, an empty line between each |
 | Summary | The summary, with no label |

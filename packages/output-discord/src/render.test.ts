@@ -80,7 +80,7 @@ test("the card says where the entry came from, links its page, and carries the s
     name: "Tool",
     icon_url: "https://news.example.org/assets/icons/tool.png",
   });
-  assert.equal(embed.title, "Tool 2.0");
+  assert.equal(embed.title, "💡 Tool 2.0");
   assert.equal(embed.url, "https://news.example.org/e/e1");
   assert.equal(embed.description, "A short summary.");
   assert.equal(embed.fields, undefined);
@@ -326,7 +326,14 @@ test("links come only from program-owned fields", () => {
 });
 
 test("a headline that cleans to nothing falls back to the entry title", () => {
-  assert.equal(embedOf(message({ headline: "\u0007‮" })).title, "Entry title");
+  assert.equal(embedOf(message({ headline: "\u0007‮" })).title, "💡 Entry title");
+});
+
+test("every card's title leads with the news mark, within Discord's title limit", () => {
+  const payload = renderCard(message({ headline: "Release ".repeat(60) }), en);
+  const [embed] = payload.embeds;
+  assert.ok(embed?.title.startsWith("💡 Release"), embed?.title);
+  assert.deepEqual(limitViolations(payload), []);
 });
 
 test("a part that cleans to nothing leaves no heading behind", () => {
