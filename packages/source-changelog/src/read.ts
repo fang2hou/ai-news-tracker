@@ -22,23 +22,26 @@ const NO_NOTES = "no_release_notes";
 const NO_MODEL = "none";
 const decoder = new TextDecoder();
 
-// The model orders points by how much they matter, so the cap keeps its first readable ones;
-// only then are they grouped by category for the reader.
+// The model ends with the points that matter least, so the cap keeps its first readable ones,
+// with every breaking change ahead of them since the model may place one late beside its
+// related features; only then are they grouped by category for the reader.
 function pointsBlock(response: Response, locale: LocalePack): Block | null {
-  const kept = response.points
-    .flatMap((point) => {
-      const text = cleanModelText(point.text, { limit: PROSE_LIMITS.point, locale: locale.id });
-      if (text === null) return [];
-      const note =
-        point.implication === null
-          ? null
-          : cleanModelText(point.implication, {
-              limit: PROSE_LIMITS.implication,
-              locale: locale.id,
-            });
-      return [{ category: point.category, text, note }];
-    })
-    .slice(0, MAX_POINTS);
+  const readable = response.points.flatMap((point) => {
+    const text = cleanModelText(point.text, { limit: PROSE_LIMITS.point, locale: locale.id });
+    if (text === null) return [];
+    const note =
+      point.implication === null
+        ? null
+        : cleanModelText(point.implication, {
+            limit: PROSE_LIMITS.implication,
+            locale: locale.id,
+          });
+    return [{ category: point.category, text, note }];
+  });
+  const kept = [
+    ...readable.filter((point) => point.category === "breaking"),
+    ...readable.filter((point) => point.category !== "breaking"),
+  ].slice(0, MAX_POINTS);
   const items = kept
     .toSorted((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category))
     .map(({ category, text, note }) => ({
