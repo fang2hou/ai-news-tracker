@@ -25,7 +25,7 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 | Description | The parts below, an empty line between each |
 | Summary | The summary, with no label |
 | Points | Each group is headed by its label after its mark (`⚠️ **Breaking**`), or, for unlabelled points, by the block's title or `card.points`, in bold. One `- ` line per point, with no label on the point |
-| A reading | A point's note, as a `> ` quote right under that point, opened by `card.insight` in bold |
+| A reading | A point's note, as a `> ` quote right under that point, opened by a renderer-supplied 💡 and `card.insight` in bold |
 | Comments | `card.comments` in bold, then the discussion's summary. Its stances are on the entry page |
 | Buttons | Link buttons: `card.source` (🔗) to `document.links.source`, or `entry.url` when that cannot be shown, and `card.thread` (💬) to `document.links.discussion` |
 

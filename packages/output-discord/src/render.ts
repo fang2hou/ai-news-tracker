@@ -64,7 +64,7 @@ function groupLines(group: OutlineGroup, locale: LocalePack): GroupLines {
     const text = markdownText(point.text, POINT_LIMIT);
     if (text === "") continue;
     const note = point.note === undefined ? "" : markdownText(point.note, NOTE_LIMIT);
-    points.push(note === "" ? [`- ${text}`] : [`- ${text}`, `> ${insightLabel(locale)}${note}`]);
+    points.push(note === "" ? [`- ${text}`] : [`- ${text}`, `> 💡 ${insightLabel(locale)}${note}`]);
   }
   return { head: heading(group, locale), points };
 }

@@ -69,7 +69,7 @@ const changelog: Block = {
       mark: "✨",
       note: "Long jobs survive a closed terminal.",
     },
-    { text: "Hook ordering", label: "New", mark: "✨" },
+    { text: "Hook ordering", label: "New", mark: "✨", note: "\u0007" },
     { text: "A stall in long sessions", label: "Fixed", mark: "🔧" },
   ],
 };
@@ -118,11 +118,11 @@ test("a changelog's points sit in groups under their marks, with no label on eac
       "",
       "⚠️ **Breaking**",
       "- Flag `--old` removed",
-      "> **AI take:** Scripts using it fail.",
+      "> 💡 **AI take:** Scripts using it fail.",
       "",
       "✨ **New**",
       "- Background tasks",
-      "> **AI take:** Long jobs survive a closed terminal.",
+      "> 💡 **AI take:** Long jobs survive a closed terminal.",
       "- Hook ordering",
       "",
       "🔧 **Fixed**",
@@ -162,11 +162,11 @@ test("every reading sits right under the point it reads", () => {
       "",
       "**📌 要点**",
       "- First",
-      "> **AI解説：**On first.",
+      "> 💡 **AI解説：**On first.",
       "- Second",
-      "> **AI解説：**On second.",
+      "> 💡 **AI解説：**On second.",
       "- Third",
-      "> **AI解説：**On third.",
+      "> 💡 **AI解説：**On third.",
     ].join("\n"),
   );
 });
@@ -327,6 +327,11 @@ test("links come only from program-owned fields", () => {
 
 test("a headline that cleans to nothing falls back to the entry title", () => {
   assert.equal(embedOf(message({ headline: "\u0007‮" })).title, "Entry title");
+});
+
+test("a long headline uses the full Discord title limit", () => {
+  const embed = embedOf(message({ headline: "R".repeat(300) }));
+  assert.equal(embed.title, `${"R".repeat(255)}…`);
 });
 
 test("a part that cleans to nothing leaves no heading behind", () => {

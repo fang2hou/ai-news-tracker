@@ -1,3 +1,4 @@
+import { PLAIN_PROSE } from "@tracker/editorial";
 import type { LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
@@ -8,7 +9,7 @@ export type Category = (typeof CATEGORIES)[number];
 // provider that decodes against it closes a string at its maxLength, mid-word; the reading holds
 // a field to its length by dropping whole sentences instead. The schema bound still stops an
 // essay in one bullet.
-export const PROSE_LIMITS = { summary: 220, point: 180, implication: 120 } as const;
+export const PROSE_LIMITS = { summary: 160, point: 180, implication: 120 } as const;
 
 // How many points a reading keeps. A bound on a runaway answer, not a target, so the prompt never
 // names it: the rules decide the count. The schema allows twice as many, as it does for the prose
@@ -55,15 +56,14 @@ const common = [
 // it on an enterprise plan, and wants the changes they would act on, wherever the notes put them.
 const changelog = [
   "Write a briefing on one release for an engineer who uses this tool every day. Their organization runs it on an enterprise plan, and its administrators manage settings and policies for everyone. They want the changes they would use, set or be hit by, each stated once in plain words, and nothing else.",
-  `summary is one sentence, ${PROSE_LIMITS.summary} characters at the most, shown alone in lists and opening the card: state the one or two changes that matter most to this reader, in a few words each, with no words about their order or rank. The points give the details, so the summary names the change and stops. The headline already carries the product and the release, so start with the change. Do not argue that it is important.`,
+  `summary is one or two sentences, ${PROSE_LIMITS.summary} characters at the most, read at a glance. Its first sentence is shown alone in lists and opens the card. Name the two changes that matter most to this reader, or three when each fits in a few words, each in one short clause that names the feature, command or setting and what changed about it, with no words about their order or rank. Leave conditions, steps, option lists and how a change works to the points. The headline already carries the product and the release, so start with the change. Do not argue that it is important.`,
   `points carries the whole reading. Each point has a text field, ${PROSE_LIMITS.point} characters at the most, standing on its own. A point covers one change, or several changes to the same feature, command or setting: lead with the main change and name the related ones after it in a few words each, so the reader sees them together and the point stays short. Changes to different features are different points; a point that strings unrelated changes together is wrong even when every item in it is true. A breaking change is always a point of its own, never a detail of another one.`,
   // Length comes from condensing, not from a cut: the reading drops whole sentences only past the
   // limits above, as a guard.
   "Condense every point to one sentence, adding a second only when the reader needs it to use, set or safely adopt the change, such as a caveat, a warning or a required step. Keep the specifics the reader acts on and leave out what they will find on first use: where the change sits in the interface, the menus and clicks that reach it, exhaustive lists of minor options, progress indicators and banners. Never shorten by dropping a name, command, setting, default, number, caveat, warning or required step the reader needs.",
   'For example, "Conversations can now be forked: choose Fork on any completed turn, the conversation header or the sidebar menu, then Fork in Current Folder or Fork in New Git Worktree; a Forked from banner links back to the original." condenses to "Conversations can be forked from any completed turn, into the current folder or a new Git worktree."',
   // Importance decides what is kept and which point opens, not the order of the rest.
-  "Use how much each change matters to this reader to decide what to keep and which point opens, not as a ranking of the rest: open with the change that matters most, with a change to their own daily use ahead of an administrator setting of similar weight, then keep points about related features next to each other, and end with the changes that are worth keeping but matter least.",
-  "The count follows the release: a routine release has two to five points worth this reader's time, and a very large one about eight. When more pass the tests below, keep the ones that matter most, and never add a weaker one to make the list longer.",
+  "Order the points for reading, not by rank: open with the change that matters most to this reader, a change to their own daily use ahead of an administrator setting of similar weight; then keep points about related features next to each other rather than ranking each one; and end with the kept changes that matter least.",
   // A point that names only a category is unreadable: the reader cannot tell whether it touches
   // anything they use.
   'Name the specifics the notes name: model names, version numbers, commands, settings, keys and defaults. "Added GPT-6.2 Sol and Astra to the model catalog, with Sol as the default" is a point; "expanded model discovery" is not.',
@@ -71,16 +71,17 @@ const changelog = [
   // Long releases hide their most useful changes in single plain lines; ranking by how loudly the
   // notes announce a change loses them.
   "Read every line of the notes before choosing, and judge each change by what it does for the reader, not by how prominently or how briefly the notes state it. A one-line addition of a command, flag, setting, hook event or shortcut is often the most useful change in a release.",
-  "Keep a change when it does one of these: gives the reader something new to use or configure (a command, option, setting, hook, integration or shortcut); changes a default, a workflow or what a key or command does; or fixes a bug that lost work, data or settings, or that got in the way of common use. A change limited to one platform or editor integration passes the same tests; say which one in the point.",
+  "Consider a change when it gives the reader something new to use or configure (a command, option, setting, hook, integration or shortcut); changes a default, a workflow or what a key or command does; or fixes a bug that lost work, data or settings, or that got in the way of common use. For a change limited to one platform or editor integration, judge its effect on readers who use it and name the platform or integration in the point.",
   // The reader's organization is on an enterprise plan, so what its administrators can enforce
   // shapes the tool the reader gets, even when the reader never sets it.
-  "Also keep a change that only an enterprise plan or an administrator can turn on or enforce, such as a managed setting or policy, a required plugin or server, a permission or sign-in option or an organization-wide switch, when it changes what people in the organization can do, must do or are stopped from doing; and keep any step an administrator has to take before users update. Word the point so it is clear who sets it, as the notes do, without a label in front of it, and add no purpose the notes do not state.",
-  "Before answering, go through the points once more and drop every one for which you cannot say what the reader would do, set or no longer run into because of it.",
+  "Also consider a change that only an enterprise plan or an administrator can turn on or enforce, such as a managed setting or policy, a required plugin or server, a permission or sign-in option or an organization-wide switch, when it changes what people in the organization can do, must do or are stopped from doing. Always keep any step an administrator has to take before users update. Word the point so it is clear who sets it, as the notes do, without a label in front. Never add a purpose the notes do not state.",
+  "Set the bar after looking at all the changes that pass these tests. Always keep breaking changes, major changes such as a new capability, a changed default or workflow, or a fix for a bug that lost work, data or money, and changes readers will clearly notice in daily use. If few changes pass the tests, a smaller change can earn a point when readers would use it, set it or notice its effect. When many changes pass, raise the bar to major and clearly noticeable changes and leave out options for narrow cases, small refinements and occasional annoyances. Apply the same bar within a platform or editor integration. Keep every change that clears the bar. Never aim for a particular count or fill the list with weaker changes.",
+  "Before answering, review every point and drop any for which you cannot name what the reader, or their administrator, would newly use or set, or no longer run into.",
   "Leave out what the reader would not act on: renamed labels and menu items, reworded messages, output fields, changes that hold only for one cloud provider, one Git host or an unusual setup, internal refactors, tests, build and release tooling, dependency bumps, tracing and telemetry plumbing, retries and performance work with no stated effect, rendering details, cosmetic glitches and rare edge cases. Leave out what only matters to people building on the product's SDK or API.",
   // Vendors append a raw list of merged pull requests after the curated notes. A title alone does
   // not say what the change does, so the model cannot judge it against the tests above.
   "When the notes give a curated list of changes followed by a raw list of merged pull requests, build the points from the curated list only and ignore the raw list.",
-  'Set each point\'s category: "breaking" when something that worked stops working or is removed, "new" for a capability that did not exist, "change" for a default, behaviour or workflow that moved, "fix" for a bug that is now fixed. A point that groups several changes takes the category of the change it leads with. When a point fits two, take the one a reader would care about more, in that order.',
+  'Set each point\'s category: "breaking" when something that worked stops working or is removed, "new" for a capability that did not exist before, "change" for a changed default, behaviour or workflow, "fix" for a bug that is now fixed. A point that groups several changes takes the category of the change it leads with. When a point fits more than one, take the first that fits in this order: breaking, new, change, fix.',
   // The page and the card print the implication under its point, labelled as the AI's reading,
   // so it must not repeat the fact above it, carry a fact of the notes, or be written for every
   // point.
@@ -98,7 +99,7 @@ const changelog = [
 
 /** The system prompt: fixed text and the locale's writing rules, nothing about one release. */
 export function systemPrompt(locale: LocalePack): string {
-  return [...common, ...changelog, locale.writingRules].join("\n");
+  return [...common, ...changelog, ...PLAIN_PROSE, locale.writingRules].join("\n");
 }
 
 // The model reads a long release well enough, but the first part carries what matters and the
