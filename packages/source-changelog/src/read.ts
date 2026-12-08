@@ -22,7 +22,7 @@ const NO_NOTES = "no_release_notes";
 const NO_MODEL = "none";
 const decoder = new TextDecoder();
 
-// The model orders points by how much they matter, so the cap keeps its first readable ones;
+// The model ends with the points that matter least, so the cap keeps its first readable ones;
 // only then are they grouped by category for the reader.
 function pointsBlock(response: Response, locale: LocalePack): Block | null {
   const kept = response.points
