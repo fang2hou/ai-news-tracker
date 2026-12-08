@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "1e71f17834f6750a4efaadd8053f5dc4424486d2b19667e4dab6572fcc96f9fc";
+const GOLDEN_PROMPT_HASH = "0f81f44f56d8655143819d898c8a2ec8067cf1bcec24009ab8a19967b121d51a";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -204,7 +204,7 @@ test("hostile model prose is cleaned before it enters the document", async () =>
 test("prose past its length keeps its whole leading sentences, never a cut clause", async () => {
   const { entry, blobs } = await release();
   const summary =
-    "Version 2.1.334 lowers the auto-compact threshold for most 1M models to about 400K tokens. `/model` gains a search box, and `/config` adds an Auto-compact window row. In VS Code the diff view moves and the open file is attached on start.";
+    "Auto-compact starts at about 400K tokens on most 1M models. `/model` gains a search box, and `/config` adds an Auto-compact window row. In VS Code the diff view moves and the open file is attached on start.";
   const text =
     "Auto-compact now starts at about 400K tokens on most 1M-context models instead of near the window's end. Long sessions compact earlier and keep more headroom. The old threshold is no longer available.";
   const implication =
@@ -223,7 +223,7 @@ test("prose past its length keeps its whole leading sentences, never a cut claus
   ] as const;
   assert.equal(
     result.document.summary,
-    "Version 2.1.334 lowers the auto-compact threshold for most 1M models to about 400K tokens. `/model` gains a search box, and `/config` adds an Auto-compact window row.",
+    "Auto-compact starts at about 400K tokens on most 1M models. `/model` gains a search box, and `/config` adds an Auto-compact window row.",
   );
   for (const [written, kept, limit] of fitted) {
     assert.ok(written.length > limit && kept.length <= limit && written.startsWith(kept), kept);

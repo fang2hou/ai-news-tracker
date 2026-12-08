@@ -1,5 +1,6 @@
 export { insightInstructions } from "./insight.ts";
 export { READER_PROFILE, profileLines, profileSchema } from "./profile.ts";
+export { PLAIN_PROSE } from "./prose.ts";
 export type { Profile } from "./profile.ts";
 export {
   RELEVANCE,

@@ -51,7 +51,7 @@ The engine knows three steps: poll, read, deliver, each on its own queue. Whatev
 | Module | Owns |
 | --- | --- |
 | `kernel` | Errors, ids, time, boundary parsing, text and link safety |
-| `editorial` | The editorial rubric and the readers' profile that sources judge by, and the definition of an insight they write |
+| `editorial` | The editorial rubric and the readers' profile that sources judge by, the definition of an insight they write, and the plain-prose rules they write by |
 | `engine` | Vocabulary, contracts, the tick, poll, read and deliver handlers, routing and pacing policy, guarded egress, in-memory reference stores and contract suites |
 | `llm` | The model client and provider adapters, mapped from roles (`deep`, `fast`) |
 | `locale` | Packs: site copy, labels, writing rules (`zh-CN`, `ja`, `en`) |

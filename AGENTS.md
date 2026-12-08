@@ -35,7 +35,7 @@ Project-specific overrides:
 | Path | Holds |
 | --- | --- |
 | `packages/kernel` | Errors, boundary parsing, hashing, clock, logger. |
-| `packages/editorial` | The editorial rubric, readers' profile and insight definition shared by sources: anchor text, score schema, derived relevance and importance. |
+| `packages/editorial` | The editorial rubric, readers' profile, insight definition and plain-prose rules shared by sources: anchor text, score schema, derived relevance and importance. |
 | `packages/engine` | Vocabulary, zod schemas for everything stored or queued, source, output and platform contracts, pure policy helpers. |
 | `packages/source-<id>` | One source: everything specific to one upstream. |
 | `packages/output-<id>` | One notification channel adapter. |
