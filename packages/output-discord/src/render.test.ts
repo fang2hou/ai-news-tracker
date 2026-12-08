@@ -80,7 +80,7 @@ test("the card says where the entry came from, links its page, and carries the s
     name: "Tool",
     icon_url: "https://news.example.org/assets/icons/tool.png",
   });
-  assert.equal(embed.title, "💡 Tool 2.0");
+  assert.equal(embed.title, "Tool 2.0");
   assert.equal(embed.url, "https://news.example.org/e/e1");
   assert.equal(embed.description, "A short summary.");
   assert.equal(embed.fields, undefined);
@@ -118,11 +118,11 @@ test("a changelog's points sit in groups under their marks, with no label on eac
       "",
       "⚠️ **Breaking**",
       "- Flag `--old` removed",
-      "> **AI take:** Scripts using it fail.",
+      "> 💡 **AI take:** Scripts using it fail.",
       "",
       "✨ **New**",
       "- Background tasks",
-      "> **AI take:** Long jobs survive a closed terminal.",
+      "> 💡 **AI take:** Long jobs survive a closed terminal.",
       "- Hook ordering",
       "",
       "🔧 **Fixed**",
@@ -162,11 +162,11 @@ test("every reading sits right under the point it reads", () => {
       "",
       "**📌 要点**",
       "- First",
-      "> **AI解説：**On first.",
+      "> 💡 **AI解説：**On first.",
       "- Second",
-      "> **AI解説：**On second.",
+      "> 💡 **AI解説：**On second.",
       "- Third",
-      "> **AI解説：**On third.",
+      "> 💡 **AI解説：**On third.",
     ].join("\n"),
   );
 });
@@ -326,14 +326,12 @@ test("links come only from program-owned fields", () => {
 });
 
 test("a headline that cleans to nothing falls back to the entry title", () => {
-  assert.equal(embedOf(message({ headline: "\u0007‮" })).title, "💡 Entry title");
+  assert.equal(embedOf(message({ headline: "\u0007‮" })).title, "Entry title");
 });
 
-test("every card's title leads with the news mark, within Discord's title limit", () => {
-  const payload = renderCard(message({ headline: "Release ".repeat(60) }), en);
-  const [embed] = payload.embeds;
-  assert.ok(embed?.title.startsWith("💡 Release"), embed?.title);
-  assert.deepEqual(limitViolations(payload), []);
+test("a long headline uses the full Discord title limit", () => {
+  const embed = embedOf(message({ headline: "R".repeat(300) }));
+  assert.equal(embed.title, `${"R".repeat(255)}…`);
 });
 
 test("a part that cleans to nothing leaves no heading behind", () => {

@@ -103,7 +103,7 @@ test("send posts the card and returns the created message id", async () => {
     embeds: { title: string }[];
     allowed_mentions: unknown;
   };
-  assert.equal(body.embeds[0]?.title, "💡 Headline");
+  assert.equal(body.embeds[0]?.title, "Headline");
   assert.deepEqual(body.allowed_mentions, { parse: [] });
   for (const line of lines()) assert.ok(!line.includes(TOKEN), line);
 });

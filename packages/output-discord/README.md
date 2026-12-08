@@ -20,12 +20,12 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 | --- | --- |
 | Message text | For a reader's submission only: `card.submittedBy` with the attribution, above the card, the way a person posts a link |
 | Author line | `message.origin`: the source's name, with its icon when it has one. For a discussion of someone's piece (the document has a discussion link), also `card.articleOn` with the source link's host |
-| Title | 💡, then the headline, linked to `message.detailUrl`; falls back to the entry title. The mark is set by the renderer on every news card, never by model text |
+| Title | The headline, linked to `message.detailUrl`; falls back to the entry title |
 | Accent colour | One colour for every card |
 | Description | The parts below, an empty line between each |
 | Summary | The summary, with no label |
 | Points | Each group is headed by its label after its mark (`⚠️ **Breaking**`), or, for unlabelled points, by the block's title or `card.points`, in bold. One `- ` line per point, with no label on the point |
-| A reading | A point's note, as a `> ` quote right under that point, opened by `card.insight` in bold |
+| A reading | A point's note, as a `> ` quote right under that point, opened by a renderer-supplied 💡 and `card.insight` in bold |
 | Comments | `card.comments` in bold, then the discussion's summary. Its stances are on the entry page |
 | Buttons | Link buttons: `card.source` (🔗) to `document.links.source`, or `entry.url` when that cannot be shown, and `card.thread` (💬) to `document.links.discussion` |
 
