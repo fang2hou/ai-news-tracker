@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "aa50a7ee3440a422a7f089eb402dce9011ce843e8ba4b90a655b9f07db709d30";
+const GOLDEN_PROMPT_HASH = "72b8095dc600b8aa47da2cc99d2c5f9ced69f65fd419f6230cebc991bba45a82";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -348,7 +348,10 @@ test("the prompt states one classification order and scopes facts to the kept po
   );
   const closing = system.slice(system.indexOf("<final_constraints>"));
   assert.ok(closing.includes("Classify in this order"));
-  assert.ok(closing.includes("For each kept point"));
+  const kept = "the facts the notes state that you keep after condensing";
+  assert.ok(system.slice(system.indexOf("<fields>"), system.indexOf("</fields>")).includes(kept));
+  assert.ok(closing.toLowerCase().includes("facts the notes state that you keep after condensing"));
+  assert.ok(!system.includes("any fact the notes give"));
   assert.ok(!system.includes("every fact from the notes"));
   assert.ok(!system.includes("Every fact stated in the notes"));
 });
