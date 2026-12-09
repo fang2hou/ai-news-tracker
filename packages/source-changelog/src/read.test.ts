@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "4a0f3435e0958c586d2171919b317b8e343cd61733f2e0768b1e497483ac1518";
+const GOLDEN_PROMPT_HASH = "74530fccf37b67237b7c06066b1fee0e2fb3716f5b9ec0ecf15c3ac4d0b715fe";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -113,7 +113,7 @@ test("a reading becomes a document from the closed block vocabulary", async () =
   const [request] = llm.requests;
   assert.ok(request !== undefined);
   assert.equal(request.role, "deep");
-  assert.ok(request.system.endsWith(testLocale("en").writingRules));
+  assert.ok(request.system.includes(testLocale("en").writingRules));
   const notes = new TextDecoder().decode((await blobs.get(facts.notesRef)) ?? new Uint8Array());
   assert.equal(
     request.prompt,
@@ -296,4 +296,39 @@ test("the prompt hash is pinned", async () => {
     GOLDEN_PROMPT_HASH,
   );
   assert.ok(!systemPrompt(locale).includes("2.1.333"), "the system text holds no release data");
+});
+
+test("the system prompt keeps its sections in order and ends with the hard constraints", () => {
+  const system = `\n${systemPrompt(testLocale("en"))}\n`;
+  const sections = [
+    "role",
+    "grounding",
+    "selection",
+    "grouping_and_classification",
+    "fields",
+    "examples",
+    "style",
+    "final_constraints",
+  ];
+  const positions = sections.map((name) => {
+    const open = system.indexOf(`\n<${name}>\n`);
+    assert.ok(open >= 0 && system.indexOf(`\n</${name}>\n`) > open, `${name} is a closed section`);
+    return open;
+  });
+  assert.deepEqual(
+    positions,
+    positions.toSorted((a, b) => a - b),
+  );
+  assert.ok(system.endsWith("\n</final_constraints>\n"));
+  assert.ok(
+    system.slice(0, system.indexOf("\n</style>\n")).includes(testLocale("en").writingRules),
+    "the locale's writing rules sit inside the style section",
+  );
+});
+
+test("the prompt keeps categories apart and no longer ranks fix last in a tie-break", () => {
+  const system = systemPrompt(testLocale("en"));
+  assert.ok(!system.includes("breaking, new, change, fix"));
+  assert.ok(system.includes('never folded into a "change" or "new" point'));
+  assert.ok(system.includes("Interrupting a running bash command moves it to the background"));
 });
