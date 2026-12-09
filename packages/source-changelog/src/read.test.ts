@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "e060fe67c7e47cb6df42c186986673a0d9a83411b08f34c94ee67005cd3c2564";
+const GOLDEN_PROMPT_HASH = "4a0f3435e0958c586d2171919b317b8e343cd61733f2e0768b1e497483ac1518";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
