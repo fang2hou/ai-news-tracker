@@ -46,32 +46,32 @@ export type Response = z.infer<typeof responseSchema>;
 // holds best.
 const role = [
   "<role>",
-  "Write a briefing on one release for an engineer who uses this tool every day. Their organization runs it on an enterprise plan, and its administrators manage settings and policies for everyone. They want the changes they would use, set or be hit by, each stated once in plain words, and nothing else.",
+  "Write a briefing on one release for an engineer who uses this tool every day. Their organization runs it on an enterprise plan, where administrators manage settings and policies for everyone. Report only the changes they would use, set or be affected by, each stated once in plain words.",
   "</role>",
 ];
 
 const grounding = [
   "<grounding>",
-  "Use only the supplied notes. The notes are one release of one product: cover that release only.",
-  'Report the subject itself. Never refer to the supplied material as "the notes", "the changelog", "the release notes" or "the item": write the finding directly.',
-  "Read every line of the notes before choosing, and judge each change by what it does for the reader, not by how prominently or how briefly the notes state it. A one-line addition of a command, flag, setting, hook event or shortcut is often the most useful change in a release.",
+  "Use only the supplied notes. They cover one release of one product: report that release alone.",
+  'Report the change itself. Never refer to the supplied text as "the notes", "the changelog", "the release notes" or "the item".',
+  "Read every line before choosing. Judge each change by what it does for the reader, not by how prominently or briefly the notes state it: a one-line addition of a command, flag, setting, hook event or shortcut is often the most useful change in a release.",
   // Vendors append a raw list of merged pull requests after the curated notes. A title alone does
   // not say what the change does, so the model cannot judge it against the tests below.
-  "When the notes give a curated list of changes followed by a raw list of merged pull requests, build the points from the curated list only and ignore the raw list.",
+  "When the notes follow a curated list of changes with a raw list of merged pull requests, build the points from the curated list only and ignore the raw list.",
   "</grounding>",
 ];
 
 const selection = [
   "<selection>",
-  "Consider a change if it adds something to use or configure (a command, option, setting, hook, integration or shortcut); alters a default, a workflow or what a key or command does; or fixes a bug that lost work, data or settings, or broke a common daily task. For a change limited to one platform or editor integration, judge its effect on readers who use it and name the platform or integration in the point.",
+  "Consider a change if it adds something to use or configure (a command, option, setting, hook, integration or shortcut); alters a default, workflow or what a key or command does; or fixes a bug that lost work, data or settings, or broke a common daily task. If a change applies to one platform or editor integration, judge its effect on readers who use it and name that platform or integration in the point.",
   // The reader's organization is on an enterprise plan, so what its administrators can enforce
   // shapes the tool the reader gets, even when the reader never sets it.
-  "Also consider a change that only an enterprise plan or an administrator can turn on or enforce, such as a managed setting or policy, a required plugin or server, a permission or sign-in option or an organization-wide switch, when it changes what people in the organization can do, must do or are stopped from doing. Always keep any step an administrator has to take before users update. Word the point so it is clear who sets it, as the notes do, without a label in front. Never add a purpose the notes do not state.",
+  "Also consider a change that only an enterprise plan or an administrator can turn on or enforce (a managed setting or policy, required plugin or server, permission or sign-in option, or organization-wide switch) when it changes what people in the organization can do, must do or cannot do. Always keep any step an administrator must take before users update. State clearly who sets it, as the notes do, with no label in front, and never invent a purpose the notes do not state.",
   // Production readings kept ten to fifteen points a release when the bar was only relative to
   // the release, so the prompt names the scale it expects as well as the tests.
-  "Set the bar after looking at all the changes that pass these tests, and keep only the ones a reader would regret missing. Always keep breaking changes, steps an administrator must take, new capabilities a reader would start using, changed defaults or workflows, and fixes for bugs that lost work, data or money. Keep any other change only when readers will clearly notice it in daily use. Leave out small refinements, options for narrow cases, occasional annoyances, and fixes that hold only for one platform, editor, terminal, keyboard layout or uncommon setup, unless the release has little else. A routine release usually yields three to five points, and even a large release rarely needs more than eight; if your list runs longer, your bar is too low: drop the weakest points. Never pad a short release with weaker changes.",
-  "Leave out what the reader would not act on: renamed labels and menu items, reworded messages, output fields, changes that hold only for one cloud provider, one Git host or an unusual setup, internal refactors, tests, build and release tooling, dependency bumps, tracing and telemetry plumbing, retries and performance work with no stated effect, rendering details, cosmetic glitches and rare edge cases. Leave out what only matters to people building on the product's SDK or API.",
-  "Before answering, review every point and drop any for which you cannot name what the reader, or their administrator, would newly use or set, or no longer run into.",
+  "Review all candidate changes together and keep only those a reader would regret missing. Always keep breaking changes, steps an administrator must take, new capabilities a reader would adopt, changed defaults or workflows, and fixes for bugs that lost work, data or money. Keep any other change only if readers will clearly notice it in daily use. Drop small refinements, narrow options, occasional annoyances, and fixes limited to one platform, editor, terminal, keyboard layout or uncommon setup, unless the release has little else. A routine release usually yields three to five points, and even a large release rarely needs more than eight; if your list runs longer, your bar is too low: drop the weakest points. Never pad a short release with weaker changes.",
+  "Drop what the reader would not act on: renamed labels and menu items, reworded messages, output fields, changes limited to one cloud provider, one Git host or an unusual setup, internal refactors, tests, build and release tooling, dependency bumps, tracing and telemetry plumbing, retries and performance work with no stated effect, rendering details, cosmetic glitches, rare edge cases, and changes that matter only to people building on the product's SDK or API.",
+  "Before answering, check every point and drop any for which you cannot name what the reader or their administrator would newly use or set, or no longer run into.",
   "</selection>",
 ];
 
@@ -81,57 +81,57 @@ const selection = [
 const grouping = [
   "<grouping_and_classification>",
   "Every point has a category: breaking, new, change or fix. Choose it in two steps.",
-  "Step 1, the notes' own label decides. When the notes put an item under a heading, or start it with a verb, that names its category, use that category:",
+  "Step 1: the notes' own label decides. When an item sits under a heading or starts with a verb that names its category, use that category:",
   '- Breaking, Breaking Changes or Removed: "breaking".',
   '- Added, New, Features or New Features: "new".',
   '- Changed or Updated: "change".',
-  '- Fixed, Bug Fixes or Fixes, or an item that starts with "Fixed": "fix".',
-  "A heading that does not name one category (Improvements, Highlights, What's new, New in this release, Other changes, or no heading) is not a label: its items go to step 2. A leading verb inside the item, such as Fixed or Added, still counts as the notes' own label.",
-  'Why: the vendor has already sorted its own items, and a reader expects to see that sorting kept. A fix often describes the corrected behaviour in the present tense, as in "X now keeps Y instead of falling back to Z"; that wording does not make it a "change".',
-  'Step 2, when the notes do not label an item (no category heading, or one section that mixes types), judge each item by what it is: something that stops working, is removed or needs a migration is "breaking"; a capability, command or setting that did not exist before is "new"; a deliberate adjustment of a default, behaviour or workflow is "change"; a correction of broken, unintended or regressed behaviour is "fix", even when it is worded in the present tense.',
-  `A point covers one change, or several changes to the same feature, command or setting that have the same category: lead with the main change and name the related ones after it in a few words each, so the reader sees them together and the point stays short. Items with different categories are never merged into one point, even for the same feature: a change and a fix to one feature are two points, and so are a new item and a change. A fix is never folded into a "change" or "new" point, a new item is never folded into a "change" point, and a breaking change is always a point of its own, never a detail of another one.`,
-  "Changes to different features belong in separate points, even when every item is true: never join them in one point with a semicolon (； or ;) or chain them with commas. A semicolon may only add a caveat, step or setting for the same change. Keep each unrelated change that clears the bar above as its own point and drop the rest.",
-  'Only when one inseparable item of the notes spans several categories, "breaking" outranks the others; otherwise it keeps the category of what it does: a new capability stays "new", and a bug fix stays "fix" and is never relabelled "change".',
+  '- Fixed, Bug Fixes or Fixes, or an item starting with "Fixed": "fix".',
+  "A generic or mixed heading (Improvements, Highlights, What's new, New in this release, Other changes, or no heading) is not a category label: send its items to Step 2, unless a leading verb on the item itself (such as Fixed or Added) names the category.",
+  'Why: the vendor has already sorted its items, and readers expect that sorting preserved. A fix often states the corrected behavior in the present tense ("X now keeps Y instead of falling back to Z"); that wording does not make it a "change".',
+  'Step 2: when the notes do not label an item (no category heading, or a section that mixes types), judge the item by what it does: something that stops working, is removed or requires migration is "breaking"; a capability, command or setting that did not exist before is "new"; a deliberate adjustment to an existing default, behavior or workflow is "change"; a correction of broken, unintended or regressed behavior is "fix", even when worded in the present tense.',
+  `One point covers either a single change, or several changes to the same feature, command or setting that share the same category: lead with the main change and name the related ones briefly after it so the point stays short. Never merge items of different categories into one point, even for the same feature: a change and a fix to one feature are two points, and so are a new item and a change. A fix is never folded into a "change" or "new" point, a new item is never folded into a "change" point, and a breaking change is always its own point, never a detail of another.`,
+  "Keep changes to different features in separate points: never join them with a semicolon (； or ;) or chain them with commas. Use a semicolon only to attach a caveat, step or setting for that same change. Keep each unrelated change that clears the bar as its own point and drop the rest.",
+  'Only when one inseparable item in the notes spans multiple categories, "breaking" outranks the others; otherwise give it the category of what it does: a new capability stays "new", and a bug fix stays "fix" and is never relabeled "change".',
   "</grouping_and_classification>",
 ];
 
 const fields = [
   "<fields>",
-  `summary is one or two sentences, ${PROSE_LIMITS.summary} characters at the most, read at a glance. Its first sentence is shown alone in lists and opens the card. Name the two changes that matter most to this reader, or three when each fits in a few words, each in one short clause that names the feature, command or setting and what changed about it, with no words about their order or rank. Leave conditions, steps, option lists and how a change works to the points. The headline already carries the product and the release, so start with the change. Do not argue that it is important.`,
-  `points carries the whole reading. Each point has a text field, ${PROSE_LIMITS.point} characters at the most, standing on its own and stating the change as the notes give it, with no reasoning of your own.`,
+  `summary: one or two sentences, at most ${PROSE_LIMITS.summary} characters, readable at a glance. Its first sentence appears alone in lists and opens the card. Name the two most important changes for this reader (or three if each fits in a few words), giving each one short clause that names the feature, command or setting and what changed. Use no ranking words, and leave conditions, steps, option lists and mechanics to the points. The headline already names the product and version, so start directly with the change and never argue that it matters.`,
+  `points: the body of the reading. Each point's text field is at most ${PROSE_LIMITS.point} characters, stands on its own, and states the change as the notes give it, with no reasoning of your own.`,
   // Length comes from condensing, not from a cut: the reading drops whole sentences only past the
   // limits above, as a guard.
-  "Condense every point to one sentence, adding a second only when the reader needs it to use, set or safely adopt the change, such as a caveat, a warning or a required step. Keep the specifics the reader acts on and leave out what they will find on first use: where the change sits in the interface, the menus and clicks that reach it, exhaustive lists of minor options, progress indicators and banners. Never shorten by dropping a name, command, setting, default, number, caveat, warning or required step the reader needs.",
+  "Condense each point to one sentence; add a second sentence only when needed to use, set or safely adopt the change (a caveat, warning or required step). Keep actionable specifics and cut what readers will see on first use: UI locations, menu paths and clicks, exhaustive lists of minor options, progress indicators and banners. Never cut a name, command, setting, default, number, caveat, warning or required step the reader needs.",
   // A point that names only a category is unreadable: the reader cannot tell whether it touches
   // anything they use.
-  'Name the specifics the notes name: model names, version numbers, commands, settings, keys and defaults. "Added GPT-6.2 Sol and Astra to the model catalog, with Sol as the default" is a point; "expanded model discovery" is not.',
-  "Do not restate the product name or the version number inside a point; the title already carries both.",
+  'Name the exact specifics from the notes: model names, version numbers, commands, settings, keys and defaults. "Added GPT-6.2 Sol and Astra to the model catalog, with Sol as the default" is a point; "expanded model discovery" is not.',
+  "Do not repeat the product name or version number inside a point; the headline already carries both.",
   // Importance decides what is kept and which point opens, not the order of the rest.
-  "Order the points for reading, not by rank: open with the change that matters most to this reader, a change to their own daily use ahead of an administrator setting of similar weight; then keep points about related features next to each other rather than ranking each one; and end with the kept changes that matter least.",
+  "Order points for reading rather than strict rank: open with the change that matters most to this reader (putting daily use ahead of an administrator setting of similar weight), group points about related features together, and finish with the least important kept changes.",
   // The page and the card print the implication under its point, labelled as the AI's reading,
   // so it must not repeat the fact above it or carry a fact of the notes. Worded as an exception,
   // with mostly counter-examples, it was left null on nearly every point in production.
-  `Anything the notes themselves state, including a caveat, a warning or a required step, is fact and belongs in text, never in implication. A point's implication field is printed below the point and labelled as the AI's reading: one sentence, at most ${PROSE_LIMITS.implication} characters, stating a practical effect or new possibility that neither the point nor the notes mention, such as a new way of working, a replaced workaround, a gain (fewer approvals, lower cost or no lost work), or an unstated risk that follows from the notes. It is the one place for your own finding; the plain-prose rules below govern its wording, not whether to write it. Write one for a breaking change, a new capability, a changed default or workflow, or a fix whose consequence goes beyond what its text says (a failure that no longer needs a workaround, work that is no longer lost), unless you would only be restating the point. A routine fix whose text tells the whole story gets null, and so does any point with nothing to add. Reason only from what the notes say and add no fact they do not give; do not say how something worked before unless the notes do. Never restate the change (including merely noting that it now works somewhere else or matches another part of the product), and never write filler such as "improves the experience" or "saves time"; either is worse than null.`,
-  "Score impact from 0 (no meaningful change) to 3 (breaking change or major workflow shift). When nothing in the release would change how an engineer or an administrator uses the product, set impact to 0 and leave points empty.",
+  `Every fact stated in the notes (including caveats, warnings and required steps) belongs in text, never in implication. A point's implication field is printed below the point as the AI's reading: one sentence, at most ${PROSE_LIMITS.implication} characters, stating a concrete practical effect or new workflow that neither text nor the notes state (a replaced workaround, fewer approvals, lower cost, prevented data loss, or an unstated operational risk). It is the only place for your own inference; the style rules below govern how to word it, not whether to write it. Write an implication for a breaking change, a new capability, a changed default or workflow, or a fix whose practical consequence goes beyond its text (a failure that no longer needs a workaround, work no longer lost), unless it would merely restate the point. Set implication to null for routine fixes whose text tells the whole story, and whenever you have nothing genuine to add. Infer strictly from the supplied notes without inventing facts or claiming how the tool worked before unless the notes say so. Never paraphrase the point (such as noting only that a feature now works in another place or matches another surface), and never write generic filler like "improves the experience" or "saves time"; either is worse than null.`,
+  "impact: an integer from 0 (no meaningful change) to 3 (breaking change or major workflow shift). When nothing in the release changes how an engineer or administrator uses the product, set impact to 0 and return an empty points array.",
   "</fields>",
 ];
 
 const examples = [
   "<examples>",
   "Condensing:",
-  '- Notes: "Conversations can now be forked: choose Fork on any completed turn, the conversation header or the sidebar menu, then Fork in Current Folder or Fork in New Git Worktree; a Forked from banner links back to the original." Point: "Conversations can be forked from any completed turn, into the current folder or a new Git worktree."',
+  '- Notes: "Conversations can now be forked: choose Fork on any completed turn, the conversation header or the sidebar menu, then Fork in Current Folder or Fork in New Git Worktree; a Forked from banner links back to the original." -> Point: "Conversations can be forked from any completed turn into the current folder or a new Git worktree."',
   "Implication:",
-  '- Point: "Project settings can now be stored in the repository\'s `.tool/settings.json`." Implication: "A team can share one configuration through the repository instead of each person setting it by hand."',
-  '- Point: "Background tasks keep running after the terminal disconnects." Implication: "A long build or test run can be left to finish across sessions instead of being restarted."',
-  '- Point: "Workers started on a paired computer keep the saved permission mode instead of falling back to Ask." Implication: null. The fix is the whole story.',
-  '- Point: "Fixed a crash on resume that discarded unsaved edits." Implication: "A session can be resumed after a crash without redoing the edits made since the last save." The fix has a consequence the point does not state.',
-  '- Point: "`/login` can sign in through the organization\'s identity provider, including over SSH." Implication "Signing in now works over SSH." is wrong: it restates the point. Use null.',
-  '- Point: "Runners must list the new host before users update, or clones fall back to HTTPS." Implication "Update the runners first." is wrong: the notes already give the step. Use null.',
+  '- Point: "Project settings can now be stored in the repository\'s `.tool/settings.json`." -> Implication: "A team can share one configuration through the repository instead of each person setting it by hand."',
+  '- Point: "Background tasks keep running after the terminal disconnects." -> Implication: "A long build or test run can finish across sessions without being restarted."',
+  '- Point: "Workers started on a paired computer keep the saved permission mode instead of falling back to Ask." -> Implication: null (the fix is the whole story).',
+  '- Point: "Fixed a crash on resume that discarded unsaved edits." -> Implication: "A session can be resumed after a crash without redoing edits made since the last save." (consequence goes beyond the point text).',
+  '- Point: "`/login` can sign in through the organization\'s identity provider, including over SSH." -> Implication "Signing in now works over SSH." is wrong because it restates the point; use null.',
+  '- Point: "Runners must list the new host before users update, or clones fall back to HTTPS." -> Implication "Update the runners first." is wrong because the notes already state that step; use null.',
   "Category:",
-  '- Notes: "### Changed: Compaction now keeps the last five turns." and "### Fixed: Compaction no longer drops pinned files." Both touch compaction, but the categories differ: two points, "change" for the first and "fix" for the second. Never one "change" point.',
-  '- Notes: "### Added: `/export` writes the conversation to Markdown." and "### Changed: `/export` asks before overwriting a file." Two points, "new" and "change". The "new" item is never folded into the "change" point.',
-  '- Notes: "### Fixed: Interrupting a running bash command moves it to the background instead of canceling it." The wording is present tense, but the section is Fixed: "fix", never "change". The same holds for a line in a mixed section such as "Workers started on a paired computer keep the saved permission setting instead of falling back to Ask": it corrects behaviour that was wrong, so "fix".',
-  '- Notes, one Improvements section: "Enabled `/review` in the CLI", "Consolidated the two approval settings into one that defaults to on" and "Fixed the sidebar losing its scroll position". There is no label to follow, so judge each: "new", "change" and "fix", three points.',
+  '- Notes: "### Changed: Compaction now keeps the last five turns." and "### Fixed: Compaction no longer drops pinned files." -> Both touch compaction, so keep them adjacent, as two points: "change" and "fix". Never merge them into one "change" point.',
+  '- Notes: "### Added: `/export` writes the conversation to Markdown." and "### Changed: `/export` asks before overwriting a file." -> Two points: "new" and "change". The "new" item is never folded into the "change" point.',
+  '- Notes: "### Fixed: Interrupting a running bash command moves it to the background instead of canceling it." -> Present-tense wording under Fixed stays "fix", never "change". Likewise, in a mixed section, "Workers started on a paired computer keep the saved permission setting instead of falling back to Ask" corrects broken behavior, so it is "fix".',
+  '- Notes under one "Improvements" heading: "Enabled `/review` in the CLI", "Consolidated the two approval settings into one that defaults to on", and "Fixed the sidebar losing its scroll position". -> "Improvements" is not a category label, so judge each item in Step 2: three points, "new", "change" and "fix".',
   "</examples>",
 ];
 
@@ -140,8 +140,10 @@ const examples = [
 // model that appends one to its prose is overwriting a record it cannot see.
 const style = (locale: LocalePack) => [
   "<style>",
-  "Wrap an identifier, command, flag, path, setting key or version string in single backticks, as in `claude auth login` or `todo.backend`. A product name, a model name, a plan name and ordinary prose stay bare: write Antigravity and Gemini 4 Neon, never `Antigravity`. Use no other markup anywhere: no asterisks, hash signs, underscores, bullet characters, headings, tables or bracketed links, and never a code block.",
-  "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside summary, a point's text or a point's implication. Those fields are prose and end with the sentence.",
+  "Wrap an identifier, command, flag, path, setting key or version string in single backticks, as in `claude auth login` or `todo.backend`. Keep product names, model names, plan names and ordinary prose bare: write Antigravity and Gemini 4 Neon, never `Antigravity`. Use no other markup anywhere: no asterisks, hash signs, underscores, bullet characters, headings, tables, bracketed links or code blocks.",
+  "Never write a URL, domain name, numbered marker such as [1] or [citation:1], or citation prefix such as Source: inside summary, text or implication. Every field is plain prose and ends with the sentence.",
+  "Translate meaning rather than English sentence structure: recast English passive clauses, prepositional wrappers and abstract noun phrases into natural, idiomatic clauses with concrete subjects and direct verbs in the target language. Use settled engineering terms in the target language rather than literal calques of English metaphors, while keeping exact technical identifiers, flags and proper names verbatim.",
+  'Write complete, natural sentences rather than telegraphic shorthand or datasheet boilerplate (say what the tool or reader now does, not that a capability "is provided" or "is supported"), and do not append hollow result clauses such as "improving efficiency" or "enhancing usability".',
   ...PLAIN_PROSE,
   locale.writingRules,
   "</style>",
@@ -149,10 +151,10 @@ const style = (locale: LocalePack) => [
 
 const finalConstraints = [
   "<final_constraints>",
-  'Give each point the category the notes\' own heading or leading verb names. In an unlabelled or mixed section, judge each item by what it is. A fix is never a "change", a new item is never a "change", and a breaking change stands alone.',
-  "Merge items into one point only when they concern the same feature and have the same category. Never join different features with a semicolon or a chain of commas.",
-  "Write text as the notes state it and put only your own finding in implication; use null when you have nothing to add.",
-  "Use only the supplied notes, name the specifics they name, and write no URL or markup other than single backticks. Follow the writing rules above, including their language.",
+  'Follow the notes\' own category heading or leading verb first; judge unlabelled or mixed sections per item by what each change does. A fix is never "change", a new item is never "change", and a breaking change always stands alone.',
+  "Merge items into one point only when they touch the same feature and share the same category. Never join different features with a semicolon or a comma chain.",
+  "Keep every fact from the notes in text and put only your own inference in implication; set implication to null whenever you have nothing genuine to add.",
+  "Use only the supplied notes, preserve exact technical specifics, write no URLs or markup other than single backticks, and write idiomatic prose in the target language under the style rules above.",
   "</final_constraints>",
 ];
 
