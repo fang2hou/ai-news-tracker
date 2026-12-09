@@ -75,23 +75,24 @@ const selection = [
   "</selection>",
 ];
 
-// The category is decided by the notes' own section or verb first, and by the nature of the item
-// only where the notes do not say. A fix is often worded in the present tense about the corrected
+// The category is decided by separating independent changes first, then by breakage, then by the
+// notes' own section, then by the item's own verb and nature where no section names a category. A fix is often worded in the present tense about the corrected
 // behaviour, which is what once let it pass for a change.
 const grouping = [
   "<grouping_and_classification>",
-  "Every point has a category: breaking, new, change or fix. Choose it in two steps.",
-  "Step 1: the notes' own label decides. When an item sits under a heading or starts with a verb that names its category, use that category:",
+  "Every point has a category: breaking, new, change or fix. Decide it in this order.",
+  '1. Separate first. Split a bullet into its independent changes before classifying, so that its opening verb does not swallow a distinct addition or fix stated later in the same bullet ("Updated X to show Y, and added support for dragging Z" is a "change" and a "new").',
+  '2. Breaking first. A change that stops existing behavior working, removes a capability or requires migration is "breaking", whatever its heading or wording.',
+  "3. A specific section heading decides the rest, and it outranks the item's own wording, even when the item starts with a different verb or states a fix in the present tense:",
   '- Breaking, Breaking Changes or Removed: "breaking".',
   '- Added, New, Features or New Features: "new".',
   '- Changed or Updated: "change".',
-  '- Fixed, Bug Fixes or Fixes, or an item starting with "Fixed": "fix".',
-  "A generic or mixed heading (Improvements, Highlights, What's new, New in this release, Other changes, or no heading) is not a category label: send its items to Step 2, unless a leading verb on the item itself (such as Fixed or Added) names the category.",
+  '- Fixed, Bug Fixes or Fixes: "fix".',
   'Why: the vendor has already sorted its items, and readers expect that sorting preserved. A fix often states the corrected behavior in the present tense ("X now keeps Y instead of falling back to Z"); that wording does not make it a "change".',
-  'Step 2: when the notes do not label an item (no category heading, or a section that mixes types), judge the item by what it does: something that stops working, is removed or requires migration is "breaking"; a capability, command or setting that did not exist before is "new"; a deliberate adjustment to an existing default, behavior or workflow is "change"; a correction of broken, unintended or regressed behavior is "fix", even when worded in the present tense.',
-  `One point covers either a single change, or several changes to the same feature, command or setting that share the same category: lead with the main change and name the related ones briefly after it so the point stays short. Never merge items of different categories into one point, even for the same feature: a change and a fix to one feature are two points, and so are a new item and a change. A fix is never folded into a "change" or "new" point, a new item is never folded into a "change" point, and a breaking change is always its own point, never a detail of another.`,
+  `4. With no specific heading (no heading, or a generic or mixed one such as Improvements, Highlights, What's new, New in this release or Other changes), read the item's own leading verb: Fixed or Stopped is "fix", Added or Enabled is "new", Changed or Updated is "change". When the verb does not settle it, or the item is a present-tense statement, judge by what the item does: a correction of broken, unintended or regressed behavior is "fix"; a capability, command or setting that did not exist before is "new"; a deliberate adjustment to an existing default, behavior or workflow is "change".`,
+  `One point covers either a single change, or several changes to the same feature, command or setting that share the same resulting category: lead with the main change and name the related ones briefly after it so the point stays short. Never merge items of different categories into one point, even for the same feature: a change and a fix to one feature are two points, and so are a new item and a change. A fix is never folded into a "change" or "new" point, a new item is never folded into a "change" point, and a breaking change is always its own point, never a detail of another.`,
   "Keep changes to different features in separate points: never join them with a semicolon (； or ;) or chain them with commas. Use a semicolon only to attach a caveat, step or setting for that same change. Keep each unrelated change that clears the bar as its own point and drop the rest.",
-  'Only when one inseparable item in the notes spans multiple categories, "breaking" outranks the others; otherwise give it the category of what it does: a new capability stays "new", and a bug fix stays "fix" and is never relabeled "change".',
+  "Keep changes to different features in separate points: never join them with a semicolon (； or ;) or chain them with commas. Use a semicolon only to attach a caveat, step or setting for that same change. Keep each unrelated change that clears the bar as its own point and drop the rest.",
   "</grouping_and_classification>",
 ];
 
@@ -111,7 +112,7 @@ const fields = [
   // The page and the card print the implication under its point, labelled as the AI's reading,
   // so it must not repeat the fact above it or carry a fact of the notes. Worded as an exception,
   // with mostly counter-examples, it was left null on nearly every point in production.
-  `Every fact stated in the notes (including caveats, warnings and required steps) belongs in text, never in implication. A point's implication field is printed below the point as the AI's reading: one sentence, at most ${PROSE_LIMITS.implication} characters, stating a concrete practical effect or new workflow that neither text nor the notes state (a replaced workaround, fewer approvals, lower cost, prevented data loss, or an unstated operational risk). It is the only place for your own inference; the style rules below govern how to word it, not whether to write it. Write an implication for a breaking change, a new capability, a changed default or workflow, or a fix whose practical consequence goes beyond its text (a failure that no longer needs a workaround, work no longer lost), unless it would merely restate the point. Set implication to null for routine fixes whose text tells the whole story, and whenever you have nothing genuine to add. Infer strictly from the supplied notes without inventing facts or claiming how the tool worked before unless the notes say so. Never paraphrase the point (such as noting only that a feature now works in another place or matches another surface), and never write generic filler like "improves the experience" or "saves time"; either is worse than null.`,
+  `For each kept point, any fact the notes give about that change (including a caveat, warning or required step) belongs in text, never in implication. A point's implication field is printed below the point as the AI's reading: one sentence, at most ${PROSE_LIMITS.implication} characters, stating a concrete practical effect or new workflow that neither text nor the notes state (a replaced workaround, fewer approvals, lower cost, prevented data loss, or an unstated operational risk). It is the only place for your own inference; the style rules below govern how to word it, not whether to write it. Write an implication for a breaking change, a new capability, a changed default or workflow, or a fix whose practical consequence goes beyond its text (a failure that no longer needs a workaround, work no longer lost), unless it would merely restate the point. Set implication to null for routine fixes whose text tells the whole story, and whenever you have nothing genuine to add. Infer strictly from the supplied notes without inventing facts or claiming how the tool worked before unless the notes say so. Never paraphrase the point (such as noting only that a feature now works in another place or matches another surface), and never write generic filler like "improves the experience" or "saves time"; either is worse than null.`,
   "impact: an integer from 0 (no meaningful change) to 3 (breaking change or major workflow shift). When nothing in the release changes how an engineer or administrator uses the product, set impact to 0 and return an empty points array.",
   "</fields>",
 ];
@@ -132,6 +133,8 @@ const examples = [
   '- Notes: "### Added: `/export` writes the conversation to Markdown." and "### Changed: `/export` asks before overwriting a file." -> Two points: "new" and "change". The "new" item is never folded into the "change" point.',
   '- Notes: "### Fixed: Interrupting a running bash command moves it to the background instead of canceling it." -> Present-tense wording under Fixed stays "fix", never "change". Likewise, in a mixed section, "Workers started on a paired computer keep the saved permission setting instead of falling back to Ask" corrects broken behavior, so it is "fix".',
   '- Notes under one "Improvements" heading: "Enabled `/review` in the CLI", "Consolidated the two approval settings into one that defaults to on", and "Fixed the sidebar losing its scroll position". -> "Improvements" is not a category label, so judge each item in Step 2: three points, "new", "change" and "fix".',
+  '- Notes under "### Bug Fixes": "Added a recovery prompt when a session fails to resume." -> The section decides: "fix", although the item starts with "Added".',
+  '- Notes under one "Improvements" heading: "Updated dragged links to show their titles, and added support for dragging a conversation from the sidebar into the message box." -> Two independent changes: "change" for the titles and "new" for the dragging.',
   "</examples>",
 ];
 
@@ -151,9 +154,9 @@ const style = (locale: LocalePack) => [
 
 const finalConstraints = [
   "<final_constraints>",
-  'Follow the notes\' own category heading or leading verb first; judge unlabelled or mixed sections per item by what each change does. A fix is never "change", a new item is never "change", and a breaking change always stands alone.',
-  "Merge items into one point only when they touch the same feature and share the same category. Never join different features with a semicolon or a comma chain.",
-  "Keep every fact from the notes in text and put only your own inference in implication; set implication to null whenever you have nothing genuine to add.",
+  'Classify in this order: split independent changes in a bullet first; breaking if it stops working, removes a capability or needs migration; then a specific section heading (Added, Changed, Fixed, Breaking); with no specific heading, the item\'s own leading verb, then what it does. A fix is never "change", a new item is never "change", and a breaking change always stands alone.',
+  "Merge items into one point only when they touch the same feature and share the same resulting category. Never join different features with a semicolon or a comma chain.",
+  "For each kept point, put every fact, caveat, warning or required step the notes give about it in text, and only your own unstated practical inference in implication; set implication to null whenever you have nothing genuine to add.",
   "Use only the supplied notes, preserve exact technical specifics, write no URLs or markup other than single backticks, and write idiomatic prose in the target language under the style rules above.",
   "</final_constraints>",
 ];

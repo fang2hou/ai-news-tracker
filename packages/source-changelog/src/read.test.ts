@@ -30,7 +30,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "c7d60b95b1199290aafc844528ef3ce37b5ff55f5cd7d0d3e69cce8a76567c3e";
+const GOLDEN_PROMPT_HASH = "aa50a7ee3440a422a7f089eb402dce9011ce843e8ba4b90a655b9f07db709d30";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -331,4 +331,24 @@ test("the prompt keeps categories apart and no longer ranks fix last in a tie-br
   assert.ok(!system.includes("breaking, new, change, fix"));
   assert.ok(system.includes('never folded into a "change" or "new" point'));
   assert.ok(system.includes("Interrupting a running bash command moves it to the background"));
+});
+
+test("the prompt states one classification order and scopes facts to the kept points", () => {
+  const system = systemPrompt(testLocale("en"));
+  const order = [
+    "1. Separate first.",
+    "2. Breaking first.",
+    "3. A specific section heading decides the rest",
+    "4. With no specific heading",
+  ].map((step) => system.indexOf(step));
+  assert.ok(order.every((at) => at >= 0));
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b),
+  );
+  const closing = system.slice(system.indexOf("<final_constraints>"));
+  assert.ok(closing.includes("Classify in this order"));
+  assert.ok(closing.includes("For each kept point"));
+  assert.ok(!system.includes("every fact from the notes"));
+  assert.ok(!system.includes("Every fact stated in the notes"));
 });
