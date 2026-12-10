@@ -45,7 +45,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .status-toggle > summary::-webkit-details-marker { display: none; }
 .status-declined summary { background: var(--ink); color: var(--white); }
 .status-published summary { background: var(--gold-2); color: var(--deep); }
-.status-pending summary { background: var(--wash); color: var(--muted); }
+.status-waiting summary, .status-reviewing summary { background: var(--wash); color: var(--muted); }
 .status-card { display: none; position: absolute; z-index: 10; top: calc(100% + 0.625rem); right: 0; width: min(28.75rem, calc(100vw - 2 * var(--gutter)), var(--status-max-width, 50vw)); max-height: var(--status-max-height, none); overflow-y: auto; padding: 1.75rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--white); text-align: left; cursor: auto; }
 .status:has(:focus-visible) .status-card, .status-toggle[open] + .status-card { display: block; }
 .status.above .status-card { top: auto; bottom: calc(100% + 0.625rem); }

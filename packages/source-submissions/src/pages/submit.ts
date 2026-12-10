@@ -56,7 +56,7 @@ function cardOf(
 ): Html {
   if (status === "pending") {
     return html`<p class="card-reason">
-      ${row.entry.status === "reading" ? labels.reading : labels.pending}
+      ${row.entry.status === "reading" ? labels.reading : labels.waiting}
     </p>`;
   }
   const { judgment } = row;
@@ -105,10 +105,19 @@ function recentRow(
   const title = headline === undefined ? titleOf(row) : prose(headline);
   const name = row.facts?.submitter?.name ?? null;
   const at = row.entry.firstSeenAt;
+  const pendingState = status === "pending" ? row.entry.status : null;
+  const statusTone =
+    status === "pending" ? (row.entry.status === "queued" ? "waiting" : "reviewing") : status;
+  const statusLabel =
+    status === "pending"
+      ? row.entry.status === "queued"
+        ? labels.waitingStatus
+        : labels.status.pending
+      : labels.status[status];
   return html`<li
     class="recent-row${current ? " recent-current" : ""}"
     id="${anchor}"
-    ${status === "pending" ? html`data-review-state="${row.entry.status}"` : nothing}
+    ${pendingState === null ? nothing : html`data-review-state="${pendingState}"`}
   >
     <div>
       <p class="recent-title">
@@ -125,8 +134,8 @@ function recentRow(
     </div>
     ${statusCard({
       id: `${anchor}-card`,
-      label: labels.status[status],
-      tone: status,
+      label: statusLabel,
+      tone: statusTone,
       card: cardOf(ctx, config, labels, row, status),
     })}
   </li>`;

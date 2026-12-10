@@ -220,7 +220,7 @@ test("the page holds the design's form, criteria and recent submissions with the
   assert.ok(first.includes(`<summary aria-controls="`) && first.includes(">見送り</summary>"));
   const second = rowOf(markup, 1);
   assert.ok(second.includes("notes.example.com/long-running-agents"));
-  assert.ok(second.includes(">審査中</summary>"));
+  assert.ok(second.includes(">審査待ち</summary>"));
   assert.ok(second.includes(`<p class="card-reason">審査を待っています。</p>`));
   assert.ok(second.includes(`data-review-state="queued"`));
   assert.ok(!second.includes("card-rows"));
@@ -380,6 +380,7 @@ test("an identity deployment shows the form only to someone identified, and neve
 test("every locale has every word the page uses", async () => {
   const { context } = await setup([
     ...DESIGN,
+    { url: "https://a.example.com/reading", at: TEST_EPOCH - MINUTE, state: "reading" },
     { url: "https://a.example.com/forced", at: TEST_EPOCH - 2 * MINUTE, state: "promoted" },
     { url: "https://a.example.com/empty", at: TEST_EPOCH - 3 * MINUTE, state: "nothing" },
   ]);
@@ -396,7 +397,8 @@ test("every locale has every word the page uses", async () => {
       ...Object.values(labels.status),
       labels.cardTitle.declined,
       labels.cardTitle.published,
-      labels.pending,
+      labels.waiting,
+      labels.reading,
       labels.reasons.impact,
       labels.reasons.passed,
       labels.reasons.promoted,
