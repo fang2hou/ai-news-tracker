@@ -128,7 +128,6 @@ function recentRow(
       label: labels.status[status],
       tone: status,
       card: cardOf(ctx, config, labels, row, status),
-      open: current,
     })}
   </li>`;
 }

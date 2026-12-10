@@ -118,7 +118,10 @@ function groupPart(
     runLength += textLength(text);
     if (note.length > 0) {
       parts.push({ type: "rich_text_list", style: "bullet", elements: run });
-      parts.push({ type: "rich_text_quote", elements: [...insightLabel(locale), ...note] });
+      parts.push({
+        type: "rich_text_quote",
+        elements: [{ type: "text", text: "💡 " }, ...insightLabel(locale), ...note],
+      });
       run = [];
       runLength = 0;
     }

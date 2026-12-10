@@ -5,11 +5,9 @@ import { prose } from "./prose.ts";
 export type StatusTone = "pending" | "published" | "declined";
 
 /**
- * A status word that opens a card, with no script: the card shows while the pointer is over the
- * word or the card, while either holds keyboard focus, and stays open once the word is tapped or
- * clicked, until it is tapped again. `open` starts it open. The word is the summary of an empty
- * disclosure, because a browser keeps a closed disclosure's own content hidden whatever the
- * page's styles say, and hover could not show it.
+ * A status word and its card. Hover or keyboard focus reveals the card; on touch the disclosure
+ * toggles it. Without the script, clicking also toggles it. `open` starts it open. The word is the
+ * summary of an empty disclosure because a browser hides a closed disclosure's own content.
  */
 export function statusCard(props: {
   readonly id: string;

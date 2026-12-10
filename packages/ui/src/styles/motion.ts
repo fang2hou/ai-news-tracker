@@ -66,8 +66,15 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .row .signal i:nth-child(2), .hero-kicker .signal i:nth-child(2) { animation-delay: 60ms; }
   .row .signal i:nth-child(3), .hero-kicker .signal i:nth-child(3) { animation-delay: 120ms; }
 
-  .status:is(:hover, :focus-within) .status-card, .status-toggle[open] + .status-card { animation: card-rise 160ms ease-out backwards; }
-  .status:hover:not(:focus-within) .status-toggle:not([open]) + .status-card { animation-delay: 150ms; }
+  .status:has(:focus-visible) .status-card, .status-toggle[open] + .status-card { animation: card-rise 160ms ease-out backwards; }
+  .status:has(:focus-visible) .status-toggle::after, .status-toggle[open]::after { animation: card-arrow-rise 160ms ease-out backwards; }
+  .status.above:has(:focus-visible) .status-toggle::after, .status.above .status-toggle[open]::after { animation-name: card-arrow-above; }
+  @media (hover: hover) {
+    .status:hover .status-card { animation: card-rise 160ms ease-out backwards; }
+    .status:hover .status-toggle::after { animation: card-arrow-rise 160ms ease-out backwards; }
+    .status.above:hover .status-toggle::after { animation-name: card-arrow-above; }
+    .status:hover:not(:focus-within) .status-toggle:not([open]) + .status-card, .status:hover:not(:focus-within) .status-toggle:not([open])::after { animation-delay: 150ms; }
+  }
   .field :is(input, textarea) { transition: border-color 120ms ease-out, box-shadow 120ms ease-out; }
   .post-form .pill-primary { transition: transform 80ms ease-out, background-color 80ms ease-out; }
   .post-form .pill-primary:active { transform: scale(0.98); }
@@ -128,5 +135,7 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
 @keyframes bar-rise { from { transform: scaleY(0.2); } }
 @keyframes card-rise { from { opacity: 0; transform: translateY(6px); visibility: hidden; } }
+@keyframes card-arrow-rise { from { opacity: 0; transform: translate(-50%, 6px) rotate(45deg); visibility: hidden; } }
+@keyframes card-arrow-above { from { opacity: 0; transform: translate(-50%, 6px) rotate(225deg); visibility: hidden; } }
 @keyframes story-read-in { from { opacity: 0; } }
 `;

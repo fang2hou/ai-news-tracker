@@ -140,13 +140,13 @@ test("a changelog's points sit in groups under their marks, with no label on eac
   assert.deepEqual(lines(box.child_blocks[2]), [
     "⚠️ *Breaking*",
     "- Flag `--old` removed",
-    "> *AI take:* Scripts using it fail.",
+    "> 💡 *AI take:* Scripts using it fail.",
     "\n",
   ]);
   assert.deepEqual(lines(box.child_blocks[3]), [
     "✨ *New*",
     "- Background tasks",
-    "> *AI take:* Long jobs survive.",
+    "> 💡 *AI take:* Long jobs survive.",
     "- Hook ordering",
     "\n",
   ]);
@@ -180,12 +180,32 @@ test("every reading sits right under the point it reads", () => {
   assert.deepEqual(lines(box.child_blocks[2]), [
     "*📌 要点*",
     "- First",
-    "> *AI解説：*On first.",
+    "> 💡 *AI解説：*On first.",
     "- Second",
-    "> *AI解説：*On second.",
+    "> 💡 *AI解説：*On second.",
     "- Third",
-    "> *AI解説：*On third.",
+    "> 💡 *AI解説：*On third.",
   ]);
+});
+
+test("the flat Japanese layout marks each AI reading once", () => {
+  const block: Block = {
+    kind: "points",
+    items: [
+      { text: "First", note: "On first." },
+      { text: "Second", note: "On second." },
+    ],
+  };
+  const payload = render(message({ blocks: [block] }), ja, false);
+  const quotes = payload.blocks.flatMap((item) =>
+    item.type === "rich_text"
+      ? item.elements.filter((part) => part.type === "rich_text_quote")
+      : [],
+  );
+  assert.deepEqual(
+    quotes.map((part) => line(part.elements)),
+    ["💡 *AI解説：*On first.", "💡 *AI解説：*On second."],
+  );
 });
 
 test("a message with more groups than a container holds drops points from the end", () => {
@@ -211,7 +231,7 @@ test("a message with more groups than a container holds drops points from the en
     assert.deepEqual(lines(box.child_blocks[2 + index]), [
       `*Group ${index}*`,
       `- Point ${index}`,
-      `> *AI take:* Reading ${index}`,
+      `> 💡 *AI take:* Reading ${index}`,
       "\n",
     ]);
   }

@@ -318,7 +318,7 @@ test("a published card says whether it met the bar or was sent anyway; unread on
   assert.ok(!markup.includes("recent-by"));
 });
 
-test("a reader sent back by an action sees that submission first, highlighted and open, even when it is older", async () => {
+test("a reader sent back by an action sees that submission first and highlighted, even when it is older", async () => {
   const old: Seed = {
     url: "https://old.example.com/a",
     at: TEST_EPOCH - 90 * 24 * 60 * MINUTE,
@@ -332,7 +332,7 @@ test("a reader sent back by an action sees that submission first, highlighted an
   );
   const first = rowOf(markup, 0);
   assert.match(first, /^ recent-current" id="s-[0-9a-f]{16}">/u);
-  assert.ok(first.includes(`<details class="status-toggle" open>`));
+  assert.ok(first.includes(`<details class="status-toggle">`));
   assert.equal((markup.match(/recent-current/gu) ?? []).length, 1);
   assert.equal((markup.match(/<li class="recent-row/gu) ?? []).length, 4);
   const plain = await render(PASSPHRASE, context());
