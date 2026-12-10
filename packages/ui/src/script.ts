@@ -465,13 +465,17 @@ export const script = `(() => {
     const place = (status) => {
       const card = status.querySelector(".status-card");
       const trigger = status.querySelector(".status-toggle > summary");
-      if (!card || !trigger || getComputedStyle(card).display === "none") return;
-      card.style.removeProperty("--status-max-height");
-      const height = card.getBoundingClientRect().height;
+      if (!card || !trigger) return;
       const box = trigger.getBoundingClientRect();
       const nav = narrow.matches ? document.querySelector(".site-nav") : null;
       const bottom = nav ? Math.min(innerHeight, nav.getBoundingClientRect().top) : innerHeight;
       const top = Math.max(0, headerBottom());
+      const offscreen = box.bottom <= top || box.top >= bottom;
+      status.classList.toggle("offscreen", offscreen);
+      if (offscreen || getComputedStyle(card).display === "none") return;
+      const width = narrow.matches ? innerWidth - box.left - edge : box.right - edge;
+      card.style.setProperty("--status-max-width", Math.max(1, width) + "px");
+      const height = Math.max(card.getBoundingClientRect().height, card.scrollHeight + card.offsetHeight - card.clientHeight);
       const below = Math.max(0, bottom - box.bottom - gap - edge);
       const above = Math.max(0, box.top - top - gap - edge);
       const flip = height > below && above > below;
@@ -480,7 +484,9 @@ export const script = `(() => {
     };
     const fromEvent = (event) => {
       const status = event.target instanceof Element && event.target.closest(".status");
-      if (status) place(status);
+      if (!status || (event.relatedTarget && status.contains(event.relatedTarget))) return;
+      if (event.type !== "toggle") status.classList.remove("dismissed");
+      place(status);
     };
     const update = () => {
       for (const status of document.querySelectorAll(".status")) place(status);
@@ -492,6 +498,15 @@ export const script = `(() => {
       if (summary && matchMedia("(hover: hover)").matches && event.detail > 0 && event.pointerType !== "touch" && event.pointerType !== "pen") event.preventDefault();
     });
     document.addEventListener("focusin", fromEvent);
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const status = (event.target instanceof Element && event.target.closest(".status")) || document.querySelector(".status:hover");
+      if (!status) return;
+      status.classList.add("dismissed");
+      const disclosure = status.querySelector(".status-toggle");
+      if (disclosure) disclosure.open = false;
+      event.preventDefault();
+    });
     document.addEventListener("toggle", fromEvent, true);
     addEventListener("resize", update, { passive: true });
     addEventListener("scroll", () => {

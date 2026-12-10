@@ -46,7 +46,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .status-declined summary { background: var(--ink); color: var(--white); }
 .status-published summary { background: var(--gold-2); color: var(--deep); }
 .status-pending summary { background: var(--wash); color: var(--muted); }
-.status-card { display: none; position: absolute; z-index: 10; top: calc(100% + 0.625rem); right: 0; width: min(28.75rem, calc(100vw - 2 * var(--gutter))); max-height: var(--status-max-height, none); overflow-y: auto; padding: 1.75rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--white); text-align: left; cursor: auto; }
+.status-card { display: none; position: absolute; z-index: 10; top: calc(100% + 0.625rem); right: 0; width: min(28.75rem, calc(100vw - 2 * var(--gutter)), var(--status-max-width, 100vw)); max-height: var(--status-max-height, none); overflow-y: auto; padding: 1.75rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--white); text-align: left; cursor: auto; }
 .status:has(:focus-visible) .status-card, .status-toggle[open] + .status-card { display: block; }
 .status.above .status-card { top: auto; bottom: calc(100% + 0.625rem); }
 .status-toggle::before { content: ""; display: none; position: absolute; top: 100%; left: 0; right: 0; height: 0.75rem; }
@@ -57,6 +57,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 }
 .status.above .status-toggle::before { top: auto; bottom: 100%; }
 .status.above .status-toggle::after { top: auto; bottom: calc(100% + 0.25rem); transform: translateX(-50%) rotate(225deg); }
+.status:is(.dismissed, .offscreen) .status-card, .status:is(.dismissed, .offscreen) .status-toggle::before, .status:is(.dismissed, .offscreen) .status-toggle::after { display: none; }
 .card-title { font-size: 1.0625rem; font-weight: 800; line-height: 1.75rem; }
 .card-reason { margin-top: 0.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.5rem; }
 .card-title + .card-reason { margin-top: 0.25rem; }
