@@ -138,14 +138,24 @@ export const script = `(() => {
   const MERGE_GAP = 24;
   const MERGE_HOLD = 12;
   let room = false;
-  let dockTimer = null;
+  let dockGeneration = 0;
   let mergeX = null;
   let mergeY = null;
   const holdDock = (bar) => {
     if (!root.classList.contains("chrome-ready") || still.matches) return;
-    clearTimeout(dockTimer);
+    const generation = ++dockGeneration;
+    const links = [...bar.querySelectorAll(".filter")];
+    const canMeasure = links.every((link) => typeof link.getAnimations === "function");
+    bar.classList.toggle("instant", !canMeasure);
     bar.classList.add("moving");
-    dockTimer = setTimeout(() => bar.classList.remove("moving"), 420);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (generation !== dockGeneration) return;
+      const animations = canMeasure ? links.flatMap((link) => link.getAnimations()) : [];
+      Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+        if (generation !== dockGeneration) return;
+        bar.classList.remove("moving", "instant");
+      });
+    }));
   };
   const measure = () => {
     const bar = document.querySelector(".filters");
@@ -170,7 +180,11 @@ export const script = `(() => {
     const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - box.top);
     const nextX = Math.round(x);
     const nextY = Math.round(y);
-    if (bar.classList.contains("merged") && (nextX !== mergeX || nextY !== mergeY)) holdDock(bar);
+    if (bar.classList.contains("merged") && (nextX !== mergeX || nextY !== mergeY)) {
+      bar.style.setProperty("--dock-from-x", (mergeX ?? 0) + "px");
+      bar.style.setProperty("--dock-from-y", (mergeY ?? 0) + "px");
+      holdDock(bar);
+    }
     mergeX = nextX;
     mergeY = nextY;
     bar.style.setProperty("--merge-x", nextX + "px");

@@ -18,6 +18,10 @@ class FakeElement {
   readonly found = new Map<string, FakeElement | FakeElement[] | null>();
   readonly closer = new Map<string, FakeElement>();
   readonly styles = new Map<string, string>();
+  animations: () => readonly { finished: Promise<void> }[] = () => [];
+  getAnimations(): readonly { finished: Promise<void> }[] {
+    return this.animations();
+  }
   parentElement: FakeElement | null = null;
   box: Box = { top: 0, bottom: 0, height: 0 };
   marginTop = "0px";
@@ -579,9 +583,12 @@ function mergeable(
   const last = new FakeElement();
   last.box = at({ right: 1235, top: 76, bottom: 112 });
   Object.assign(list, { firstElementChild: first, lastElementChild: last });
+  const animated = new FakeElement();
+  animated.animations = () => [{ finished: new Promise((resolve) => setTimeout(resolve, 420)) }];
+  bar.found.set(".filter", [animated]);
   bar.found.set("ul", list);
   header.box = at({ top: 0, bottom: 68, height: 68 });
-  return { brand, navigation, list, last };
+  return { brand, navigation, list, last, animated };
 }
 
 test("stuck filters merge into the header's first row where it has room, and leave it a little past the edge", () => {
@@ -635,6 +642,31 @@ test("moving filters cannot intercept clicks until the stagger finishes, includi
   assert.ok(!bar.classes.has("merged"));
   assert.ok(bar.classes.has("moving"));
   await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.ok(!bar.classes.has("moving"));
+});
+
+test("the pointer guard follows animation completion rather than elapsed time", async () => {
+  let parts: Record<string, FakeElement> = {};
+  let animated: FakeElement | undefined;
+  const done = Promise.withResolvers<void>();
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      animated = mergeable(document, parts)["animated"];
+    },
+  });
+  assert.ok(animated !== undefined);
+  animated.animations = () => [{ finished: done.promise }];
+  page.dispatch("scroll");
+  const stream = parts["stream"] ?? assert.fail();
+  const bar = parts["bar"] ?? assert.fail();
+  stream.box = { top: 80, bottom: 2480, height: 2400 };
+  page.dispatch("scroll");
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.ok(bar.classes.has("moving"));
+  done.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
   assert.ok(!bar.classes.has("moving"));
 });
 

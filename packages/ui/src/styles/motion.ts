@@ -79,6 +79,7 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   :root.chrome-ready .filters:is(.merged, .moving) { transition-delay: 0s; }
   :root.chrome-ready .filters::before { transition: opacity 200ms ease-out; }
   :root.chrome-ready .filters .filter { transition: transform var(--dock-duration) cubic-bezier(0.2, 0, 0, 1) calc(var(--dock-order, 0) * var(--dock-step)); }
+  :root.chrome-ready .filters.instant .filter { transition: none; }
   .filters li:nth-last-child(2) { --dock-order: 1; }
   .filters li:nth-last-child(3) { --dock-order: 2; }
   .filters li:nth-last-child(n+4) { --dock-order: 3; }

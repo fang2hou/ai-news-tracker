@@ -374,7 +374,7 @@ test("merged filters move by a transform alone, above the header, and only their
   ]);
   assert.deepEqual(declarations(timeline, ".filters.moving .filter"), ["pointer-events: none;"]);
   assert.match(
-    declarations(timeline, ".filters.moving::after").join(" "),
+    declarations(timeline, ".filters.moving ul::after").join(" "),
     /position: absolute;.*pointer-events: auto;/u,
   );
   assert.deepEqual(declarations(timeline, ".filters.moving"), ["z-index: 26;"]);
