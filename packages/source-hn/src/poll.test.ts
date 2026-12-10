@@ -841,14 +841,36 @@ test("off-board stories expire at five days even when the burst age is longer", 
   );
   const latest = await board(h.state);
   assert.deepEqual(
-    latest?.left.map((row) => [row.id, row.publishedAt]),
-    [[12, cutoff + 1000]],
+    latest?.left.map((row) => row.id),
+    [12],
   );
+  assert.ok(!Object.hasOwn(latest?.left[0] ?? {}, "publishedAt"));
   assert.deepEqual(
     latest?.stories.map((row) => row.id),
     [100, 101],
   );
   assert.ok(await publishedRow(h.state, 11));
+});
+
+test("the product scan never tracks stories five days old, even with a longer scan window", async () => {
+  const h = harness({ top: 1, productReleases: { maxAgeHours: 168 } });
+  const cutoff = START - 5 * 24 * HOUR;
+  h.up.state.board = [100];
+  h.up.set(100);
+  for (const [id, publishedAt] of [
+    [10, cutoff - 1000],
+    [11, cutoff],
+    [12, cutoff + 1000],
+  ] as const) {
+    h.up.set(id, { points: 50, comments: 15, publishedAt });
+  }
+  await h.poll();
+  const scan = h.up.calls.find((url) => kindOf(url) === "scan");
+  assert.ok(scan !== undefined);
+  assert.equal(floorsOf(scan).since, cutoff / 1000);
+  assert.equal(await trackRow(h.state, 10), null);
+  assert.equal(await trackRow(h.state, 11), null);
+  assert.ok(await trackRow(h.state, 12));
 });
 
 test("a story back on the board resumes its history, and G3 counts only samples on the board", async () => {

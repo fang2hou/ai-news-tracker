@@ -299,7 +299,7 @@ async function readAll(
                 scanUrl({
                   minPoints: gate.minPoints,
                   minComments: gate.minComments,
-                  postedSince: sampledAt - gate.maxAgeHours * HOUR_MS,
+                  postedSince: sampledAt - Math.min(gate.maxAgeHours, 5 * 24) * HOUR_MS,
                 }),
               ),
         ]);
@@ -372,6 +372,7 @@ function scanFilter(seen: Seen, config: HnConfig, sampledAt: number): boolean {
   return (
     story.url !== null &&
     story.publishedAt <= sampledAt &&
+    isRecentOffBoard(story.publishedAt, sampledAt) &&
     sampledAt - story.publishedAt <= gate.maxAgeHours * HOUR_MS &&
     story.points >= gate.minPoints &&
     story.comments >= gate.minComments
@@ -512,7 +513,6 @@ function leftBoard(
         heat,
         level: heatLevel(heat, config.heatLevels),
         line: boardHeats(row.line),
-        publishedAt: row.publishedAt,
         proposedAt: row.proposedAt,
         leftAt: row.leftAt,
       };

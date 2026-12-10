@@ -310,7 +310,11 @@ interface Counted {
 
 async function seeded(
   locale: LocaleId,
-  options: { readonly board?: Board | null; readonly now?: number } = {},
+  options: {
+    readonly board?: Board | null;
+    readonly now?: number;
+    readonly publishedAt?: Readonly<Record<number, number>>;
+  } = {},
 ): Promise<Counted> {
   const clock = manualClock(options.now ?? NOW);
   const state = memorySourceState(clock)("hn");
@@ -333,6 +337,7 @@ async function seeded(
         id,
         source: "hn",
         key,
+        publishedAt: options.publishedAt?.[one.story.id] ?? null,
         ...one.entry,
         readRevision: one.entry.status === "queued" ? 0 : 1,
       }),
@@ -709,23 +714,24 @@ test("a board stored before departed stories had a left time still renders", asy
   assert.ok(!markup.includes("Left "));
 });
 
-test("expired off-board stories are omitted before entry lookups, even on a stale board", async () => {
+test("stale boards omit old entries using publication time and preserve the legacy shape", async () => {
   const cutoff = NOW - 5 * 24 * 60 * MINUTE;
   const { ctx, reads } = await seeded("ja", {
     board: {
       at: NOW - 60 * MINUTE,
       stories: [],
       left: [
-        left({ id: 301, publishedAt: cutoff, title: "Expired published story" }),
+        left({ id: 301, title: "Expired published story" }),
         left({ id: 304, proposedAt: cutoff - 1, title: "Expired legacy story" }),
-        left({ id: 305, publishedAt: cutoff + 1, title: "Recent published story" }),
+        left({ id: 305, title: "Recent published story" }),
       ],
     },
+    publishedAt: { 301: cutoff, 305: cutoff + 1 },
   });
   const markup = String((await page.render(ctx, { url: TREND_URL })).html);
   assert.doesNotMatch(markup, /Expired (published|legacy) story/u);
   assert.match(markup, /Recent published story/u);
-  assert.equal(reads.entries, 1);
+  assert.equal(reads.entries, 2);
 });
 
 test("a board that fails its schema is an error, not a page", async () => {

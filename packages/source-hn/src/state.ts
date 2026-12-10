@@ -145,7 +145,6 @@ export const boardSchema = z.strictObject({
   left: z.array(
     z.strictObject({
       ...boardStory,
-      publishedAt: epochMs.exactOptional(),
       proposedAt: epochMs,
       leftAt: epochMs.nullable().default(null),
     }),
