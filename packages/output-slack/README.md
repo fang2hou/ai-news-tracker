@@ -60,7 +60,7 @@ The renderer shows the engine's `outline(document)`, the same rule on every chan
 | Title | The headline in bold, falling back to the entry title |
 | Summary | The summary, with no label |
 | Points | One block per group: its heading (`⚠️ *Breaking*`, the label after its mark, or the block's title or `card.points` when unlabelled), then the points as a bullet list with no label on each point |
-| A reading | A point's note, as a quote right under that point, opened by `card.insight` in bold. A quote keeps the full width, so it wraps no sooner than the point |
+| A reading | A point's note, as a quote right under that point, opened by 💡 and `card.insight` in bold. A quote keeps the full width, so it wraps no sooner than the point |
 | Comments | `card.comments` in bold, then the discussion's summary. Its stances are on the entry page |
 | Buttons | 📖 `card.details` (primary) to `message.detailUrl`, 🔗 `card.source` to `document.links.source` (or `entry.url` when that cannot be shown), and 💬 `card.thread` to `document.links.discussion` |
 
