@@ -391,6 +391,28 @@ test("merged filters move by a transform alone, above the header, and only their
   assert.deepEqual(declarations(motion.replace(guarded, ""), link), []);
 });
 
+test("submission cards keep a gap and anchor their unshadowed arrows to the status control", () => {
+  assert.match(declarations(submit, ".recent-list").join(" "), /padding: 0\.625rem 0 0;/u);
+  assert.match(
+    declarations(submit, ".recent-current::before").join(" "),
+    /inset: 0\.375rem -0\.75rem;.*background: var\(--gold-1\);/u,
+  );
+  assert.match(declarations(submit, ".status-toggle").join(" "), /position: relative;/u);
+  assert.match(
+    declarations(submit, ".status-toggle::after").join(" "),
+    /left: 50%;.*rotate\(45deg\)/u,
+  );
+  assert.match(
+    declarations(submit, ".status.above .status-toggle::after").join(" "),
+    /bottom:.*rotate\(225deg\)/u,
+  );
+  assert.match(
+    declarations(submit, ".status.above .status-card").join(" "),
+    /bottom: calc\(100% \+ 0\.625rem\)/u,
+  );
+  assert.doesNotMatch(declarations(submit, ".status-card").join(" "), /box-shadow/u);
+});
+
 test("on a narrow screen a gliding title passes under the header's backdrop", () => {
   const narrow = blocks(shell, NARROW).join("");
   assert.deepEqual(declarations(narrow, ".site-header::before"), ["content: none;"]);

@@ -129,6 +129,7 @@ interface Pending {
 interface PageOptions {
   readonly href: string;
   readonly reduce?: boolean;
+  readonly hover?: boolean;
   readonly storage?: Map<string, string>;
   readonly answer?: (to: string) => Promise<unknown>;
   readonly parsed?: Parsed | ((text: string) => Parsed | undefined);
@@ -201,7 +202,9 @@ function load(options: PageOptions): Page {
       view.scrollY = y;
     },
     matchMedia: (query: string) => ({
-      matches: options.reduce === true && query === "(prefers-reduced-motion: reduce)",
+      matches:
+        (options.reduce === true && query === "(prefers-reduced-motion: reduce)") ||
+        (options.hover === true && query === "(hover: hover)"),
     }),
     MutationObserver: class {
       observe(): void {}
@@ -590,6 +593,53 @@ function mergeable(
   header.box = at({ top: 0, bottom: 68, height: 68 });
   return { brand, navigation, list, last, animated };
 }
+
+test("mouse clicks do not toggle hover cards, while keyboard and touch still work", () => {
+  const summary = new FakeElement();
+  summary.closer.set("details.status-toggle > summary", summary);
+  for (const [hover, detail, pointerType, expected] of [
+    [true, 1, "mouse", true],
+    [true, 0, "", false],
+    [true, 1, "touch", false],
+    [false, 1, "touch", false],
+    [true, 1, "pen", false],
+  ] as const) {
+    const page = load({ href: `${ORIGIN}/news/s/submissions/`, hover });
+    let prevented = false;
+    page.dispatchDocument("click", {
+      target: summary,
+      detail,
+      pointerType,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    assert.equal(prevented, expected, `${hover}:${detail}:${pointerType}`);
+  }
+});
+
+test("status cards choose the side with room and adapt when scrolling", () => {
+  let status = new FakeElement();
+  const card = new FakeElement();
+  const summary = new FakeElement();
+  card.box = at({ height: 250 });
+  summary.box = at({ top: 740, bottom: 768, height: 28 });
+  const page = load({
+    href: `${ORIGIN}/news/s/submissions/`,
+    setup: (document) => {
+      status = new FakeElement();
+      status.found.set(".status-card", card);
+      status.found.set(".status-toggle > summary", summary);
+      document.found.set(".status", [status]);
+    },
+  });
+  assert.ok(status.classes.has("above"));
+  assert.equal(card.styles.get("--status-max-height"), "722px");
+  summary.box = at({ top: 100, bottom: 128, height: 28 });
+  page.dispatch("scroll");
+  assert.ok(!status.classes.has("above"));
+  assert.equal(card.styles.get("--status-max-height"), "654px");
+});
 
 test("stuck filters merge into the header's first row where it has room, and leave it a little past the edge", () => {
   let parts: Record<string, FakeElement> = {};

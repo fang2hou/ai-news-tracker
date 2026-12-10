@@ -459,6 +459,49 @@ export const script = `(() => {
     update();
   }
 
+  function statusCards() {
+    const gap = 10;
+    const edge = 8;
+    const place = (status) => {
+      const card = status.querySelector(".status-card");
+      const trigger = status.querySelector(".status-toggle > summary");
+      if (!card || !trigger || getComputedStyle(card).display === "none") return;
+      card.style.removeProperty("--status-max-height");
+      const height = card.getBoundingClientRect().height;
+      const box = trigger.getBoundingClientRect();
+      const nav = narrow.matches ? document.querySelector(".site-nav") : null;
+      const bottom = nav ? Math.min(innerHeight, nav.getBoundingClientRect().top) : innerHeight;
+      const top = Math.max(0, headerBottom());
+      const below = Math.max(0, bottom - box.bottom - gap - edge);
+      const above = Math.max(0, box.top - top - gap - edge);
+      const flip = height > below && above > below;
+      status.classList.toggle("above", flip);
+      card.style.setProperty("--status-max-height", (flip ? above : below) + "px");
+    };
+    const fromEvent = (event) => {
+      const status = event.target instanceof Element && event.target.closest(".status");
+      if (status) place(status);
+    };
+    const update = () => {
+      for (const status of document.querySelectorAll(".status")) place(status);
+    };
+    let queued = false;
+    document.addEventListener("pointerover", fromEvent);
+    document.addEventListener("click", (event) => {
+      const summary = event.target instanceof Element && event.target.closest("details.status-toggle > summary");
+      if (summary && matchMedia("(hover: hover)").matches && event.detail > 0 && event.pointerType !== "touch" && event.pointerType !== "pen") event.preventDefault();
+    });
+    document.addEventListener("focusin", fromEvent);
+    document.addEventListener("toggle", fromEvent, true);
+    addEventListener("resize", update, { passive: true });
+    addEventListener("scroll", () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; update(); });
+    }, { passive: true });
+    update();
+  }
+
   function rows() {
     document.addEventListener("click", (event) => {
       const target = event.target;
@@ -523,6 +566,7 @@ export const script = `(() => {
     sizes();
     scrollIndicator();
     for (const list of document.querySelectorAll("[data-edges]")) edges(list);
+    statusCards();
     rows();
     copyButtons();
     sparklines(document);
