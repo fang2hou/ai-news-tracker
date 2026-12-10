@@ -91,6 +91,7 @@ export interface PageLabels {
   readonly cardTitle: Readonly<Record<"published" | "declined", string>>;
   // The one line a card shows for a submission not judged yet.
   readonly pending: string;
+  readonly reading: string;
   // The one line under a card's title.
   readonly reasons: Readonly<Record<CardReason, string>>;
   readonly importance: string;
@@ -132,7 +133,8 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     recentTitle: "最近の投稿",
     status: { pending: "審査中", published: "掲載", declined: "見送り" },
     cardTitle: { published: "掲載の理由", declined: "見送りの理由" },
-    pending: "まだ審査していません。",
+    pending: "審査を待っています。",
+    reading: "審査しています。",
     reasons: {
       fit: "AI 開発との関連が薄いと判断しました。",
       impact: "開発への影響が小さいと判断しました。",
@@ -184,7 +186,8 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     recentTitle: "最近投稿",
     status: { pending: "审核中", published: "已收录", declined: "未收录" },
     cardTitle: { published: "收录的原因", declined: "未收录的原因" },
-    pending: "尚未审核。",
+    pending: "等待审核。",
+    reading: "正在审核。",
     reasons: {
       fit: "判断与 AI 开发关系不大。",
       impact: "判断对开发的影响较小。",
@@ -236,7 +239,8 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     recentTitle: "Recent submissions",
     status: { pending: "In review", published: "Published", declined: "Declined" },
     cardTitle: { published: "Why it was published", declined: "Why it was declined" },
-    pending: "Not reviewed yet.",
+    pending: "Waiting for review.",
+    reading: "Review in progress.",
     reasons: {
       fit: "Judged to have little to do with AI development.",
       impact: "Judged to change little for development work.",

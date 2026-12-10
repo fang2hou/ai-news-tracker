@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Script, createContext } from "node:vm";
+
+import { liveReviewScript } from "./live-review.ts";
+
+type State = "queued" | "reading" | "published" | "declined";
+
+function harness(initial: State = "queued") {
+  let next: State = initial;
+  let response = { status: 200, type: "basic", redirected: false, ok: true };
+  const calls: { url: string; options: Record<string, unknown> }[] = [];
+  const timers = new Map<number, { run: () => void; delay: number }>();
+  const listeners = new Map<string, () => void>();
+  let sequence = 0;
+  let state: State = initial;
+  let title = initial;
+  let opened = true;
+  let focused = false;
+  let restoredFocus = false;
+  let visibility = "visible";
+  const status = (kind: State, installed: boolean) => {
+    const details = { open: installed && opened };
+    const card = { style: { getPropertyValue: () => "", setProperty: () => {} } };
+    return {
+      kind,
+      classList: { contains: () => false, add: () => {} },
+      querySelector: (selector: string) =>
+        selector === "details"
+          ? details
+          : selector === ".status-card"
+            ? card
+            : {
+                focus: () => {
+                  restoredFocus = true;
+                },
+              },
+      contains: () => installed && focused,
+      matches: () => kind === "published" || kind === "declined",
+      replaceWith: (replacement: { kind: State; querySelector(selector: string): unknown }) => {
+        state = replacement.kind;
+        opened = (replacement.querySelector("details") as { open: boolean }).open;
+      },
+    };
+  };
+  const row = {
+    id: "s-0123456789abcdef",
+    getAttribute: () => (state === "published" || state === "declined" ? null : state),
+    removeAttribute: () => {},
+    setAttribute: (_key: string, value: State) => {
+      state = value;
+    },
+    querySelector: (selector: string) =>
+      selector === ".status"
+        ? status(state, true)
+        : {
+            replaceWith: (replacement: { text: State }) => {
+              title = replacement.text;
+            },
+          },
+  };
+  const nextRow = () => ({
+    classList: { contains: () => true },
+    getAttribute: () => (next === "published" || next === "declined" ? null : next),
+    querySelector: (selector: string) =>
+      selector === ".status" ? status(next, false) : { text: next },
+  });
+  const doc = {
+    readyState: "complete",
+    get visibilityState() {
+      return visibility;
+    },
+    querySelectorAll: () => (state === "published" || state === "declined" ? [] : [row]),
+    getSelection: () => null,
+    activeElement: null,
+    importNode: (node: unknown) => node,
+    addEventListener: (name: string, run: () => void) => listeners.set(name, run),
+  };
+  const context = createContext({
+    document: doc,
+    location: {
+      href: "https://example.com/app/s/submissions/?url=https%3A%2F%2Fexample.org%2F#s-0123456789abcdef",
+    },
+    URL,
+    AbortController,
+    setTimeout: (run: () => void, delay: number) => {
+      const id = ++sequence;
+      timers.set(id, { run, delay });
+      return id;
+    },
+    clearTimeout: (id: number) => timers.delete(id),
+    fetch: async (url: string, options: Record<string, unknown>) => {
+      calls.push({ url, options });
+      return {
+        ...response,
+        headers: { get: () => "text/html; charset=utf-8" },
+        text: async () => "page",
+      };
+    },
+    DOMParser: class {
+      parseFromString() {
+        return { querySelector: () => ({}), getElementById: () => nextRow() };
+      }
+    },
+    addEventListener: (name: string, run: () => void) => listeners.set(name, run),
+  });
+  new Script(liveReviewScript).runInContext(context);
+  const fire = async (delay: number) => {
+    const item = [...timers].find(([, timer]) => timer.delay === delay);
+    assert.ok(item, `no timer for ${delay}ms`);
+    timers.delete(item[0]);
+    item[1].run();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+  };
+  return {
+    calls,
+    timers,
+    fire,
+    state: () => state,
+    title: () => title,
+    opened: () => opened,
+    restoredFocus: () => restoredFocus,
+    next: (value: State) => {
+      next = value;
+    },
+    response: (value: typeof response) => {
+      response = value;
+    },
+    hide: (value: boolean) => {
+      visibility = value ? "hidden" : "visible";
+      listeners.get("visibilitychange")?.();
+    },
+    focus: () => {
+      focused = true;
+    },
+  };
+}
+
+test("a visible pending row refreshes through reading to a final result without closing it", async () => {
+  const h = harness();
+  h.next("reading");
+  h.focus();
+  await h.fire(5000);
+  assert.equal(h.state(), "reading");
+  assert.equal(h.opened(), true);
+  assert.equal(h.restoredFocus(), true);
+  assert.equal(h.title(), "reading");
+  assert.equal(h.calls[0]?.options["redirect"], "manual");
+  assert.equal(h.calls[0]?.options["cache"], "no-store");
+  assert.ok(!h.calls[0]?.url.includes("#"));
+  h.next("declined");
+  await h.fire(5000);
+  assert.equal(h.state(), "declined");
+  assert.equal(h.title(), "declined");
+  assert.equal(h.timers.size, 0);
+});
+
+test("hidden tabs pause requests and resume when shown", async () => {
+  const h = harness();
+  h.hide(true);
+  assert.equal(h.timers.size, 0);
+  h.hide(false);
+  await h.fire(0);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.state(), "queued");
+});
+
+test("an expired session stops polling, and transient failures back off", async () => {
+  const h = harness();
+  h.response({ status: 503, type: "basic", redirected: false, ok: false });
+  await h.fire(5000);
+  assert.ok([...h.timers.values()].some((timer) => timer.delay === 10000));
+  h.response({ status: 0, type: "opaqueredirect", redirected: false, ok: false });
+  await h.fire(10000);
+  assert.equal(h.timers.size, 0);
+  assert.equal(h.state(), "queued");
+});

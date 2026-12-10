@@ -143,9 +143,9 @@ The source mounts its index page at `/s/submissions/`, listed in the site naviga
   - the title: the reading's headline, linked to the entry page once it is listed, else the link's host and path;
   - the submitter's name, only when the entry has one;
   - the time it was submitted, relative;
-  - the status label: 審査中 before the first reading, 掲載 once listed, 見送り otherwise.
+  - the status label: 審査中 before the first reading, 掲載 once listed, 見送り otherwise. The pending card distinguishes waiting from a reading in progress.
 
-  A submission the reader was sent back to by an action comes first even when it is older, highlighted and with its card open.
+  A submission the reader was sent back to by an action comes first even when it is older, highlighted and with its card open. While the page is visible and has a pending row, it checks for a state change every five seconds for two minutes, then every 30 seconds; hidden tabs pause, session expiry stops checks and transient errors back off. The update replaces only that row's title and card, preserving the form and an open disclosure. Without script, reload to see changes.
 - **The review card.** The status label opens it, with no script.
   - **Opening.** Hover or keyboard focus on the label opens it. A tap or click keeps it open until the label is tapped again. It stays open while the pointer is over it.
   - **Why no script is needed.** The label is the summary of an empty `<details>`, and the card sits beside it. A browser keeps a closed disclosure's own content hidden whatever the page's styles say, so the card cannot live inside it.

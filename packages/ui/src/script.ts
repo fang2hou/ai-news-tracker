@@ -1,3 +1,5 @@
+import { liveReviewScript } from "./live-review.ts";
+
 // The one script the pages load, from the head and before the first paint, so it can mark how a
 // page was reached before anything moves. Everything it adds is progressive: without it, pages
 // keep the system scroll bar, the header and the filters keep a plain backdrop, filters load
@@ -530,4 +532,4 @@ export const script = `(() => {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();
-`;
+${liveReviewScript}`;

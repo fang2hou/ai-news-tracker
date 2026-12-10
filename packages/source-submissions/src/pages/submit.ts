@@ -54,7 +54,11 @@ function cardOf(
   row: Submission,
   status: StatusCode,
 ): Html {
-  if (status === "pending") return html`<p class="card-reason">${labels.pending}</p>`;
+  if (status === "pending") {
+    return html`<p class="card-reason">
+      ${row.entry.status === "reading" ? labels.reading : labels.pending}
+    </p>`;
+  }
   const { judgment } = row;
   const dimensions = DIMENSION_LABELS[ctx.locale.id];
   const forcible =
@@ -101,7 +105,11 @@ function recentRow(
   const title = headline === undefined ? titleOf(row) : prose(headline);
   const name = row.facts?.submitter?.name ?? null;
   const at = row.entry.firstSeenAt;
-  return html`<li class="recent-row${current ? " recent-current" : ""}" id="${anchor}">
+  return html`<li
+    class="recent-row${current ? " recent-current" : ""}"
+    id="${anchor}"
+    ${status === "pending" ? html`data-review-state="${row.entry.status}"` : nothing}
+  >
     <div>
       <p class="recent-title">
         ${row.entry.listedAt === null ? title : html`<a href="${ctx.sitePath(entryPath(row.entry.id))}">${title}</a>`}
