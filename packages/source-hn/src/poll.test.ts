@@ -810,6 +810,69 @@ test("the follow limit keeps published stories first, then the hottest, and drop
   assert.equal((await publishedRow(h.state, 5))?.samples.length, 1);
 });
 
+test("off-board stories expire at five days even when the burst age is longer", async () => {
+  const h = harness({ top: 2, productReleases: false, gates: { burst: { maxAgeHours: 168 } } });
+  const cutoff = START - 5 * 24 * HOUR;
+  h.up.state.board = [100, 101];
+  h.up.set(100, { publishedAt: cutoff });
+  h.up.set(101);
+  for (const [id, publishedAt] of [
+    [10, cutoff - 1],
+    [11, cutoff],
+    [12, cutoff + 1000],
+  ] as const) {
+    h.up.set(id, { publishedAt });
+    await h.state.put(PUBLISHED, storyKey(id), {
+      id,
+      title: `Story ${id}`,
+      url: null,
+      publishedAt,
+      samples: [],
+      verdict: null,
+      line: [],
+      proposedAt: START - MINUTE,
+    });
+  }
+  await h.poll();
+  const byId = h.up.calls.find((url) => kindOf(url) === "byId") ?? "";
+  assert.deepEqual(
+    [...byId.matchAll(/story_(\d+)/gu)].map((match) => Number(match[1])),
+    [12],
+  );
+  const latest = await board(h.state);
+  assert.deepEqual(
+    latest?.left.map((row) => row.id),
+    [12],
+  );
+  assert.ok(!Object.hasOwn(latest?.left[0] ?? {}, "publishedAt"));
+  assert.deepEqual(
+    latest?.stories.map((row) => row.id),
+    [100, 101],
+  );
+  assert.ok(await publishedRow(h.state, 11));
+});
+
+test("the product scan never tracks stories five days old, even with a longer scan window", async () => {
+  const h = harness({ top: 1, productReleases: { maxAgeHours: 168 } });
+  const cutoff = START - 5 * 24 * HOUR;
+  h.up.state.board = [100];
+  h.up.set(100);
+  for (const [id, publishedAt] of [
+    [10, cutoff - 1000],
+    [11, cutoff],
+    [12, cutoff + 1000],
+  ] as const) {
+    h.up.set(id, { points: 50, comments: 15, publishedAt });
+  }
+  await h.poll();
+  const scan = h.up.calls.find((url) => kindOf(url) === "scan");
+  assert.ok(scan !== undefined);
+  assert.equal(floorsOf(scan).since, cutoff / 1000);
+  assert.equal(await trackRow(h.state, 10), null);
+  assert.equal(await trackRow(h.state, 11), null);
+  assert.ok(await trackRow(h.state, 12));
+});
+
 test("a story back on the board resumes its history, and G3 counts only samples on the board", async () => {
   // Story 1 sits at the top with enough points for G3 and no velocity, so only G3 could open,
   // after six top-ranked samples in a row.
@@ -871,7 +934,11 @@ test("polls over the recorded series propose each story at the poll its gate ope
   const series = JSON.parse(
     readFileSync(new URL("../fixtures/series.json", import.meta.url), "utf8"),
   ) as SeriesFixture;
-  const h = harness({ relevance: { maxBatch: 50 }, productReleases: false });
+  const h = harness({
+    relevance: { maxBatch: 50 },
+    productReleases: false,
+    gates: { sustained: { minPoints: 225 } },
+  });
   for (const story of series.stories) {
     h.model.labels.set(story.id, story.relevance ?? "skip");
   }

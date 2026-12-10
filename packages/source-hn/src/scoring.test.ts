@@ -81,6 +81,7 @@ function hot(scoring: Scoring, relevance: Relevance | null, points: number): rea
 }
 
 test("the recorded series scores as the predecessor scored it, poll by poll, from capped samples", () => {
+  const recorded = parseConfig({ gates: { sustained: { minPoints: 225 } } });
   const kept = new Map<number, Sample[]>();
   let compared = 0;
   for (const [index, poll] of series.polls.entries()) {
@@ -103,7 +104,7 @@ test("the recorded series scores as the predecessor scored it, poll by poll, fro
     }
     const activity = activityFactor(vps, config.activity);
     assert.ok(close(activity, poll.activity), `activity at poll ${index}`);
-    const scoring = scaleByActivity(config, activity);
+    const scoring = scaleByActivity(recorded, activity);
     for (const { id, relevance, sampled } of scored) {
       const expected = poll.stories[String(id)];
       assert.ok(expected !== undefined, `story ${id} at poll ${index}`);
@@ -144,7 +145,7 @@ test("the recorded series qualifies the burst, discussion and sustained stories 
   for (const quiet of [1004, 1005, 1006, 1007]) assert.equal(firstGate(quiet), -1);
 });
 
-test("the gate floors are 90, 90 and 225, and 72, 72 and 180 for a core story", () => {
+test("the gate floors are 90, 90 and 220, and 72, 72 and 176 for a core story", () => {
   const scoring: Scoring = config;
   assert.ok(!hot(scoring, "adjacent", 85).includes("G1"));
   assert.ok(hot(scoring, "core", 85).includes("G1"));
@@ -156,9 +157,10 @@ test("the gate floors are 90, 90 and 225, and 72, 72 and 180 for a core story", 
   assert.ok(gatesOf(scoring, "adjacent", 10, 90, 40).includes("G2"));
   assert.ok(!gatesOf(scoring, "adjacent", 210, 0, 0).includes("G3"));
   assert.ok(gatesOf(scoring, "core", 210, 0, 0).includes("G3"));
-  assert.ok(gatesOf(scoring, "core", 180, 0, 0).includes("G3"));
-  assert.ok(!gatesOf(scoring, "core", 179, 0, 0).includes("G3"));
-  assert.ok(gatesOf(scoring, "adjacent", 225, 0, 0).includes("G3"));
+  assert.ok(gatesOf(scoring, "core", 176, 0, 0).includes("G3"));
+  assert.ok(!gatesOf(scoring, "core", 175, 0, 0).includes("G3"));
+  assert.ok(!gatesOf(scoring, "adjacent", 219, 0, 0).includes("G3"));
+  assert.ok(gatesOf(scoring, "adjacent", 220, 0, 0).includes("G3"));
 });
 
 test("an unrelated or unjudged story has no gate however hot it runs, until the block is off", () => {
@@ -235,7 +237,7 @@ test("activity scales rates and volume floors, keeps a zero floor and at least o
   assert.equal(busy.reference.climbPerWindow, 10);
   assert.equal(busy.gates.burst.minPoints, 135);
   assert.equal(busy.gates.discussion.minComments, 135);
-  assert.equal(busy.gates.sustained.minPoints, 338);
+  assert.equal(busy.gates.sustained.minPoints, 330);
   const tiny = parseConfig({
     gates: { burst: { minPoints: 1 }, discussion: { minComments: 0 } },
   }) satisfies HnConfig;

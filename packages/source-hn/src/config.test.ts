@@ -7,7 +7,7 @@ import { parseConfig } from "./config.ts";
 import type { HnOptions } from "./config.ts";
 import { hn } from "./index.ts";
 
-test("hn({}) is a working source with the predecessor's defaults", () => {
+test("hn({}) is a working source with the source defaults", () => {
   const source = hn({});
   assert.equal(source.id, "hn");
   assert.equal(source.pollEveryMinutes, 5);
@@ -34,7 +34,7 @@ test("hn({}) is a working source with the predecessor's defaults", () => {
         maxAgeHours: 24,
       },
       discussion: { vcPercentile: 0.8, minComments: 90 },
-      sustained: { consecutiveSamples: 6, maxRank: 10, minPoints: 225, maxAgeHours: 24 },
+      sustained: { consecutiveSamples: 6, maxRank: 10, minPoints: 220, maxAgeHours: 24 },
     },
     reference: { vpPerHour: 60, vcPerHour: 40, climbPerWindow: 10, accPerHour: 40, points: 300 },
     relevance: {
@@ -77,7 +77,7 @@ test("a deployment overrides only what it names", () => {
   assert.equal(config.top, 20);
   assert.equal(config.gates.burst.minPoints, 80);
   assert.equal(config.gates.burst.heat, 60);
-  assert.equal(config.gates.sustained.minPoints, 225);
+  assert.equal(config.gates.sustained.minPoints, 220);
   assert.equal(config.productReleases, false);
   assert.equal(config.push.minImportance, 3);
   assert.equal(config.push.borderlineImportance, 3);

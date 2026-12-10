@@ -3,7 +3,7 @@
 The Hacker News source. It samples the front page, follows how stories move on it and after they leave it, decides which ones deserve a reading, reads the story and its discussion, and judges whether it is worth an engineer's time.
 
 ```ts
-hn({}); // every option has the predecessor's default
+hn({}); // source defaults
 hn({ top: 30, productReleases: false, push: { minImportance: 3 } }); // override only what you need
 ```
 
@@ -28,10 +28,10 @@ The options are validated when the source is built. An invalid configuration thr
 | `heatLevels` | `{ h1: 60, h2: 80, h3: 92 }` | Heat thresholds of H1, H2 and H3, in ascending order. |
 | `gates.burst` | `{ consecutiveSamples: 2, heat: 60, singleSampleHeat: 80, minPoints: 90, maxAgeHours: 24 }` | G1. |
 | `gates.discussion` | `{ vcPercentile: 0.8, minComments: 90 }` | G2. |
-| `gates.sustained` | `{ consecutiveSamples: 6, maxRank: 10, minPoints: 225, maxAgeHours: 24 }` | G3. |
+| `gates.sustained` | `{ consecutiveSamples: 6, maxRank: 10, minPoints: 220, maxAgeHours: 24 }` | G3. |
 | `reference` | `{ vpPerHour: 60, vcPerHour: 40, climbPerWindow: 10, accPerHour: 40, points: 300 }` | The rates each feature is normalized against. |
 | `relevance` | `{ coreWeight: 1.25, unrelatedWeight: 0.6, maxBatch: 10, timeoutMs: 60000, blockUnrelated: true }` | The title screen and its effect on heat and gates. |
-| `productReleases` | `{ minPoints: 40, minComments: 10, maxAgeHours: 12 }` | The first-party product-release scan and gate. The scan asks the search API for every story at these floors. Set it to `false` to turn both off. |
+| `productReleases` | `{ minPoints: 40, minComments: 10, maxAgeHours: 12 }` | The first-party product-release scan and gate. The scan asks the search API for stories at these floors, capped at five days old. Set it to `false` to turn both off. |
 | `refresh` | `{ minNewComments: 20, maxAgeHours: 24, intervalMinutes: 180 }` | When a published story is read again. |
 | `push` | `{ minImportance: 2, borderlineImportance: 3, borderlineMinHeatLevel: "H1" }` | The `decide` thresholds. |
 | `read` | `{ evidenceChars: 36000, maxComments: 16, commentRequests: 60, pageBytes: 1048576, pageTimeoutMs: 10000 }` | The evidence bounds for one reading. |
@@ -316,7 +316,7 @@ All rows live in `ctx.state`. The engine namespaces them by source. Every value 
 
 | Partition | Key | Value | Written by | Bound |
 | --- | --- | --- | --- | --- |
-| `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), the display history, `leftAt`, `belowBoard` | Poll, with `ifVersion`, when the story gains a sample, a verdict or a place on the board, or `leftAt` changes | The board (`top`), at most `followLimit` followed stories, and the scan's candidates (at most 100). A story off the board past `gates.burst.maxAgeHours` (24 h), past the follow limit, or no longer returned by the scan is dropped, and a dead or deleted story at once. |
+| `track` | Story id, zero-padded to 12 digits, so key order is id order | Title, link, publish time, samples, verdict (label, nomination, prompt hash), the display history, `leftAt`, `belowBoard` | Poll, with `ifVersion`, when the story gains a sample, a verdict or a place on the board, or `leftAt` changes | The board (`top`), at most `followLimit` followed stories, and the scan's candidates (at most 100). A story off the board past `gates.burst.maxAgeHours` (24 h), at least five days old, past the follow limit, or no longer returned by the scan is dropped, and a dead or deleted story at once. |
 | `published` | Story id, padded | As `track`, plus `proposedAt`, the entry's `facts` as the poll last handed them, and the `earned` facts (see [Raise](#raise)); both null on rows stored before them | Poll, with `ifVersion`, when the story gains a sample, `leftAt` changes, or its facts or earned facts change | Stories proposed or sampled in the last `sampleRetentionHours` |
 | `reading` | `<padded id>:<6-digit revision>` | Revision, time, comment count seen, comment ids sent, summary, point texts, discussion summary, the rubric (null on rows stored before it) | Read | One per reading. Expires an hour after the refresh age (25 h after the story was posted). |
 | `url` | SHA-256 of the canonical page address | The story that first claimed it | Poll, create-only (`ifVersion: 0`) | One per story with a link. Expires `sampleRetentionHours` after the story was posted. |
@@ -348,7 +348,7 @@ The source mounts one page, `/s/hn/trend` (`src/pages/trend.ts`), listed in the 
 - **Rows.** One per ranked story of the latest completed poll's board (`meta/board`), in rank order: rank, the title with its points (a flame) and comments (a speech bubble), the heat score and level with the heat line, and the relevance label. The icons are decorative; each number keeps the locale's word for assistive technology.
 - **Where to read.** A story opens in place (a `<details>` around the title and numbers, opened from its summary, or from anywhere on the row while the page's script runs) to show only the ways to read it that exist: the summary and analysis on this site when the timeline lists it, the original when the story links out, and its discussion. Opening another story in either table closes the one already open.
 - **Heat line.** A sparkline of the story's display history beside its heat (`sparkline` from `@tracker/ui`): inline SVG with no script, on a fixed 0 to 100 scale so rows compare, with a dot on the latest point. A faint dashed rule marks the floor of heat level H1 (`heatLevels.h1`), the same rule as on the timeline, so a story's line compares across pages; it marks a heat level, not a gate. The line and its dot keep their gold on and above the rule and turn grey below it, changing colour where the line crosses. A story that left the board takes the plain gold above the rule, never the strong one, and keeps its muted heat. Its text alternative states the trend in words with the first and latest heat: rising, steady (a change of at most 5), or falling; one point and no point have their own sentences.
-- **Left the front page.** Below the board, the published stories that have left it and are on the timeline, from the board's `left` list, most recently proposed first: when it left the board (in the rank column, as 「{time} に圏外」, 「{time} 跌出首页」 or "Left {time}", with the locale's date and time; nothing when it is not known), the title, points and comments with the same ways to read it, heat with its line, and the timeline state. The section is left out when there is none.
+- **Left the front page.** Below the board, the published stories that have left it and are on the timeline, from the board's `left` list, most recently proposed first. Stories published at least five days ago are omitted (the proposal time is used only when an entry has no publish time): when it left the board (in the rank column, as 「{time} に圏外」, 「{time} 跌出首页」 or "Left {time}", with the locale's date and time; nothing when it is not known), the title, points and comments with the same ways to read it, heat with its line, and the timeline state. The section is left out when there is none.
 - **Three statuses, kept apart.**
 
   | Column | Shows | From |
@@ -399,7 +399,7 @@ On a platform that caps subrequests per invocation, `bulk: false` costs the most
 ## Fixtures
 
 - **`fixtures/series.json`.** A recorded sample series: 22 stories over 24 polls five minutes apart, as a board would rank them. It holds a burst, a discussion that outruns its points, a story sustained near the top, an unrelated and an unjudged hot story, a sparse off-board story, and one older than a day. It also holds the predecessor's features, heat, level and gates for every sample, computed by the predecessor's own scoring code (pull request 93 head, `bce6527`, of the deleted predecessor repository) with its defaults.
-  - `scoring.test.ts` replays the series through this package's scoring, from capped samples, and requires the same numbers.
+  - `scoring.test.ts` replays the series through this package's scoring, from capped samples, and requires the same numbers with the predecessor’s 225-point sustained floor.
   - `poll.test.ts` runs it through real polls and requires the same proposals and board heats.
 - **`fixtures/api/`.** Hacker News API answers in the shapes recorded from the live API on 2026-12-01 (story, text post, job, dead and deleted story, comment, dead and deleted comment, top stories), with the text replaced.
 - **`fixtures/algolia/`.** The three search API answers exactly as the poll requests them, recorded together with the official list (`topstories.json`) on 2026-12-01 at 11:42:14 UTC, with titles and links replaced and every id, number and time kept. The front page held 30 stories, 29 of the official top 30 (board rank 29 was missing, and was in the scan's answer); the by-id answer returned all 25 stories asked for (positions 31 to 55); the scan returned 14 stories at 40 points and 10 comments in the last 12 hours, 4 of them below the board. `poll.test.ts` runs a poll on them.

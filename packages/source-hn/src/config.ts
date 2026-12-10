@@ -103,7 +103,7 @@ const configSchema = z.strictObject({
         .strictObject({
           consecutiveSamples: positiveInt.default(6),
           maxRank: positiveInt.default(10),
-          minPoints: count.default(225),
+          minPoints: count.default(220),
           maxAgeHours: positiveInt.default(24),
         })
         .prefault({}),

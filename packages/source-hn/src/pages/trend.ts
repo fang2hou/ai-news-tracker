@@ -23,7 +23,7 @@ import type { BadgeTone, Html } from "@tracker/ui";
 import type { HnConfig } from "../config.ts";
 import { SKIP_REASONS, TREND_LABELS } from "../labels.ts";
 import type { NotificationState, TimelineState, TrendColumn, TrendLabels } from "../labels.ts";
-import { BOARD_KEY, META, boardSchema } from "../state.ts";
+import { BOARD_KEY, META, boardSchema, isRecentOffBoard } from "../state.ts";
 import type { Board } from "../state.ts";
 
 const MINUTE = 60_000;
@@ -317,8 +317,13 @@ async function leftSection(
   config: HnConfig,
   board: Board,
 ): Promise<Html> {
-  const found = await inWaves(board.left, (story) => lookUp(ctx, story, true));
-  const listed = found.filter(({ entry }) => timeline(entry) === "listed");
+  const now = ctx.now();
+  const recent = board.left.filter((story) => isRecentOffBoard(story.proposedAt, now));
+  const found = await inWaves(recent, (story) => lookUp(ctx, story, true));
+  const listed = found.filter(
+    ({ story, entry }) =>
+      timeline(entry) === "listed" && isRecentOffBoard(entry?.publishedAt ?? story.proposedAt, now),
+  );
   if (listed.length === 0) return nothing;
   const table = dataTable({
     caption: labels.left.caption,

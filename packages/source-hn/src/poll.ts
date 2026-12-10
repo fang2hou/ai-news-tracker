@@ -32,6 +32,7 @@ import {
   URLS,
   getRow,
   extendLine,
+  isRecentOffBoard,
   keepSamples,
   lastHeat,
   latestReading,
@@ -178,7 +179,7 @@ function followed(
 ): { follow: number[]; drop: number[] } {
   const maxAgeMs = config.gates.burst.maxAgeHours * HOUR_MS;
   const fresh = (value: { readonly publishedAt: number }) =>
-    sampledAt - value.publishedAt <= maxAgeMs;
+    sampledAt - value.publishedAt <= maxAgeMs && isRecentOffBoard(value.publishedAt, sampledAt);
   const drop: number[] = [];
   const candidates: { id: number; published: boolean; heat: number }[] = [];
   for (const [id, row] of published) {
@@ -298,7 +299,7 @@ async function readAll(
                 scanUrl({
                   minPoints: gate.minPoints,
                   minComments: gate.minComments,
-                  postedSince: sampledAt - gate.maxAgeHours * HOUR_MS,
+                  postedSince: sampledAt - Math.min(gate.maxAgeHours, 5 * 24) * HOUR_MS,
                 }),
               ),
         ]);
@@ -371,6 +372,7 @@ function scanFilter(seen: Seen, config: HnConfig, sampledAt: number): boolean {
   return (
     story.url !== null &&
     story.publishedAt <= sampledAt &&
+    isRecentOffBoard(story.publishedAt, sampledAt) &&
     sampledAt - story.publishedAt <= gate.maxAgeHours * HOUR_MS &&
     story.points >= gate.minPoints &&
     story.comments >= gate.minComments
@@ -487,15 +489,15 @@ function boardHeats(line: readonly LinePoint[]): number[] {
 // recently proposed `top`, with what this poll wrote for them.
 function leftBoard(
   config: HnConfig,
-  scoring: Scoring,
   board: ReadonlyMap<number, number>,
   published: ReadonlyMap<number, Row<PublishedRow>>,
   written: ReadonlyMap<number, PublishedRow>,
+  sampledAt: number,
 ): Board["left"] {
   const latest = new Map([...published].map(([id, row]) => [id, row.value]));
   for (const [id, row] of written) latest.set(id, row);
   return [...latest.values()]
-    .filter((row) => !board.has(row.id))
+    .filter((row) => !board.has(row.id) && isRecentOffBoard(row.publishedAt, sampledAt))
     .toSorted((a, b) => b.proposedAt - a.proposedAt || b.id - a.id)
     .slice(0, config.top)
     .map((row) => {
@@ -509,7 +511,7 @@ function leftBoard(
         points,
         comments,
         heat,
-        level: heatLevel(heat, scoring.heatLevels),
+        level: heatLevel(heat, config.heatLevels),
         line: boardHeats(row.line),
         proposedAt: row.proposedAt,
         leftAt: row.leftAt,
@@ -815,7 +817,7 @@ export async function pollHn(outer: Ctx, config: HnConfig): Promise<PollSummary>
     const value: Board = {
       at: sampledAt,
       stories: board.toSorted((a, b) => a.rank - b.rank),
-      left: leftBoard(config, scoring, ranks, published, written),
+      left: leftBoard(config, ranks, published, written, sampledAt),
     };
     await ctx.state.put(META, BOARD_KEY, value);
   }
