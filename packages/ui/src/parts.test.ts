@@ -411,6 +411,8 @@ test("submission cards keep a gap and anchor their unshadowed arrows to the stat
     /bottom: calc\(100% \+ 0\.625rem\)/u,
   );
   assert.doesNotMatch(declarations(submit, ".status-card").join(" "), /box-shadow/u);
+  assert.match(declarations(submit, ".status-card")[0] ?? "", /var\(--status-max-width, 50vw\)/u);
+  assert.match(blocks(submit, NARROW).join(""), /var\(--status-max-width, 100vw\)/u);
 });
 
 test("on a narrow screen a gliding title passes under the header's backdrop", () => {

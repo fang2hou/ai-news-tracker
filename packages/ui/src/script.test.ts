@@ -727,6 +727,28 @@ test("Escape dismisses a hovered review card until the pointer leaves and re-ent
   assert.ok(!status.classes.has("dismissed"));
 });
 
+test("Escape dismisses the hovered card before a different focused card", () => {
+  const focused = new FakeElement();
+  const hovered = new FakeElement();
+  const summary = new FakeElement();
+  summary.closer.set(".status", focused);
+  const page = load({
+    href: `${ORIGIN}/news/s/submissions/`,
+    hover: true,
+    setup: (document) => document.found.set(".status:hover", hovered),
+  });
+  let prevented = false;
+  page.dispatchDocument("keydown", {
+    key: "Escape",
+    target: summary,
+    preventDefault: () => {
+      prevented = true;
+    },
+  });
+  assert.ok(prevented && hovered.classes.has("dismissed"));
+  assert.ok(!focused.classes.has("dismissed"));
+});
+
 test("stuck filters merge into the header's first row where it has room, and leave it a little past the edge", () => {
   let parts: Record<string, FakeElement> = {};
   const page = load({

@@ -500,7 +500,8 @@ export const script = `(() => {
     document.addEventListener("focusin", fromEvent);
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
-      const status = (event.target instanceof Element && event.target.closest(".status")) || document.querySelector(".status:hover");
+      const hovered = matchMedia("(hover: hover)").matches && document.querySelector(".status:hover");
+      const status = hovered || (event.target instanceof Element && event.target.closest(".status"));
       if (!status) return;
       status.classList.add("dismissed");
       const disclosure = status.querySelector(".status-toggle");

@@ -46,7 +46,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .status-declined summary { background: var(--ink); color: var(--white); }
 .status-published summary { background: var(--gold-2); color: var(--deep); }
 .status-pending summary { background: var(--wash); color: var(--muted); }
-.status-card { display: none; position: absolute; z-index: 10; top: calc(100% + 0.625rem); right: 0; width: min(28.75rem, calc(100vw - 2 * var(--gutter)), var(--status-max-width, 100vw)); max-height: var(--status-max-height, none); overflow-y: auto; padding: 1.75rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--white); text-align: left; cursor: auto; }
+.status-card { display: none; position: absolute; z-index: 10; top: calc(100% + 0.625rem); right: 0; width: min(28.75rem, calc(100vw - 2 * var(--gutter)), var(--status-max-width, 50vw)); max-height: var(--status-max-height, none); overflow-y: auto; padding: 1.75rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--white); text-align: left; cursor: auto; }
 .status:has(:focus-visible) .status-card, .status-toggle[open] + .status-card { display: block; }
 .status.above .status-card { top: auto; bottom: calc(100% + 0.625rem); }
 .status-toggle::before { content: ""; display: none; position: absolute; top: 100%; left: 0; right: 0; height: 0.75rem; }
@@ -106,7 +106,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
   .name-list div { grid-template-columns: minmax(0, 1fr); padding: 0.375rem 0; }
   .recent-row { grid-template-columns: minmax(0, 1fr); row-gap: 0.625rem; }
   .status { justify-self: start; }
-  .status-card { left: 0; right: auto; }
+  .status-card { left: 0; right: auto; width: min(28.75rem, calc(100vw - 2 * var(--gutter)), var(--status-max-width, 100vw)); }
   .score-row { grid-template-columns: minmax(0, 1fr); row-gap: 0.25rem; }
 }
 `;
