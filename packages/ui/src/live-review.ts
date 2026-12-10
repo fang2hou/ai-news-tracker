@@ -15,7 +15,16 @@ export const liveReviewScript = `(() => {
   const apply = (parsed) => {
     for (const row of pending()) {
       const next = parsed.getElementById(row.id);
-      if (!next || !next.classList.contains("recent-row")) continue;
+      if (!next) {
+        if (row.contains(document.activeElement)) {
+          row.removeAttribute("data-review-state");
+          row.addEventListener("focusout", (event) => {
+            if (!row.contains(event.relatedTarget)) row.remove();
+          });
+        } else row.remove();
+        continue;
+      }
+      if (!next.classList.contains("recent-row")) continue;
       const state = next.getAttribute("data-review-state");
       if (state !== null && state !== "queued" && state !== "reading") continue;
       if (state === row.getAttribute("data-review-state")) continue;

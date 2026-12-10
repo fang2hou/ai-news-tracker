@@ -18,6 +18,11 @@ function harness(initial: State = "queued") {
   let opened = true;
   let focused = false;
   let restoredFocus = false;
+  let tracked = true;
+  let removed = false;
+  let missing = false;
+  let onFocusOut: ((event: { relatedTarget: unknown }) => void) | undefined;
+  const inside = {};
   let visibility = "visible";
   const status = (kind: State, installed: boolean) => {
     const details = { open: installed && opened };
@@ -46,7 +51,16 @@ function harness(initial: State = "queued") {
   const row = {
     id: "s-0123456789abcdef",
     getAttribute: () => (state === "published" || state === "declined" ? null : state),
-    removeAttribute: () => {},
+    removeAttribute: () => {
+      tracked = false;
+    },
+    contains: (value: unknown) => focused && value === inside,
+    remove: () => {
+      removed = true;
+    },
+    addEventListener: (_name: string, run: (event: { relatedTarget: unknown }) => void) => {
+      onFocusOut = run;
+    },
     setAttribute: (_key: string, value: State) => {
       state = value;
     },
@@ -70,9 +84,12 @@ function harness(initial: State = "queued") {
     get visibilityState() {
       return visibility;
     },
-    querySelectorAll: () => (state === "published" || state === "declined" ? [] : [row]),
+    querySelectorAll: () =>
+      !tracked || removed || state === "published" || state === "declined" ? [] : [row],
     getSelection: () => null,
-    activeElement: null,
+    get activeElement() {
+      return focused ? inside : null;
+    },
     importNode: (node: unknown) => node,
     addEventListener: (name: string, run: () => void) => listeners.set(name, run),
   };
@@ -99,7 +116,7 @@ function harness(initial: State = "queued") {
     },
     DOMParser: class {
       parseFromString() {
-        return { querySelector: () => ({}), getElementById: () => nextRow() };
+        return { querySelector: () => ({}), getElementById: () => (missing ? null : nextRow()) };
       }
     },
     addEventListener: (name: string, run: () => void) => listeners.set(name, run),
@@ -120,6 +137,13 @@ function harness(initial: State = "queued") {
     title: () => title,
     opened: () => opened,
     restoredFocus: () => restoredFocus,
+    removed: () => removed,
+    missing: () => {
+      missing = true;
+    },
+    focusOut: (within: boolean) => {
+      onFocusOut?.({ relatedTarget: within ? inside : null });
+    },
     next: (value: State) => {
       next = value;
     },
@@ -153,6 +177,27 @@ test("a visible pending row refreshes through reading to a final result without 
   assert.equal(h.state(), "declined");
   assert.equal(h.title(), "declined");
   assert.equal(h.timers.size, 0);
+});
+
+test("a displaced pending row is retired rather than polled indefinitely", async () => {
+  const h = harness();
+  h.missing();
+  await h.fire(5000);
+  assert.equal(h.removed(), true);
+  assert.equal(h.timers.size, 0);
+});
+
+test("a displaced focused row remains until focus leaves it", async () => {
+  const h = harness();
+  h.focus();
+  h.missing();
+  await h.fire(5000);
+  assert.equal(h.removed(), false);
+  assert.equal(h.timers.size, 0);
+  h.focusOut(true);
+  assert.equal(h.removed(), false);
+  h.focusOut(false);
+  assert.equal(h.removed(), true);
 });
 
 test("hidden tabs pause requests and resume when shown", async () => {
