@@ -40,6 +40,7 @@ The options are validated when the source is built; an invalid configuration thr
 | --- | --- | --- | --- |
 | `markdown` (default) | Claude Code, Antigravity (their `.md` twins) | A `##`–`######` heading or a whole bold line that starts with a version, dated by a "November 30, 2026" line within its first five lines. A `##` heading without a version names a surface and ends the previous release's notes. | Stable version (`x.y` or `x.y.z`) |
 | `openai` | ChatGPT and Codex (HTML) | Each `<li id=… data-product=…>`, dated by its `<time>`, titled by its `<h3>`; notes are its `<article>` as Markdown | Date, with the anchors seen in a trailing window |
+| `rex` | Rex Terminal (HTML) | Each dated release, keyed by its platform and version anchor, with its notes converted to Markdown | Date, with the anchors seen in a trailing window |
 | `generic` | Anything else | A heading or bold line of any level that starts with a version, or failing that a `2026-11-30 Product 1.2.3` line; HTML is read as Markdown first | Position on the page |
 
 `surfaces` limits a page to the named `##` surfaces; empty follows every surface. A watched surface that disappears from the page, or a page with no releases at all (a maintenance page), fails that page with `invalid_response` and leaves its state alone.

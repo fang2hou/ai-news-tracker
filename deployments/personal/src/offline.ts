@@ -29,9 +29,10 @@ export const PAGE_URLS = {
   claudeCode: "https://code.claude.com/docs/en/changelog.md",
   chatgpt: "https://learn.chatgpt.com/docs/changelog",
   antigravity: "https://antigravity.google/docs/changelog.md",
+  rex: "https://www.superlogical.com/rex/changelog",
 } as const;
 
-const REPOS = ["can1357/oh-my-pi", "stablyai/orca", "earendil-works/pi"] as const;
+const REPOS = ["can1357/oh-my-pi", "stablyai/orca", "earendil-works/pi", "herdrdev/herdr"] as const;
 
 export function releasesUrl(repo: string): string {
   return `https://api.github.com/repos/${repo}/releases?per_page=20`;
@@ -66,6 +67,7 @@ export function fixtureFetch(): FakeFetch {
     [PAGE_URLS.claudeCode]: { body: fixture("claude-code.md") },
     [PAGE_URLS.chatgpt]: { body: fixture("chatgpt.html.txt") },
     [PAGE_URLS.antigravity]: { body: fixture("antigravity.md") },
+    [PAGE_URLS.rex]: { body: fixture("rex.html.txt") },
     [postUrl(WEBHOOKS.news)]: { json: { id: "1000" } },
     [postUrl(WEBHOOKS.maintainer)]: { json: { id: "2000" } },
   };

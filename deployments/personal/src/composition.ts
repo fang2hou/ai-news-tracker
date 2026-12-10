@@ -39,6 +39,8 @@ export const ICONS = {
   antigravity: "/assets/icons/ag-apple-touch-icon.png",
   ohMyPi: "/assets/icons/ohmypi.png",
   orca: "/assets/icons/orca-crop.png",
+  herdr: "/assets/icons/herdr.png",
+  rex: "/assets/icons/rex.png",
   pi: "/assets/icons/pi.png",
   hackerNews: "/assets/icons/ycombinator.png",
 } as const;
@@ -66,6 +68,13 @@ export const WATCH = [
   github("can1357/oh-my-pi", { icon: ICONS.ohMyPi }),
   github("stablyai/orca", { icon: ICONS.orca }),
   github("earendil-works/pi", { icon: ICONS.pi }),
+  github("herdrdev/herdr", { label: "Herdr", icon: ICONS.herdr }),
+  page("rex", {
+    label: "Rex Terminal",
+    pageUrl: "https://www.superlogical.com/rex/changelog",
+    parser: "rex",
+    icon: ICONS.rex,
+  }),
 ];
 
 /**
