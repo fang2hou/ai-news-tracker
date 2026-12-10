@@ -27,6 +27,10 @@ export const URLS = "url";
 export const META = "meta";
 export const BOARD_KEY = "board";
 
+export function isRecentOffBoard(publishedAt: number, now: number): boolean {
+  return now - publishedAt < 5 * 24 * HOUR_MS;
+}
+
 // Story ids zero-padded to a fixed width sort in numeric order.
 const ID_WIDTH = 12;
 
@@ -141,6 +145,7 @@ export const boardSchema = z.strictObject({
   left: z.array(
     z.strictObject({
       ...boardStory,
+      publishedAt: epochMs.exactOptional(),
       proposedAt: epochMs,
       leftAt: epochMs.nullable().default(null),
     }),

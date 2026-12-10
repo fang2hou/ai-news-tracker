@@ -709,6 +709,25 @@ test("a board stored before departed stories had a left time still renders", asy
   assert.ok(!markup.includes("Left "));
 });
 
+test("expired off-board stories are omitted before entry lookups, even on a stale board", async () => {
+  const cutoff = NOW - 5 * 24 * 60 * MINUTE;
+  const { ctx, reads } = await seeded("ja", {
+    board: {
+      at: NOW - 60 * MINUTE,
+      stories: [],
+      left: [
+        left({ id: 301, publishedAt: cutoff, title: "Expired published story" }),
+        left({ id: 304, proposedAt: cutoff - 1, title: "Expired legacy story" }),
+        left({ id: 305, publishedAt: cutoff + 1, title: "Recent published story" }),
+      ],
+    },
+  });
+  const markup = String((await page.render(ctx, { url: TREND_URL })).html);
+  assert.doesNotMatch(markup, /Expired (published|legacy) story/u);
+  assert.match(markup, /Recent published story/u);
+  assert.equal(reads.entries, 1);
+});
+
 test("a board that fails its schema is an error, not a page", async () => {
   const { ctx } = await seeded("en", { board: null });
   const broken: PageContext = {

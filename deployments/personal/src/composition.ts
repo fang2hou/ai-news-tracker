@@ -87,8 +87,6 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         dateWindowDays: 14,
         githubTokenSecret: SECRETS.github,
       }),
-      // The seed's `hn-top` source: polled every 300 seconds over the top 30, with every other
-      // threshold at the predecessor's default, which `hn` shares.
       hn({ pollEveryMinutes: 5, top: 30, icon: ICONS.hackerNews }),
       // The predecessor's gate (importance 3 and up) with its passphrase, and the MCP endpoint
       // behind a bearer token of its own.
