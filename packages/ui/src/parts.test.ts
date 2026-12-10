@@ -209,7 +209,7 @@ test("nothing is named at rest: a page change names the page, and a filter switc
     ":root:active-view-transition:not(.vt-filter) .filters.merged",
     ":root.vt-filter-move .filters",
   ]);
-  for (const part of [".filters", ".filters::before", ".filters ul"]) {
+  for (const part of [".filters", ".filters::before", ".filters .filter"]) {
     assert.match(
       declarations(guarded, `:root.vt-filter-move ${part}`).join(" "),
       /transition: none;/u,
@@ -369,16 +369,26 @@ test("merged filters move by a transform alone, above the header, and only their
     "z-index: 26; pointer-events: none;",
   ]);
   assert.deepEqual(declarations(timeline, ".filters.merged::before"), ["opacity: 0;"]);
-  assert.deepEqual(declarations(timeline, ".filters.merged ul"), [
+  assert.deepEqual(declarations(timeline, ".filters.merged .filter"), [
+    "transform: translate(var(--merge-x, 0), var(--merge-y, 0)); pointer-events: auto;",
+  ]);
+  assert.deepEqual(declarations(timeline, ".filters.moving .filter"), ["pointer-events: none;"]);
+  assert.match(
+    declarations(timeline, ".filters li::after").join(" "),
+    /position: absolute;.*pointer-events: none;/u,
+  );
+  assert.deepEqual(declarations(timeline, ".filters.moving li::after"), ["pointer-events: auto;"]);
+  assert.deepEqual(declarations(timeline, ".filters.merged li::after"), [
     "transform: translate(var(--merge-x, 0), var(--merge-y, 0));",
   ]);
-  assert.deepEqual(declarations(timeline, ".filters.merged a"), ["pointer-events: auto;"]);
+  assert.deepEqual(declarations(timeline, ".filters.moving"), ["z-index: 26;"]);
   const [guarded = ""] = blocks(motion, STILL);
-  assert.match(
-    declarations(guarded, ":root.chrome-ready .filters ul").join(" "),
-    /transition: transform/u,
-  );
-  assert.deepEqual(declarations(motion.replace(guarded, ""), ":root.chrome-ready .filters ul"), []);
+  const link = ":root.chrome-ready .filters .filter";
+  assert.match(declarations(guarded, link).join(" "), /transition: transform.*--dock-order/u);
+  assert.deepEqual(declarations(guarded, ".filters li:nth-last-child(2)"), ["--dock-order: 1;"]);
+  assert.deepEqual(declarations(guarded, ".filters li:nth-last-child(3)"), ["--dock-order: 2;"]);
+  assert.deepEqual(declarations(guarded, ".filters li:nth-last-child(n+4)"), ["--dock-order: 3;"]);
+  assert.deepEqual(declarations(motion.replace(guarded, ""), link), []);
 });
 
 test("on a narrow screen a gliding title passes under the header's backdrop", () => {

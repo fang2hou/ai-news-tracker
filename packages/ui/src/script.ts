@@ -138,6 +138,25 @@ export const script = `(() => {
   const MERGE_GAP = 24;
   const MERGE_HOLD = 12;
   let room = false;
+  let dockGeneration = 0;
+  let mergeX = null;
+  let mergeY = null;
+  const holdDock = (bar) => {
+    if (!root.classList.contains("chrome-ready") || still.matches) return;
+    const generation = ++dockGeneration;
+    const links = [...bar.querySelectorAll(".filter")];
+    const canMeasure = links.every((link) => typeof link.getAnimations === "function");
+    bar.classList.toggle("instant", !canMeasure);
+    bar.classList.add("moving");
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (generation !== dockGeneration) return;
+      const animations = canMeasure ? links.flatMap((link) => link.getAnimations()) : [];
+      Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+        if (generation !== dockGeneration) return;
+        bar.classList.remove("moving", "instant");
+      });
+    }));
+  };
   const measure = () => {
     const bar = document.querySelector(".filters");
     const list = bar && bar.querySelector("ul");
@@ -155,15 +174,17 @@ export const script = `(() => {
     const finish = last.getBoundingClientRect();
     if (Math.abs(finish.top - start.top) > 1) return;
     if (end - (finish.right - start.left) < brand.getBoundingClientRect().right + MERGE_GAP) return;
-    // Where the list sits now, less where its layout puts it: the move it is making, if any.
+    // Only the links move, so their list items stay at their layout positions during measurement.
     const box = bar.getBoundingClientRect();
-    const own = list.getBoundingClientRect();
-    const dx = own.left - box.left - list.offsetLeft;
-    const dy = own.top - box.top - list.offsetTop;
-    const x = end - (finish.right - dx);
-    const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - dy - box.top);
-    bar.style.setProperty("--merge-x", Math.round(x) + "px");
-    bar.style.setProperty("--merge-y", Math.round(y) + "px");
+    const x = end - finish.right;
+    const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - box.top);
+    const nextX = Math.round(x);
+    const nextY = Math.round(y);
+    if (bar.classList.contains("merged") && (nextX !== mergeX || nextY !== mergeY)) holdDock(bar);
+    mergeX = nextX;
+    mergeY = nextY;
+    bar.style.setProperty("--merge-x", nextX + "px");
+    bar.style.setProperty("--merge-y", nextY + "px");
     room = true;
   };
   const chrome = () => {
@@ -173,7 +194,10 @@ export const script = `(() => {
     const top = headerBottom();
     const rest = restingTop(bar);
     bar.classList.toggle("stuck", rest < top - 0.5);
-    bar.classList.toggle("merged", room && rest < (bar.classList.contains("merged") ? top + MERGE_HOLD : top - 0.5));
+    const wasMerged = bar.classList.contains("merged");
+    const merged = room && rest < (wasMerged ? top + MERGE_HOLD : top - 0.5);
+    if (merged !== wasMerged) holdDock(bar);
+    bar.classList.toggle("merged", merged);
   };
   const remeasure = () => {
     measure();
