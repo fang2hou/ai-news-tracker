@@ -4,6 +4,7 @@ export const liveReviewScript = `(() => {
   let timer = null;
   let request = null;
   let stopped = false;
+  let expired = false;
   let failures = 0;
   const started = Date.now();
   const schedule = (delay) => {
@@ -11,6 +12,15 @@ export const liveReviewScript = `(() => {
     if (!stopped && document.visibilityState !== "hidden" && pending().length > 0) {
       timer = setTimeout(refresh, delay);
     }
+  };
+  const expire = () => {
+    expired = true;
+    stopped = true;
+    const form = document.querySelector('.form-card[data-auth-required]');
+    const notice = form?.querySelector('[data-session-expired]');
+    if (notice) notice.hidden = false;
+    const submit = form?.querySelector('.post-form .pill-primary');
+    if (submit) submit.disabled = true;
   };
   const apply = (parsed) => {
     for (const row of pending()) {
@@ -73,7 +83,7 @@ export const liveReviewScript = `(() => {
         signal: controller.signal,
       });
       if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
-        stopped = true;
+        expire();
         return;
       }
       if (!response.ok || response.redirected || !response.headers.get("content-type")?.includes("text/html")) throw new Error("status unavailable");
@@ -82,11 +92,7 @@ export const liveReviewScript = `(() => {
       if (stopped || document.visibilityState === "hidden") return;
       const protectedForm = document.querySelector('.form-card[data-auth-required]');
       if (protectedForm && !parsed.querySelector('.form-card[data-auth-required] .post-form')) {
-        stopped = true;
-        const notice = protectedForm.querySelector('[data-session-expired]');
-        if (notice) notice.hidden = false;
-        const submit = protectedForm.querySelector('.post-form .pill-primary');
-        if (submit) submit.disabled = true;
+        expire();
         return;
       }
       apply(parsed);
@@ -108,7 +114,7 @@ export const liveReviewScript = `(() => {
       else schedule(0);
     });
     addEventListener("pagehide", () => { stopped = true; clearTimeout(timer); request?.abort(); });
-    addEventListener("pageshow", (event) => { if (event.persisted) { stopped = false; schedule(0); } });
+    addEventListener("pageshow", (event) => { if (event.persisted && !expired) { stopped = false; schedule(0); } });
     schedule(5000);
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

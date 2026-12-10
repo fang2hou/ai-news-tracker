@@ -487,7 +487,7 @@ export const script = `(() => {
     const fromEvent = (event) => {
       const status = event.target instanceof Element && event.target.closest(".status");
       if (!status || (event.relatedTarget && status.contains(event.relatedTarget))) return;
-      if (event.type !== "toggle") status.classList.remove("dismissed");
+      if (event.type !== "toggle" && event.type !== "tracker:status-update") status.classList.remove("dismissed");
       place(status);
     };
     const update = () => {
@@ -500,6 +500,7 @@ export const script = `(() => {
       if (summary && matchMedia("(hover: hover)").matches && event.detail > 0 && event.pointerType !== "touch" && event.pointerType !== "pen") event.preventDefault();
     });
     document.addEventListener("focusin", fromEvent);
+    document.addEventListener("tracker:status-update", fromEvent);
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       const hovered = matchMedia("(hover: hover)").matches && document.querySelector(".status:hover");

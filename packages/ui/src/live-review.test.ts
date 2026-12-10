@@ -11,13 +11,16 @@ function harness(initial: State = "queued", identity = false) {
   let response = { status: 200, type: "basic", redirected: false, ok: true };
   const calls: { url: string; options: Record<string, unknown> }[] = [];
   const timers = new Map<number, { run: () => void; delay: number }>();
-  const listeners = new Map<string, () => void>();
+  const listeners = new Map<string, (event?: { readonly persisted?: boolean }) => void>();
   let sequence = 0;
   let state: State = initial;
   let title = initial;
   let opened = true;
   let focused = false;
   let restoredFocus = false;
+  let dismissed = false;
+  let restoredDismissal = false;
+  const emitted: string[] = [];
   let tracked = true;
   let removed = false;
   let missing = false;
@@ -36,8 +39,16 @@ function harness(initial: State = "queued", identity = false) {
     const card = { style: { getPropertyValue: () => "", setProperty: () => {} } };
     return {
       kind,
-      dispatchEvent: () => true,
-      classList: { contains: () => false, add: () => {} },
+      dispatchEvent: (event: Event) => {
+        emitted.push(event.type);
+        return true;
+      },
+      classList: {
+        contains: (name: string) => installed && name === "dismissed" && dismissed,
+        add: (name: string) => {
+          if (name === "dismissed") restoredDismissal = true;
+        },
+      },
       querySelector: (selector: string) =>
         selector === "details"
           ? details
@@ -101,7 +112,8 @@ function harness(initial: State = "queued", identity = false) {
       return focused ? inside : null;
     },
     importNode: (node: unknown) => node,
-    addEventListener: (name: string, run: () => void) => listeners.set(name, run),
+    addEventListener: (name: string, run: (event?: { readonly persisted?: boolean }) => void) =>
+      listeners.set(name, run),
   };
   const context = createContext({
     document: doc,
@@ -138,7 +150,8 @@ function harness(initial: State = "queued", identity = false) {
         };
       }
     },
-    addEventListener: (name: string, run: () => void) => listeners.set(name, run),
+    addEventListener: (name: string, run: (event?: { readonly persisted?: boolean }) => void) =>
+      listeners.set(name, run),
   });
   new Script(liveReviewScript).runInContext(context);
   const fire = async (delay: number) => {
@@ -157,6 +170,11 @@ function harness(initial: State = "queued", identity = false) {
     title: () => title,
     opened: () => opened,
     restoredFocus: () => restoredFocus,
+    restoredDismissal: () => restoredDismissal,
+    emitted,
+    dismiss: () => {
+      dismissed = true;
+    },
     removed: () => removed,
     missing: () => {
       missing = true;
@@ -164,6 +182,8 @@ function harness(initial: State = "queued", identity = false) {
     signOut: () => {
       signedIn = false;
     },
+    pageHide: () => listeners.get("pagehide")?.(),
+    pageShow: () => listeners.get("pageshow")?.({ persisted: true }),
     focusOut: (within: boolean) => {
       onFocusOut?.({ relatedTarget: within ? inside : null });
     },
@@ -202,6 +222,17 @@ test("a visible pending row refreshes through reading to a final result without 
   assert.equal(h.timers.size, 0);
 });
 
+test("a refreshed focused card keeps its dismissal and asks for remeasurement", async () => {
+  const h = harness();
+  h.focus();
+  h.dismiss();
+  h.next("reading");
+  await h.fire(5000);
+  assert.equal(h.restoredFocus(), true);
+  assert.equal(h.restoredDismissal(), true);
+  assert.deepEqual(h.emitted, ["tracker:status-update"]);
+});
+
 test("a displaced pending row is retired rather than polled indefinitely", async () => {
   const h = harness();
   h.missing();
@@ -232,6 +263,35 @@ test("expired identity hides future polling and leaves the draft form in place",
   assert.equal(h.form().notice.hidden, false);
   assert.equal(h.form().submit.disabled, true);
   assert.equal(h.state(), "queued");
+  h.pageShow();
+  assert.equal(h.timers.size, 0);
+});
+
+test("authentication refusals show the warning and remain stopped after page restoration", async () => {
+  for (const response of [
+    { status: 401, type: "basic", redirected: false, ok: false },
+    { status: 403, type: "basic", redirected: false, ok: false },
+    { status: 0, type: "opaqueredirect", redirected: false, ok: false },
+  ]) {
+    const h = harness("queued", true);
+    h.response(response);
+    await h.fire(5000);
+    assert.equal(h.form().notice.hidden, false);
+    assert.equal(h.form().submit.disabled, true);
+    h.pageHide();
+    h.pageShow();
+    assert.equal(h.timers.size, 0);
+    assert.equal(h.calls.length, 1);
+  }
+});
+
+test("a restored page resumes polling when the session has not expired", async () => {
+  const h = harness("queued", true);
+  h.pageHide();
+  assert.equal(h.timers.size, 0);
+  h.pageShow();
+  await h.fire(0);
+  assert.equal(h.calls.length, 1);
 });
 
 test("hidden tabs pause requests and resume when shown", async () => {

@@ -652,6 +652,22 @@ test("status cards choose the side with room and adapt when scrolling", () => {
   assert.equal(card.styles.get("--status-max-height"), "654px");
 });
 
+test("a refreshed status is remeasured without reopening an Escape-dismissed card", () => {
+  const status = new FakeElement();
+  const summary = new FakeElement();
+  const card = new FakeElement();
+  status.closer.set(".status", status);
+  status.found.set(".status-card", card);
+  status.found.set(".status-toggle > summary", summary);
+  status.classes.add("dismissed");
+  summary.box = at({ top: 575, bottom: 603, height: 28, left: 332, right: 420 });
+  card.box = at({ height: 402 });
+  const page = load({ href: `${ORIGIN}/news/s/submissions/` });
+  page.dispatchDocument("tracker:status-update", { type: "tracker:status-update", target: status });
+  assert.ok(status.classes.has("above"));
+  assert.ok(status.classes.has("dismissed"));
+});
+
 test("a card preserves its scroll on internal pointer movement and hides when its trigger leaves the viewport", () => {
   let status = new FakeElement();
   const card = new FakeElement();
