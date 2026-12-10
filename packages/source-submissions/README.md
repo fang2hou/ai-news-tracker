@@ -143,9 +143,9 @@ The source mounts its index page at `/s/submissions/`, listed in the site naviga
   - the title: the reading's headline, linked to the entry page once it is listed, else the link's host and path;
   - the submitter's name, only when the entry has one;
   - the time it was submitted, relative;
-  - the status label: 審査中 before the first reading, 掲載 once listed, 見送り otherwise.
+  - the status label: 審査待ち while queued, 審査中 while being read, 掲載 once listed, 見送り otherwise. The pending card distinguishes waiting from a reading in progress.
 
-  A submission the reader was sent back to by an action comes first even when it is older and is highlighted; its card starts closed.
+  A submission the reader was sent back to by an action comes first even when it is older and is highlighted; its card starts closed. While the page is visible and has a pending row, it checks for a state change every five seconds for two minutes, then every 30 seconds; hidden tabs pause, session expiry stops checks and transient errors back off. The update replaces only that row's title and card, preserving the form and an open disclosure. Without the script, reload to see changes.
 - **The review card.**
   - **Opening.** On a mouse, the card shows while the pointer is over the label or card; clicking does not pin it open. Keyboard focus also shows it. Escape dismisses it until the pointer or focus returns. On touch, tapping the label toggles it. Without the script, the label still toggles it.
   - **Placement.** The card opens below the label when it fits, or above when there is more room there. A tall card scrolls within the visible area and hides while its label is off-screen. Its arrow points to the label and changes sides with the card; without the script it stays below.
@@ -154,7 +154,7 @@ The source mounts its index page at `/s/submissions/`, listed in the site naviga
     - Declined: 見送りの理由, a one-line reason (the weakest dimension, or a page that could not be read, or a review that could not complete), the four rubric rows (label, three-segment bar, score, reason), and the importance band with 掲載の目安は {min} 以上.
     - With an identity: also the full-width button 「やはり配信したい」, which posts to `force`.
     - Published: 掲載の理由, with the same rows and no button. It says whether the submission met the bar or was sent anyway.
-    - Not judged yet: one line.
+    - Waiting or in progress: the current review state.
 - **Motion** (from 06 モーション設計):
   - The card appears 150 ms after the pointer reaches the label and rises 6 px over 160 ms. It appears at once on keyboard focus or a tap.
   - Fields colour their border on focus over 120 ms. The buttons shrink to 98% while pressed (80 ms).

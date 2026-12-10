@@ -37,7 +37,7 @@ export async function submissionOf(entries: Reader, key: string): Promise<Submis
   };
 }
 
-/** In review until its first reading, published once listed, declined otherwise. */
+/** The API status stays pending until the first reading finishes. */
 export function statusOf(entry: Entry): StatusCode {
   if (entry.listedAt !== null) return "published";
   if (entry.outcome === null && (entry.status === "queued" || entry.status === "reading")) {

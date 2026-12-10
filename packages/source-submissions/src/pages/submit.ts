@@ -54,7 +54,11 @@ function cardOf(
   row: Submission,
   status: StatusCode,
 ): Html {
-  if (status === "pending") return html`<p class="card-reason">${labels.pending}</p>`;
+  if (status === "pending") {
+    return html`<p class="card-reason">
+      ${row.entry.status === "reading" ? labels.reading : labels.waiting}
+    </p>`;
+  }
   const { judgment } = row;
   const dimensions = DIMENSION_LABELS[ctx.locale.id];
   const forcible =
@@ -101,7 +105,20 @@ function recentRow(
   const title = headline === undefined ? titleOf(row) : prose(headline);
   const name = row.facts?.submitter?.name ?? null;
   const at = row.entry.firstSeenAt;
-  return html`<li class="recent-row${current ? " recent-current" : ""}" id="${anchor}">
+  const pendingState = status === "pending" ? row.entry.status : null;
+  const statusTone =
+    status === "pending" ? (row.entry.status === "queued" ? "waiting" : "reviewing") : status;
+  const statusLabel =
+    status === "pending"
+      ? row.entry.status === "queued"
+        ? labels.waitingStatus
+        : labels.status.pending
+      : labels.status[status];
+  return html`<li
+    class="recent-row${current ? " recent-current" : ""}"
+    id="${anchor}"
+    ${pendingState === null ? nothing : html`data-review-state="${pendingState}"`}
+  >
     <div>
       <p class="recent-title">
         ${row.entry.listedAt === null ? title : html`<a href="${ctx.sitePath(entryPath(row.entry.id))}">${title}</a>`}
@@ -117,8 +134,8 @@ function recentRow(
     </div>
     ${statusCard({
       id: `${anchor}-card`,
-      label: labels.status[status],
-      tone: status,
+      label: statusLabel,
+      tone: statusTone,
       card: cardOf(ctx, config, labels, row, status),
     })}
   </li>`;
@@ -142,7 +159,11 @@ function form(
           autocomplete: "current-password",
           error: error === "passphrase" ? labels.errors.passphrase : null,
         });
-  return html`<section class="form-card">
+  return html`<section
+    class="form-card"
+    ${config.access === "identity" ? html` data-auth-required` : nothing}
+  >
+    <p class="notice" data-session-expired role="alert" hidden>${labels.sessionExpired}</p>
     ${error === "unavailable" ? notice(labels.errors.unavailable, "warning") : nothing}
     ${postForm(
       ctx.sitePath("/s/submissions/submit"),

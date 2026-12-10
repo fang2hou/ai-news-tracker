@@ -57,7 +57,7 @@ test("a status card is an empty disclosure beside its card, open only when asked
     `<div class="status status-declined"><details class="status-toggle"><summary aria-controls="c1">見送り</summary></details><div class="status-card" id="c1"><p>card</p></div></div>`,
   );
   const open = await flat(
-    statusCard({ id: "c2", label: HOSTILE, tone: "pending", card: html``, open: true }),
+    statusCard({ id: "c2", label: HOSTILE, tone: "waiting", card: html``, open: true }),
   );
   assert.match(open, /<details class="status-toggle" open>/u);
   assert.doesNotMatch(open, /<script/u);

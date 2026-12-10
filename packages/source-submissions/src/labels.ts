@@ -88,9 +88,11 @@ export interface PageLabels {
   readonly criteria: readonly string[];
   readonly recentTitle: string;
   readonly status: Readonly<Record<StatusCode, string>>;
+  readonly waitingStatus: string;
   readonly cardTitle: Readonly<Record<"published" | "declined", string>>;
   // The one line a card shows for a submission not judged yet.
-  readonly pending: string;
+  readonly waiting: string;
+  readonly reading: string;
   // The one line under a card's title.
   readonly reasons: Readonly<Record<CardReason, string>>;
   readonly importance: string;
@@ -99,6 +101,7 @@ export interface PageLabels {
   // `{min}` is the importance a submission needs to be published.
   readonly bar: string;
   readonly force: string;
+  readonly sessionExpired: string;
   readonly errors: Readonly<Record<FormErrorCode, string>>;
   readonly mcp: {
     readonly title: string;
@@ -131,8 +134,10 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     ],
     recentTitle: "最近の投稿",
     status: { pending: "審査中", published: "掲載", declined: "見送り" },
+    waitingStatus: "審査待ち",
     cardTitle: { published: "掲載の理由", declined: "見送りの理由" },
-    pending: "まだ審査していません。",
+    waiting: "審査を待っています。",
+    reading: "審査しています。",
     reasons: {
       fit: "AI 開発との関連が薄いと判断しました。",
       impact: "開発への影響が小さいと判断しました。",
@@ -147,6 +152,8 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     importanceValue: "{importance} / 5",
     bar: "掲載の目安は {min} 以上",
     force: "やはり配信したい",
+    sessionExpired:
+      "サインイン状態を確認できません。未送信の内容を控えてから再読み込みし、もう一度サインインしてください。",
     errors: {
       url: "公開されているページの URL を入力してください",
       passphrase: "合言葉が違います",
@@ -183,8 +190,10 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     ],
     recentTitle: "最近投稿",
     status: { pending: "审核中", published: "已收录", declined: "未收录" },
+    waitingStatus: "等待审核",
     cardTitle: { published: "收录的原因", declined: "未收录的原因" },
-    pending: "尚未审核。",
+    waiting: "等待审核。",
+    reading: "正在审核。",
     reasons: {
       fit: "判断与 AI 开发关系不大。",
       impact: "判断对开发的影响较小。",
@@ -199,6 +208,7 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     importanceValue: "{importance} / 5",
     bar: "收录门槛：{min} 及以上",
     force: "还是要推送",
+    sessionExpired: "无法确认登录状态。请先复制未提交的内容，再重新加载页面并登录。",
     errors: {
       url: "请输入可公开访问的网页链接",
       passphrase: "投稿口令不正确",
@@ -235,8 +245,10 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     ],
     recentTitle: "Recent submissions",
     status: { pending: "In review", published: "Published", declined: "Declined" },
+    waitingStatus: "Waiting",
     cardTitle: { published: "Why it was published", declined: "Why it was declined" },
-    pending: "Not reviewed yet.",
+    waiting: "Waiting for review.",
+    reading: "Review in progress.",
     reasons: {
       fit: "Judged to have little to do with AI development.",
       impact: "Judged to change little for development work.",
@@ -251,6 +263,8 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     importanceValue: "{importance} / 5",
     bar: "Published from {min}",
     force: "Send it anyway",
+    sessionExpired:
+      "Your sign-in could not be confirmed. Copy your unsent content before reloading and signing in again.",
     errors: {
       url: "Enter the URL of a public page",
       passphrase: "Wrong passphrase",

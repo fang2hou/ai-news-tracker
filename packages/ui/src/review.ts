@@ -2,7 +2,7 @@ import { html, nothing } from "./html.ts";
 import type { Html } from "./html.ts";
 import { prose } from "./prose.ts";
 
-export type StatusTone = "pending" | "published" | "declined";
+export type StatusTone = "waiting" | "reviewing" | "published" | "declined";
 
 /**
  * A status word and its card. Hover or keyboard focus reveals the card; on touch the disclosure

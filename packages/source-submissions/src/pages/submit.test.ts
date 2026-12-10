@@ -38,7 +38,14 @@ interface Seed {
   readonly url: string;
   readonly at: number;
   readonly name?: string;
-  readonly state: "pending" | "declined" | "published" | "promoted" | "nothing" | "failed";
+  readonly state:
+    | "pending"
+    | "reading"
+    | "declined"
+    | "published"
+    | "promoted"
+    | "nothing"
+    | "failed";
   readonly headline?: string;
   readonly judgment?: Judgment;
 }
@@ -55,7 +62,7 @@ async function setup(seeds: readonly Seed[], recentOnly = seeds) {
       submitter: seed.name === undefined ? null : { id: seed.name, name: seed.name },
     };
     const listed = seed.state === "published" || seed.state === "promoted";
-    const read = seed.state !== "pending" && seed.state !== "failed";
+    const read = seed.state !== "pending" && seed.state !== "reading" && seed.state !== "failed";
     const entry: Entry = entryRow({
       source: "submissions",
       key: seed.url,
@@ -67,13 +74,19 @@ async function setup(seeds: readonly Seed[], recentOnly = seeds) {
       status:
         seed.state === "pending"
           ? "queued"
-          : listed
-            ? "listed"
-            : seed.state === "failed"
-              ? "failed"
-              : "discarded",
+          : seed.state === "reading"
+            ? "reading"
+            : listed
+              ? "listed"
+              : seed.state === "failed"
+                ? "failed"
+                : "discarded",
       outcome:
-        seed.state === "pending" || seed.state === "failed" ? null : listed ? "notify" : "discard",
+        seed.state === "pending" || seed.state === "reading" || seed.state === "failed"
+          ? null
+          : listed
+            ? "notify"
+            : "discard",
       tier: listed ? 1 : null,
       readingId: read ? readingId : null,
       listedAt: listed ? seed.at + MINUTE : null,
@@ -207,8 +220,9 @@ test("the page holds the design's form, criteria and recent submissions with the
   assert.ok(first.includes(`<summary aria-controls="`) && first.includes(">見送り</summary>"));
   const second = rowOf(markup, 1);
   assert.ok(second.includes("notes.example.com/long-running-agents"));
-  assert.ok(second.includes(">審査中</summary>"));
-  assert.ok(second.includes(`<p class="card-reason">まだ審査していません。</p>`));
+  assert.ok(second.includes(">審査待ち</summary>"));
+  assert.ok(second.includes(`<p class="card-reason">審査を待っています。</p>`));
+  assert.ok(second.includes(`data-review-state="queued"`));
   assert.ok(!second.includes("card-rows"));
   const third = rowOf(markup, 2);
   assert.ok(third.includes(">掲載</summary>"));
@@ -217,6 +231,17 @@ test("the page holds the design's form, criteria and recent submissions with the
     /<a href="\/e\/[0-9a-f]{64}">小さなモデルでコードレビューを自動化した記録<\/a>/u,
   );
   assert.doesNotMatch(markup, /<script|<style|style="|\son[a-z]+=/u);
+});
+
+test("a running review reports its real state in every locale", async () => {
+  const { context } = await setup([
+    { url: "https://example.com/reading", at: TEST_EPOCH, state: "reading" },
+  ]);
+  for (const locale of ["ja", "zh-CN", "en"] as const) {
+    const markup = await render(PASSPHRASE, context(locale));
+    assert.ok(markup.includes('data-review-state="reading"'));
+    assert.ok(markup.includes(PAGE_LABELS[locale].reading));
+  }
 });
 
 test("a declined card explains the weakest dimension, the rows and the bar; only an identity is offered the override", async () => {
@@ -349,12 +374,16 @@ test("an identity deployment shows the form only to someone identified, and neve
   assert.ok(nobody.includes(PAGE_LABELS.ja.criteriaTitle) && nobody.includes("recent-list"));
   const owner = await render({ access: "identity" }, context("ja", OWNER));
   assert.ok(owner.includes(`action="/s/submissions/submit"`));
+  assert.ok(owner.includes(`data-auth-required`));
+  assert.ok(owner.includes(`data-session-expired`));
   assert.ok(!owner.includes(`name="passphrase"`));
+  assert.ok(!nobody.includes(`data-auth-required`));
 });
 
 test("every locale has every word the page uses", async () => {
   const { context } = await setup([
     ...DESIGN,
+    { url: "https://a.example.com/reading", at: TEST_EPOCH - MINUTE, state: "reading" },
     { url: "https://a.example.com/forced", at: TEST_EPOCH - 2 * MINUTE, state: "promoted" },
     { url: "https://a.example.com/empty", at: TEST_EPOCH - 3 * MINUTE, state: "nothing" },
   ]);
@@ -371,7 +400,8 @@ test("every locale has every word the page uses", async () => {
       ...Object.values(labels.status),
       labels.cardTitle.declined,
       labels.cardTitle.published,
-      labels.pending,
+      labels.waiting,
+      labels.reading,
       labels.reasons.impact,
       labels.reasons.passed,
       labels.reasons.promoted,

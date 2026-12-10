@@ -29,6 +29,7 @@ class FakeElement {
   parentElement: FakeElement | null = null;
   box: Box = { top: 0, bottom: 0, height: 0 };
   marginTop = "0px";
+  display = "block";
   replacement: FakeElement | null = null;
   readonly classList = {
     add: (name: string) => void this.classes.add(name),
@@ -225,7 +226,10 @@ function load(options: PageOptions): Page {
       setItem: (key: string, value: string) => void storage.set(key, value),
       removeItem: (key: string) => void storage.delete(key),
     },
-    getComputedStyle: (element: FakeElement) => ({ marginTop: element.marginTop }),
+    getComputedStyle: (element: FakeElement) => ({
+      marginTop: element.marginTop,
+      display: element.display,
+    }),
     requestAnimationFrame: (run: () => void) => run(),
     setTimeout,
     clearTimeout,
@@ -650,6 +654,43 @@ test("status cards choose the side with room and adapt when scrolling", () => {
   page.dispatch("scroll");
   assert.ok(!status.classes.has("above"));
   assert.equal(card.styles.get("--status-max-height"), "654px");
+});
+
+test("a refreshed status is remeasured without reopening an Escape-dismissed card", () => {
+  const status = new FakeElement();
+  const summary = new FakeElement();
+  const card = new FakeElement();
+  status.closer.set(".status", status);
+  status.found.set(".status-card", card);
+  status.found.set(".status-toggle > summary", summary);
+  status.classes.add("dismissed");
+  summary.box = at({ top: 575, bottom: 603, height: 28, left: 332, right: 420 });
+  card.box = at({ height: 402 });
+  const page = load({ href: `${ORIGIN}/news/s/submissions/` });
+  page.dispatchDocument("tracker:status-update", { type: "tracker:status-update", target: status });
+  assert.ok(status.classes.has("above"));
+  assert.ok(status.classes.has("dismissed"));
+});
+
+test("a hidden refreshed card is measured before hover applies", () => {
+  const status = new FakeElement();
+  const summary = new FakeElement();
+  const card = new FakeElement();
+  status.closer.set(".status", status);
+  status.found.set(".status-card", card);
+  status.found.set(".status-toggle > summary", summary);
+  summary.box = at({ top: 575, bottom: 603, height: 28, left: 332, right: 420 });
+  card.box = at({ height: 402 });
+  card.display = "none";
+  const page = load({ href: `${ORIGIN}/news/s/submissions/` });
+  page.dispatchDocument("tracker:status-update", { type: "tracker:status-update", target: status });
+  assert.ok(status.classes.has("above"));
+  assert.ok(!status.classes.has("measuring"));
+  status.classes.add("dismissed");
+  card.styles.clear();
+  page.dispatchDocument("tracker:status-update", { type: "tracker:status-update", target: status });
+  assert.ok(status.classes.has("dismissed"));
+  assert.equal(card.styles.size, 0);
 });
 
 test("a card preserves its scroll on internal pointer movement and hides when its trigger leaves the viewport", () => {
