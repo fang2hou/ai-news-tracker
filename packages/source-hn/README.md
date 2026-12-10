@@ -3,7 +3,7 @@
 The Hacker News source. It samples the front page, follows how stories move on it and after they leave it, decides which ones deserve a reading, reads the story and its discussion, and judges whether it is worth an engineer's time.
 
 ```ts
-hn({}); // every option has the predecessor's default
+hn({}); // source defaults
 hn({ top: 30, productReleases: false, push: { minImportance: 3 } }); // override only what you need
 ```
 
@@ -31,7 +31,7 @@ The options are validated when the source is built. An invalid configuration thr
 | `gates.sustained` | `{ consecutiveSamples: 6, maxRank: 10, minPoints: 220, maxAgeHours: 24 }` | G3. |
 | `reference` | `{ vpPerHour: 60, vcPerHour: 40, climbPerWindow: 10, accPerHour: 40, points: 300 }` | The rates each feature is normalized against. |
 | `relevance` | `{ coreWeight: 1.25, unrelatedWeight: 0.6, maxBatch: 10, timeoutMs: 60000, blockUnrelated: true }` | The title screen and its effect on heat and gates. |
-| `productReleases` | `{ minPoints: 40, minComments: 10, maxAgeHours: 12 }` | The first-party product-release scan and gate. The scan asks the search API for every story at these floors. Set it to `false` to turn both off. |
+| `productReleases` | `{ minPoints: 40, minComments: 10, maxAgeHours: 12 }` | The first-party product-release scan and gate. The scan asks the search API for stories at these floors, capped at five days old. Set it to `false` to turn both off. |
 | `refresh` | `{ minNewComments: 20, maxAgeHours: 24, intervalMinutes: 180 }` | When a published story is read again. |
 | `push` | `{ minImportance: 2, borderlineImportance: 3, borderlineMinHeatLevel: "H1" }` | The `decide` thresholds. |
 | `read` | `{ evidenceChars: 36000, maxComments: 16, commentRequests: 60, pageBytes: 1048576, pageTimeoutMs: 10000 }` | The evidence bounds for one reading. |
