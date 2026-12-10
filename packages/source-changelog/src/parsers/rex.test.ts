@@ -14,7 +14,10 @@ const entry = (
 test("Rex preserves platform anchors, timestamps and nested release notes", () => {
   const html = [
     entry("mac", "2026-12-08T19:14:27.017Z"),
-    entry("windows", "2026-12-08T19:10:00.000Z"),
+    entry("windows", "2026-12-08T19:10:00.000Z").replace(
+      'class="release svelte-demo"',
+      "class='svelte-demo release'",
+    ),
   ].join("\n");
   const releases = PARSERS.rex.parse(html);
   assert.equal(PARSERS.rex.ordering, "date");
@@ -31,6 +34,20 @@ test("Rex preserves platform anchors, timestamps and nested release notes", () =
   assert.ok(notes.includes("Added a **search** filter"));
   assert.ok(notes.includes("Works in every tab"));
   assert.doesNotMatch(releases[0]?.notes ?? "", /Build 720|Rex for windows/u);
+});
+
+test("Rex refuses missing anchors and never borrows notes from a neighboring release", () => {
+  const mac = entry("mac", "2026-12-08T19:14:27.017Z");
+  const anchorless = entry("windows", "2026-12-08T19:10:00.000Z")
+    .replace(' id="windows-1.0.1-preview.2"', "")
+    .replace('class="release svelte-demo"', 'class="svelte-demo release"');
+  const server = entry("server", "2026-12-08T19:00:00.000Z");
+  assert.throws(() => PARSERS.rex.parse(mac + anchorless + server), { code: "invalid_response" });
+  assert.throws(
+    () => PARSERS.rex.parse(mac.replace("devlog-prose notes", "other") + anchorless + server),
+    { code: "invalid_response", details: { marker: "mac-1.0.1-preview.2" } },
+  );
+  assert.throws(() => PARSERS.rex.parse(mac.slice(0, -5) + server), { code: "invalid_response" });
 });
 
 test("Rex rejects incomplete releases instead of silently moving the polling cursor", () => {
