@@ -101,6 +101,7 @@ export interface PageLabels {
   // `{min}` is the importance a submission needs to be published.
   readonly bar: string;
   readonly force: string;
+  readonly sessionExpired: string;
   readonly errors: Readonly<Record<FormErrorCode, string>>;
   readonly mcp: {
     readonly title: string;
@@ -151,6 +152,8 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     importanceValue: "{importance} / 5",
     bar: "掲載の目安は {min} 以上",
     force: "やはり配信したい",
+    sessionExpired:
+      "サインインの有効期限が切れました。未送信の内容を控えてから再読み込みし、もう一度サインインしてください。",
     errors: {
       url: "公開されているページの URL を入力してください",
       passphrase: "合言葉が違います",
@@ -205,6 +208,7 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     importanceValue: "{importance} / 5",
     bar: "收录门槛：{min} 及以上",
     force: "还是要推送",
+    sessionExpired: "登录状态已失效。请先复制未提交的内容，再重新加载页面并登录。",
     errors: {
       url: "请输入可公开访问的网页链接",
       passphrase: "投稿口令不正确",
@@ -259,6 +263,8 @@ export const PAGE_LABELS: Readonly<Record<LocaleId, PageLabels>> = {
     importanceValue: "{importance} / 5",
     bar: "Published from {min}",
     force: "Send it anyway",
+    sessionExpired:
+      "Your sign-in expired. Copy your unsent content before reloading and signing in again.",
     errors: {
       url: "Enter the URL of a public page",
       passphrase: "Wrong passphrase",

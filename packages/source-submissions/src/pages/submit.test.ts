@@ -374,7 +374,10 @@ test("an identity deployment shows the form only to someone identified, and neve
   assert.ok(nobody.includes(PAGE_LABELS.ja.criteriaTitle) && nobody.includes("recent-list"));
   const owner = await render({ access: "identity" }, context("ja", OWNER));
   assert.ok(owner.includes(`action="/s/submissions/submit"`));
+  assert.ok(owner.includes(`data-auth-required`));
+  assert.ok(owner.includes(`data-session-expired`));
   assert.ok(!owner.includes(`name="passphrase"`));
+  assert.ok(!nobody.includes(`data-auth-required`));
 });
 
 test("every locale has every word the page uses", async () => {

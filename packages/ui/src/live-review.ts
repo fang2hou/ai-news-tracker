@@ -37,6 +37,7 @@ export const liveReviewScript = `(() => {
       const selection = document.getSelection();
       if (selection && !selection.isCollapsed && oldStatus.contains(selection.anchorNode)) continue;
       const open = oldStatus.querySelector("details")?.open === true;
+      const dismissed = oldStatus.classList.contains("dismissed");
       const focused = oldStatus.contains(document.activeElement);
       const replacement = document.importNode(nextStatus, true);
       const disclosure = replacement.querySelector("details");
@@ -51,6 +52,8 @@ export const liveReviewScript = `(() => {
       if (state === null) row.removeAttribute("data-review-state");
       else row.setAttribute("data-review-state", state);
       if (focused) replacement.querySelector("summary")?.focus({ preventScroll: true });
+      if (dismissed) replacement.classList.add("dismissed");
+      replacement.dispatchEvent(new Event("tracker:status-update", { bubbles: true }));
     }
   };
   async function refresh() {
@@ -77,6 +80,15 @@ export const liveReviewScript = `(() => {
       const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
       if (!parsed.querySelector(".submit-page")) throw new Error("not a submission page");
       if (stopped || document.visibilityState === "hidden") return;
+      const protectedForm = document.querySelector('.form-card[data-auth-required]');
+      if (protectedForm && !parsed.querySelector('.form-card[data-auth-required] .post-form')) {
+        stopped = true;
+        const notice = protectedForm.querySelector('[data-session-expired]');
+        if (notice) notice.hidden = false;
+        const submit = protectedForm.querySelector('.post-form .pill-primary');
+        if (submit) submit.disabled = true;
+        return;
+      }
       apply(parsed);
       failures = 0;
     } catch {

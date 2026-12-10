@@ -159,7 +159,11 @@ function form(
           autocomplete: "current-password",
           error: error === "passphrase" ? labels.errors.passphrase : null,
         });
-  return html`<section class="form-card">
+  return html`<section
+    class="form-card"
+    ${config.access === "identity" ? html` data-auth-required` : nothing}
+  >
+    <p class="notice" data-session-expired role="alert" hidden>${labels.sessionExpired}</p>
     ${error === "unavailable" ? notice(labels.errors.unavailable, "warning") : nothing}
     ${postForm(
       ctx.sitePath("/s/submissions/submit"),

@@ -6,7 +6,7 @@ import { liveReviewScript } from "./live-review.ts";
 
 type State = "queued" | "reading" | "published" | "declined";
 
-function harness(initial: State = "queued") {
+function harness(initial: State = "queued", identity = false) {
   let next: State = initial;
   let response = { status: 200, type: "basic", redirected: false, ok: true };
   const calls: { url: string; options: Record<string, unknown> }[] = [];
@@ -21,6 +21,13 @@ function harness(initial: State = "queued") {
   let tracked = true;
   let removed = false;
   let missing = false;
+  let signedIn = true;
+  const expiryNotice = { hidden: true };
+  const submitButton = { disabled: false };
+  const formCard = {
+    querySelector: (selector: string) =>
+      selector === "[data-session-expired]" ? expiryNotice : submitButton,
+  };
   let onFocusOut: ((event: { relatedTarget: unknown }) => void) | undefined;
   const inside = {};
   let visibility = "visible";
@@ -29,6 +36,7 @@ function harness(initial: State = "queued") {
     const card = { style: { getPropertyValue: () => "", setProperty: () => {} } };
     return {
       kind,
+      dispatchEvent: () => true,
       classList: { contains: () => false, add: () => {} },
       querySelector: (selector: string) =>
         selector === "details"
@@ -86,6 +94,8 @@ function harness(initial: State = "queued") {
     },
     querySelectorAll: () =>
       !tracked || removed || state === "published" || state === "declined" ? [] : [row],
+    querySelector: (selector: string) =>
+      selector === ".form-card[data-auth-required]" && identity ? formCard : null,
     getSelection: () => null,
     get activeElement() {
       return focused ? inside : null;
@@ -99,6 +109,7 @@ function harness(initial: State = "queued") {
       href: "https://example.com/app/s/submissions/?url=https%3A%2F%2Fexample.org%2F#s-0123456789abcdef",
     },
     URL,
+    Event,
     AbortController,
     setTimeout: (run: () => void, delay: number) => {
       const id = ++sequence;
@@ -116,7 +127,15 @@ function harness(initial: State = "queued") {
     },
     DOMParser: class {
       parseFromString() {
-        return { querySelector: () => ({}), getElementById: () => (missing ? null : nextRow()) };
+        return {
+          querySelector: (selector: string) =>
+            selector === ".submit-page"
+              ? {}
+              : selector === ".form-card[data-auth-required] .post-form" && signedIn
+                ? {}
+                : null,
+          getElementById: () => (missing ? null : nextRow()),
+        };
       }
     },
     addEventListener: (name: string, run: () => void) => listeners.set(name, run),
@@ -127,19 +146,23 @@ function harness(initial: State = "queued") {
     assert.ok(item, `no timer for ${delay}ms`);
     timers.delete(item[0]);
     item[1].run();
-    for (let i = 0; i < 12; i++) await Promise.resolve();
+    for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve));
   };
   return {
     calls,
     timers,
     fire,
     state: () => state,
+    form: () => ({ notice: expiryNotice, submit: submitButton }),
     title: () => title,
     opened: () => opened,
     restoredFocus: () => restoredFocus,
     removed: () => removed,
     missing: () => {
       missing = true;
+    },
+    signOut: () => {
+      signedIn = false;
     },
     focusOut: (within: boolean) => {
       onFocusOut?.({ relatedTarget: within ? inside : null });
@@ -198,6 +221,17 @@ test("a displaced focused row remains until focus leaves it", async () => {
   assert.equal(h.removed(), false);
   h.focusOut(false);
   assert.equal(h.removed(), true);
+});
+
+test("expired identity hides future polling and leaves the draft form in place", async () => {
+  const h = harness("queued", true);
+  h.signOut();
+  await h.fire(5000);
+  assert.equal(h.timers.size, 0);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.form().notice.hidden, false);
+  assert.equal(h.form().submit.disabled, true);
+  assert.equal(h.state(), "queued");
 });
 
 test("hidden tabs pause requests and resume when shown", async () => {
