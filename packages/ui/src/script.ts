@@ -464,7 +464,7 @@ export const script = `(() => {
   function statusCards() {
     const gap = 10;
     const edge = 8;
-    const place = (status) => {
+    const place = (status, measureHidden = false) => {
       const card = status.querySelector(".status-card");
       const trigger = status.querySelector(".status-toggle > summary");
       if (!card || !trigger) return;
@@ -474,7 +474,10 @@ export const script = `(() => {
       const top = Math.max(0, headerBottom());
       const offscreen = box.bottom <= top || box.top >= bottom;
       status.classList.toggle("offscreen", offscreen);
-      if (offscreen || getComputedStyle(card).display === "none") return;
+      if (offscreen) return;
+      const hidden = getComputedStyle(card).display === "none";
+      if (hidden && (!measureHidden || status.classList.contains("dismissed"))) return;
+      if (hidden) status.classList.add("measuring");
       const width = narrow.matches ? innerWidth - box.left - edge : box.right - edge;
       card.style.setProperty("--status-max-width", Math.max(1, width) + "px");
       const height = Math.max(card.getBoundingClientRect().height, card.scrollHeight + card.offsetHeight - card.clientHeight);
@@ -483,12 +486,13 @@ export const script = `(() => {
       const flip = height > below && above > below;
       status.classList.toggle("above", flip);
       card.style.setProperty("--status-max-height", (flip ? above : below) + "px");
+      if (hidden) status.classList.remove("measuring");
     };
     const fromEvent = (event) => {
       const status = event.target instanceof Element && event.target.closest(".status");
       if (!status || (event.relatedTarget && status.contains(event.relatedTarget))) return;
       if (event.type !== "toggle" && event.type !== "tracker:status-update") status.classList.remove("dismissed");
-      place(status);
+      place(status, event.type === "tracker:status-update");
     };
     const update = () => {
       for (const status of document.querySelectorAll(".status")) place(status);

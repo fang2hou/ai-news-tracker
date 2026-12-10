@@ -58,6 +58,7 @@ export const submit = `.submit-grid { display: grid; grid-template-columns: minm
 .status.above .status-toggle::before { top: auto; bottom: 100%; }
 .status.above .status-toggle::after { top: auto; bottom: calc(100% + 0.25rem); transform: translateX(-50%) rotate(225deg); }
 .status:is(.dismissed, .offscreen) .status-card, .status:is(.dismissed, .offscreen) .status-toggle::before, .status:is(.dismissed, .offscreen) .status-toggle::after { display: none; }
+.status.measuring .status-card { display: block; visibility: hidden; }
 .card-title { font-size: 1.0625rem; font-weight: 800; line-height: 1.75rem; }
 .card-reason { margin-top: 0.25rem; color: var(--muted); font-size: 0.875rem; line-height: 1.5rem; }
 .card-title + .card-reason { margin-top: 0.25rem; }
