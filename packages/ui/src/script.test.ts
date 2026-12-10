@@ -678,6 +678,33 @@ test("the filters are measured again whenever the filters, the brand or the navi
   assert.equal(bar.styles.get("--merge-x"), "-269px", "a font swapped in widened the navigation");
 });
 
+test("remeasuring a docked filter bar locks pointer hits until the move finishes", async () => {
+  let parts: Record<string, FakeElement> = {};
+  let navigation: FakeElement | undefined;
+  const resize: { watched: unknown[]; report?: () => void } = { watched: [] };
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    resize,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      navigation = mergeable(document, parts)["navigation"];
+    },
+  });
+  page.dispatch("scroll");
+  const stream = parts["stream"] ?? assert.fail();
+  const bar = parts["bar"] ?? assert.fail();
+  stream.box = { top: 80, bottom: 2480, height: 2400 };
+  page.dispatch("scroll");
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.ok(!bar.classes.has("moving"));
+  assert.ok(navigation !== undefined);
+  navigation.box = at({ left: 990 });
+  resize.report?.();
+  assert.ok(bar.classes.has("moving"));
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.ok(!bar.classes.has("moving"));
+});
+
 test("filters that wrap onto a second line never merge into the header", () => {
   let parts: Record<string, FakeElement> = {};
   const page = load({

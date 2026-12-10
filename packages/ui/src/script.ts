@@ -138,6 +138,15 @@ export const script = `(() => {
   const MERGE_GAP = 24;
   const MERGE_HOLD = 12;
   let room = false;
+  let dockTimer = null;
+  let mergeX = null;
+  let mergeY = null;
+  const holdDock = (bar) => {
+    if (!root.classList.contains("chrome-ready") || still.matches) return;
+    clearTimeout(dockTimer);
+    bar.classList.add("moving");
+    dockTimer = setTimeout(() => bar.classList.remove("moving"), 420);
+  };
   const measure = () => {
     const bar = document.querySelector(".filters");
     const list = bar && bar.querySelector("ul");
@@ -159,11 +168,15 @@ export const script = `(() => {
     const box = bar.getBoundingClientRect();
     const x = end - finish.right;
     const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - box.top);
-    bar.style.setProperty("--merge-x", Math.round(x) + "px");
-    bar.style.setProperty("--merge-y", Math.round(y) + "px");
+    const nextX = Math.round(x);
+    const nextY = Math.round(y);
+    if (bar.classList.contains("merged") && (nextX !== mergeX || nextY !== mergeY)) holdDock(bar);
+    mergeX = nextX;
+    mergeY = nextY;
+    bar.style.setProperty("--merge-x", nextX + "px");
+    bar.style.setProperty("--merge-y", nextY + "px");
     room = true;
   };
-  let dockTimer = null;
   const chrome = () => {
     root.classList.toggle("scrolled", scrollY > 8);
     const bar = document.querySelector(".filters");
@@ -173,11 +186,7 @@ export const script = `(() => {
     bar.classList.toggle("stuck", rest < top - 0.5);
     const wasMerged = bar.classList.contains("merged");
     const merged = room && rest < (wasMerged ? top + MERGE_HOLD : top - 0.5);
-    if (merged !== wasMerged && root.classList.contains("chrome-ready") && !still.matches) {
-      clearTimeout(dockTimer);
-      bar.classList.add("moving");
-      dockTimer = setTimeout(() => bar.classList.remove("moving"), 420);
-    }
+    if (merged !== wasMerged) holdDock(bar);
     bar.classList.toggle("merged", merged);
   };
   const remeasure = () => {

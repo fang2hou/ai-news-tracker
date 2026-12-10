@@ -373,6 +373,11 @@ test("merged filters move by a transform alone, above the header, and only their
     "transform: translate(var(--merge-x, 0), var(--merge-y, 0)); pointer-events: auto;",
   ]);
   assert.deepEqual(declarations(timeline, ".filters.moving .filter"), ["pointer-events: none;"]);
+  assert.match(
+    declarations(timeline, ".filters.moving::after").join(" "),
+    /position: absolute;.*pointer-events: auto;/u,
+  );
+  assert.deepEqual(declarations(timeline, ".filters.moving"), ["z-index: 26;"]);
   const [guarded = ""] = blocks(motion, STILL);
   const link = ":root.chrome-ready .filters .filter";
   assert.match(declarations(guarded, link).join(" "), /transition: transform.*--dock-order/u);
