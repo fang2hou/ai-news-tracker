@@ -155,13 +155,10 @@ export const script = `(() => {
     const finish = last.getBoundingClientRect();
     if (Math.abs(finish.top - start.top) > 1) return;
     if (end - (finish.right - start.left) < brand.getBoundingClientRect().right + MERGE_GAP) return;
-    // Where the list sits now, less where its layout puts it: the move it is making, if any.
+    // Only the links move, so their list items stay at their layout positions during measurement.
     const box = bar.getBoundingClientRect();
-    const own = list.getBoundingClientRect();
-    const dx = own.left - box.left - list.offsetLeft;
-    const dy = own.top - box.top - list.offsetTop;
-    const x = end - (finish.right - dx);
-    const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - dy - box.top);
+    const x = end - finish.right;
+    const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - box.top);
     bar.style.setProperty("--merge-x", Math.round(x) + "px");
     bar.style.setProperty("--merge-y", Math.round(y) + "px");
     room = true;

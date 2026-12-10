@@ -75,10 +75,13 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   .pill-copy:active { transform: scale(0.98); }
 
   .stream-body { transition: opacity 160ms ease-out; }
-  :root.chrome-ready .filters { transition: z-index 0s 280ms; }
+  :root.chrome-ready .filters { --dock-duration: 280ms; --dock-step: 35ms; transition: z-index 0s calc(var(--dock-duration) + 3 * var(--dock-step)); }
   :root.chrome-ready .filters.merged { transition-delay: 0s; }
   :root.chrome-ready .filters::before { transition: opacity 200ms ease-out; }
-  :root.chrome-ready .filters ul { transition: transform 280ms cubic-bezier(0.2, 0, 0, 1); }
+  :root.chrome-ready .filters .filter { transition: transform var(--dock-duration) cubic-bezier(0.2, 0, 0, 1) calc(var(--dock-order, 0) * var(--dock-step)); }
+  .filters li:nth-last-child(2) { --dock-order: 1; }
+  .filters li:nth-last-child(3) { --dock-order: 2; }
+  .filters li:nth-last-child(n+4) { --dock-order: 3; }
   :root.revealed :is(.row, .hero-kicker) .signal i, :root.revealed :is(.spark-line, .spark-end) { animation: none; }
   :root.revealed .spark-wait .spark-line { stroke-dashoffset: 0; clip-path: none; }
   :root.revealed .spark-wait .spark-end { opacity: 1; }
@@ -95,7 +98,7 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(1) .filter-label { view-transition-name: filter-label-1; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(2) .filter-label { view-transition-name: filter-label-2; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(3) .filter-label { view-transition-name: filter-label-3; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(4) .filter-label { view-transition-name: filter-label-4; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(5) .filter-label { view-transition-name: filter-label-5; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(6) .filter-label { view-transition-name: filter-label-6; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(7) .filter-label { view-transition-name: filter-label-7; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(8) .filter-label { view-transition-name: filter-label-8; }
   :root.vt-filter-move .filters { view-transition-name: filter-bar; transition: none; }
   :root.vt-filter-move .filters::before { background: var(--paper); transition: none; }
-  :root.vt-filter-move .filters ul { transition: none; }
+  :root.vt-filter-move .filters .filter { transition: none; }
   :root:active-view-transition .vt-entry-title { view-transition-name: entry-title; width: fit-content; max-width: 100%; }
   .vt-entry-title .row-link::after { display: none; }
   @media (max-width: 720px) {
