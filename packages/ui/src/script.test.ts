@@ -17,6 +17,10 @@ class FakeElement {
   readonly attributes = new Map<string, string>();
   readonly found = new Map<string, FakeElement | FakeElement[] | null>();
   readonly closer = new Map<string, FakeElement>();
+  readonly contained = new Set<unknown>();
+  contains(node: unknown): boolean {
+    return node === this || this.contained.has(node);
+  }
   readonly styles = new Map<string, string>();
   animations: () => readonly { finished: Promise<void> }[] = () => [];
   getAnimations(): readonly { finished: Promise<void> }[] {
@@ -100,6 +104,9 @@ class FakeElement {
   }
   scrollHeight = 0;
   clientHeight = 0;
+  offsetHeight = 0;
+  scrollTop = 0;
+  open = false;
 }
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -129,6 +136,8 @@ interface Pending {
 interface PageOptions {
   readonly href: string;
   readonly reduce?: boolean;
+  readonly hover?: boolean;
+  readonly width?: number;
   readonly storage?: Map<string, string>;
   readonly answer?: (to: string) => Promise<unknown>;
   readonly parsed?: Parsed | ((text: string) => Parsed | undefined);
@@ -196,12 +205,16 @@ function load(options: PageOptions): Page {
       return view.scrollY;
     },
     innerHeight: 800,
+    innerWidth: options.width ?? 1200,
     scrollTo: (_x: number, y: number) => {
       view.scrolledTo.push(y);
       view.scrollY = y;
     },
     matchMedia: (query: string) => ({
-      matches: options.reduce === true && query === "(prefers-reduced-motion: reduce)",
+      matches:
+        (options.reduce === true && query === "(prefers-reduced-motion: reduce)") ||
+        (options.hover === true && query === "(hover: hover)") ||
+        ((options.width ?? 1200) <= 720 && query === "(max-width: 720px)"),
     }),
     MutationObserver: class {
       observe(): void {}
@@ -590,6 +603,151 @@ function mergeable(
   header.box = at({ top: 0, bottom: 68, height: 68 });
   return { brand, navigation, list, last, animated };
 }
+
+test("mouse clicks do not toggle hover cards, while keyboard and touch still work", () => {
+  const summary = new FakeElement();
+  summary.closer.set("details.status-toggle > summary", summary);
+  for (const [hover, detail, pointerType, expected] of [
+    [true, 1, "mouse", true],
+    [true, 0, "", false],
+    [true, 1, "touch", false],
+    [false, 1, "touch", false],
+    [true, 1, "pen", false],
+  ] as const) {
+    const page = load({ href: `${ORIGIN}/news/s/submissions/`, hover });
+    let prevented = false;
+    page.dispatchDocument("click", {
+      target: summary,
+      detail,
+      pointerType,
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    assert.equal(prevented, expected, `${hover}:${detail}:${pointerType}`);
+  }
+});
+
+test("status cards choose the side with room and adapt when scrolling", () => {
+  let status = new FakeElement();
+  const card = new FakeElement();
+  const summary = new FakeElement();
+  card.box = at({ height: 250 });
+  summary.box = at({ top: 740, bottom: 768, height: 28, left: 332, right: 420 });
+  const page = load({
+    href: `${ORIGIN}/news/s/submissions/`,
+    setup: (document) => {
+      status = new FakeElement();
+      status.found.set(".status-card", card);
+      status.found.set(".status-toggle > summary", summary);
+      document.found.set(".status", [status]);
+    },
+  });
+  assert.ok(status.classes.has("above"));
+  assert.equal(card.styles.get("--status-max-height"), "722px");
+  assert.equal(card.styles.get("--status-max-width"), "412px");
+  summary.box = at({ top: 100, bottom: 128, height: 28, left: 332, right: 420 });
+  page.dispatch("scroll");
+  assert.ok(!status.classes.has("above"));
+  assert.equal(card.styles.get("--status-max-height"), "654px");
+});
+
+test("a card preserves its scroll on internal pointer movement and hides when its trigger leaves the viewport", () => {
+  let status = new FakeElement();
+  const card = new FakeElement();
+  const summary = new FakeElement();
+  const child = new FakeElement();
+  const prior = new FakeElement();
+  card.box = at({ height: 240 });
+  card.scrollHeight = 450;
+  card.offsetHeight = 240;
+  card.clientHeight = 238;
+  card.scrollTop = 180;
+  summary.box = at({ top: 740, bottom: 768, height: 28, left: 332, right: 420 });
+  const page = load({
+    href: `${ORIGIN}/news/s/submissions/`,
+    width: 721,
+    setup: (document) => {
+      status = new FakeElement();
+      status.found.set(".status-card", card);
+      status.found.set(".status-toggle > summary", summary);
+      status.contained.add(prior);
+      child.closer.set(".status", status);
+      document.found.set(".status", [status]);
+    },
+  });
+  page.dispatchDocument("pointerover", {
+    type: "pointerover",
+    target: child,
+    relatedTarget: prior,
+  });
+  assert.equal(card.scrollTop, 180);
+  assert.equal(card.styles.get("--status-max-width"), "412px");
+  summary.box = at({ top: -100, bottom: -72, height: 28, left: 332, right: 420 });
+  page.dispatch("scroll");
+  assert.ok(status.classes.has("offscreen"));
+  summary.box = at({ top: 100, bottom: 128, height: 28, left: 332, right: 420 });
+  page.dispatch("scroll");
+  assert.ok(!status.classes.has("offscreen"));
+});
+
+test("Escape dismisses a hovered review card until the pointer leaves and re-enters", () => {
+  const status = new FakeElement();
+  const summary = new FakeElement();
+  const disclosure = new FakeElement();
+  const child = new FakeElement();
+  const prior = new FakeElement();
+  status.found.set(".status-toggle", disclosure);
+  status.contained.add(prior);
+  summary.closer.set(".status", status);
+  child.closer.set(".status", status);
+  disclosure.open = true;
+  const page = load({ href: `${ORIGIN}/news/s/submissions/` });
+  let prevented = false;
+  page.dispatchDocument("keydown", {
+    key: "Escape",
+    target: summary,
+    preventDefault: () => {
+      prevented = true;
+    },
+  });
+  assert.ok(prevented && status.classes.has("dismissed"));
+  assert.equal(disclosure.open, false);
+  page.dispatchDocument("pointerover", {
+    type: "pointerover",
+    target: child,
+    relatedTarget: prior,
+  });
+  assert.ok(status.classes.has("dismissed"));
+  page.dispatchDocument("pointerover", {
+    type: "pointerover",
+    target: summary,
+    relatedTarget: null,
+  });
+  assert.ok(!status.classes.has("dismissed"));
+});
+
+test("Escape dismisses the hovered card before a different focused card", () => {
+  const focused = new FakeElement();
+  const hovered = new FakeElement();
+  const summary = new FakeElement();
+  summary.closer.set(".status", focused);
+  const page = load({
+    href: `${ORIGIN}/news/s/submissions/`,
+    hover: true,
+    setup: (document) => document.found.set(".status:hover", hovered),
+  });
+  let prevented = false;
+  page.dispatchDocument("keydown", {
+    key: "Escape",
+    target: summary,
+    preventDefault: () => {
+      prevented = true;
+    },
+  });
+  assert.ok(prevented && hovered.classes.has("dismissed"));
+  assert.ok(!focused.classes.has("dismissed"));
+});
 
 test("stuck filters merge into the header's first row where it has room, and leave it a little past the edge", () => {
   let parts: Record<string, FakeElement> = {};

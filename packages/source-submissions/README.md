@@ -145,10 +145,11 @@ The source mounts its index page at `/s/submissions/`, listed in the site naviga
   - the time it was submitted, relative;
   - the status label: 審査中 before the first reading, 掲載 once listed, 見送り otherwise.
 
-  A submission the reader was sent back to by an action comes first even when it is older, highlighted and with its card open.
-- **The review card.** The status label opens it, with no script.
-  - **Opening.** Hover or keyboard focus on the label opens it. A tap or click keeps it open until the label is tapped again. It stays open while the pointer is over it.
-  - **Why no script is needed.** The label is the summary of an empty `<details>`, and the card sits beside it. A browser keeps a closed disclosure's own content hidden whatever the page's styles say, so the card cannot live inside it.
+  A submission the reader was sent back to by an action comes first even when it is older and is highlighted; its card starts closed.
+- **The review card.**
+  - **Opening.** On a mouse, the card shows while the pointer is over the label or card; clicking does not pin it open. Keyboard focus also shows it. Escape dismisses it until the pointer or focus returns. On touch, tapping the label toggles it. Without the script, the label still toggles it.
+  - **Placement.** The card opens below the label when it fits, or above when there is more room there. A tall card scrolls within the visible area and hides while its label is off-screen. Its arrow points to the label and changes sides with the card; without the script it stays below.
+  - **Disclosure.** The label is the summary of an empty `<details>`, and the card sits beside it. A browser keeps a closed disclosure's own content hidden whatever the page's styles say, so the card cannot live inside it.
   - **Contents.**
     - Declined: 見送りの理由, a one-line reason (the weakest dimension, or a page that could not be read, or a review that could not complete), the four rubric rows (label, three-segment bar, score, reason), and the importance band with 掲載の目安は {min} 以上.
     - With an identity: also the full-width button 「やはり配信したい」, which posts to `force`.

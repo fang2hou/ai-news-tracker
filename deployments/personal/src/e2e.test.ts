@@ -431,10 +431,10 @@ test("submissions in the personal composition: submitted on the form, declined w
     "<dt>主题相关度</dt>",
     "离线示例：不会改变工作方式",
     "收录门槛：3 及以上",
-    `<details class="status-toggle" open>`,
   ]) {
     assert.ok(card.includes(text), text);
   }
+  assert.match(card, /<details class="status-toggle"\s*>/u);
   assert.ok(!card.includes("还是要推送"));
 
   // A second link is published and sent once.
