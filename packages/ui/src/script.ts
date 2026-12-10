@@ -163,6 +163,7 @@ export const script = `(() => {
     bar.style.setProperty("--merge-y", Math.round(y) + "px");
     room = true;
   };
+  let dockTimer = null;
   const chrome = () => {
     root.classList.toggle("scrolled", scrollY > 8);
     const bar = document.querySelector(".filters");
@@ -170,7 +171,14 @@ export const script = `(() => {
     const top = headerBottom();
     const rest = restingTop(bar);
     bar.classList.toggle("stuck", rest < top - 0.5);
-    bar.classList.toggle("merged", room && rest < (bar.classList.contains("merged") ? top + MERGE_HOLD : top - 0.5));
+    const wasMerged = bar.classList.contains("merged");
+    const merged = room && rest < (wasMerged ? top + MERGE_HOLD : top - 0.5);
+    if (merged !== wasMerged && root.classList.contains("chrome-ready") && !still.matches) {
+      clearTimeout(dockTimer);
+      bar.classList.add("moving");
+      dockTimer = setTimeout(() => bar.classList.remove("moving"), 420);
+    }
+    bar.classList.toggle("merged", merged);
   };
   const remeasure = () => {
     measure();

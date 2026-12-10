@@ -75,6 +75,7 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
 .filters.merged { z-index: 26; pointer-events: none; }
 .filters.merged::before { opacity: 0; }
 .filters.merged .filter { transform: translate(var(--merge-x, 0), var(--merge-y, 0)); pointer-events: auto; }
+.filters.moving .filter { pointer-events: none; }
 .filters ul { display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 .filter { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 1.125rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: 0.875rem; font-weight: 500; line-height: 1.3125rem; text-decoration: none; white-space: nowrap; }
 .filter:hover { color: var(--ink); }

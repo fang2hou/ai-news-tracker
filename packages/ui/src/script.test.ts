@@ -613,6 +613,48 @@ test("stuck filters merge into the header's first row where it has room, and lea
   assert.deepEqual(restAt(72), [false, false], "and not merged again until it sticks");
 });
 
+test("moving filters cannot intercept clicks until the stagger finishes, including a reversal", async () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      mergeable(document, parts);
+    },
+  });
+  const bar = parts["bar"] ?? assert.fail();
+  const stream = parts["stream"] ?? assert.fail();
+  page.dispatch("scroll");
+  stream.box = { top: 80, bottom: 2480, height: 2400 };
+  page.dispatch("scroll");
+  assert.ok(bar.classes.has("merged"));
+  assert.ok(bar.classes.has("moving"));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  stream.box = { top: 120, bottom: 2520, height: 2400 };
+  page.dispatch("scroll");
+  assert.ok(!bar.classes.has("merged"));
+  assert.ok(bar.classes.has("moving"));
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  assert.ok(!bar.classes.has("moving"));
+});
+
+test("reduced motion never blocks filter links", () => {
+  let parts: Record<string, FakeElement> = {};
+  const page = load({
+    href: `${ORIGIN}/news/`,
+    reduce: true,
+    setup: (document) => {
+      parts = timeline(document, () => `${ORIGIN}/news/`);
+      mergeable(document, parts);
+    },
+  });
+  page.dispatch("scroll");
+  const stream = parts["stream"] ?? assert.fail();
+  stream.box = { top: 80, bottom: 2480, height: 2400 };
+  page.dispatch("scroll");
+  assert.ok(!(parts["bar"] ?? assert.fail()).classes.has("moving"));
+});
+
 test("the filters are measured again whenever the filters, the brand or the navigation change size", () => {
   let parts: Record<string, FakeElement> = {};
   let watching: FakeElement[] = [];
