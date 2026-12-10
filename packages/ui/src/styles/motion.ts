@@ -78,8 +78,8 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   :root.chrome-ready .filters { --dock-duration: 280ms; --dock-step: 35ms; transition: z-index 0s calc(var(--dock-duration) + 3 * var(--dock-step)); }
   :root.chrome-ready .filters:is(.merged, .moving) { transition-delay: 0s; }
   :root.chrome-ready .filters::before { transition: opacity 200ms ease-out; }
-  :root.chrome-ready .filters .filter { transition: transform var(--dock-duration) cubic-bezier(0.2, 0, 0, 1) calc(var(--dock-order, 0) * var(--dock-step)); }
-  :root.chrome-ready .filters.instant .filter { transition: none; }
+  :root.chrome-ready .filters .filter, :root.chrome-ready .filters li::after { transition: transform var(--dock-duration) cubic-bezier(0.2, 0, 0, 1) calc(var(--dock-order, 0) * var(--dock-step)); }
+  :root.chrome-ready .filters.instant .filter, :root.chrome-ready .filters.instant li::after { transition: none; }
   .filters li:nth-last-child(2) { --dock-order: 1; }
   .filters li:nth-last-child(3) { --dock-order: 2; }
   .filters li:nth-last-child(n+4) { --dock-order: 3; }
@@ -99,7 +99,7 @@ export const motion = `@media (prefers-reduced-motion: no-preference) {
   :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(1) .filter-label { view-transition-name: filter-label-1; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(2) .filter-label { view-transition-name: filter-label-2; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(3) .filter-label { view-transition-name: filter-label-3; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(4) .filter-label { view-transition-name: filter-label-4; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(5) .filter-label { view-transition-name: filter-label-5; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(6) .filter-label { view-transition-name: filter-label-6; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(7) .filter-label { view-transition-name: filter-label-7; } :root.vt-filter:not(.vt-filter-move) .filters li:nth-child(8) .filter-label { view-transition-name: filter-label-8; }
   :root.vt-filter-move .filters { view-transition-name: filter-bar; transition: none; }
   :root.vt-filter-move .filters::before { background: var(--paper); transition: none; }
-  :root.vt-filter-move .filters .filter { transition: none; }
+  :root.vt-filter-move .filters .filter, :root.vt-filter-move .filters li::after { transition: none; }
   :root:active-view-transition .vt-entry-title { view-transition-name: entry-title; width: fit-content; max-width: 100%; }
   .vt-entry-title .row-link::after { display: none; }
   @media (max-width: 720px) {

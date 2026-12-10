@@ -180,11 +180,7 @@ export const script = `(() => {
     const y = (head.top + head.bottom) / 2 - (head.bottom + (start.top + start.bottom) / 2 - box.top);
     const nextX = Math.round(x);
     const nextY = Math.round(y);
-    if (bar.classList.contains("merged") && (nextX !== mergeX || nextY !== mergeY)) {
-      bar.style.setProperty("--dock-from-x", (mergeX ?? 0) + "px");
-      bar.style.setProperty("--dock-from-y", (mergeY ?? 0) + "px");
-      holdDock(bar);
-    }
+    if (bar.classList.contains("merged") && (nextX !== mergeX || nextY !== mergeY)) holdDock(bar);
     mergeX = nextX;
     mergeY = nextY;
     bar.style.setProperty("--merge-x", nextX + "px");

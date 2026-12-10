@@ -77,8 +77,11 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
 .filters.merged .filter { transform: translate(var(--merge-x, 0), var(--merge-y, 0)); pointer-events: auto; }
 .filters.moving { z-index: 26; }
 .filters.moving .filter { pointer-events: none; }
-.filters.moving ul::after { content: ""; position: absolute; z-index: 1; left: calc(min(0px, var(--merge-x, 0px), var(--dock-from-x, 0px)) - 1px); right: calc(-1 * max(0px, var(--merge-x, 0px), var(--dock-from-x, 0px)) - 1px); top: calc(min(0px, var(--merge-y, 0px), var(--dock-from-y, 0px)) - 1px); bottom: calc(-1 * max(0px, var(--merge-y, 0px), var(--dock-from-y, 0px)) - 1px); pointer-events: auto; }
-.filters ul { position: relative; display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.filters ul { display: flex; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.filters li { position: relative; }
+.filters li::after { content: ""; position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.filters.merged li::after { transform: translate(var(--merge-x, 0), var(--merge-y, 0)); }
+.filters.moving li::after { pointer-events: auto; }
 .filter { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 1.125rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); font-size: 0.875rem; font-weight: 500; line-height: 1.3125rem; text-decoration: none; white-space: nowrap; }
 .filter:hover { color: var(--ink); }
 .filter:focus-visible { border-radius: 999px; }
