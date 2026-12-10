@@ -96,7 +96,9 @@ test("the personal composition, from a new release to a live send, an edit, and 
   // planned on the route, paced ten minutes apart, and posted to the news webhook.
   await run.minutes(90);
   const cold = await run.platform.store.listTimeline({ limit: 50 });
-  assert.equal(cold.entries.length, 7);
+  assert.equal(cold.entries.length, 9);
+  assert.ok(cold.entries.some((entry) => entry.origin.icon === ICONS.herdr));
+  assert.ok(cold.entries.some((entry) => entry.origin.icon === ICONS.rex));
   const icons = new Set<string>(Object.values(ICONS));
   let announced = 0;
   for (const entry of cold.entries) {
@@ -513,6 +515,7 @@ test("submissions in the personal composition: submitted on the form, declined w
   );
   assert.equal((await mcp("Bearer wrong")).status, 401);
 
+  await run.minutes(10);
   assert.equal(calls(run, WEBHOOKS.news).length, await notified(run));
   assert.deepEqual(
     log.records.filter((record) => record.level === "error").map((record) => record.event),
