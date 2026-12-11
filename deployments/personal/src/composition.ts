@@ -1,4 +1,4 @@
-import type { Deployment } from "@tracker/engine";
+import type { Deployment, Route } from "@tracker/engine";
 import { models } from "@tracker/llm";
 import type { RoleTargets } from "@tracker/llm";
 import { pack } from "@tracker/locale";
@@ -13,6 +13,11 @@ import { submissions } from "@tracker/source-submissions";
 
 // The routes' shared pacing: the predecessor's `delivery.min_interval_minutes`.
 const PACE_MINUTES = 10;
+export const CHANGELOG_HOURS = 24;
+export const changelogDeadline: NonNullable<Route["deadline"]> = (entry) => {
+  if (entry.tags.includes("chatgpt") && !entry.tags.includes("desktop-app")) return 0;
+  return Math.min(entry.firstSeenAt, entry.publishedAt ?? Infinity) + CHANGELOG_HOURS * 3_600_000;
+};
 
 export const SITE_ORIGIN = "https://ai-news-tracker.fang2hou.com";
 
@@ -55,7 +60,7 @@ export const WATCH = [
   page("chatgpt", {
     label: "Codex",
     pageUrl: "https://learn.chatgpt.com/docs/changelog",
-    parser: "openai",
+    parser: "openai-desktop",
     icon: ICONS.openai,
   }),
   page("antigravity", {
@@ -113,7 +118,8 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         to: "news",
         minTier: 1,
         paceMinutes: PACE_MINUTES,
-        expiresAfterHours: 168,
+        expiresAfterHours: CHANGELOG_HOURS,
+        deadline: changelogDeadline,
       },
       // `delivery.expiry_hours.hn`, and the destination's `min_tier`.
       {

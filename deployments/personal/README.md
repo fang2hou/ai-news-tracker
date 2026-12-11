@@ -26,13 +26,13 @@ These values come from the predecessor's `tools/local/seed.ts` and the configura
 
 | Setting | Value | Predecessor |
 | --- | --- | --- |
-| Pages | Claude Code (`code.claude.com/docs/en/changelog`, fetched as `.md`); Codex (`learn.chatgpt.com/docs/changelog`, `openai` parser); Antigravity (`antigravity.google/docs/changelog`, fetched as `.md`, surfaces Antigravity App and Antigravity CLI) | `web_watchlist` |
+| Pages | Claude Code (`code.claude.com/docs/en/changelog`, fetched as `.md`); Codex (`learn.chatgpt.com/docs/changelog`, `openai-desktop` parser, only entries tagged `codex-app`); Antigravity (`antigravity.google/docs/changelog`, fetched as `.md`, surfaces Antigravity App and Antigravity CLI) | `web_watchlist` |
 | Repositories | `can1357/oh-my-pi`, `stablyai/orca`, `earendil-works/pi`, `herdrdev/herdr`: GitHub Releases, falling back to tags and the changelog file | `watchlist`, strategy `release_first` |
 | Rex Terminal | [Official changelog](https://www.superlogical.com/rex/changelog), macOS releases including previews | New watch |
 | Poll interval | 30 minutes, for pages and repositories alike | Pages every 30 minutes, repositories every 10 |
-| Freshness | 168 hours | `delivery.expiry_hours.changelog` |
+| Freshness | 168 hours for reading and revisions; 24 hours for notifications | `delivery.expiry_hours.changelog` |
 | Revision threshold | 200 characters | `changelog.min_revision_diff_chars` |
-| Route | Tier 1 and up, 10 minutes apart, expires after 168 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `expiry_hours.changelog` |
+| Route | Tier 1 and up, 10 minutes apart, expires after 24 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `expiry_hours.changelog` |
 | Hacker News | Every 5 minutes, the top 30, scoring, gate, relevance, refresh and push thresholds from the source defaults. The search API, `followLimit` and the product-release scan floors are this source's own: see `packages/source-hn/README.md`. | The `hn-top` source (`poll_interval_sec: 300`, `top_n`), `hn.*` and `push.*` defaults. `track_limit` has no equivalent: the rotation it sized is gone. |
 | Hacker News route | Tier 1 and up, 10 minutes apart, expires after 6 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `expiry_hours.hn` |
 | Submissions route | Every tier, 10 minutes apart, expires after 24 hours, **live** | `expiry_hours.submission` |
@@ -285,7 +285,7 @@ The capture is `wrangler tail --format json` output: one indented JSON object pe
 
    Each fresh release has exactly one row, with route `changelog>news`, `dry_run` 0, and state `pending` or `sent`; a `sent` row has a `provider_message_id`. Sends are 10 minutes apart, so five rows take about 50 minutes to all reach `sent`. The news channel shows one card in Simplified Chinese per `sent` row.
 
-   A fresh deployment announces the newest release of each page and repository once, on its first poll, when that release is dated and less than 168 hours old (an older one goes on the timeline only). That is the cold start, and it is intended.
+   A fresh deployment announces the newest release of each page and repository once, on its first poll, when that release is dated and less than 24 hours old (an older one goes on the timeline only). That is the cold start, and it is intended.
 
    A row in `failed`, or a `last_error_code`, goes in a report with the status page: a failing send opens a `news` incident at the deliver stage, which the maintainer channel announces as in [Rehearsing a maintainer notice](#rehearsing-a-maintainer-notice).
 

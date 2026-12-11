@@ -96,6 +96,12 @@ async function sendOne(job: Delivering, row: Delivery): Promise<boolean> {
   const readingId = entry?.readingId ?? null;
   const document =
     readingId === null ? null : ((await store.getReading(readingId))?.document ?? null);
+  if (route.deadline !== undefined && entry !== null) {
+    const expiresAt = Math.min(row.expiresAt, route.deadline(entry));
+    const sendingAt = now(rt);
+    if (sendingAt >= expiresAt)
+      return settle(job, { ...row, state: "expired", expiresAt, updatedAt: sendingAt });
+  }
   if (entry === null || document === null) {
     const settled = await settle(job, {
       ...row,

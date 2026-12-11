@@ -131,7 +131,7 @@ function propose(ctx: PollContext<Facts>, watch: PageWatch, release: Release): P
       url: watch.pageUrl,
       title: releaseTitle(watch, release),
       publishedAt: release.publishedAt,
-      tags: [watch.id],
+      tags: watch.parser === "openai-desktop" ? [watch.id, "desktop-app"] : [watch.id],
       origin: watchOrigin(watch),
       identity: {
         kind: "page",
