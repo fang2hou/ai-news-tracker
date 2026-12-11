@@ -8,7 +8,8 @@ import { pack } from "@tracker/locale";
 import { renderNotice } from "@tracker/output-discord";
 import type { FetchCall } from "@tracker/engine/testing";
 
-import { ICONS, SECRETS } from "./composition.ts";
+import { entryRow } from "@tracker/engine/testing";
+import { CHANGELOG_HOURS, changelogSkipReason, ICONS, SECRETS } from "./composition.ts";
 
 import {
   OFFLINE_EPOCH,
@@ -24,6 +25,23 @@ import type { OfflineRun } from "./offline.ts";
 
 // The personal composition end to end on the memory platform: the same sources, routes,
 // outputs and locale as the Worker, with saved pages, a scripted model and made-up secrets.
+
+test("changelog alerts exclude unverified legacy OpenAI entries and stop at the age boundary", () => {
+  const at = OFFLINE_EPOCH;
+  const limit = CHANGELOG_HOURS * 3_600_000;
+  const entry = entryRow({
+    source: "changelog",
+    publishedAt: at - limit + 1,
+    tags: ["chatgpt", "desktop-app"],
+  });
+  assert.equal(changelogSkipReason(entry, at), null);
+  assert.equal(changelogSkipReason({ ...entry, publishedAt: at - limit }, at), "release.stale");
+  assert.equal(changelogSkipReason({ ...entry, tags: ["chatgpt"] }, at), "release.not_desktop");
+  assert.equal(
+    changelogSkipReason({ ...entry, publishedAt: null, firstSeenAt: at - limit }, at),
+    "release.stale",
+  );
+});
 
 const NEW_KEY = "page/claude-code/2.1.334";
 const NEW_TITLE = "Claude Code 2.1.334";

@@ -93,6 +93,11 @@ async function sendOne(job: Delivering, row: Delivery): Promise<boolean> {
   }
 
   const entry = await store.getEntry(row.entryId);
+  if (entry !== null) {
+    const reason = route.skipReason?.(entry, at) ?? null;
+    if (reason !== null)
+      return settle(job, { ...row, state: "skipped", skippedReason: reason, updatedAt: at });
+  }
   const readingId = entry?.readingId ?? null;
   const document =
     readingId === null ? null : ((await store.getReading(readingId))?.document ?? null);

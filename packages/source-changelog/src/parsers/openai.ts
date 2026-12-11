@@ -32,31 +32,41 @@ function plainText(html: string): string {
  * by their anchor id, since many carry no version. An entry whose parts are missing fails the
  * page rather than being skipped, so a layout change is noticed.
  */
-export const openAiParser: Parser = {
-  ordering: "date",
-  parse(html) {
-    const releases: Release[] = [];
-    for (const match of html.matchAll(ENTRY)) {
-      const marker = match[1] ?? "";
-      const body = entryBody(html, match.index + match[0].length);
-      const date = body?.match(TIME)?.[1];
-      const title = body?.match(TITLE)?.[1];
-      const publishedAt = Date.parse(`${date}T00:00:00Z`);
-      if (body === null || title === undefined || !Number.isFinite(publishedAt)) {
-        throw new AppError("invalid_response", "A ChatGPT changelog entry has no date or title", {
-          details: { marker },
-        });
-      }
-      const label = plainText(title);
-      releases.push({
-        marker,
-        label,
-        surface: null,
-        version: /\s(\d+\.\d+(?:\.\d+)?)$/u.exec(label)?.[1] ?? null,
-        publishedAt,
-        notes: htmlToMarkdown(ARTICLE.exec(body)?.[1] ?? body),
+function parseEntries(html: string, desktopOnly: boolean): readonly Release[] {
+  const releases: Release[] = [];
+  for (const match of html.matchAll(ENTRY)) {
+    if (desktopOnly) {
+      const topics = /\sdata-codex-topics="([^"]*)"/u.exec(match[0])?.[1]?.split(",");
+      if (!topics?.includes("codex-app")) continue;
+    }
+    const marker = match[1] ?? "";
+    const body = entryBody(html, match.index + match[0].length);
+    const date = body?.match(TIME)?.[1];
+    const title = body?.match(TITLE)?.[1];
+    const publishedAt = Date.parse(`${date}T00:00:00Z`);
+    if (body === null || title === undefined || !Number.isFinite(publishedAt)) {
+      throw new AppError("invalid_response", "A ChatGPT changelog entry has no date or title", {
+        details: { marker },
       });
     }
-    return releases;
-  },
+    const label = plainText(title);
+    releases.push({
+      marker,
+      label,
+      surface: null,
+      version: /\s(\d+\.\d+(?:\.\d+)?)$/u.exec(label)?.[1] ?? null,
+      publishedAt,
+      notes: htmlToMarkdown(ARTICLE.exec(body)?.[1] ?? body),
+    });
+  }
+  return releases;
+}
+
+export const openAiParser: Parser = {
+  ordering: "date",
+  parse: (html) => parseEntries(html, false),
+};
+export const openAiDesktopParser: Parser = {
+  ordering: "date",
+  parse: (html) => parseEntries(html, true),
 };

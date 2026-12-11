@@ -8,6 +8,19 @@ import { htmlToMarkdown } from "./html.ts";
 import { PARSERS } from "./index.ts";
 import type { Release } from "./index.ts";
 
+test("desktop mode selects exact official app topic tokens, not mobile, CLI or general updates", () => {
+  const entries = PARSERS["openai-desktop"].parse(fixture("chatgpt.html.txt"));
+  assert.deepEqual(
+    entries.map((entry) => entry.marker),
+    ["codex-2026-11-23-app", "codex-2026-11-19-app"],
+  );
+  const mixed = fixture("chatgpt.html.txt").replaceAll(
+    'data-codex-topics="codex-app"',
+    'data-codex-topics="general,codex-app"',
+  );
+  assert.deepEqual(PARSERS["openai-desktop"].parse(mixed), entries);
+});
+
 const fixture = (name: string): string =>
   readFileSync(new URL(`../../fixtures/${name}`, import.meta.url), "utf8");
 const day = (month: number, date: number): number => Date.UTC(2026, month - 1, date);

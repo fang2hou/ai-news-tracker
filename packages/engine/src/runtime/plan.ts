@@ -23,9 +23,11 @@ async function planned(entry: Entry, tier: Tier, route: Route, at: number): Prom
     createdAt: at,
     updatedAt: at,
   };
-  return tier < route.minTier
-    ? { ...common, state: "skipped", skippedReason: "below_tier" }
-    : { ...common, state: "pending", skippedReason: null };
+  const skippedReason =
+    tier < route.minTier ? "below_tier" : (route.skipReason?.(entry, at) ?? null);
+  return skippedReason === null
+    ? { ...common, state: "pending", skippedReason }
+    : { ...common, state: "skipped", skippedReason };
 }
 
 /**
