@@ -42,6 +42,14 @@ test("every icon the composition names is a file in the deployment's assets", ()
   }
 });
 
+test("Orca keeps its existing icon path and shares Rex artwork", () => {
+  assert.equal(ICONS.orca, "/assets/icons/orca-crop.png");
+  assert.deepStrictEqual(
+    readFileSync(new URL(`.${ICONS.orca}`, PUBLIC_DIR)),
+    readFileSync(new URL(`.${ICONS.rex}`, PUBLIC_DIR)),
+  );
+});
+
 test("the shared app icons and fonts come from @tracker/ui, and no root shadows another", () => {
   const all = assetFiles();
   for (const path of [ASSETS.touchIcon, ASSETS.favicon]) {

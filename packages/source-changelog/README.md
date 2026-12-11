@@ -40,7 +40,7 @@ The options are validated when the source is built; an invalid configuration thr
 | --- | --- | --- | --- |
 | `markdown` (default) | Claude Code, Antigravity (their `.md` twins) | A `##`–`######` heading or a whole bold line that starts with a version, dated by a "November 30, 2026" line within its first five lines. A `##` heading without a version names a surface and ends the previous release's notes. | Stable version (`x.y` or `x.y.z`) |
 | `openai` | ChatGPT and Codex (HTML) | Each `<li id=… data-product=…>`, dated by its `<time>`, titled by its `<h3>`; notes are its `<article>` as Markdown | Date, with the anchors seen in a trailing window |
-| `rex` | Rex Terminal (HTML) | Each dated release, keyed by its platform and version anchor, with its notes converted to Markdown | Date, with the anchors seen in a trailing window |
+| `rex` | Rex Terminal (HTML) | Each dated macOS release, keyed by its version anchor, with its notes converted to Markdown | Date, with the anchors seen in a trailing window |
 | `generic` | Anything else | A heading or bold line of any level that starts with a version, or failing that a `2026-11-30 Product 1.2.3` line; HTML is read as Markdown first | Position on the page |
 
 `surfaces` limits a page to the named `##` surfaces; empty follows every surface. A watched surface that disappears from the page, or a page with no releases at all (a maintenance page), fails that page with `invalid_response` and leaves its state alone.
@@ -159,7 +159,7 @@ What the reader site shows for an entry, without knowing it is a release:
 
 The impact row also carries `meter: { value: impact, max: 3 }`, which the entry page draws as three segments; the value above stays its text.
 
-- **Timeline panel** (`panels.timeline`): titled ウォッチ中のツール, 关注的工具 or Watched tools. It lists up to six watched tools, newest first, with each watch's current label and icon, the latest version seen, and when it was seen. A watch without an icon uses the generic tile. It is left out until a release with a figure has been seen. It says how many tools it shows (「{count} 件」, 「{count} 个」 or "{count} tracked"). A row opens its release's entry page when the timeline lists that entry with a document; any other row links nowhere. The markup is `figureList` from `@tracker/ui`.
+- **Timeline panel** (`panels.timeline`): titled ウォッチ中のツール, 关注的工具 or Watched tools. It lists observed watched tools, newest first, with each watch's current label and icon, the latest version seen, and when it was seen. A watch without an icon uses the generic tile. It is left out until a release with a figure has been seen. It says how many tools it shows (「{count} 件」, 「{count} 个」 or "{count} tracked"). A row opens its release's entry page when the timeline lists that entry with a document; any other row links nowhere. The markup is `figureList` from `@tracker/ui`.
   - The poll keeps one row per watch in the `latest` partition: the figure, the entry's key, the release date and `seenAt`. Rows written before the key was kept have none and link nowhere. The partition holds at most one row per watch ever configured.
   - The row is written when a new entry with a figure is proposed. An older release published late (dated before the recorded one) does not replace it.
   - A watch removed from the configuration keeps its row, but the panel no longer shows it.
