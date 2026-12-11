@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -42,12 +43,14 @@ test("every icon the composition names is a file in the deployment's assets", ()
   }
 });
 
-test("Orca keeps its existing icon path and distinct artwork", () => {
+test("Orca keeps its existing icon path and approved artwork", () => {
   assert.equal(ICONS.orca, "/assets/icons/orca-crop.png");
-  assert.notDeepStrictEqual(
-    readFileSync(new URL(`.${ICONS.orca}`, PUBLIC_DIR)),
-    readFileSync(new URL(`.${ICONS.rex}`, PUBLIC_DIR)),
+  const artwork = readFileSync(new URL(`.${ICONS.orca}`, PUBLIC_DIR));
+  assert.equal(
+    createHash("sha256").update(artwork).digest("hex"),
+    "b79dd6b4bd8d311ac64cabee9f7bdd36be7d6a4c1c294cdefce36575079fe6e1",
   );
+  assert.notDeepStrictEqual(artwork, readFileSync(new URL(`.${ICONS.rex}`, PUBLIC_DIR)));
 });
 
 test("the shared app icons and fonts come from @tracker/ui, and no root shadows another", () => {

@@ -48,7 +48,7 @@ test("a row with somewhere to go links its icon, label and full version together
   );
   assert.match(
     markup,
-    /<a class="figure-row" href="\/e\/abc">[^]*?<img\s+src="\/assets\/icons\/pi.png\?v=20261211b"\s+alt=""[^]*?<span class="figure-label">Tool<\/span>[^]*?<span class="figure">1\.4\.286<\/span>\s*<\/a>/u,
+    /<a class="figure-row" href="\/e\/abc">[^]*?<img\s+src="\/assets\/icons\/pi.png\?v=20261211c"\s+alt=""[^]*?<span class="figure-label">Tool<\/span>[^]*?<span class="figure">1\.4\.286<\/span>\s*<\/a>/u,
   );
   assert.doesNotMatch(markup, /figure-arrow/u);
   assert.equal(markup.match(/<a /gu)?.length, 1);

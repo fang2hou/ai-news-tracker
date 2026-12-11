@@ -73,7 +73,7 @@ test("the panel lists all observed watched tools, newest first, under their labe
   );
   assert.deepEqual(figures, ["0.52", "2.4.0", "1.0", "1.1", "1.2", "1.3", "1.4"]);
   assert.ok(panel.html.includes(`<span class="figure-label">Codex</span>`));
-  assert.match(panel.html, /<img\s+src="\/assets\/icons\/codex\.png\?v=20261211b"\s+alt=""/u);
+  assert.match(panel.html, /<img\s+src="\/assets\/icons\/codex\.png\?v=20261211c"\s+alt=""/u);
   assert.ok(panel.html.includes(`datetime="${new Date(NOW - HOUR).toISOString()}"`));
   assert.ok(!panel.html.includes("9.9"));
   assert.ok(panel.html.includes(`<p class="figure-count">7 件</p>`));
