@@ -106,6 +106,43 @@ const keys = (seeds: readonly EntrySeed<Facts>[]): string[] => seeds.map((seed) 
 const events = (log: RecordingLogger): string[] => log.records.map((record) => record.event);
 const rejectsWith = (code: string) => (error: unknown) => isAppError(error) && error.code === code;
 
+const rexRelease = (platform: string, version: string, date: string) =>
+  `<li class="release" id="${platform}-${version}"><time datetime="${date}"></time><article><h2><a>Rex ${platform} ${version}</a></h2><div class="devlog-prose notes"><ul><li>Release notes.</li></ul></div></article></li>`;
+
+test("Rex resumes a mixed-platform cursor without replay and collects only new macOS releases", async () => {
+  const rexUrl = "https://example.com/rex/changelog";
+  const h = harness({ watch: [page("rex", { label: "Rex", pageUrl: rexUrl, parser: "rex" })] });
+  const original =
+    rexRelease("mac", "1.0.0", "2026-11-30T10:00:00Z") +
+    rexRelease("windows", "1.0.0", "2026-11-30T11:00:00Z");
+  await h.state.put("page", "rex", {
+    pageHash: await sha256Hex(JSON.stringify(["rex", [], original])),
+    marks: {
+      "": {
+        kind: "date",
+        since: Date.parse("2026-11-30T11:00:00Z"),
+        seen: [
+          { marker: "mac-1.0.0", day: Date.parse("2026-11-30T10:00:00Z") },
+          { marker: "windows-1.0.0", day: Date.parse("2026-11-30T11:00:00Z") },
+        ],
+      },
+    },
+  });
+  h.serve(rexUrl, original);
+  await h.poll();
+  assert.deepEqual(h.created(), []);
+  h.serve(
+    rexUrl,
+    rexRelease("mac", "1.0.1", "2026-12-01T08:00:00Z") +
+      rexRelease("ios", "1.0.1", "2026-12-01T08:30:00Z") +
+      original,
+  );
+  await h.poll();
+  assert.deepEqual(h.created(), ["page/rex/mac-1.0.1"]);
+  await h.poll();
+  assert.deepEqual(h.created(), ["page/rex/mac-1.0.1"]);
+});
+
 test("cold start proposes only the newest release, with its facts and notes", async () => {
   const h = harness({ watch: [claude] });
   const body = fixture("claude-code.md");

@@ -28,6 +28,29 @@ import type { OfflineRun } from "./offline.ts";
 const NEW_KEY = "page/claude-code/2.1.334";
 const NEW_TITLE = "Claude Code 2.1.334";
 
+const rexRelease = (platform: string) => `<li class="release" id="${platform}-1.2.3">
+  <time datetime="2026-12-01T03:31:00.000Z">1 Dec 2026</time>
+  <article><h2><a href="#${platform}-1.2.3">Rex for ${platform} 1.2.3</a></h2>
+  <div class="devlog-prose notes"><ul><li>New terminal feature.</li></ul></div></article></li>`;
+
+test("new Rex macOS releases are collected, while other platforms are not", async () => {
+  const run = offlineRun({ sources: ["changelog"] });
+  await run.minutes(40);
+  run.fetch.on(PAGE_URLS.rex, {
+    body: rexRelease("mac") + rexRelease("windows") + rexRelease("ios") + fixture("rex.html.txt"),
+  });
+  await run.minutes(60);
+  assert.ok(await run.platform.store.getEntry(await entryId("changelog", "page/rex/mac-1.2.3")));
+  assert.equal(
+    await run.platform.store.getEntry(await entryId("changelog", "page/rex/windows-1.2.3")),
+    null,
+  );
+  assert.equal(
+    await run.platform.store.getEntry(await entryId("changelog", "page/rex/ios-1.2.3")),
+    null,
+  );
+});
+
 const NEW_RELEASE = `**2.1.334**
 
 December 1, 2026
@@ -98,7 +121,11 @@ test("the personal composition, from a new release to a live send, an edit, and 
   const cold = await run.platform.store.listTimeline({ limit: 50 });
   assert.equal(cold.entries.length, 9);
   assert.ok(cold.entries.some((entry) => entry.origin.icon === ICONS.herdr));
-  assert.ok(cold.entries.some((entry) => entry.origin.icon === ICONS.rex));
+  const rexEntries = cold.entries.filter((entry) => entry.origin.icon === ICONS.rex);
+  assert.ok(rexEntries.length > 0);
+  assert.ok(rexEntries.every((entry) => entry.key.startsWith("page/rex/mac-")));
+  const orca = cold.entries.find((entry) => entry.origin.icon === ICONS.orca);
+  assert.ok(orca !== undefined);
   const icons = new Set<string>(Object.values(ICONS));
   let announced = 0;
   for (const entry of cold.entries) {
@@ -133,6 +160,9 @@ test("the personal composition, from a new release to a live send, an edit, and 
 
   const timeline = await run.page("/");
   assert.equal(timeline.status, 200);
+  assert.ok(timeline.html.includes(`${ICONS.orca}?v=20261211`));
+  assert.ok(timeline.html.includes(`<span class="figure-label">orca</span>`));
+  assert.ok((await run.page(`/e/${orca.id}`)).html.includes(`${ICONS.orca}?v=20261211`));
   assert.ok(timeline.html.includes(NEW_TITLE));
   assert.ok(timeline.html.includes(`/e/${id}`));
   const detail = await run.page(`/e/${id}`);

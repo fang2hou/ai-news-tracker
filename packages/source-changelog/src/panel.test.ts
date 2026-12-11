@@ -49,7 +49,7 @@ test("the panel is left out until a release with a version has been seen", async
   assert.equal(await latestPanel(config).render(ctx), null);
 });
 
-test("the panel lists the six most recently seen tools, newest first, under their labels", async () => {
+test("the panel lists all observed watched tools, newest first, under their labels", async () => {
   const { state, ctx } = setup();
   await recordLatest(state, "claude-code", {
     figure: "2.4.0",
@@ -71,12 +71,46 @@ test("the panel lists the six most recently seen tools, newest first, under thei
   const figures = [...panel.html.matchAll(/<span class="figure">([^<]+)<\/span>/gu)].map(
     (match) => match[1],
   );
-  assert.deepEqual(figures, ["0.52", "2.4.0", "1.0", "1.1", "1.2", "1.3"]);
+  assert.deepEqual(figures, ["0.52", "2.4.0", "1.0", "1.1", "1.2", "1.3", "1.4"]);
   assert.ok(panel.html.includes(`<span class="figure-label">Codex</span>`));
-  assert.match(panel.html, /<img\s+src="\/assets\/icons\/codex\.png"\s+alt=""/u);
+  assert.match(panel.html, /<img\s+src="\/assets\/icons\/codex\.png\?v=20261211"\s+alt=""/u);
   assert.ok(panel.html.includes(`datetime="${new Date(NOW - HOUR).toISOString()}"`));
   assert.ok(!panel.html.includes("9.9"));
-  assert.ok(panel.html.includes(`<p class="figure-count">6 件</p>`));
+  assert.ok(panel.html.includes(`<p class="figure-count">7 件</p>`));
+});
+
+test("a partial latest page needs no per-watch reads", async () => {
+  const { state, ctx } = setup("en");
+  await recordLatest(state, "openai/codex", { figure: "0.52", publishedAt: null, seenAt: NOW });
+  const checked: string[] = [];
+  const panel = await latestPanel(config).render({
+    ...ctx,
+    state: {
+      ...state,
+      get: (partition, key) => {
+        checked.push(key);
+        return state.get(partition, key);
+      },
+    },
+  });
+  assert.ok(panel !== null);
+  assert.deepEqual(checked, []);
+});
+
+test("removed watches cannot crowd configured tools out of the panel", async () => {
+  const { state, ctx } = setup("en");
+  for (let i = 0; i < 120; i++) {
+    await recordLatest(state, `aaa/removed-${i}`, {
+      figure: "1.0",
+      publishedAt: null,
+      seenAt: NOW,
+    });
+  }
+  await recordLatest(state, "openai/codex", { figure: "0.52", publishedAt: null, seenAt: NOW });
+  const panel = await latestPanel(config).render(ctx);
+  assert.ok(panel !== null);
+  assert.ok(panel.html.includes(`<span class="figure-label">Codex</span>`));
+  assert.ok(panel.html.includes(`<p class="figure-count">1 tracked</p>`));
 });
 
 test("a row opens its release's entry only when the timeline lists it with a document", async () => {
