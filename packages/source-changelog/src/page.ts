@@ -4,8 +4,9 @@ import { z } from "zod";
 
 import { watchOrigin } from "./config.ts";
 import type { ChangelogConfig, PageWatch } from "./config.ts";
-import { proposeRelease, reviseRelease } from "./entries.ts";
+import { proposeRelease, releaseFigure, reviseRelease } from "./entries.ts";
 import type { Facts } from "./facts.ts";
+import { LATEST, latestSchema } from "./latest.ts";
 import { diffSurface, markSchema } from "./marks.ts";
 import type { Mark } from "./marks.ts";
 import { PARSERS } from "./parsers/index.ts";
@@ -79,6 +80,48 @@ function bySurface(watch: PageWatch, releases: readonly Release[]): Map<string, 
   return groups;
 }
 
+async function reconcileRexLatest(
+  ctx: PollContext<Facts>,
+  watch: PageWatch,
+  body: string,
+): Promise<Map<string, Release[]> | undefined> {
+  if (watch.parser !== "rex") return undefined;
+  const row = await ctx.state.get(LATEST, watch.id);
+  if (row === null) return undefined;
+  const latest = latestSchema.safeParse(row.value).data;
+  if (latest === undefined) {
+    ctx.log.warn("changelog.latest_unreadable", { key: watch.id });
+    return undefined;
+  }
+  const stale = ["windows-", "ios-", "server-"].some((prefix) =>
+    latest.key?.startsWith(releaseKey(watch.id, null, prefix)),
+  );
+  if (!stale) return undefined;
+  const groups = bySurface(watch, PARSERS.rex.parse(body));
+  const releases = [...groups.values()]
+    .flat()
+    .toSorted((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+  const newest = releases.find((release) => releaseFigure(release.version) !== null);
+  const figure = newest === undefined ? null : releaseFigure(newest.version);
+  if (newest === undefined || figure === null) return groups;
+  const key = releaseKey(watch.id, newest.surface, newest.marker);
+  const entry = await ctx.entries.get(key);
+  const written = await ctx.state.put(
+    LATEST,
+    watch.id,
+    { figure, key, publishedAt: newest.publishedAt, seenAt: entry?.firstSeenAt ?? ctx.now() },
+    { ifVersion: row.version },
+  );
+  if (!written) {
+    const current = await ctx.state.get(LATEST, watch.id);
+    const currentLatest = latestSchema.safeParse(current?.value).data;
+    if (!currentLatest?.key?.startsWith(releaseKey(watch.id, null, "mac-"))) {
+      throw new AppError("conflict", `The latest release for ${watch.id} changed during the poll`);
+    }
+  }
+  return groups;
+}
+
 function propose(ctx: PollContext<Facts>, watch: PageWatch, release: Release): Promise<void> {
   return proposeRelease(
     ctx,
@@ -138,6 +181,7 @@ export async function pollPage(
   const state: PageState | null =
     row === null ? null : parse(pageStateSchema, row.value, "changelog page state");
   const body = await fetchPage(ctx, watch);
+  const reconciled = await reconcileRexLatest(ctx, watch, body);
   const pageHash = await sha256Hex(JSON.stringify([watch.parser, watch.surfaces, body]));
   if (state?.pageHash === pageHash) {
     ctx.log.debug("changelog.unchanged", { product: watch.id });
@@ -149,7 +193,7 @@ export async function pollPage(
   const fresh: Release[] = [];
   const candidates: Release[] = [];
   const isFresh = (at: number): boolean => ctx.now() - at <= config.freshHours * HOUR_MS;
-  for (const [surface, releases] of bySurface(watch, parser.parse(body))) {
+  for (const [surface, releases] of reconciled ?? bySurface(watch, parser.parse(body))) {
     const diff = diffSurface(parser.ordering, releases, state?.marks[surface] ?? null, {
       now: ctx.now(),
       windowDays: config.dateWindowDays,

@@ -12,6 +12,7 @@ import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 import { page, parseConfig } from "./config.ts";
 import type { ChangelogOptions, Watch } from "./config.ts";
 import type { Facts } from "./facts.ts";
+import { latestSchema } from "./latest.ts";
 import { pollChangelog } from "./poll.ts";
 
 const fixture = (name: string): string =>
@@ -128,9 +129,21 @@ test("Rex resumes a mixed-platform cursor without replay and collects only new m
       },
     },
   });
+  await h.state.put("latest", "rex", {
+    figure: "1.0.0",
+    key: "page/rex/windows-1.0.0",
+    publishedAt: Date.parse("2026-11-30T11:00:00Z"),
+    seenAt: NOW - HOUR,
+  });
   h.serve(rexUrl, original);
   await h.poll();
   assert.deepEqual(h.created(), []);
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, {
+    figure: "1.0.0",
+    key: "page/rex/mac-1.0.0",
+    publishedAt: Date.parse("2026-11-30T10:00:00Z"),
+    seenAt: NOW,
+  });
   h.serve(
     rexUrl,
     rexRelease("mac", "1.0.1", "2026-12-01T08:00:00Z") +
@@ -139,8 +152,110 @@ test("Rex resumes a mixed-platform cursor without replay and collects only new m
   );
   await h.poll();
   assert.deepEqual(h.created(), ["page/rex/mac-1.0.1"]);
+  assert.equal(
+    latestSchema.safeParse((await h.state.get("latest", "rex"))?.value).data?.key,
+    "page/rex/mac-1.0.1",
+  );
   await h.poll();
   assert.deepEqual(h.created(), ["page/rex/mac-1.0.1"]);
+});
+
+test("Rex keeps its existing macOS latest row and refuses to replace a stale row without a macOS release", async () => {
+  const rexUrl = "https://example.com/rex/changelog";
+  const h = harness({ watch: [page("rex", { label: "Rex", pageUrl: rexUrl, parser: "rex" })] });
+  const body = rexRelease("windows", "1.0.1", "2026-12-01T08:30:00Z");
+  const mac = { figure: "1.0.0", key: "page/rex/mac-1.0.0", publishedAt: NOW - HOUR, seenAt: NOW };
+  await h.state.put("page", "rex", {
+    pageHash: await sha256Hex(JSON.stringify(["rex", [], body])),
+    marks: {},
+  });
+  await h.state.put("latest", "rex", mac);
+  h.serve(rexUrl, body);
+  await h.poll();
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, mac);
+  const windows = { ...mac, key: "page/rex/windows-1.0.1" };
+  await h.state.put("latest", "rex", windows);
+  await assert.rejects(h.poll(), rejectsWith("invalid_response"));
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, windows);
+  assert.deepEqual(h.created(), []);
+});
+
+test("an overlong Rex version does not block collection or rewrite the stale panel row", async () => {
+  const url = "https://example.com/rex/changelog";
+  const h = harness({ watch: [page("rex", { label: "Rex", pageUrl: url, parser: "rex" })] });
+  const stale = {
+    figure: "1.0.0",
+    key: "page/rex/windows-1.0.0",
+    publishedAt: NOW - HOUR,
+    seenAt: NOW,
+  };
+  await h.state.put("latest", "rex", stale);
+  h.serve(url, rexRelease("mac", "1.0.0-preview.123", "2026-12-01T08:30:00Z"));
+  await h.poll();
+  assert.deepEqual(h.created(), ["page/rex/mac-1.0.0-preview.123"]);
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, stale);
+});
+
+test("unknown and unreadable Rex latest rows are not rewritten on an unchanged page", async () => {
+  const url = "https://example.com/rex/changelog";
+  const h = harness({ watch: [page("rex", { label: "Rex", pageUrl: url, parser: "rex" })] });
+  const body = rexRelease("mac", "1.0.0", "2026-12-01T08:30:00Z");
+  await h.state.put("page", "rex", {
+    pageHash: await sha256Hex(JSON.stringify(["rex", [], body])),
+    marks: {},
+  });
+  h.serve(url, body);
+  for (const value of [{ figure: "1.0.0", publishedAt: NOW, seenAt: NOW }, { figure: "" }]) {
+    await h.state.put("latest", "rex", value);
+    await h.poll();
+    assert.deepEqual((await h.state.get("latest", "rex"))?.value, value);
+  }
+  assert.deepEqual(h.created(), []);
+  assert.ok(events(h.log).includes("changelog.latest_unreadable"));
+});
+
+test("Rex preserves a concurrent macOS correction without failing the poll", async () => {
+  const url = "https://example.com/rex/changelog";
+  const h = harness({ watch: [page("rex", { label: "Rex", pageUrl: url, parser: "rex" })] });
+  const body = rexRelease("mac", "1.0.0", "2026-12-01T08:30:00Z");
+  const winner = { figure: "1.0.0", key: "page/rex/mac-1.0.0", publishedAt: NOW, seenAt: NOW };
+  await h.state.put("page", "rex", {
+    pageHash: await sha256Hex(JSON.stringify(["rex", [], body])),
+    marks: {},
+  });
+  await h.state.put("latest", "rex", { ...winner, key: "page/rex/windows-1.0.0" });
+  h.serve(url, body);
+  const put = h.state.put.bind(h.state);
+  Object.assign(h.state, {
+    put: async (...args: Parameters<SourceState["put"]>) => {
+      if (args[0] === "latest" && args[3]?.ifVersion !== undefined) {
+        await put("latest", "rex", winner);
+        return false;
+      }
+      return put(...args);
+    },
+  });
+  await h.poll();
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, winner);
+  assert.deepEqual(h.created(), []);
+});
+
+test("Rex does not correct the latest row when a configured surface is missing", async () => {
+  const url = "https://example.com/rex/changelog";
+  const h = harness({
+    watch: [page("rex", { label: "Rex", pageUrl: url, parser: "rex", surfaces: ["missing"] })],
+  });
+  const stale = {
+    figure: "1.0.0",
+    key: "page/rex/windows-1.0.0",
+    publishedAt: NOW - HOUR,
+    seenAt: NOW,
+  };
+  await h.state.put("latest", "rex", stale);
+  h.serve(url, rexRelease("mac", "1.0.0", "2026-12-01T08:30:00Z"));
+  await assert.rejects(h.poll(), rejectsWith("invalid_response"));
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, stale);
+  assert.deepEqual(h.created(), []);
 });
 
 test("cold start proposes only the newest release, with its facts and notes", async () => {
