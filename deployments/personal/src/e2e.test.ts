@@ -160,9 +160,9 @@ test("the personal composition, from a new release to a live send, an edit, and 
 
   const timeline = await run.page("/");
   assert.equal(timeline.status, 200);
-  assert.ok(timeline.html.includes(`${ICONS.orca}?v=20261211`));
+  assert.ok(timeline.html.includes(`${ICONS.orca}?v=20261211b`));
   assert.ok(timeline.html.includes(`<span class="figure-label">orca</span>`));
-  assert.ok((await run.page(`/e/${orca.id}`)).html.includes(`${ICONS.orca}?v=20261211`));
+  assert.ok((await run.page(`/e/${orca.id}`)).html.includes(`${ICONS.orca}?v=20261211b`));
   assert.ok(timeline.html.includes(NEW_TITLE));
   assert.ok(timeline.html.includes(`/e/${id}`));
   const detail = await run.page(`/e/${id}`);

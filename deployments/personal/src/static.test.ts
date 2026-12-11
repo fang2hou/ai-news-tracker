@@ -42,9 +42,9 @@ test("every icon the composition names is a file in the deployment's assets", ()
   }
 });
 
-test("Orca keeps its existing icon path and shares Rex artwork", () => {
+test("Orca keeps its existing icon path and distinct artwork", () => {
   assert.equal(ICONS.orca, "/assets/icons/orca-crop.png");
-  assert.deepStrictEqual(
+  assert.notDeepStrictEqual(
     readFileSync(new URL(`.${ICONS.orca}`, PUBLIC_DIR)),
     readFileSync(new URL(`.${ICONS.rex}`, PUBLIC_DIR)),
   );

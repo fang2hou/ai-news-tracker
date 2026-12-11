@@ -85,7 +85,7 @@ test("an origin shows its icon over the generic tile, and only the tile without 
   );
   assert.match(
     withIcon,
-    /<span class="tile"\s*><img\s+src="\/assets\/icons\/pi.png\?v=20261211"\s+alt=""/u,
+    /<span class="tile"\s*><img\s+src="\/assets\/icons\/pi.png\?v=20261211b"\s+alt=""/u,
   );
   assert.match(withIcon, /<span class="origin-name">&quot;&gt;&lt;script&gt;/u);
   assert.doesNotMatch(withIcon, /<script/u);

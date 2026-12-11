@@ -10,9 +10,9 @@ import { offlineRun } from "./offline.ts";
 // and is pinned again on purpose. The composition also has Hacker News, which adds its page to
 // the navigation, so the pin is taken from the composition with the changelog source alone.
 const PINNED: Readonly<Record<string, string>> = {
-  timeline: "f989efb786967d716f54d219ece3167ff602c20d5d9c68ce269c7764ecfc7c63",
+  timeline: "ae214fb97dd9d93e9ed6d998a82050df1537ce697c2f0353d2765f25c9986b66",
   status: "befbf5633c14d8e31addf5fa8c143b7ab20e907897f27946f8a1b6304b1b62f3",
-  entry: "53e61c4a4e1d96dc476cdf0a069eec62511a3ada097d82d4997375155747b79f",
+  entry: "b6080f2826c4a3291ff1edb9cb0e8cf5470433c6add410b941d8ad96e51b246e",
   stylesheet: "ff78cbd1d3ea41431888afb84ee8fcf31527936737dea4817bbfcd764c9cabb3",
   notFound: "de426fd9b5e8b6b009bd34dda63651b47ae19d70e180d43444d5175804be2468",
   sourcePage: "de426fd9b5e8b6b009bd34dda63651b47ae19d70e180d43444d5175804be2468",
