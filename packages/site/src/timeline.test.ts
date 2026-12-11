@@ -293,7 +293,7 @@ test("a row's origin shows its icon over the generic tile, or the tile alone", a
   const rows = body.split('<li class="row">').slice(1);
   assert.match(
     rows[0] ?? "",
-    /<span class="tile"\s*><img\s+src="\/assets\/icons\/missing.png\?v=20261211b"\s+alt=""/u,
+    /<span class="tile"\s*><img\s+src="\/assets\/icons\/missing.png\?v=20261211c"\s+alt=""/u,
   );
   assert.match(rows[0] ?? "", /<span class="origin-name">Iconic<\/span>/u);
   assert.match(rows[1] ?? "", /<span class="tile"\s*>\s*<\/span/u);

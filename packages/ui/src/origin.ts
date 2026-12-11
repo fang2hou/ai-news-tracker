@@ -18,7 +18,7 @@ export function originMark(origin: Origin): Html {
 export function originTile(path: Origin["icon"]): Html {
   // Bump this when replacing artwork at an existing path, including icons on stored entries.
   const icon =
-    path !== null && iconPathSchema.safeParse(path).success ? `${path}?v=20261211b` : null;
+    path !== null && iconPathSchema.safeParse(path).success ? `${path}?v=20261211c` : null;
   return html`<span class="tile"
     >${
       icon === null
