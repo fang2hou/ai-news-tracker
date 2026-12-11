@@ -30,7 +30,7 @@ These values come from the predecessor's `tools/local/seed.ts` and the configura
 | Repositories | `can1357/oh-my-pi`, `stablyai/orca`, `earendil-works/pi`, `herdrdev/herdr`: GitHub Releases, falling back to tags and the changelog file | `watchlist`, strategy `release_first` |
 | Rex Terminal | [Official changelog](https://www.superlogical.com/rex/changelog), macOS releases including previews | New watch |
 | Poll interval | 30 minutes, for pages and repositories alike | Pages every 30 minutes, repositories every 10 |
-| Freshness | 24 hours | `delivery.expiry_hours.changelog` |
+| Freshness | 168 hours for reading and revisions; 24 hours for notifications | `delivery.expiry_hours.changelog` |
 | Revision threshold | 200 characters | `changelog.min_revision_diff_chars` |
 | Route | Tier 1 and up, 10 minutes apart, expires after 24 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `expiry_hours.changelog` |
 | Hacker News | Every 5 minutes, the top 30, scoring, gate, relevance, refresh and push thresholds from the source defaults. The search API, `followLimit` and the product-release scan floors are this source's own: see `packages/source-hn/README.md`. | The `hn-top` source (`poll_interval_sec: 300`, `top_n`), `hn.*` and `push.*` defaults. `track_limit` has no equivalent: the rotation it sized is gone. |

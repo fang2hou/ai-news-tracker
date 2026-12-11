@@ -19,15 +19,14 @@ async function planned(entry: Entry, tier: Tier, route: Route, at: number): Prom
     providerMessageId: null,
     lastErrorCode: null,
     notBefore: null,
-    expiresAt: at + route.expiresAfterHours * HOUR,
+    expiresAt: Math.min(at + route.expiresAfterHours * HOUR, route.deadline?.(entry) ?? Infinity),
     createdAt: at,
     updatedAt: at,
   };
-  const skippedReason =
-    tier < route.minTier ? "below_tier" : (route.skipReason?.(entry, at) ?? null);
-  return skippedReason === null
-    ? { ...common, state: "pending", skippedReason }
-    : { ...common, state: "skipped", skippedReason };
+  if (at >= common.expiresAt) return { ...common, state: "expired", skippedReason: null };
+  return tier < route.minTier
+    ? { ...common, state: "skipped", skippedReason: "below_tier" }
+    : { ...common, state: "pending", skippedReason: null };
 }
 
 /**

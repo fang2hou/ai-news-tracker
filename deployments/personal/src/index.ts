@@ -1,6 +1,6 @@
 export {
   CHANGELOG_HOURS,
-  changelogSkipReason,
+  changelogDeadline,
   ICONS,
   MODELS,
   SECRETS,

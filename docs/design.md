@@ -31,7 +31,7 @@ A route is `(source, optional tags) → output` with its own policy:
 - **Pacing is per route.** A burst on one route never delays another route, including another route to the same output.
 - **A deliver job names a route, not a delivery.** When the route's slot is free, the handler sends the highest tier first, then the oldest. Order never depends on queue arrival.
 - **Never twice.** A delivery is unique per entry and output. `sent` and `unknown` are final. An ambiguous send is never retried and blocks only its own route for one interval.
-- A route may return a `skipReason` when planning or immediately before sending. Pending deliveries are checked against current policy; a skipped delivery never calls the output.
+- A route may set an earlier absolute delivery `deadline` from the entry. Planning and the last check before sending use the earlier of this deadline and the queue expiry, including for existing pending rows. An expired delivery never calls the output.
 - **Pacing does not extend life.** Time spent waiting behind a burst counts toward a delivery's life, so under a burst the oldest low-tier items expire as notifications and remain on the timeline.
 - **A route below its tier floor still records a `skipped` delivery with the reason**, so "why was this not sent" has an answer. A later promotion revives a skipped delivery.
 - **Dry run** follows the whole path, claim and pacing included, and stops only before the output call.

@@ -3,13 +3,12 @@ import { test } from "node:test";
 
 import { entryId, routeId } from "@tracker/engine";
 import type { Identity } from "@tracker/engine";
-import { recordingLogger } from "@tracker/engine/testing";
+import { entryRow, recordingLogger } from "@tracker/engine/testing";
 import { pack } from "@tracker/locale";
 import { renderNotice } from "@tracker/output-discord";
 import type { FetchCall } from "@tracker/engine/testing";
 
-import { entryRow } from "@tracker/engine/testing";
-import { CHANGELOG_HOURS, changelogSkipReason, ICONS, SECRETS } from "./composition.ts";
+import { CHANGELOG_HOURS, changelogDeadline, ICONS, SECRETS } from "./composition.ts";
 
 import {
   OFFLINE_EPOCH,
@@ -31,16 +30,14 @@ test("changelog alerts exclude unverified legacy OpenAI entries and stop at the 
   const limit = CHANGELOG_HOURS * 3_600_000;
   const entry = entryRow({
     source: "changelog",
+    firstSeenAt: at,
     publishedAt: at - limit + 1,
     tags: ["chatgpt", "desktop-app"],
   });
-  assert.equal(changelogSkipReason(entry, at), null);
-  assert.equal(changelogSkipReason({ ...entry, publishedAt: at - limit }, at), "release.stale");
-  assert.equal(changelogSkipReason({ ...entry, tags: ["chatgpt"] }, at), "release.not_desktop");
-  assert.equal(
-    changelogSkipReason({ ...entry, publishedAt: null, firstSeenAt: at - limit }, at),
-    "release.stale",
-  );
+  assert.equal(changelogDeadline(entry), at + 1);
+  assert.equal(changelogDeadline({ ...entry, publishedAt: at - limit }), at);
+  assert.equal(changelogDeadline({ ...entry, tags: ["chatgpt"] }), 0);
+  assert.equal(changelogDeadline({ ...entry, publishedAt: null, firstSeenAt: at - limit }), at);
 });
 
 const NEW_KEY = "page/claude-code/2.1.334";
@@ -101,7 +98,11 @@ function calls(run: OfflineRun, webhook: string) {
 // exactly once.
 async function notified(run: OfflineRun): Promise<number> {
   const timeline = await run.platform.store.listTimeline({ limit: 50 });
-  return timeline.entries.filter((entry) => entry.outcome === "notify").length;
+  return timeline.entries.filter(
+    (entry) =>
+      entry.outcome === "notify" &&
+      (entry.source !== "changelog" || changelogDeadline(entry) > OFFLINE_EPOCH),
+  ).length;
 }
 
 const reads = (run: OfflineRun, title: string): number =>
@@ -149,7 +150,9 @@ test("the personal composition, from a new release to a live send, an edit, and 
   for (const entry of cold.entries) {
     assert.ok(entry.origin.icon !== null && icons.has(entry.origin.icon), entry.key);
     const planned = await deliveries(run, entry.id);
-    if (entry.outcome === "notify") {
+    if (entry.outcome === "notify" && planned[0]?.state === "expired") {
+      assert.ok(changelogDeadline(entry) <= planned[0].updatedAt);
+    } else if (entry.outcome === "notify") {
       assert.deepEqual(
         planned.map((one) => [one.route, one.state, one.dryRun]),
         [[route, "sent", false]],

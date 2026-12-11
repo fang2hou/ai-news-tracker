@@ -14,12 +14,9 @@ import { submissions } from "@tracker/source-submissions";
 // The routes' shared pacing: the predecessor's `delivery.min_interval_minutes`.
 const PACE_MINUTES = 10;
 export const CHANGELOG_HOURS = 24;
-export const changelogSkipReason: NonNullable<Route["skipReason"]> = (entry, now) => {
-  if (entry.tags.includes("chatgpt") && !entry.tags.includes("desktop-app"))
-    return "release.not_desktop";
-  return now - (entry.publishedAt ?? entry.firstSeenAt) >= CHANGELOG_HOURS * 3_600_000
-    ? "release.stale"
-    : null;
+export const changelogDeadline: NonNullable<Route["deadline"]> = (entry) => {
+  if (entry.tags.includes("chatgpt") && !entry.tags.includes("desktop-app")) return 0;
+  return Math.min(entry.firstSeenAt, entry.publishedAt ?? Infinity) + CHANGELOG_HOURS * 3_600_000;
 };
 
 export const SITE_ORIGIN = "https://ai-news-tracker.fang2hou.com";
@@ -99,7 +96,7 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
       changelog({
         watch: WATCH,
         pollEveryMinutes: 30,
-        freshHours: CHANGELOG_HOURS,
+        freshHours: 168,
         minRevisionChars: 200,
         dateWindowDays: 14,
         githubTokenSecret: SECRETS.github,
@@ -122,7 +119,7 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
         minTier: 1,
         paceMinutes: PACE_MINUTES,
         expiresAfterHours: CHANGELOG_HOURS,
-        skipReason: changelogSkipReason,
+        deadline: changelogDeadline,
       },
       // `delivery.expiry_hours.hn`, and the destination's `min_tier`.
       {

@@ -204,18 +204,25 @@ test("a stored pending row at or past its expiry settles as expired without a se
   }
 });
 
-test("a queued delivery that no longer meets route policy is skipped without sending", async () => {
+test("a queued delivery crossing the current deadline during store reads expires without sending", async () => {
   const news = testOutput();
   const route: Route = {
     from: "alpha",
     to: "news",
     minTier: 1,
     expiresAfterHours: 168,
-    skipReason: () => "release.stale",
+    deadline: () => TEST_EPOCH + 1,
   };
   const h = harness({ sources: [testSource("alpha")], outputs: { news }, routes: [route] });
   const entry = entryRow({ source: "alpha" });
   await h.store.insertEntry(entry);
+  const getEntry = h.store.getEntry.bind(h.store);
+  Object.assign(h.store, {
+    getEntry: (id: string) => {
+      h.clock.advance(1);
+      return getEntry(id);
+    },
+  });
   const row = deliveryRow({
     entryId: entry.id,
     route: "alpha>news",
@@ -225,8 +232,8 @@ test("a queued delivery that no longer meets route policy is skipped without sen
   await h.store.insertDelivery(row);
   await h.handle({ kind: "deliver", route: row.route });
   const settled = await h.store.getDelivery(row.id);
-  assert.equal(settled?.state, "skipped");
-  assert.equal(settled?.skippedReason, "release.stale");
+  assert.equal(settled?.state, "expired");
+  assert.equal(settled?.expiresAt, TEST_EPOCH + 1);
   assert.equal(news.calls.length, 0);
 });
 

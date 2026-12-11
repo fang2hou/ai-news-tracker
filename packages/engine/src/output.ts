@@ -49,7 +49,7 @@ export interface Route {
   readonly minTier: Tier;
   readonly paceMinutes?: number;
   readonly expiresAfterHours: number;
-  readonly skipReason?: (entry: Entry, now: number) => string | null;
+  readonly deadline?: (entry: Entry) => number;
   readonly dryRun?: boolean;
 }
 
@@ -79,8 +79,8 @@ export const routeSchema = z.object({
   minTier: tierSchema,
   paceMinutes: z.number().positive().exactOptional(),
   expiresAfterHours: z.number().positive(),
-  skipReason: z
-    .custom<NonNullable<Route["skipReason"]>>((value) => typeof value === "function")
+  deadline: z
+    .custom<NonNullable<Route["deadline"]>>((value) => typeof value === "function")
     .exactOptional(),
   dryRun: z.boolean().exactOptional(),
 }) satisfies z.ZodType<Route>;
