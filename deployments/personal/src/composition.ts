@@ -47,6 +47,8 @@ export const ICONS = {
   herdr: "/assets/icons/herdr.png",
   rex: "/assets/icons/rex.png",
   pi: "/assets/icons/pi.png",
+  openCode: "/assets/icons/opencode.png",
+  cursor: "/assets/icons/cursor.png",
   hackerNews: "/assets/icons/ycombinator.png",
 } as const;
 
@@ -85,6 +87,14 @@ export const WATCH = [
     pageUrl: "https://www.superlogical.com/rex/changelog",
     parser: "rex-ios",
     icon: ICONS.rex,
+  }),
+  github("anomalyco/opencode", { label: "OpenCode", tagPrefix: "v", icon: ICONS.openCode }),
+  page("cursor", {
+    label: "Cursor",
+    pageUrl: "https://cursor.com/changelog",
+    fetchUrl: "https://cursor.com/changelog/rss.xml",
+    parser: "cursor",
+    icon: ICONS.cursor,
   }),
 ];
 
