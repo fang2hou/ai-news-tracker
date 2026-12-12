@@ -301,12 +301,32 @@ test("a tag prefix keeps other components' releases out, and completes with the 
   only.gh.set(url.latest("acme/other"), release("v1.0.0", START - 5 * HOUR));
   await only.poll();
   assert.deepEqual(only.created(), ["github/acme/other/v1.0.0"]);
-  only.gh.set(url.latest("acme/other"), release("daemon-v0.6.1", START - HOUR));
   const none = harness({ watch: [github("acme/none", { tagPrefix: "v" })] });
   none.gh.set(url.releases("acme/none"), [release("daemon-v0.6.1", START - HOUR)]);
   none.gh.set(url.latest("acme/none"), release("daemon-v0.6.1", START - HOUR));
   await none.poll();
   assert.deepEqual(none.created(), []);
+});
+
+test("a tag prefix is not bypassed by the tag and changelog fallbacks of an empty release list", async () => {
+  const repo = "acme/tool";
+  for (const releases of [[], [release("v9.9.9", START - HOUR, { draft: true })]]) {
+    const h = harness({ watch: [github(repo, { tagPrefix: "v" })] });
+    h.gh.set(url.releases(repo), releases);
+    h.gh.set(url.tags(repo), [{ name: "daemon-v0.6.1" }, { name: "v1.0.0" }]);
+    h.gh.set(url.file(repo), "## 1.0.0\n\nNotes.\n");
+    await h.poll();
+    assert.deepEqual(h.created(), []);
+    assert.ok(
+      h.gh.calls.every((call) => !call.url.includes("/tags") && !call.url.includes("/contents/")),
+    );
+  }
+  const open = harness({ watch: [github(repo)] });
+  open.gh.set(url.releases(repo), []);
+  open.gh.set(url.tags(repo), [{ name: "daemon-v0.6.1" }]);
+  open.gh.set(url.file(repo), "## 0.6.1\n\nNotes.\n");
+  await open.poll();
+  assert.ok(open.gh.calls.some((call) => call.url === url.tags(repo)));
 });
 
 test("a project's release carries the project as its origin and its version as the figure", async () => {

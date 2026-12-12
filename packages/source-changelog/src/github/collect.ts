@@ -200,6 +200,8 @@ function fromApi(watch: GitHubWatch, release: z.infer<typeof releasesSchema>[num
   };
 }
 
+const NO_VALIDATORS: Validators = { releases: null, tags: null, file: null };
+
 // GitHub Releases. A list of prereleases only (Codex ships several alphas a day) can hide the
 // newest stable release, so it is fetched on its own when prereleases do not count. A repository
 // with no releases at all falls back to its tags, as the predecessor did.
@@ -218,7 +220,11 @@ async function githubReleases(
   );
   if (listed.length === 0) {
     // No validator is kept for an empty list, so the next poll looks for a first release again.
-    return tagsWithChangelog(api, watch, previous);
+    // The tag and changelog fallbacks know nothing of a tag prefix, so a watch that sets one has
+    // no releases yet rather than another component's tags.
+    return watch.tagPrefix === ""
+      ? tagsWithChangelog(api, watch, previous)
+      : { kind: "collected", releases: [], validators: NO_VALIDATORS, tags: [] };
   }
   const counts = (release: { tag_name: string }): boolean =>
     release.tag_name.startsWith(watch.tagPrefix);

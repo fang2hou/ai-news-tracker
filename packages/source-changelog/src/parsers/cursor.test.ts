@@ -120,3 +120,61 @@ test("Cursor: a post with a missing or malformed part, or a repeated address, fa
     details: { marker: "router" },
   });
 });
+
+test("Cursor: a malformed element anywhere in the feed fails it, as does text or a second root around it", () => {
+  const good = item("router");
+  for (const text of [
+    feed(good.replace("</item>", "<description>Unclosed</item>")),
+    feed(good.replace("<title>", "<title><b>")),
+    feed(good.replace("</guid>", "</title>")),
+    feed(good).replace("<channel>", "<channel><oops>"),
+    feed(good).replace("Cursor Changelog", "a < b"),
+    feed(good) + "<rss></rss>",
+    feed(good) + "trailing text",
+    `<item>${good}</item>`,
+    `<rss><item>${good}</item></rss>`,
+    feed(good).replace("]]>", ""),
+    feed(good).replace("<content:encoded>", "<!-- <content:encoded>"),
+  ]) {
+    assert.throws(() => PARSERS.cursor.parse(text), { code: "invalid_response" });
+  }
+});
+
+test("Cursor: a post inside an XML comment is not a post, and a comment inside a post's HTML is notes", () => {
+  const releases = PARSERS.cursor.parse(
+    feed(
+      `<!-- ${item("old")} -->`,
+      item("router").replace("<p>Routes", "<!-- <item></item> --><p>Routes"),
+    ),
+  );
+  assert.deepEqual(
+    releases.map((release) => release.marker),
+    ["router"],
+  );
+  assert.ok(releases[0]?.notes.startsWith("Routes **every** prompt."));
+  assert.deepEqual(PARSERS.cursor.parse(feed(`<!-- ${item("old")} -->`)), []);
+});
+
+const dated = (date: string) =>
+  feed(item("router").replace(/<pubDate>.*<\/pubDate>/u, `<pubDate>${date}</pubDate>`));
+
+const at = (date: string) => PARSERS.cursor.parse(dated(date))[0]?.publishedAt;
+
+test("Cursor: dates are real calendar dates, in GMT or with an offset", () => {
+  assert.equal(at("Fri, 06 Nov 2026 23:59:00 GMT"), Date.UTC(2026, 10, 6, 23, 59));
+  assert.equal(at("6 Nov 2026 08:30 +0900"), Date.UTC(2026, 10, 5, 23, 30));
+  assert.equal(at("Thu, 29 Feb 2024 12:00:00 GMT"), Date.UTC(2024, 1, 29, 12));
+  for (const date of [
+    "Sat, 31 Feb 2026 00:00:00 GMT",
+    "Thu, 29 Feb 2026 00:00:00 GMT",
+    "Mon, 31 Nov 2026 00:00:00 GMT",
+    "Mon, 07 Dec 2026 24:00:00 GMT",
+    "Mon, 07 Dec 2026 12:60:00 GMT",
+    "Mon, 07 Dec 2026 12:00:61 GMT",
+    "Mon, 00 Dec 2026 00:00:00 GMT",
+    "2026-12-07T00:00:00Z",
+    "Mon, 07 Dec 2026",
+  ]) {
+    assert.throws(() => PARSERS.cursor.parse(dated(date)), { code: "invalid_response" }, date);
+  }
+});
