@@ -219,3 +219,15 @@ test("Cursor: a timezone offset is a real one", () => {
     });
   }
 });
+
+test("Cursor: a post's tags may carry trailing whitespace, and none is dropped", () => {
+  const spaced = item("second").replace("<item>", "<item >").replace("</item>", "</item >");
+  assert.deepEqual(
+    PARSERS.cursor.parse(feed(item("first"), spaced, item("third"))).map((post) => post.marker),
+    ["first", "second", "third"],
+  );
+  assert.deepEqual(
+    PARSERS.cursor.parse(feed(item("first"), spaced.replace("</item >", "</item\n>"))).length,
+    2,
+  );
+});

@@ -6,7 +6,6 @@ import type { Parser, Release } from "./release.ts";
 // The posts embed images and videos as a paragraph of escaped `<figure>` markup, which would
 // reach the notes as literal tags and addresses.
 const MEDIA = /<p>\s*&lt;figure(?:&gt;|\s)[\s\S]*?&lt;\/figure&gt;\s*<\/p>/gu;
-const ITEM = /<item>([\s\S]*?)<\/item>/gu;
 const LINK = /^https:\/\/cursor\.com\/changelog\/([\w-]+)$/u;
 const COMMENT_OR_CDATA = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>/gu;
 const TAG =
@@ -53,7 +52,10 @@ function feedDate(text: string): number {
  * document has one `rss` root, and posts sit directly in its `channel`. Whatever is left between
  * the tags is the feed's own escaped text.
  */
-function skeleton(text: string): { readonly xml: string; readonly sections: readonly string[] } {
+function skeleton(text: string): {
+  readonly items: readonly string[];
+  readonly sections: readonly string[];
+} {
   // A private-use character stands in for each lifted section, so the feed may not use it.
   if (text.includes("\uE000")) throw unreadable("not RSS");
   const sections: string[] = [];
@@ -64,6 +66,9 @@ function skeleton(text: string): { readonly xml: string; readonly sections: read
   );
   if (/<!\[CDATA\[|<!--/u.test(lifted)) throw unreadable("cut short");
   const stack: string[] = [];
+  // The posts are cut out here, by the same tags the checks accept, so the two cannot differ.
+  const items: string[] = [];
+  let itemStart = 0;
   let roots = 0;
   let end = 0;
   for (const tag of lifted.matchAll(TAG)) {
@@ -72,6 +77,7 @@ function skeleton(text: string): { readonly xml: string; readonly sections: read
     const [, closed, name, attributes, selfClosing] = tag;
     if (closed !== undefined) {
       if (stack.pop() !== closed) throw unreadable("malformed");
+      if (closed === "item") items.push(lifted.slice(itemStart, tag.index));
     } else if (name !== undefined) {
       // A post with attributes or no body would not be found below, and would be skipped.
       if (name === "item" && (selfClosing === "/" || attributes?.trim() !== "")) {
@@ -82,13 +88,14 @@ function skeleton(text: string): { readonly xml: string; readonly sections: read
       } else if (name === "item" && stack.join("/") !== "rss/channel") {
         throw unreadable("malformed");
       }
+      if (name === "item") itemStart = end;
       if (selfClosing !== "/") stack.push(name);
     }
   }
   if (lifted.slice(end).trim() !== "") throw unreadable("malformed");
   if (roots === 0) throw unreadable("not RSS");
   if (stack.length > 0) throw unreadable("cut short");
-  return { xml: lifted, sections };
+  return { items, sections };
 }
 
 // A feed element's text: its CDATA section, or its entities decoded.
@@ -115,11 +122,10 @@ function label(title: string): string {
 export const cursorParser: Parser = {
   ordering: "date",
   parse(text) {
-    const { xml, sections } = skeleton(text);
-    const items = [...xml.matchAll(ITEM)];
+    const { items, sections } = skeleton(text);
     const releases: Release[] = [];
     const seen = new Set<string>();
-    for (const [, item = ""] of items) {
+    for (const item of items) {
       const link = field(item, sections, "link");
       const marker = LINK.exec(link)?.[1] ?? link;
       const title = field(item, sections, "title");
