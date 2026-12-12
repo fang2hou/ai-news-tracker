@@ -135,6 +135,14 @@ test("Cursor: a malformed element anywhere in the feed fails it, as does text or
     `<rss><item>${good}</item></rss>`,
     feed(good).replace("]]>", ""),
     feed(good).replace("<content:encoded>", "<!-- <content:encoded>"),
+    feed(
+      good.replace("<title>Cursor Router router</title>", "<description <unused>x</description>"),
+    ),
+    feed(good.replace("</title>", '</title attr="x">')),
+    feed(good.replace("<guid", '<guid a="<b>"')),
+    feed(good, "<item/>"),
+    feed(good, "<item />"),
+    feed(good, '<item id="a"></item>'),
   ]) {
     assert.throws(() => PARSERS.cursor.parse(text), { code: "invalid_response" });
   }
@@ -176,5 +184,38 @@ test("Cursor: dates are real calendar dates, in GMT or with an offset", () => {
     "Mon, 07 Dec 2026",
   ]) {
     assert.throws(() => PARSERS.cursor.parse(dated(date)), { code: "invalid_response" }, date);
+  }
+});
+
+test("Cursor: a comment and a CDATA section are read left to right, each ignoring the other's opener", () => {
+  const first = item("first");
+  const second = item("second");
+  const releases = PARSERS.cursor.parse(
+    feed(
+      first,
+      `<!-- <item><![CDATA[</item> -->`,
+      second.replace("<p>Routes", "<!-- x --><p>Routes"),
+    ),
+  );
+  assert.deepEqual(
+    releases.map((release) => release.marker),
+    ["first", "second"],
+  );
+  const inside = item("inside").replace("]]>", "<!-- ]]>");
+  assert.deepEqual(
+    PARSERS.cursor.parse(feed(inside)).map((release) => release.marker),
+    ["inside"],
+  );
+});
+
+test("Cursor: a timezone offset is a real one", () => {
+  assert.equal(
+    PARSERS.cursor.parse(dated("6 Nov 2026 08:30 -1259"))[0]?.publishedAt,
+    Date.UTC(2026, 10, 6, 21, 29),
+  );
+  for (const offset of ["+1260", "+2400", "-0060", "+0960", "+09:00"]) {
+    assert.throws(() => PARSERS.cursor.parse(dated(`6 Nov 2026 08:30 ${offset}`)), {
+      code: "invalid_response",
+    });
   }
 });

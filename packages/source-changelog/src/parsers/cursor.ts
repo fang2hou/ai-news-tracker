@@ -8,12 +8,12 @@ import type { Parser, Release } from "./release.ts";
 const MEDIA = /<p>\s*&lt;figure(?:&gt;|\s)[\s\S]*?&lt;\/figure&gt;\s*<\/p>/gu;
 const ITEM = /<item>([\s\S]*?)<\/item>/gu;
 const LINK = /^https:\/\/cursor\.com\/changelog\/([\w-]+)$/u;
-const CDATA_SECTION = /<!\[CDATA\[([\s\S]*?)\]\]>/gu;
-const COMMENT = /<!--[\s\S]*?-->/gu;
-const TAG = /<(\/?)([A-Za-z][\w:.-]*)(?:\s(?:[^>"']|"[^"]*"|'[^']*')*?)?(\/?)>|<\?[\s\S]*?\?>/gu;
+const COMMENT_OR_CDATA = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>/gu;
+const TAG =
+  /<\/([A-Za-z][\w:.-]*)\s*>|<([A-Za-z][\w:.-]*)((?:\s(?:[^<>"'/]|\/(?!>)|"[^<"]*"|'[^<']*')*)?)(\/?)>|<\?[\s\S]*?\?>/gu;
 const PLACEHOLDER = /^\uE000(\d+)\uE000$/u;
 const RFC_822 =
-  /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2})(?::(\d{2}))? (?:GMT|UT|Z|([+-])(\d{2})(\d{2}))$/u;
+  /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2})(?::(\d{2}))? (?:GMT|UT|Z|([+-])([01]\d|2[0-3])([0-5]\d))$/u;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function incomplete(marker: string): AppError {
@@ -57,9 +57,11 @@ function skeleton(text: string): { readonly xml: string; readonly sections: read
   // A private-use character stands in for each lifted section, so the feed may not use it.
   if (text.includes("\uE000")) throw unreadable("not RSS");
   const sections: string[] = [];
-  const lifted = text
-    .replace(CDATA_SECTION, (_, content: string) => `\uE000${sections.push(content) - 1}\uE000`)
-    .replace(COMMENT, "");
+  // One left-to-right pass, so a comment ignores a CDATA opener inside it and a CDATA section
+  // ignores a comment opener inside it.
+  const lifted = text.replace(COMMENT_OR_CDATA, (_, content: string | undefined) =>
+    content === undefined ? "" : `\uE000${sections.push(content) - 1}\uE000`,
+  );
   if (/<!\[CDATA\[|<!--/u.test(lifted)) throw unreadable("cut short");
   const stack: string[] = [];
   let roots = 0;
@@ -67,11 +69,14 @@ function skeleton(text: string): { readonly xml: string; readonly sections: read
   for (const tag of lifted.matchAll(TAG)) {
     if (lifted.slice(end, tag.index).includes("<")) throw unreadable("malformed");
     end = tag.index + tag[0].length;
-    const [, closing, name, selfClosing] = tag;
-    if (name === undefined) continue;
-    if (closing === "/") {
-      if (stack.pop() !== name) throw unreadable("malformed");
-    } else {
+    const [, closed, name, attributes, selfClosing] = tag;
+    if (closed !== undefined) {
+      if (stack.pop() !== closed) throw unreadable("malformed");
+    } else if (name !== undefined) {
+      // A post with attributes or no body would not be found below, and would be skipped.
+      if (name === "item" && (selfClosing === "/" || attributes?.trim() !== "")) {
+        throw unreadable("malformed");
+      }
       if (stack.length === 0) {
         if (name !== "rss" || ++roots > 1) throw unreadable("not RSS");
       } else if (name === "item" && stack.join("/") !== "rss/channel") {
