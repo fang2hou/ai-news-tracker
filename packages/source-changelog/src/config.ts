@@ -38,6 +38,11 @@ const githubWatchSchema = z.strictObject({
   label: z.string().trim().min(1).max(100),
   strategy: z.enum(GITHUB_STRATEGIES),
   prereleases: z.boolean(),
+  // Only releases whose tag starts with this count; empty counts every tag.
+  tagPrefix: z
+    .string()
+    .max(64)
+    .regex(/^[\w.-]*$/u),
   // A path inside the repository, used by the `tags` and `changelog` strategies.
   changelogPath: z
     .string()
@@ -88,6 +93,10 @@ export interface GitHubOptions {
   readonly strategy?: GitHubStrategy;
   // Whether prereleases count as releases. Defaults to no.
   readonly prereleases?: boolean;
+  // Only releases whose tag starts with this count, for a repository that also publishes other
+  // components' releases (`process-daemon-v0.6.1`) next to the product's (`v2.5.1`). Only the
+  // `releases` strategy reads it. Defaults to every tag.
+  readonly tagPrefix?: string;
   // The changelog file for the `tags` and `changelog` strategies. Defaults to `CHANGELOG.md`.
   readonly changelogPath?: string;
   // The project's icon: a path on the reader site. Unset shows the generic tile.
@@ -102,6 +111,7 @@ export function github(repo: string, options: GitHubOptions = {}): GitHubWatch {
     label: options.label ?? repo.slice(repo.indexOf("/") + 1),
     strategy: options.strategy ?? "releases",
     prereleases: options.prereleases ?? false,
+    tagPrefix: options.tagPrefix ?? "",
     changelogPath: options.changelogPath ?? "CHANGELOG.md",
     icon: options.icon ?? null,
   };
@@ -140,6 +150,14 @@ const configSchema = z
     dateWindowDays: z.number().int().min(1).max(90).default(14),
     githubTokenSecret: z.string().min(1).optional(),
   })
+  .refine(
+    (config) =>
+      config.watch.every(
+        (watch) =>
+          watch.kind !== "github" || watch.tagPrefix === "" || watch.strategy === "releases",
+      ),
+    { error: "a tag prefix applies to the releases strategy only", path: ["watch"] },
+  )
   .refine(
     (config) => {
       const names = config.watch.map((watch) => `${watch.kind}:${watchName(watch)}`);

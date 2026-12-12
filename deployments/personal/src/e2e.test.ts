@@ -18,6 +18,7 @@ import {
   fixture,
   offlineRun,
   postUrl,
+  releasesUrl,
   storyPageUrl,
 } from "./offline.ts";
 import type { OfflineRun } from "./offline.ts";
@@ -86,6 +87,61 @@ test("new Rex macOS releases and stable iOS releases are collected, while iOS pr
     await run.platform.store.getEntry(await entryId("changelog", "page/rex-ios/windows-1.2.3")),
     null,
   );
+});
+
+const cursorPost = (slug: string) => `<item>
+  <title>Router ${slug}</title>
+  <link>https://cursor.com/changelog/${slug}</link>
+  <guid isPermaLink="true">https://cursor.com/changelog/${slug}</guid>
+  <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
+  <content:encoded><![CDATA[<p>Pick a model per prompt.</p><ul><li>Routes each prompt to the model that fits it.</li></ul>]]></content:encoded>
+</item>
+`;
+
+const openCodeRelease = (tag: string, hours: number) => ({
+  body: `### Highlights\n\n- **A change in ${tag}**: Something readers can use.`,
+  draft: false,
+  html_url: `https://github.com/anomalyco/opencode/releases/tag/${tag}`,
+  name: tag,
+  prerelease: false,
+  published_at: new Date(OFFLINE_EPOCH + hours * 3_600_000).toISOString(),
+  tag_name: tag,
+});
+
+test("new Cursor posts and OpenCode releases are collected, while OpenCode's other components are not", async () => {
+  const run = offlineRun({ sources: ["changelog"] });
+  await run.minutes(40);
+  const feed = fixture("cursor.rss.txt");
+  run.fetch.on(PAGE_URLS.cursor, {
+    body: feed.replace("<item>", `${cursorPost("router")}<item>`),
+  });
+  const repo = "anomalyco/opencode";
+  run.fetch.on(releasesUrl(repo), {
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify([
+      openCodeRelease("process-daemon-v0.7.0", -1),
+      openCodeRelease("cli-rs-v0.1.0-preview.1", -2),
+      openCodeRelease("v2.4.4", -3),
+      ...(JSON.parse(fixture("github/opencode-releases.json")) as unknown[]),
+    ]),
+  });
+  await run.minutes(60);
+  const post = await run.platform.store.getEntry(await entryId("changelog", "page/cursor/router"));
+  assert.equal(post?.title, "Cursor: Router router");
+  assert.deepEqual(post?.origin, { name: "Cursor", icon: ICONS.cursor });
+  assert.equal(post.figure, null);
+  const release = await run.platform.store.getEntry(
+    await entryId("changelog", "github/anomalyco/opencode/v2.4.4"),
+  );
+  assert.equal(release?.title, "OpenCode v2.4.4");
+  assert.deepEqual(release.origin, { name: repo, icon: ICONS.openCode });
+  assert.equal(release.figure, "2.4.4");
+  for (const tag of ["process-daemon-v0.7.0", "cli-rs-v0.1.0-preview.1"]) {
+    assert.equal(
+      await run.platform.store.getEntry(await entryId("changelog", `github/${repo}/${tag}`)),
+      null,
+    );
+  }
 });
 
 const NEW_RELEASE = `**2.1.334**
@@ -160,8 +216,15 @@ test("the personal composition, from a new release to a live send, an edit, and 
   // planned on the route, paced ten minutes apart, and posted to the news webhook.
   await run.minutes(90);
   const cold = await run.platform.store.listTimeline({ limit: 50 });
-  assert.equal(cold.entries.length, 10);
+  assert.equal(cold.entries.length, 12);
   assert.ok(cold.entries.some((entry) => entry.origin.icon === ICONS.herdr));
+  assert.deepEqual(
+    cold.entries
+      .filter((entry) => entry.origin.icon === ICONS.openCode || entry.origin.icon === ICONS.cursor)
+      .map((entry) => entry.key)
+      .toSorted(),
+    ["github/anomalyco/opencode/v2.4.3", "page/cursor/build-live-apps"],
+  );
   const rexEntries = cold.entries.filter((entry) => entry.origin.icon === ICONS.rex);
   assert.ok(rexEntries.length > 0);
   assert.ok(

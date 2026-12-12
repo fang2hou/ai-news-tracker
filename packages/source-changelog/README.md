@@ -42,6 +42,7 @@ The options are validated when the source is built; an invalid configuration thr
 | `openai` | ChatGPT and Codex (HTML) | Each `<li id=… data-product=…>`, dated by its `<time>`, titled by its `<h3>`; notes are its `<article>` as Markdown | Date, with the anchors seen in a trailing window |
 | `rex` | Rex Terminal (HTML) | Each dated macOS release, keyed by its version anchor, with its notes converted to Markdown | Date, with the anchors seen in a trailing window |
 | `rex-ios` | The same page | The same, for the stable iOS releases only (a version with a suffix such as `-preview.<build>` is skipped unread); watch it as its own product so its version has its own panel row | Date, with the anchors seen in a trailing window |
+| `cursor` | Cursor (the RSS feed `https://cursor.com/changelog/rss.xml`, not the HTML page, which shows five posts at a time) | Each `<item>`, keyed by the slug of its `/changelog/<slug>` address, dated by `pubDate`, titled by its `<title>` (prefixed `Cursor: ` unless it already names Cursor), with `content:encoded` as Markdown and its escaped image and video paragraphs dropped. A post has no version, so it has no figure and no panel row. A document that is not RSS, is cut short, or has a post with a missing or malformed part, a link outside `/changelog/` or a repeated address fails the page. | Date, with the anchors seen in a trailing window |
 | `generic` | Anything else | A heading or bold line of any level that starts with a version, or failing that a `2026-11-30 Product 1.2.3` line; HTML is read as Markdown first | Position on the page |
 
 `surfaces` limits a page to the named `##` surfaces; empty follows every surface. A watched surface that disappears from the page, or a page with no releases at all (a maintenance page), fails that page with `invalid_response` and leaves its state alone.
@@ -78,7 +79,7 @@ A release that drops off the page and comes back is below the mark, or its ancho
 Any repository is watched by one line, with no code per project:
 
 ```ts
-github("owner/name", { label?, strategy?, prereleases?, changelogPath?, icon? })
+github("owner/name", { label?, strategy?, prereleases?, tagPrefix?, changelogPath?, icon? })
 ```
 
 | Option | Default | Meaning |
@@ -86,6 +87,7 @@ github("owner/name", { label?, strategy?, prereleases?, changelogPath?, icon? })
 | `label` | The repository's name | The product name in titles. A release whose own name already contains it keeps that name. |
 | `strategy` | `releases` | How releases are collected (below) |
 | `prereleases` | `false` | Whether prereleases count. Excluded prereleases are still recorded as known, so turning the option on never announces old ones. |
+| `tagPrefix` | None | Only releases whose tag starts with it count, for a repository that publishes several components' releases (OpenCode's `v2.5.1` beside `process-daemon-v0.6.1`). Only the `releases` strategy takes it. Applied before the stable-release completion below, so `releases/latest` supplies the newest stable release only when it carries the prefix too. |
 | `changelogPath` | `CHANGELOG.md` | The changelog file for `tags` and `changelog` |
 | `icon` | None | The project's icon: a path on the reader site such as `/assets/icons/openai.png`. Unset shows the generic tile. |
 
@@ -187,6 +189,7 @@ A GitHub project is one `github(...)` line: see [GitHub projects](#github-projec
 
 - `claude-code.md`: the header and the three newest releases.
 - `antigravity.md`: the introduction and the three newest releases of each of the five surfaces.
+- `cursor.rss.txt`: the channel header and three posts (`build-live-apps`, `agent-sdk`, `origin-app-marketplace`) of the real feed, fetched on 2026-12-12 and trimmed to posts from before 2026-12-01.
 - `chatgpt.html.txt`: the November list. The `<head>` is reduced to its title, scripts and SVGs are removed, and six entries are kept. Two very large CLI entries (`github-release-452122665` and `github-release-449494076`) are dropped for size. The `.txt` extension keeps the formatter away from it.
 
 `fixtures/github/` holds GitHub REST answers recorded on 2026-12-01, with `assets` emptied and `author` removed:

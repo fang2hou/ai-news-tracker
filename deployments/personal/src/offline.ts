@@ -30,9 +30,16 @@ export const PAGE_URLS = {
   chatgpt: "https://learn.chatgpt.com/docs/changelog",
   antigravity: "https://antigravity.google/docs/changelog.md",
   rex: "https://www.superlogical.com/rex/changelog",
+  cursor: "https://cursor.com/changelog/rss.xml",
 } as const;
 
-const REPOS = ["can1357/oh-my-pi", "stablyai/orca", "earendil-works/pi", "herdrdev/herdr"] as const;
+const REPOS = [
+  "can1357/oh-my-pi",
+  "stablyai/orca",
+  "earendil-works/pi",
+  "herdrdev/herdr",
+  "anomalyco/opencode",
+] as const;
 
 export function releasesUrl(repo: string): string {
   return `https://api.github.com/repos/${repo}/releases?per_page=20`;
@@ -68,6 +75,7 @@ export function fixtureFetch(): FakeFetch {
     [PAGE_URLS.chatgpt]: { body: fixture("chatgpt.html.txt") },
     [PAGE_URLS.antigravity]: { body: fixture("antigravity.md") },
     [PAGE_URLS.rex]: { body: fixture("rex.html.txt") },
+    [PAGE_URLS.cursor]: { body: fixture("cursor.rss.txt") },
     [postUrl(WEBHOOKS.news)]: { json: { id: "1000" } },
     [postUrl(WEBHOOKS.maintainer)]: { json: { id: "2000" } },
   };

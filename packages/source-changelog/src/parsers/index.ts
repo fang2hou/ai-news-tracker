@@ -1,3 +1,4 @@
+import { cursorParser } from "./cursor.ts";
 import { genericParser } from "./generic.ts";
 import { markdownParser } from "./markdown.ts";
 import { openAiDesktopParser, openAiParser } from "./openai.ts";
@@ -11,6 +12,7 @@ export const PARSER_NAMES = [
   "generic",
   "rex",
   "rex-ios",
+  "cursor",
 ] as const;
 
 export type ParserName = (typeof PARSER_NAMES)[number];
@@ -22,6 +24,7 @@ export const PARSERS: Readonly<Record<ParserName, Parser>> = {
   generic: genericParser,
   rex: rexParser,
   "rex-ios": rexIosParser,
+  cursor: cursorParser,
 };
 
 export type { Ordering, Parser, Release } from "./release.ts";

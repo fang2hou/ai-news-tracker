@@ -213,18 +213,23 @@ async function githubReleases(
   });
   if (list.status === 304) return { kind: "unchanged" };
   if (list.status === 404) throw notFound(watch.repo, "repository");
-  const published = parse(releasesSchema, json(list.body, "releases"), "GitHub releases")
-    .filter((release) => !release.draft)
-    .map((release) => fromApi(watch, release));
-  if (published.length === 0) {
+  const listed = parse(releasesSchema, json(list.body, "releases"), "GitHub releases").filter(
+    (release) => !release.draft,
+  );
+  if (listed.length === 0) {
     // No validator is kept for an empty list, so the next poll looks for a first release again.
     return tagsWithChangelog(api, watch, previous);
   }
+  const counts = (release: { tag_name: string }): boolean =>
+    release.tag_name.startsWith(watch.tagPrefix);
+  const published = listed.filter(counts).map((release) => fromApi(watch, release));
   if (!watch.prereleases && published.every((release) => release.prerelease)) {
     const latest = await api.get(watch.repo, "releases/latest");
     if (latest.status === 200) {
       const [release] = parse(releasesSchema, [json(latest.body, "a release")], "GitHub release");
-      if (release !== undefined && !release.draft) published.push(fromApi(watch, release));
+      if (release !== undefined && !release.draft && counts(release)) {
+        published.push(fromApi(watch, release));
+      }
     }
   }
   return {

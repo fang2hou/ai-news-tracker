@@ -273,6 +273,42 @@ test("Codex: a list of alphas only is completed with the latest stable release",
   assert.equal(h.entries.proposals[0]?.title, "Codex 0.172.0");
 });
 
+test("a tag prefix keeps other components' releases out, and completes with the latest stable one", async () => {
+  const repo = "acme/tool";
+  const h = harness({ watch: [github(repo, { tagPrefix: "v" })] });
+  const daemon = release("daemon-v0.6.1", START - HOUR);
+  h.gh.set(url.releases(repo), [
+    daemon,
+    release("cli-v0.1.0-preview.2", START - 2 * HOUR, { prerelease: true }),
+    release("v2.5.1", START - 3 * HOUR),
+    release("v2.5.0", START - 4 * HOUR),
+  ]);
+  await h.poll();
+  assert.deepEqual(h.created(), ["github/acme/tool/v2.5.1"]);
+
+  h.gh.set(url.releases(repo), [
+    release("daemon-v0.6.2", START),
+    daemon,
+    release("v2.5.2", START + HOUR),
+    release("v2.5.1", START - 3 * HOUR),
+  ]);
+  h.clock.advance(2 * HOUR);
+  await h.poll();
+  assert.deepEqual(h.created(), ["github/acme/tool/v2.5.1", "github/acme/tool/v2.5.2"]);
+
+  const only = harness({ watch: [github("acme/other", { tagPrefix: "v" })] });
+  only.gh.set(url.releases("acme/other"), [release("daemon-v0.6.1", START - HOUR)]);
+  only.gh.set(url.latest("acme/other"), release("v1.0.0", START - 5 * HOUR));
+  await only.poll();
+  assert.deepEqual(only.created(), ["github/acme/other/v1.0.0"]);
+  only.gh.set(url.latest("acme/other"), release("daemon-v0.6.1", START - HOUR));
+  const none = harness({ watch: [github("acme/none", { tagPrefix: "v" })] });
+  none.gh.set(url.releases("acme/none"), [release("daemon-v0.6.1", START - HOUR)]);
+  none.gh.set(url.latest("acme/none"), release("daemon-v0.6.1", START - HOUR));
+  await none.poll();
+  assert.deepEqual(none.created(), []);
+});
+
 test("a project's release carries the project as its origin and its version as the figure", async () => {
   const repo = "openai/codex";
   const icon = "/assets/icons/openai.png";
@@ -724,6 +760,7 @@ test("configuration: one line per repository, validated", () => {
     label: "Codex",
     strategy: "releases",
     prereleases: false,
+    tagPrefix: "",
     changelogPath: "CHANGELOG.md",
     icon: null,
   });
@@ -735,6 +772,9 @@ test("configuration: one line per repository, validated", () => {
     github("a/.."),
     github("a/b", { changelogPath: "../etc/passwd" }),
     github("a/b", { strategy: "rss" as "tags" }),
+    github("a/b", { tagPrefix: "v/" }),
+    github("a/b", { tagPrefix: "v", strategy: "tags" }),
+    github("a/b", { tagPrefix: "v", strategy: "changelog" }),
   ]) {
     assert.throws(
       () => parseConfig({ watch: [watch] }),
