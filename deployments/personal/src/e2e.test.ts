@@ -43,16 +43,25 @@ test("changelog alerts exclude unverified legacy OpenAI entries and stop at the 
 const NEW_KEY = "page/claude-code/2.1.334";
 const NEW_TITLE = "Claude Code 2.1.334";
 
-const rexRelease = (platform: string) => `<li class="release" id="${platform}-1.2.3">
+const rexRelease = (
+  platform: string,
+  version = "1.2.3",
+) => `<li class="release" id="${platform}-${version}">
   <time datetime="2026-12-01T03:31:00.000Z">1 Dec 2026</time>
-  <article><h2><a href="#${platform}-1.2.3">Rex for ${platform} 1.2.3</a></h2>
+  <article><h2><a href="#${platform}-${version}">Rex for ${platform} ${version}</a></h2>
   <div class="devlog-prose notes"><ul><li>New terminal feature.</li></ul></div></article></li>`;
 
-test("new Rex macOS releases are collected, while other platforms are not", async () => {
+test("new Rex macOS releases and stable iOS releases are collected, while iOS previews, Windows and Server are not", async () => {
   const run = offlineRun({ sources: ["changelog"] });
   await run.minutes(40);
   run.fetch.on(PAGE_URLS.rex, {
-    body: rexRelease("mac") + rexRelease("windows") + rexRelease("ios") + fixture("rex.html.txt"),
+    body:
+      rexRelease("mac") +
+      rexRelease("windows") +
+      rexRelease("ios") +
+      rexRelease("ios", "1.2.4-preview.9") +
+      rexRelease("server") +
+      fixture("rex.html.txt"),
   });
   await run.minutes(60);
   assert.ok(await run.platform.store.getEntry(await entryId("changelog", "page/rex/mac-1.2.3")));
@@ -60,8 +69,21 @@ test("new Rex macOS releases are collected, while other platforms are not", asyn
     await run.platform.store.getEntry(await entryId("changelog", "page/rex/windows-1.2.3")),
     null,
   );
+  assert.ok(
+    await run.platform.store.getEntry(await entryId("changelog", "page/rex-ios/ios-1.2.3")),
+  );
   assert.equal(
-    await run.platform.store.getEntry(await entryId("changelog", "page/rex/ios-1.2.3")),
+    await run.platform.store.getEntry(
+      await entryId("changelog", "page/rex-ios/ios-1.2.4-preview.9"),
+    ),
+    null,
+  );
+  assert.equal(
+    await run.platform.store.getEntry(await entryId("changelog", "page/rex/server-1.2.3")),
+    null,
+  );
+  assert.equal(
+    await run.platform.store.getEntry(await entryId("changelog", "page/rex-ios/windows-1.2.3")),
     null,
   );
 });
@@ -138,11 +160,16 @@ test("the personal composition, from a new release to a live send, an edit, and 
   // planned on the route, paced ten minutes apart, and posted to the news webhook.
   await run.minutes(90);
   const cold = await run.platform.store.listTimeline({ limit: 50 });
-  assert.equal(cold.entries.length, 9);
+  assert.equal(cold.entries.length, 10);
   assert.ok(cold.entries.some((entry) => entry.origin.icon === ICONS.herdr));
   const rexEntries = cold.entries.filter((entry) => entry.origin.icon === ICONS.rex);
   assert.ok(rexEntries.length > 0);
-  assert.ok(rexEntries.every((entry) => entry.key.startsWith("page/rex/mac-")));
+  assert.ok(
+    rexEntries.every(
+      (entry) => entry.key.startsWith("page/rex/mac-") || entry.key.startsWith("page/rex-ios/ios-"),
+    ),
+  );
+  assert.equal(rexEntries.filter((entry) => entry.key.startsWith("page/rex-ios/")).length, 1);
   const orca = cold.entries.find((entry) => entry.origin.icon === ICONS.orca);
   assert.ok(orca !== undefined);
   const icons = new Set<string>(Object.values(ICONS));

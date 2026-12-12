@@ -28,7 +28,8 @@ These values come from the predecessor's `tools/local/seed.ts` and the configura
 | --- | --- | --- |
 | Pages | Claude Code (`code.claude.com/docs/en/changelog`, fetched as `.md`); Codex (`learn.chatgpt.com/docs/changelog`, `openai-desktop` parser, only entries tagged `codex-app`); Antigravity (`antigravity.google/docs/changelog`, fetched as `.md`, surfaces Antigravity App and Antigravity CLI) | `web_watchlist` |
 | Repositories | `can1357/oh-my-pi`, `stablyai/orca`, `earendil-works/pi`, `herdrdev/herdr`: GitHub Releases, falling back to tags and the changelog file | `watchlist`, strategy `release_first` |
-| Rex Terminal | [Official changelog](https://www.superlogical.com/rex/changelog), macOS releases including previews | New watch |
+| Rex Terminal | [Official changelog](https://www.superlogical.com/rex/changelog), macOS releases including previews (`rex` parser) | New watch |
+| Rex iOS | The same changelog, stable iOS releases only, no TestFlight previews (`rex-ios` parser), as its own watch and panel row. Windows and Server releases are never read. | New watch |
 | Poll interval | 30 minutes, for pages and repositories alike | Pages every 30 minutes, repositories every 10 |
 | Freshness | 168 hours for reading and revisions; 24 hours for notifications | `delivery.expiry_hours.changelog` |
 | Revision threshold | 200 characters | `changelog.min_revision_diff_chars` |
