@@ -80,6 +80,12 @@ export const WATCH = [
     parser: "rex",
     icon: ICONS.rex,
   }),
+  page("rex-ios", {
+    label: "Rex iOS",
+    pageUrl: "https://www.superlogical.com/rex/changelog",
+    parser: "rex-ios",
+    icon: ICONS.rex,
+  }),
 ];
 
 /**

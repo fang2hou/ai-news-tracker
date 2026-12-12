@@ -35,6 +35,48 @@ test("Rex returns only macOS releases and preserves timestamps and nested notes"
   assert.doesNotMatch(releases[0]?.notes ?? "", /Build 720|Rex for windows/u);
 });
 
+test("Rex iOS returns only stable iOS releases", () => {
+  const stable = entry("ios", "2026-12-08T19:09:00.000Z")
+    .replaceAll("ios-1.0.1-preview.2", "ios-1.0.1")
+    .replace("Rex for ios 1.0.1-preview.2", "Rex for ios 1.0.1");
+  const beta = entry("ios", "2026-12-07T19:09:00.000Z").replaceAll(
+    "ios-1.0.1-preview.2",
+    "ios-0.1.0-1971",
+  );
+  const html = [
+    entry("ios", "2026-12-08T20:00:00.000Z"),
+    stable,
+    beta,
+    entry("mac", "2026-12-08T19:14:27.017Z"),
+    entry("windows", "2026-12-08T19:10:00.000Z"),
+    entry("server", "2026-12-08T19:08:00.000Z"),
+  ].join("\n");
+  const releases = PARSERS["rex-ios"].parse(html);
+  assert.deepEqual(
+    releases.map(({ marker, version }) => [marker, version]),
+    [["ios-1.0.1", "1.0.1"]],
+  );
+  assert.equal(releases[0]?.publishedAt, Date.parse("2026-12-08T19:09:00.000Z"));
+});
+
+test("Rex iOS skips an incomplete prerelease but still refuses an unreadable stable one", () => {
+  const stable = entry("ios", "2026-12-08T19:09:00.000Z").replaceAll(
+    "ios-1.0.1-preview.2",
+    "ios-1.0.1",
+  );
+  const preview = entry("ios", "yesterday").replace("devlog-prose notes", "other");
+  assert.equal(PARSERS["rex-ios"].parse(preview + stable).length, 1);
+  assert.throws(() => PARSERS["rex-ios"].parse(stable.replace("devlog-prose notes", "other")), {
+    code: "invalid_response",
+  });
+});
+
+test("Rex refuses a release of a platform it does not know", () => {
+  const unknown = entry("linux", "2026-12-08T19:00:00.000Z");
+  assert.throws(() => PARSERS.rex.parse(unknown), { code: "invalid_response" });
+  assert.throws(() => PARSERS["rex-ios"].parse(unknown), { code: "invalid_response" });
+});
+
 test("Rex ignores incomplete fields on other platforms without losing macOS releases", () => {
   const mac = entry("mac", "2026-12-08T19:14:27.017Z");
   const windows = entry("windows", "yesterday")
