@@ -175,6 +175,63 @@ test("a target's body reaches every request, over its provider's own body", asyn
   assert.deepEqual(mergedBody["provider"], { require_parameters: true, allow_fallbacks: false });
 });
 
+test("a same-provider chain sends the reasoning field to its first target only", async () => {
+  const targets: RoleTargets = {
+    deep: [
+      {
+        provider: "commandcode",
+        model: "deepseek/deepseek-v4.1-flash",
+        body: { reasoning_effort: "high" },
+      },
+      { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
+    ],
+    fast,
+  };
+  const { llm, calls } = harness([failure(500), chat('{"title":"t","tier":1}')], targets);
+  assert.equal((await llm.object(ask)).model, "commandcode/z-ai/glm-5.3-flash");
+  const bodies = calls.map(
+    (call) => JSON.parse(call.init?.body ?? "{}") as Record<string, unknown>,
+  );
+  assert.deepEqual(
+    bodies.map((body) => [body["model"], body["reasoning_effort"]]),
+    [
+      ["deepseek/deepseek-v4.1-flash", "high"],
+      ["z-ai/glm-5.3-flash", undefined],
+    ],
+  );
+});
+
+test("a target body cannot replace what the client owns, or hold a non-JSON value", () => {
+  const circular: Record<string, unknown> = {};
+  circular["self"] = circular;
+  const bodies: Record<string, unknown>[] = [
+    { model: "other" },
+    { messages: [] },
+    { response_format: { type: "text" } },
+    { stream: true },
+    { big: 1n },
+    { fn: () => 1 },
+    { sym: Symbol("s") },
+    { missing: undefined },
+    { nan: Number.NaN },
+    { date: new Date(0) },
+    { nested: [{ big: 1n }] },
+    circular,
+  ];
+  for (const body of bodies) {
+    const targets = { deep: [{ provider: "commandcode", model: "m", body }], fast };
+    assert.throws(() => harness([], targets), { code: "invalid_config" });
+    assert.throws(() => models(targets), { code: "invalid_config" });
+  }
+  const shared = { a: 1 };
+  assert.doesNotThrow(() =>
+    harness([], {
+      deep: [{ provider: "commandcode", model: "m", body: { x: [shared, shared], y: null } }],
+      fast,
+    }),
+  );
+});
+
 test("the answer is read from content when the model also returns its reasoning", async () => {
   const targets: RoleTargets = {
     deep: [

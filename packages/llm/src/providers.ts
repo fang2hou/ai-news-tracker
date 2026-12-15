@@ -10,7 +10,7 @@ export interface Connection {
   readonly baseUrl: string;
   // The name of the secret that holds the key, never the key itself.
   readonly secret: string;
-  // Fields merged into every request body.
+  // Fields added to every request body; the ones the SDK sets for the call itself win.
   readonly body?: Readonly<Record<string, unknown>>;
 }
 
@@ -79,7 +79,7 @@ function languageModel(
     apiKey: key,
     fetch,
     supportsStructuredOutputs: true,
-    ...(body === undefined ? {} : { transformRequestBody: (args) => ({ ...args, ...body }) }),
+    ...(body === undefined ? {} : { transformRequestBody: (args) => ({ ...body, ...args }) }),
   })(model);
 }
 

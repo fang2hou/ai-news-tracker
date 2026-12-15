@@ -37,6 +37,36 @@ export type InjectedProviders = Readonly<Record<string, LlmProvider>>;
 
 const providerName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/u);
 
+// Fields the SDK builds from the call itself; a target body must not replace them.
+const RESERVED_BODY_FIELDS = new Set([
+  "model",
+  "messages",
+  "response_format",
+  "tools",
+  "tool_choice",
+  "stream",
+  "stream_options",
+]);
+
+function isJson(value: unknown, ancestors: readonly object[] = []): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || ancestors.includes(value)) return false;
+  const path = [...ancestors, value];
+  if (Array.isArray(value)) return value.every((item) => isJson(item, path));
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  return Object.values(value).every((item) => isJson(item, path));
+}
+
+const bodySchema = z
+  .record(z.string(), z.unknown())
+  .refine((body) => isJson(body), "must contain only JSON values")
+  .refine(
+    (body) => !Object.keys(body).some((key) => RESERVED_BODY_FIELDS.has(key)),
+    "must not set a field the client owns",
+  );
+
 const targetSchema = z
   .object({
     provider: providerName,
@@ -44,7 +74,7 @@ const targetSchema = z
     api: z.enum(["openai-compatible", "anthropic"]).optional(),
     baseUrl: z.url({ protocol: /^https$/u }).optional(),
     secret: z.string().min(1).optional(),
-    body: z.record(z.string(), z.unknown()).optional(),
+    body: bodySchema.optional(),
   })
   .strict();
 
