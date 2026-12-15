@@ -120,13 +120,19 @@ test("the real composition, with its real model targets, is a valid deployment",
   );
 });
 
-test("both roles try GLM, then DeepSeek, on Command Code", () => {
+test("both roles use DeepSeek V4.1 Flash on Command Code, always with reasoning on", () => {
   const chain = [
-    { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
-    { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
+    {
+      provider: "commandcode",
+      model: "deepseek/deepseek-v4.1-flash",
+      body: { reasoning_effort: "high" },
+    },
   ];
   assert.deepEqual(MODELS.deep, chain);
   assert.deepEqual(MODELS.fast, chain);
+  for (const target of [...MODELS.deep, ...MODELS.fast]) {
+    assert.match(target.body["reasoning_effort"], /^(low|high|max)$/u);
+  }
 });
 
 test("the Worker serves the assembled static assets, built first", () => {

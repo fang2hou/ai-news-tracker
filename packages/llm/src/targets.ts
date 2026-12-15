@@ -2,7 +2,7 @@ import { AppError, parse } from "@tracker/kernel";
 import { z } from "zod";
 
 import { connectionProvider, PROVIDERS } from "./providers.ts";
-import type { LlmApi, LlmProvider } from "./providers.ts";
+import type { Connection, LlmApi, LlmProvider } from "./providers.ts";
 
 /**
  * A model target as a deployment declares it. A known or injected provider needs only `provider`
@@ -14,6 +14,8 @@ export interface LlmTarget {
   readonly api?: LlmApi;
   readonly baseUrl?: string;
   readonly secret?: string;
+  // Fields merged into every request body of this target, after the provider's own.
+  readonly body?: Readonly<Record<string, unknown>>;
 }
 
 // The ordered targets for each role a source can ask for.
@@ -42,6 +44,7 @@ const targetSchema = z
     api: z.enum(["openai-compatible", "anthropic"]).optional(),
     baseUrl: z.url({ protocol: /^https$/u }).optional(),
     secret: z.string().min(1).optional(),
+    body: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
 
@@ -75,7 +78,7 @@ function resolve(
   declared: z.infer<typeof targetSchema>,
   injected: InjectedProviders,
 ): ResolvedTarget {
-  const { provider, model, api, baseUrl, secret } = declared;
+  const { provider, model, api, baseUrl, secret, body } = declared;
   const name = `${provider}/${model}`;
   const given = [api, baseUrl, secret].filter((field) => field !== undefined).length;
   if (isKnown(provider)) {
@@ -83,16 +86,23 @@ function resolve(
     if (given > 0) {
       throw new AppError("invalid_config", `Model target ${name} overrides a known provider`);
     }
+    const known: Connection = PROVIDERS[provider];
+    if (body !== undefined && known.api !== "openai-compatible") {
+      throw new AppError("invalid_config", `Model target ${name} gives a body to a non-chat API`);
+    }
     return {
       name,
       provider,
       model,
-      implementation: connectionProvider(provider, PROVIDERS[provider]),
+      implementation: connectionProvider(
+        provider,
+        body === undefined ? known : { ...known, body: { ...known.body, ...body } },
+      ),
     };
   }
   const implementation = Object.hasOwn(injected, provider) ? injected[provider] : undefined;
   if (implementation !== undefined) {
-    if (given > 0) {
+    if (given > 0 || body !== undefined) {
       throw new AppError(
         "invalid_config",
         `Model target ${name} gives connection fields to an injected provider`,
@@ -106,11 +116,19 @@ function resolve(
       `Model target ${name} names an unknown provider without api, baseUrl and secret`,
     );
   }
+  if (body !== undefined && api !== "openai-compatible") {
+    throw new AppError("invalid_config", `Model target ${name} gives a body to a non-chat API`);
+  }
   return {
     name,
     provider,
     model,
-    implementation: connectionProvider(provider, { api, baseUrl, secret }),
+    implementation: connectionProvider(provider, {
+      api,
+      baseUrl,
+      secret,
+      ...(body === undefined ? {} : { body }),
+    }),
   };
 }
 

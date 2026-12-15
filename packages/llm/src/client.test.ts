@@ -146,6 +146,72 @@ test("a structured answer comes back parsed, with its model and usage", async ()
   assert.equal((body["response_format"] as { type: string }).type, "json_schema");
 });
 
+test("a target's body reaches every request, over its provider's own body", async () => {
+  const targets: RoleTargets = {
+    deep: [
+      {
+        provider: "commandcode",
+        model: "deepseek/deepseek-v4.1-flash",
+        body: { reasoning_effort: "high" },
+      },
+    ],
+    fast,
+  };
+  const { llm, calls } = harness([chat('{"title":"t","tier":1}')], targets);
+  await llm.object(ask);
+  const body = JSON.parse(calls[0]?.init?.body ?? "{}") as Record<string, unknown>;
+  assert.equal(calls[0]?.url, "https://api.commandcode.ai/provider/v1/chat/completions");
+  assert.equal(body["model"], "deepseek/deepseek-v4.1-flash");
+  assert.equal(body["reasoning_effort"], "high");
+  assert.equal((body["response_format"] as { type: string }).type, "json_schema");
+
+  const merged = harness([chat('{"title":"t","tier":1}')], {
+    deep: [{ provider: "openrouter", model: "m", body: { reasoning_effort: "high" } }],
+    fast,
+  });
+  await merged.llm.object(ask);
+  const mergedBody = JSON.parse(merged.calls[0]?.init?.body ?? "{}") as Record<string, unknown>;
+  assert.equal(mergedBody["reasoning_effort"], "high");
+  assert.deepEqual(mergedBody["provider"], { require_parameters: true, allow_fallbacks: false });
+});
+
+test("the answer is read from content when the model also returns its reasoning", async () => {
+  const targets: RoleTargets = {
+    deep: [
+      {
+        provider: "commandcode",
+        model: "deepseek/deepseek-v4.1-flash",
+        body: { reasoning_effort: "high" },
+      },
+    ],
+    fast,
+  };
+  const withReasoning = Response.json({
+    id: "chatcmpl-2",
+    object: "chat.completion",
+    created: 1,
+    model: "m",
+    choices: [
+      {
+        index: 0,
+        message: {
+          role: "assistant",
+          reasoning_content: 'Think about {"title":"wrong","tier":9} first.',
+          content: '{"title":"Release","tier":2}',
+        },
+        finish_reason: "stop",
+      },
+    ],
+    usage: { prompt_tokens: 200, completion_tokens: 900, total_tokens: 1100 },
+  });
+  const { llm } = harness([withReasoning], targets);
+  assert.deepEqual(await llm.object(ask), {
+    value: { title: "Release", tier: 2 },
+    model: "commandcode/deepseek/deepseek-v4.1-flash",
+    usage: { inputTokens: 200, outputTokens: 900 },
+  });
+});
+
 test("a role uses its own targets", async () => {
   const { llm, calls } = harness([chat('{"title":"t","tier":1}')], { deep, fast });
   const result = await llm.object({ ...ask, role: "fast" });
@@ -337,6 +403,22 @@ test("a malformed model list fails at construction", () => {
       fast,
     },
   ];
+  cases.push(
+    { deep: [{ provider: "commandcode-anthropic", model: "m", body: { a: 1 } }], fast },
+    {
+      deep: [
+        {
+          provider: "own",
+          model: "m",
+          api: "anthropic",
+          baseUrl: "https://llm.example.com/v1",
+          secret: "K",
+          body: { a: 1 },
+        },
+      ],
+      fast,
+    },
+  );
   for (const targets of cases) {
     assert.throws(() => harness([], targets as RoleTargets), { code: "invalid_config" });
     assert.throws(() => models(targets as RoleTargets), { code: "invalid_config" });
