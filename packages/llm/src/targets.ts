@@ -2,7 +2,7 @@ import { AppError, parse } from "@tracker/kernel";
 import { z } from "zod";
 
 import { connectionProvider, PROVIDERS } from "./providers.ts";
-import type { LlmApi, LlmProvider } from "./providers.ts";
+import type { Connection, LlmApi, LlmProvider } from "./providers.ts";
 
 /**
  * A model target as a deployment declares it. A known or injected provider needs only `provider`
@@ -14,6 +14,8 @@ export interface LlmTarget {
   readonly api?: LlmApi;
   readonly baseUrl?: string;
   readonly secret?: string;
+  // Fields merged into every request body of this target, after the provider's own.
+  readonly body?: Readonly<Record<string, unknown>>;
 }
 
 // The ordered targets for each role a source can ask for.
@@ -35,6 +37,60 @@ export type InjectedProviders = Readonly<Record<string, LlmProvider>>;
 
 const providerName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/u);
 
+// Fields the SDK builds from the call itself; a target body must not replace them.
+const RESERVED_BODY_FIELDS = new Set([
+  "model",
+  "messages",
+  "response_format",
+  "tools",
+  "tool_choice",
+  "stream",
+  "stream_options",
+]);
+
+function isJson(value: unknown, ancestors: readonly object[] = []): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || ancestors.includes(value)) return false;
+  // `toJSON` would change what is sent, so it is refused wherever it is found.
+  if ("toJSON" in value) return false;
+  const path = [...ancestors, value];
+  const prototype: unknown = Object.getPrototypeOf(value);
+  const keys = Reflect.ownKeys(value);
+  const dataProperty = (key: string | symbol): boolean => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return descriptor !== undefined && "value" in descriptor;
+  };
+  // Only enumerable data properties under string keys are what JSON.stringify sends.
+  const plain = keys.every(
+    (key) =>
+      typeof key === "string" &&
+      dataProperty(key) &&
+      Object.getOwnPropertyDescriptor(value, key)?.enumerable === true,
+  );
+  if (Array.isArray(value)) {
+    // Indices 0..length-1 and `length` only: no holes, extra, hidden or symbol keys.
+    if (prototype !== Array.prototype || keys.length !== value.length + 1) return false;
+    for (let index = 0; index < value.length; index += 1) {
+      if (!dataProperty(String(index))) return false;
+    }
+    return value.every((item) => isJson(item, path));
+  }
+  if (!plain || (prototype !== Object.prototype && prototype !== null)) return false;
+  return Object.values(value).every((item) => isJson(item, path));
+}
+
+// `z.custom` hands over the raw object, so the checks see what the deployment wrote, not a copy.
+const bodySchema = z.custom<Readonly<Record<string, unknown>>>(
+  (body) =>
+    typeof body === "object" &&
+    body !== null &&
+    !Array.isArray(body) &&
+    isJson(body) &&
+    !Object.keys(body).some((key) => RESERVED_BODY_FIELDS.has(key)),
+  "must be a JSON object that sets no field the client owns",
+);
+
 const targetSchema = z
   .object({
     provider: providerName,
@@ -42,6 +98,7 @@ const targetSchema = z
     api: z.enum(["openai-compatible", "anthropic"]).optional(),
     baseUrl: z.url({ protocol: /^https$/u }).optional(),
     secret: z.string().min(1).optional(),
+    body: bodySchema.optional(),
   })
   .strict();
 
@@ -75,7 +132,7 @@ function resolve(
   declared: z.infer<typeof targetSchema>,
   injected: InjectedProviders,
 ): ResolvedTarget {
-  const { provider, model, api, baseUrl, secret } = declared;
+  const { provider, model, api, baseUrl, secret, body } = declared;
   const name = `${provider}/${model}`;
   const given = [api, baseUrl, secret].filter((field) => field !== undefined).length;
   if (isKnown(provider)) {
@@ -83,16 +140,23 @@ function resolve(
     if (given > 0) {
       throw new AppError("invalid_config", `Model target ${name} overrides a known provider`);
     }
+    const known: Connection = PROVIDERS[provider];
+    if (body !== undefined && known.api !== "openai-compatible") {
+      throw new AppError("invalid_config", `Model target ${name} gives a body to a non-chat API`);
+    }
     return {
       name,
       provider,
       model,
-      implementation: connectionProvider(provider, PROVIDERS[provider]),
+      implementation: connectionProvider(
+        provider,
+        body === undefined ? known : { ...known, body: { ...known.body, ...body } },
+      ),
     };
   }
   const implementation = Object.hasOwn(injected, provider) ? injected[provider] : undefined;
   if (implementation !== undefined) {
-    if (given > 0) {
+    if (given > 0 || body !== undefined) {
       throw new AppError(
         "invalid_config",
         `Model target ${name} gives connection fields to an injected provider`,
@@ -106,11 +170,19 @@ function resolve(
       `Model target ${name} names an unknown provider without api, baseUrl and secret`,
     );
   }
+  if (body !== undefined && api !== "openai-compatible") {
+    throw new AppError("invalid_config", `Model target ${name} gives a body to a non-chat API`);
+  }
   return {
     name,
     provider,
     model,
-    implementation: connectionProvider(provider, { api, baseUrl, secret }),
+    implementation: connectionProvider(provider, {
+      api,
+      baseUrl,
+      secret,
+      ...(body === undefined ? {} : { body }),
+    }),
   };
 }
 

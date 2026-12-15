@@ -42,6 +42,8 @@ llm: models({
 | `openrouter`            | OpenAI Chat Completions     | `https://openrouter.ai/api/v1`           | `OPENROUTER_API_KEY`   |
 | `hyper`                 | OpenAI Chat Completions     | `https://hyper.charm.land/v1`            | `HYPER_API_KEY`        |
 
+A target on an OpenAI-compatible API may also give `body`, fields merged into every request it sends, over the provider's own, but never over what the client builds for the call. A deployment uses it for settings a model needs, such as `body: { reasoning_effort: "high" }` on `deepseek/deepseek-v4.1-flash`, which Command Code takes from the chat request and which keeps DeepSeek reasoning (`off` is a level it accepts). A `body` on an Anthropic Messages target or an injected provider, a `body` that sets `model`, `messages`, `response_format`, `tools`, `tool_choice`, `stream` or `stream_options`, and a `body` with a value that is not plain JSON (`bigint`, function, symbol, `undefined`, non-finite number, class instance, cycle) are `invalid_config`. The reasoning text a model returns (`reasoning_content`) is not read as the answer; the structured output comes from `content`.
+
 Adding a provider is one entry in `src/providers.ts`. A target for a known provider may not override its base URL or secret, so a key always goes to its own host. `models()` and `createLlm` parse the targets and throw `invalid_config` for an empty role, an unknown provider without connection fields, or a non-https base URL, so a bad target fails when the deployment loads.
 
 ## Injected providers

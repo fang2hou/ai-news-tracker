@@ -30,9 +30,14 @@ export const SECRETS = {
   submissionsMcpToken: "SUBMISSIONS_MCP_TOKEN",
 } as const;
 
+// DeepSeek misbehaves with reasoning off, so its target always sends an effort and never "off".
 const CHAIN = [
+  {
+    provider: "commandcode",
+    model: "deepseek/deepseek-v4.1-flash",
+    body: { reasoning_effort: "high" },
+  },
   { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
-  { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
 ] as const;
 
 export const MODELS: RoleTargets = { deep: CHAIN, fast: CHAIN };
