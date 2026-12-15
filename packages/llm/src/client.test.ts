@@ -204,7 +204,19 @@ test("a same-provider chain sends the reasoning field to its first target only",
 test("a target body cannot replace what the client owns, or hold a non-JSON value", () => {
   const circular: Record<string, unknown> = {};
   circular["self"] = circular;
+  class Lossy extends Array<number> {
+    toJSON(): bigint {
+      return 1n;
+    }
+  }
+  const hidden = { a: 1 };
+  Object.defineProperty(hidden, "toJSON", { value: () => 1n, enumerable: false });
+  const tagged = Object.assign([1], { extra: 2 });
   const bodies: Record<string, unknown>[] = [
+    { nested: { list: Lossy.from([1]) } },
+    { hidden },
+    { tagged },
+    { holes: [1, , 3] }, // oxlint-disable-line no-sparse-arrays
     { model: "other" },
     { messages: [] },
     { response_format: { type: "text" } },

@@ -52,9 +52,15 @@ function isJson(value: unknown, ancestors: readonly object[] = []): boolean {
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);
   if (typeof value !== "object" || ancestors.includes(value)) return false;
+  // `toJSON` would change what is sent, so it is refused wherever it is found.
+  if ("toJSON" in value) return false;
   const path = [...ancestors, value];
-  if (Array.isArray(value)) return value.every((item) => isJson(item, path));
   const prototype: unknown = Object.getPrototypeOf(value);
+  if (Array.isArray(value)) {
+    // Own keys beyond the indices (or holes) are not what JSON.stringify would send.
+    if (prototype !== Array.prototype || Object.keys(value).length !== value.length) return false;
+    return value.every((item) => isJson(item, path));
+  }
   if (prototype !== Object.prototype && prototype !== null) return false;
   return Object.values(value).every((item) => isJson(item, path));
 }
