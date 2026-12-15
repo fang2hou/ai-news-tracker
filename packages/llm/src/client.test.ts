@@ -212,7 +212,32 @@ test("a target body cannot replace what the client owns, or hold a non-JSON valu
   const hidden = { a: 1 };
   Object.defineProperty(hidden, "toJSON", { value: () => 1n, enumerable: false });
   const tagged = Object.assign([1], { extra: 2 });
-  const bodies: Record<string, unknown>[] = [
+  const secret = Symbol("s");
+  const withSymbol = Object.assign([1], { [secret]: 2 });
+  const withHidden = [1];
+  Object.defineProperty(withHidden, "extra", { value: 2, enumerable: false });
+  const accessor = [1];
+  Object.defineProperty(accessor, 0, { get: () => 1, enumerable: true });
+  const rootHidden = { a: 1 };
+  Object.defineProperty(rootHidden, "toJSON", { value: () => 1n, enumerable: false });
+  const rootProto = Object.create({ inherited: 1 }) as Record<string, unknown>;
+  rootProto["a"] = 1;
+  const rootGetter = {
+    get a() {
+      return 1;
+    },
+  };
+  const bodies: unknown[] = [
+    Object.assign([1, , 3], { extra: 2 }), // oxlint-disable-line no-sparse-arrays
+    { list: Object.assign([1, , 3], { extra: 2 }) }, // oxlint-disable-line no-sparse-arrays
+    { list: withSymbol },
+    { list: withHidden },
+    { list: accessor },
+    rootHidden,
+    rootProto,
+    rootGetter,
+    new Map(),
+    [1],
     { nested: { list: Lossy.from([1]) } },
     { hidden },
     { tagged },
@@ -232,8 +257,8 @@ test("a target body cannot replace what the client owns, or hold a non-JSON valu
   ];
   for (const body of bodies) {
     const targets = { deep: [{ provider: "commandcode", model: "m", body }], fast };
-    assert.throws(() => harness([], targets), { code: "invalid_config" });
-    assert.throws(() => models(targets), { code: "invalid_config" });
+    assert.throws(() => harness([], targets as RoleTargets), { code: "invalid_config" });
+    assert.throws(() => models(targets as RoleTargets), { code: "invalid_config" });
   }
   const shared = { a: 1 };
   assert.doesNotThrow(() =>

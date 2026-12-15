@@ -56,22 +56,40 @@ function isJson(value: unknown, ancestors: readonly object[] = []): boolean {
   if ("toJSON" in value) return false;
   const path = [...ancestors, value];
   const prototype: unknown = Object.getPrototypeOf(value);
+  const keys = Reflect.ownKeys(value);
+  const dataProperty = (key: string | symbol): boolean => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return descriptor !== undefined && "value" in descriptor;
+  };
+  // Only enumerable data properties under string keys are what JSON.stringify sends.
+  const plain = keys.every(
+    (key) =>
+      typeof key === "string" &&
+      dataProperty(key) &&
+      Object.getOwnPropertyDescriptor(value, key)?.enumerable === true,
+  );
   if (Array.isArray(value)) {
-    // Own keys beyond the indices (or holes) are not what JSON.stringify would send.
-    if (prototype !== Array.prototype || Object.keys(value).length !== value.length) return false;
+    // Indices 0..length-1 and `length` only: no holes, extra, hidden or symbol keys.
+    if (prototype !== Array.prototype || keys.length !== value.length + 1) return false;
+    for (let index = 0; index < value.length; index += 1) {
+      if (!dataProperty(String(index))) return false;
+    }
     return value.every((item) => isJson(item, path));
   }
-  if (prototype !== Object.prototype && prototype !== null) return false;
+  if (!plain || (prototype !== Object.prototype && prototype !== null)) return false;
   return Object.values(value).every((item) => isJson(item, path));
 }
 
-const bodySchema = z
-  .record(z.string(), z.unknown())
-  .refine((body) => isJson(body), "must contain only JSON values")
-  .refine(
-    (body) => !Object.keys(body).some((key) => RESERVED_BODY_FIELDS.has(key)),
-    "must not set a field the client owns",
-  );
+// `z.custom` hands over the raw object, so the checks see what the deployment wrote, not a copy.
+const bodySchema = z.custom<Readonly<Record<string, unknown>>>(
+  (body) =>
+    typeof body === "object" &&
+    body !== null &&
+    !Array.isArray(body) &&
+    isJson(body) &&
+    !Object.keys(body).some((key) => RESERVED_BODY_FIELDS.has(key)),
+  "must be a JSON object that sets no field the client owns",
+);
 
 const targetSchema = z
   .object({
