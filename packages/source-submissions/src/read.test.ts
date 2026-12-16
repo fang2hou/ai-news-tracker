@@ -22,7 +22,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "7c43b767b61279aee05ff2991639475b55f63f24dc76f1a5ebf0a10569b31908";
+const GOLDEN_DEEP_HASH = "f86e72f53787259e0201df947dbcee84ecf1e269c69bd6505d8abbbca40fcfca";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";

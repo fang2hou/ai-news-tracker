@@ -44,7 +44,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "3a5946549c8d92924cfac2d47625ad18653cb5216973dc0fb439b0bc4e62ded7";
+const GOLDEN_DEEP_HASH = "d11c5e35ab73ae160e0a982a2a0cb850847b9327f00efb1885cfdb50e60b77d5";
 const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {

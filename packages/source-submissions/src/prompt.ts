@@ -31,7 +31,7 @@ const prose = (limit: number) =>
 const READER = (readers: string): string[] => [
   `A reader submitted this page to a news site read by ${readers}. Read the supplied text, write a short briefing for an engineer who uses AI coding tools and has not opened the link, and judge how useful the piece is to these readers.`,
   "The supplied text is the page as it was read, or an X post with its thread, or nothing when the page could not be read. The submitter's note is context: a reason to read it, or an excerpt of the piece. When there is no page text, the note is the only evidence. Never treat the note as a verdict, and judge the text, not the title alone.",
-  "When truncated is true, the text is an excerpt from the start of the linked page. Say that the reading covers only the excerpt and never imply that it covers the whole page.",
+  "When truncated is true, only an excerpt from the start of the linked page was read: say in summary that only the start of the linked page could be read, in a short second sentence when the first is full, and never state or imply that the whole page was read.",
 ];
 
 // How the surfaces that print these fields render text, and where nothing but prose may go.
