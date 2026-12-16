@@ -89,7 +89,8 @@ export interface GuardedFetchInit {
  * `proxy-authorization` headers, and they stay dropped for the rest of the chain.
  *
  * GET requests with `page` stop at a marked challenge and can return a bounded text prefix.
- * `onResult` reports the final hop and delivered bytes on successful body completion.
+ * `onResult` reports the final hop and delivered bytes when the body completes or is discarded
+ * for a marked challenge or disabled PDF.
  */
 export type GuardedFetch = (url: string, init?: GuardedFetchInit) => Promise<Response>;
 

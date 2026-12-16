@@ -242,11 +242,16 @@ export function pageText(html: string): PageText {
   };
 }
 
+export type MarkupSyntax = "html" | "xhtml";
+
 /**
  * Markup usable as visible evidence from a prefix. Remove opaque blocks before looking for
  * article landmarks, which can otherwise match markup inside a script or a template.
  */
-export function visibleHtmlPrefix(html: string): { markup: string; title: string | null } {
+export function visibleHtmlPrefix(
+  html: string,
+  syntax: MarkupSyntax,
+): { markup: string; title: string | null } {
   let visible = "";
   let title: string | null = null;
   let cursor = 0;
@@ -272,7 +277,9 @@ export function visibleHtmlPrefix(html: string): { markup: string; title: string
     if (tag === null) continue;
     const name = (tag[2] ?? "").toLowerCase();
     const closing = tag[1] === "/";
+    const selfClosing = html.slice(end - 2, end) === "/>";
     if (!closing && (RAW_TEXT.has(name) || name === "title" || name === "textarea")) {
+      if (syntax === "xhtml" && selfClosing) continue;
       const close = rawTextClose(html, name, end);
       cursor = close === -1 ? -1 : tagEnd(html, close + 2);
       if (cursor === -1) break;
@@ -285,10 +292,13 @@ export function visibleHtmlPrefix(html: string): { markup: string; title: string
       }
       continue;
     }
+    if (syntax === "html" && !closing && name === "body" && skipped.at(-1) === "head") {
+      skipped.pop();
+    }
     if (closing && skipped.at(-1) === name) {
       skipped.pop();
     } else if (SKIPPED.has(name)) {
-      if (!closing && (name === "template" || html.slice(end - 2, end) !== "/>"))
+      if (!closing && (!selfClosing || (name === "template" && syntax === "html")))
         skipped.push(name);
     } else if (skipped.length === 0) {
       visible += `<${closing ? "/" : ""}${name}>`;

@@ -402,7 +402,6 @@ test("page mode never returns a prefix for other types or unsuccessful or partia
     { media: "application/json", status: 200, size: 11 },
     { media: "text/html", status: 403, size: 11 },
     { media: "text/plain", status: 206, size: 11 },
-    { media: "application/pdf", status: 200, size: 1 },
   ];
   for (const { media, status, size } of cases) {
     const body = "x".repeat(size);
@@ -417,6 +416,20 @@ test("page mode never returns a prefix for other types or unsuccessful or partia
   });
   const fetch = guardedFetch({ transport, resolve: resolver(PUBLIC), maxBytes: 10 });
   assert.equal(await (await fetch(url, { page: PAGE })).text(), "123456");
+});
+
+test("an enabled PDF cap remains strict for declared and streamed bodies", async () => {
+  const url = "https://example.com/document.pdf";
+  const { transport } = upstreams({
+    [url]: ok("%PDF-1.7", { headers: { "content-type": "application/pdf" } }),
+    [`${url}?declared`]: ok("%PDF-1.7", {
+      headers: { "content-type": "application/pdf", "content-length": "8" },
+    }),
+  });
+  const fetch = guardedFetch({ transport, resolve: resolver(PUBLIC), maxBytes: 10 });
+  const page = { ...PAGE, pdfBytes: 5 };
+  await assert.rejects(fetch(`${url}?declared`, { page }), { code: "response_too_large" });
+  await assert.rejects((await fetch(url, { page })).text(), { code: "response_too_large" });
 });
 
 test("page mode stops a marked challenge before resolving the redirect target", async () => {

@@ -1,7 +1,10 @@
 export type MediaFamily = "html" | "text" | "pdf" | "other" | "none";
 
-export function pageMediaFamily(headers: Headers): MediaFamily {
-  const media = headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+export function pageMediaType(headers: Headers): string {
+  return headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+export function pageMediaFamily(media: string): MediaFamily {
   switch (media) {
     case "text/html":
     case "application/xhtml+xml":
@@ -11,7 +14,6 @@ export function pageMediaFamily(headers: Headers): MediaFamily {
       return "text";
     case "application/pdf":
       return "pdf";
-    case undefined:
     case "":
       return "none";
     default:

@@ -144,6 +144,103 @@ test("a partial page is still checked for wall markers in discarded markup", asy
   assert.deepEqual([result.kind, result.reason, result.page], ["gated", "challenge", null]);
 });
 
+test("HTML prefixes can omit the head end tag, and XHTML can self-close raw-text elements", async () => {
+  const text = "Version 2.4 runs the test suite before it proposes a diff.";
+  const head = "<html><head><title>Review mode</title>";
+  const article = `<body><article><p>${text}</p></article>`;
+  const cases = [
+    { type: "text/html", prefix: `${head}${article}`, expected: text },
+    {
+      type: "application/xhtml+xml",
+      prefix: `${head}<script/></head><body><textarea/><article><p>${text}</p></article>`,
+      expected: text,
+    },
+    { type: "text/html", prefix: `${head}<script/>${article}`, expected: null },
+    { type: "text/html", prefix: `${head}<template>${article}`, expected: null },
+  ];
+  for (const { type, prefix, expected } of cases) {
+    const fetch = guardedFetch({
+      resolve: async () => ["93.184.215.14"],
+      transport: async () =>
+        new Response(`${prefix}</body></html>`, {
+          headers: { "content-type": `${type}; charset=utf-8` },
+        }),
+    });
+    const result = await readLinkedPage(readContext({ fetch }), LINK, {
+      ...LIMITS,
+      bytes: prefix.length,
+    });
+    assert.equal(result.mediaFamily, "html");
+    assert.equal(result.truncated, true);
+    assert.deepEqual(
+      result.page,
+      expected === null ? null : { title: "Review mode", text: expected },
+    );
+  }
+});
+
+test("disabled PDF reads preserve status and media family without pulling the body", async () => {
+  for (const [status, kind, reason] of [
+    [200, "unsupported", "unsupported_type"],
+    [403, "refused", "denied"],
+  ] as const) {
+    let pulls = 0;
+    let cancelled = false;
+    const fetch = guardedFetch({
+      resolve: async () => ["93.184.215.14"],
+      transport: async () =>
+        new Response(
+          new ReadableStream<Uint8Array>(
+            {
+              pull(controller) {
+                pulls++;
+                controller.enqueue(new TextEncoder().encode("%PDF-"));
+                controller.close();
+              },
+              cancel() {
+                cancelled = true;
+              },
+            },
+            { highWaterMark: 0 },
+          ),
+          { status, headers: { "content-type": "application/pdf", "content-length": "50000" } },
+        ),
+    });
+    const result = await readLinkedPage(readContext({ fetch }), LINK, { ...LIMITS, bytes: 32 });
+    assert.deepEqual(
+      [
+        result.kind,
+        result.reason,
+        result.status,
+        result.mediaFamily,
+        result.bytes,
+        result.truncated,
+      ],
+      [kind, reason, status, "pdf", 0, false],
+    );
+    assert.equal(pulls, 0);
+    assert.equal(cancelled, true);
+  }
+});
+
+test("a self-closing XHTML script does not hide a paywall from the prefix classifier", async () => {
+  const prefix =
+    "<html><head><script/></head><body><p>Subscribe to continue reading this article.</p>";
+  const fetch = guardedFetch({
+    resolve: async () => ["93.184.215.14"],
+    transport: async () =>
+      new Response(`${prefix}</body></html>`, {
+        headers: { "content-type": "application/xhtml+xml" },
+      }),
+  });
+  const result = await readLinkedPage(readContext({ fetch }), LINK, {
+    ...LIMITS,
+    bytes: prefix.length,
+  });
+  assert.equal(result.truncated, true);
+  assert.deepEqual([result.kind, result.reason, result.page], ["gated", "paywall", null]);
+});
+
 test("a challenge stops the read, marked by header or by markup, whatever the status", async () => {
   const marked = await read({
     status: 403,

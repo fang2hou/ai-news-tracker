@@ -1,7 +1,7 @@
 import { classifyHtml, classifyHtmlPrefix, isAppError, sha256Hex } from "@tracker/kernel";
 import type { PageText, PageWall } from "@tracker/kernel";
 
-import { pageMediaFamily } from "./page-media.ts";
+import { pageMediaFamily, pageMediaType } from "./page-media.ts";
 import type { MediaFamily } from "./page-media.ts";
 import type { BaseContext } from "./source.ts";
 
@@ -171,7 +171,8 @@ export async function readLinkedPage(
       },
     });
     status = response.status;
-    family = pageMediaFamily(response.headers);
+    const media = pageMediaType(response.headers);
+    family = pageMediaFamily(media);
     const discard = (): void => {
       // An unread body must not hold up the fallback while upstream cancellation settles.
       void response.body?.cancel().catch(() => undefined);
@@ -201,7 +202,9 @@ export async function readLinkedPage(
       if (trimmed === "") return none("unread", "empty");
       return read({ title: null, text: trimmed }, "document");
     }
-    const html = truncated ? classifyHtmlPrefix(text) : classifyHtml(text);
+    const html = truncated
+      ? classifyHtmlPrefix(text, media === "application/xhtml+xml" ? "xhtml" : "html")
+      : classifyHtml(text);
     if (html.kind === "gated") return none("gated", html.wall);
     if (html.kind !== "prose") return none("unread", html.kind);
     return read(html.page, html.from);

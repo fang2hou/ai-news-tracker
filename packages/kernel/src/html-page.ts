@@ -10,7 +10,7 @@ import {
   rawTextEnd,
   visibleHtmlPrefix,
 } from "./page-text.ts";
-import type { PageText } from "./page-text.ts";
+import type { MarkupSyntax, PageText } from "./page-text.ts";
 
 export type PageWall = "challenge" | "captcha" | "login" | "paywall";
 
@@ -74,9 +74,9 @@ function titleOf(html: string): string {
 }
 
 // Everything a visitor could see, forms included, as one line: where a wall's own prompt is.
-function visibleText(html: string): string {
+function visibleText(html: string, syntax: MarkupSyntax): string {
   return decodeEntities(
-    without(html, (name) => RAW_TEXT.has(name) || name === "template", true).replace(
+    without(html, (name) => RAW_TEXT.has(name) || name === "template", true, syntax).replace(
       /<[^>]*>/gu,
       " ",
     ),
@@ -95,7 +95,7 @@ interface Shape {
   readonly article: boolean;
 }
 
-function wallOf(html: string, shape: Shape): PageWall | null {
+function wallOf(html: string, shape: Shape, syntax: MarkupSyntax): PageWall | null {
   const { title, text, content, article } = shape;
   const blockingTitle = BLOCKING_TITLE.test(title);
   const interstitial = text.length < INTERSTITIAL_CHARS;
@@ -123,7 +123,7 @@ function wallOf(html: string, shape: Shape): PageWall | null {
     interstitial &&
     (PAYWALL_TITLE.test(title) ||
       NOT_FREE.test(html) ||
-      (PAYWALL_MESSAGE.test(visibleText(content)) && !article))
+      (PAYWALL_MESSAGE.test(visibleText(content, syntax)) && !article))
   ) {
     return "paywall";
   }
@@ -170,6 +170,7 @@ function without(
   html: string,
   drop: (name: string, open: string) => boolean,
   comments = false,
+  syntax: MarkupSyntax = "html",
 ): string {
   let out = "";
   let kept = 0;
@@ -180,10 +181,11 @@ function without(
     const comment = tag[0] === "<!--";
     const closing = tag[1] === "/";
     const tagName = (tag[2] ?? "").toLowerCase();
-    const opaque = comment || (!closing && RAW_TEXT.has(tagName));
+    const selfClosing = tag[0].endsWith("/>");
+    const opaque =
+      comment || (!closing && RAW_TEXT.has(tagName) && !(syntax === "xhtml" && selfClosing));
     const dropped =
-      depth === 0 &&
-      (comment ? comments : !closing && !tag[0].endsWith("/>") && drop(tagName, tag[0]));
+      depth === 0 && (comment ? comments : !closing && !selfClosing && drop(tagName, tag[0]));
     if (dropped) out += html.slice(kept, tag.index);
     if (opaque) {
       const end = rawTextEnd(html, comment ? null : tagName, tags.lastIndex);
@@ -195,7 +197,7 @@ function without(
     if (dropped) {
       name = tagName;
       depth = 1;
-    } else if (depth > 0 && tagName === name && !tag[0].endsWith("/>")) {
+    } else if (depth > 0 && tagName === name && !selfClosing) {
       depth += closing ? -1 : 1;
       if (depth === 0) kept = tags.lastIndex;
     }
@@ -257,22 +259,25 @@ function inspectWall(
   html: string,
   scripted: string,
   page: PageText,
-  articleMarkup?: string,
+  prefix?: { readonly markup: string; readonly syntax: MarkupSyntax },
 ): PageWall | null {
+  const syntax = prefix?.syntax ?? "html";
   const content = without(
     scripted,
     (name, open) => CHROME.has(name) || (name === "form" && HIDDEN_FORM.test(open)),
+    false,
+    syntax,
   );
   const shape: Shape = {
     title: titleOf(html),
     text: page.text,
     content,
     article: innerOf(
-      without(articleMarkup ?? content, (name) => INERT.has(name), true),
+      without(prefix?.markup ?? content, (name) => INERT.has(name), true, syntax),
       "article",
     ).some((inner) => htmlToText(inner) !== ""),
   };
-  return wallOf(html, shape);
+  return wallOf(html, shape, syntax);
 }
 
 /**
@@ -306,10 +311,10 @@ export function classifyHtml(html: string): HtmlPage {
   return shell ? { kind: "shell" } : { kind: "empty" };
 }
 
-export function classifyHtmlPrefix(html: string): HtmlPage {
-  const { markup, title } = visibleHtmlPrefix(html);
+export function classifyHtmlPrefix(html: string, syntax: MarkupSyntax = "html"): HtmlPage {
+  const { markup, title } = visibleHtmlPrefix(html, syntax);
   const page = { ...pageText(markup), title };
-  const wall = inspectWall(html, html.replace(NOSCRIPT, ""), page, markup);
+  const wall = inspectWall(html, html.replace(NOSCRIPT, ""), page, { markup, syntax });
   if (wall !== null) return { kind: "gated", wall };
   return prose(page.text) ? { kind: "prose", page, from: "document" } : { kind: "empty" };
 }

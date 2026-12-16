@@ -1,6 +1,6 @@
 import { AppError, isAppError } from "@tracker/kernel";
 
-import { pageMediaFamily } from "../page-media.ts";
+import { pageMediaFamily, pageMediaType } from "../page-media.ts";
 import type { GuardedFetch, GuardedFetchInit } from "../ports.ts";
 import { isPublicAddress, literalAddress } from "./address.ts";
 
@@ -183,6 +183,12 @@ function tooLarge(response: Response, maxBytes: number): boolean {
   return Number.isFinite(length) && length > maxBytes;
 }
 
+function withoutBody(response: Response): Response {
+  // An unsupported or gated body must not delay classification while upstream cancels.
+  void response.body?.cancel().catch(() => undefined);
+  return new Response(null, response);
+}
+
 function finalResponse(
   response: Response,
   maxBytes: number,
@@ -203,7 +209,12 @@ function pageResponse(
   maxBytes: number,
   signal: AbortSignal,
 ): Response {
-  const family = pageMediaFamily(response.headers);
+  const family = pageMediaFamily(pageMediaType(response.headers));
+  if (family === "pdf" && page.pdfBytes === 0) {
+    const empty = withoutBody(response);
+    page.onResult?.({ finalUrl: url, truncated: false, bytes: 0 });
+    return empty;
+  }
   const prefix = response.ok && response.status !== 206 && (family === "text" || family === "html");
   const pageBytes = prefix ? page.textPrefixBytes : family === "pdf" ? page.pdfBytes : maxBytes;
   return finalResponse(response, Math.min(maxBytes, pageBytes), signal, {
@@ -262,9 +273,9 @@ export function guardedFetch(options: EgressOptions): GuardedFetch {
           page !== undefined &&
           response.headers.get("cf-mitigated")?.toLowerCase() === "challenge"
         ) {
-          void response.body?.cancel().catch(() => undefined);
+          const empty = withoutBody(response);
           page.onResult?.({ finalUrl, truncated: false, bytes: 0 });
-          return new Response(null, response);
+          return empty;
         }
         const location = response.headers.get("location");
         if (!REDIRECTS.has(response.status) || location === null) {
