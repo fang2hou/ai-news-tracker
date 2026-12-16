@@ -170,9 +170,12 @@ function without(html: string, drop: (name: string, open: string) => boolean): s
       name = tagName;
       depth = 1;
       if (RAW.has(tagName)) {
-        const close = html.toLowerCase().indexOf(`</${tagName}`, tags.lastIndex);
-        if (close === -1) return out;
-        const end = html.indexOf(">", close);
+        // Raw text ends only at its own close tag; nothing else in it is markup.
+        const closer = new RegExp(String.raw`<\/${tagName}[\s/>]`, "giu");
+        closer.lastIndex = tags.lastIndex;
+        const close = closer.exec(html);
+        if (close === null) return out;
+        const end = html.indexOf(">", close.index);
         if (end === -1) return out;
         tags.lastIndex = end + 1;
         kept = end + 1;
@@ -184,6 +187,27 @@ function without(html: string, drop: (name: string, open: string) => boolean): s
     }
   }
   return depth === 0 ? out + html.slice(kept) : out;
+}
+
+// The inner markup of each outermost `name` element, by nesting depth, so that text between two
+// elements is never taken for the inside of one.
+function innerOf(html: string, name: string): string[] {
+  const inners: string[] = [];
+  let depth = 0;
+  let start = 0;
+  const tags = new RegExp(TAG.source, "giu");
+  for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    if ((tag[2] ?? "").toLowerCase() !== name || tag[0].endsWith("/>")) continue;
+    if (tag[1] !== "/") {
+      if (depth === 0) start = tags.lastIndex;
+      depth += 1;
+    } else if (depth > 0) {
+      depth -= 1;
+      if (depth === 0) inners.push(html.slice(start, tag.index));
+    }
+  }
+  if (depth > 0) inners.push(html.slice(start));
+  return inners;
 }
 
 const CHROME = new Set(["header", "footer", "nav", "aside"]);
@@ -235,7 +259,7 @@ export function classifyHtml(html: string): HtmlPage {
     title: titleOf(html),
     text: page.text,
     content,
-    article: /<article\b/iu.test(content) && pageText(content).text !== "",
+    article: innerOf(content, "article").some((inner) => htmlToText(inner) !== ""),
   };
   const wall = wallOf(html, shape);
   if (wall !== null) return { kind: "gated", wall };

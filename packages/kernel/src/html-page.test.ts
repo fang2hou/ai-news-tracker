@@ -215,3 +215,22 @@ test("a versioned breadcrumb beside an empty mount is still a shell", () => {
     assert.deepEqual(classifyHtml(html), { kind: "shell" }, crumb);
   }
 });
+
+test("raw script or style text ends only at its own close tag", () => {
+  const shell = `<html><head><script src="/app.js"></script></head><body><div id="app"></div>`;
+  for (const raw of [
+    `<script>var a = "</scriptfoo><article><p>${ARTICLE_TEXT}</p></article>";</script>`,
+    `<style>/* </stylesheet> <main><p>${ARTICLE_TEXT}</p></main> */</style>`,
+  ]) {
+    const html = `${shell}<noscript>${raw}</noscript></body></html>`;
+    assert.deepEqual(classifyHtml(html), { kind: "shell" }, raw.slice(0, 20));
+  }
+});
+
+test("text between two empty articles is not an article", () => {
+  const html = `<html><head><title>Example News</title></head><body><article></article>
+    <p>Use your work account to read the rest of this page.</p>
+    <form action="/session" method="post"><input name="email"><input name="password" type="password"></form>
+    <article></article></body></html>`;
+  assert.deepEqual(classifyHtml(html), { kind: "gated", wall: "login" });
+});
