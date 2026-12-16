@@ -235,6 +235,7 @@ export async function readHnStory(
     system,
     prompt: user,
     schema: deepSchema,
+    timeoutMs: ctx.deadline - ctx.now(),
   });
   const summary = cleanModelText(value.summary, {
     limit: PROSE_LIMITS.summary,

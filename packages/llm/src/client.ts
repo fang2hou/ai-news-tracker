@@ -9,13 +9,21 @@ import { sdkFetch } from "./fetch.ts";
 import { resolveModels } from "./targets.ts";
 import type { InjectedProviders, ResolvedTarget, RoleTargets } from "./targets.ts";
 
-export const DEFAULT_TIMEOUT_MS = 120_000;
-
 export interface LlmOptions extends LlmDeps {
   readonly models: RoleTargets;
   // Providers the targets may name besides the known ones, such as one that signs its requests
   // instead of sending a key.
   readonly providers?: InjectedProviders;
+}
+
+// Settles with `promise`, or rejects with the signal's reason as soon as it aborts.
+function within<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }
 
 function usage(reported: LanguageModelUsage): Usage | null {
@@ -27,7 +35,9 @@ function usage(reported: LanguageModelUsage): Usage | null {
 /**
  * Tries the role's targets in order and returns the first answer that parses. Every failure moves
  * on to the next target; a permanent one is logged as an error so a broken key or configuration
- * is not hidden behind a working fallback. `timeoutMs` bounds the whole call, not each target.
+ * is not hidden behind a working fallback. Each target has its own time limit, so a slow one
+ * cannot use up what its fallback needs; the request's `timeoutMs`, when given, is a cap over the
+ * whole call that shortens a target's limit and stops the chain once spent.
  */
 export function createLlm(options: LlmOptions): Llm {
   const { secrets, clock, log } = options;
@@ -38,17 +48,24 @@ export function createLlm(options: LlmOptions): Llm {
   const attempt = async <T>(
     target: ResolvedTarget,
     request: { readonly system: string; readonly prompt: string; readonly schema: z.ZodType<T> },
-    remainingMs: number,
+    budgetMs: number,
   ): Promise<{ readonly value: T; readonly model: string; readonly usage: Usage | null }> => {
-    const fetch = sdkFetch(options.fetch, remainingMs);
+    // One timer, started before the provider is set up, bounds the whole attempt: reading the
+    // key and building the model count against the target's limit like the request itself.
+    const signal = AbortSignal.timeout(budgetMs);
+    const fetch = sdkFetch(options.fetch, budgetMs);
+    const model = await within(
+      signal,
+      Promise.resolve(target.implementation.model(target.model, { secrets, fetch })),
+    );
     const result = await generateText({
-      model: await target.implementation.model(target.model, { secrets, fetch }),
+      model,
       instructions: request.system,
       prompt: request.prompt,
       output: Output.object({ schema: request.schema }),
       // Retries come from the queue and from the next target; SDK retries would multiply them.
       maxRetries: 0,
-      timeout: remainingMs,
+      abortSignal: signal,
     });
     const warnings = result.warnings ?? [];
     if (warnings.length > 0) {
@@ -63,7 +80,7 @@ export function createLlm(options: LlmOptions): Llm {
   return {
     async object(request) {
       const targets = roles[request.role];
-      const deadline = clock.now() + (request.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      const deadline = request.timeoutMs === undefined ? Infinity : clock.now() + request.timeoutMs;
       let last: AppError | undefined;
       for (const target of targets) {
         const remainingMs = deadline - clock.now();
@@ -73,7 +90,7 @@ export function createLlm(options: LlmOptions): Llm {
           });
         }
         try {
-          return await attempt(target, request, remainingMs);
+          return await attempt(target, request, Math.min(target.timeoutMs, remainingMs));
         } catch (error) {
           last = classify(error, target.name);
           const fields = {

@@ -16,6 +16,9 @@ export interface LlmTarget {
   readonly secret?: string;
   // Fields merged into every request body of this target, after the provider's own.
   readonly body?: Readonly<Record<string, unknown>>;
+  // How long one attempt on this target may take, in ms, up to 2_147_483_647. Defaults to
+  // `DEFAULT_TARGET_TIMEOUT_MS`.
+  readonly timeoutMs?: number;
 }
 
 // The ordered targets for each role a source can ask for.
@@ -30,10 +33,15 @@ export interface ResolvedTarget {
   readonly provider: string;
   readonly model: string;
   readonly implementation: LlmProvider;
+  readonly timeoutMs: number;
 }
 
 // Providers a deployment passes to `models()`, by the name its targets use.
 export type InjectedProviders = Readonly<Record<string, LlmProvider>>;
+
+export const DEFAULT_TARGET_TIMEOUT_MS = 120_000;
+// Node's timers fire after 1 ms when given more than a signed 32-bit number of milliseconds.
+const MAX_TARGET_TIMEOUT_MS = 2_147_483_647;
 
 const providerName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/u);
 
@@ -99,6 +107,7 @@ const targetSchema = z
     baseUrl: z.url({ protocol: /^https$/u }).optional(),
     secret: z.string().min(1).optional(),
     body: bodySchema.optional(),
+    timeoutMs: z.number().int().positive().max(MAX_TARGET_TIMEOUT_MS).optional(),
   })
   .strict();
 
@@ -133,6 +142,7 @@ function resolve(
   injected: InjectedProviders,
 ): ResolvedTarget {
   const { provider, model, api, baseUrl, secret, body } = declared;
+  const timeoutMs = declared.timeoutMs ?? DEFAULT_TARGET_TIMEOUT_MS;
   const name = `${provider}/${model}`;
   const given = [api, baseUrl, secret].filter((field) => field !== undefined).length;
   if (isKnown(provider)) {
@@ -148,6 +158,7 @@ function resolve(
       name,
       provider,
       model,
+      timeoutMs,
       implementation: connectionProvider(
         provider,
         body === undefined ? known : { ...known, body: { ...known.body, ...body } },
@@ -162,7 +173,7 @@ function resolve(
         `Model target ${name} gives connection fields to an injected provider`,
       );
     }
-    return { name, provider, model, implementation };
+    return { name, provider, model, implementation, timeoutMs };
   }
   if (api === undefined || baseUrl === undefined || secret === undefined) {
     throw new AppError(
@@ -177,6 +188,7 @@ function resolve(
     name,
     provider,
     model,
+    timeoutMs,
     implementation: connectionProvider(provider, {
       api,
       baseUrl,
