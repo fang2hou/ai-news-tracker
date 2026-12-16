@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { GuardedFetchInit } from "../ports.ts";
 import { isPublicAddress } from "./address.ts";
 import { guardedFetch } from "./guard.ts";
 import type { Resolver, Transport } from "./guard.ts";
@@ -319,6 +320,201 @@ test("the timeout covers resolving, the request and the body", async () => {
   await assert.rejects(trickle.text(), { code: "timeout" });
   const slowDns = guardedFetch({ transport, resolve: () => never, timeoutMs: 20 });
   await assert.rejects(slowDns("https://example.com/hang"), { code: "timeout" });
+});
+
+const PAGE = { textPrefixBytes: 5, pdfBytes: 0 };
+type PageResult = Parameters<NonNullable<NonNullable<GuardedFetchInit["page"]>["onResult"]>>[0];
+
+test("page mode returns a bounded text prefix and reports the actual final hop", async () => {
+  const results: PageResult[] = [];
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const finalUrl = "https://cdn.example.net/article";
+  const url = "https://example.com/article";
+  const { transport } = upstreams({
+    [url]: redirect(finalUrl),
+    [finalUrl]: () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode("ab"));
+            controller.enqueue(encoder.encode("cdefghi"));
+          },
+          cancel() {
+            cancelled = true;
+            return new Promise<void>(() => undefined);
+          },
+        }),
+        {
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "content-length": "10000",
+            "content-encoding": "gzip",
+          },
+        },
+      ),
+  });
+  const fetch = guardedFetch({ transport, resolve: resolver(PUBLIC) });
+  const response = await fetch(url, {
+    maxBytes: 4,
+    page: { ...PAGE, onResult: (info) => results.push(info) },
+  });
+  assert.equal(await response.text(), "abcd");
+  assert.equal(cancelled, true);
+  assert.equal(response.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(response.headers.get("content-length"), null);
+  assert.equal(response.headers.get("content-encoding"), null);
+  assert.deepEqual(results, [{ finalUrl, truncated: true, bytes: 4 }]);
+  await assert.rejects(fetch(url, { maxBytes: 4 }), { code: "response_too_large" });
+});
+
+test("page mode checks for overflow after a chunk exactly fills the cap", async () => {
+  const finalUrl = "https://example.com/article";
+  for (const extra of ["", "!"]) {
+    const results: PageResult[] = [];
+    const encoder = new TextEncoder();
+    const { transport } = upstreams({
+      [finalUrl]: () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode("exact"));
+              controller.enqueue(new Uint8Array());
+              if (extra !== "") controller.enqueue(encoder.encode(extra));
+              controller.close();
+            },
+          }),
+          { headers: { "content-type": "text/markdown" } },
+        ),
+    });
+    const fetch = guardedFetch({ transport, resolve: resolver(PUBLIC) });
+    const response = await fetch(finalUrl, {
+      page: { ...PAGE, onResult: (info) => results.push(info) },
+    });
+    assert.equal(await response.text(), "exact");
+    assert.deepEqual(results, [{ finalUrl, truncated: extra !== "", bytes: 5 }]);
+  }
+});
+
+test("page mode never returns a prefix for other types or unsuccessful or partial text", async () => {
+  const url = "https://example.com/article";
+  const cases = [
+    { media: "application/json", status: 200, size: 11 },
+    { media: "text/html", status: 403, size: 11 },
+    { media: "text/plain", status: 206, size: 11 },
+  ];
+  for (const { media, status, size } of cases) {
+    const body = "x".repeat(size);
+    const { transport } = upstreams({
+      [url]: ok(body, { status, headers: { "content-type": media } }),
+    });
+    const fetch = guardedFetch({ transport, resolve: resolver(PUBLIC), maxBytes: 10 });
+    await assert.rejects((await fetch(url, { page: PAGE })).text(), { code: "response_too_large" });
+  }
+  const { transport } = upstreams({
+    [url]: ok("123456", { headers: { "content-type": "application/json" } }),
+  });
+  const fetch = guardedFetch({ transport, resolve: resolver(PUBLIC), maxBytes: 10 });
+  assert.equal(await (await fetch(url, { page: PAGE })).text(), "123456");
+});
+
+test("an enabled PDF cap remains strict for declared and streamed bodies", async () => {
+  const url = "https://example.com/document.pdf";
+  const { transport } = upstreams({
+    [url]: ok("%PDF-1.7", { headers: { "content-type": "application/pdf" } }),
+    [`${url}?declared`]: ok("%PDF-1.7", {
+      headers: { "content-type": "application/pdf", "content-length": "8" },
+    }),
+  });
+  const fetch = guardedFetch({ transport, resolve: resolver(PUBLIC), maxBytes: 10 });
+  const page = { ...PAGE, pdfBytes: 5 };
+  await assert.rejects(fetch(`${url}?declared`, { page }), { code: "response_too_large" });
+  await assert.rejects((await fetch(url, { page })).text(), { code: "response_too_large" });
+});
+
+test("page mode stops a marked challenge before resolving the redirect target", async () => {
+  const finalUrl = "https://example.com/challenge";
+  const target = "https://cdn.example.net/article";
+  const results: PageResult[] = [];
+  const resolve = resolver(PUBLIC);
+  const { transport, sent } = upstreams({
+    [finalUrl]: ok("Verification", {
+      status: 302,
+      headers: { "cf-mitigated": "challenge", location: target, "content-length": "50000" },
+    }),
+    [target]: ok(),
+  });
+  const fetch = guardedFetch({ transport, resolve, maxBytes: 10 });
+  const response = await fetch(finalUrl, {
+    page: { ...PAGE, onResult: (info) => results.push(info) },
+  });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("cf-mitigated"), "challenge");
+  assert.equal(await response.text(), "");
+  assert.deepEqual(resolve.asked, ["example.com"]);
+  assert.deepEqual(
+    sent.map((request) => request.url),
+    [finalUrl],
+  );
+  assert.deepEqual(results, [{ finalUrl, truncated: false, bytes: 0 }]);
+  assert.equal(await (await fetch(finalUrl)).text(), "ok");
+});
+
+test("page mode refuses invalid requests before DNS and mixed DNS before the next hop", async () => {
+  const url = "https://example.com/article";
+  const resolve = resolver({ ...PUBLIC, "cdn.example.net": ["2606:4700::1", "10.0.0.1"] });
+  const { transport, sent } = upstreams({ [url]: redirect("https://cdn.example.net/article") });
+  const fetch = guardedFetch({ transport, resolve });
+  await assert.rejects(fetch(url, { method: "POST", page: PAGE }), { code: "upstream_rejected" });
+  await assert.rejects(fetch(url, { page: { ...PAGE, pdfBytes: Number.NaN } }), {
+    code: "invalid_config",
+  });
+  assert.deepEqual(resolve.asked, []);
+  await assert.rejects(fetch(url, { page: PAGE }), { code: "address_blocked" });
+  assert.deepEqual(
+    sent.map((request) => request.url),
+    [url],
+  );
+  assert.deepEqual(resolve.asked, ["example.com", "cdn.example.net"]);
+});
+
+test("page mode shares one timeout across DNS and redirects and cancels a stalled body", async () => {
+  const signals: AbortSignal[] = [];
+  const results: PageResult[] = [];
+  let cancelled = false;
+  const url = "https://example.com/article";
+  const fetch = guardedFetch({
+    resolve: async (_hostname, signal) => {
+      signals.push(signal);
+      return ["93.184.215.14"];
+    },
+    transport: async (input, init) => {
+      assert.ok(init?.signal);
+      signals.push(init.signal);
+      return input === url
+        ? Response.redirect("https://cdn.example.net/article")
+        : new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode("exact"));
+              },
+              cancel() {
+                cancelled = true;
+              },
+            }),
+            { headers: { "content-type": "text/plain" } },
+          );
+    },
+  });
+  const response = await fetch(url, {
+    timeoutMs: 100,
+    page: { ...PAGE, onResult: (info) => results.push(info) },
+  });
+  assert.equal(signals.length, 4);
+  assert.ok(signals.every((signal) => signal === signals[0]));
+  await assert.rejects(response.text(), { code: "timeout" });
+  assert.equal(cancelled, true);
+  assert.deepEqual(results, []);
 });
 
 test("a transport failure is upstream_unavailable", async () => {

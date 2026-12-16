@@ -2,8 +2,15 @@
 // application shell with nothing to read yet, or prose. Raw markup is inspected first, because
 // `pageText` drops the scripts, forms and frames that mark a wall.
 
-import { RAW_TEXT, decodeEntities, htmlToText, pageText, rawTextEnd } from "./page-text.ts";
-import type { PageText } from "./page-text.ts";
+import {
+  RAW_TEXT,
+  decodeEntities,
+  htmlToText,
+  pageText,
+  rawTextEnd,
+  visibleHtmlPrefix,
+} from "./page-text.ts";
+import type { MarkupSyntax, PageText } from "./page-text.ts";
 
 export type PageWall = "challenge" | "captcha" | "login" | "paywall";
 
@@ -67,9 +74,9 @@ function titleOf(html: string): string {
 }
 
 // Everything a visitor could see, forms included, as one line: where a wall's own prompt is.
-function visibleText(html: string): string {
+function visibleText(html: string, syntax: MarkupSyntax): string {
   return decodeEntities(
-    without(html, (name) => RAW_TEXT.has(name) || name === "template", true).replace(
+    without(html, (name) => RAW_TEXT.has(name) || name === "template", true, syntax).replace(
       /<[^>]*>/gu,
       " ",
     ),
@@ -88,7 +95,7 @@ interface Shape {
   readonly article: boolean;
 }
 
-function wallOf(html: string, shape: Shape): PageWall | null {
+function wallOf(html: string, shape: Shape, syntax: MarkupSyntax): PageWall | null {
   const { title, text, content, article } = shape;
   const blockingTitle = BLOCKING_TITLE.test(title);
   const interstitial = text.length < INTERSTITIAL_CHARS;
@@ -116,7 +123,7 @@ function wallOf(html: string, shape: Shape): PageWall | null {
     interstitial &&
     (PAYWALL_TITLE.test(title) ||
       NOT_FREE.test(html) ||
-      (PAYWALL_MESSAGE.test(visibleText(content)) && !article))
+      (PAYWALL_MESSAGE.test(visibleText(content, syntax)) && !article))
   ) {
     return "paywall";
   }
@@ -163,6 +170,7 @@ function without(
   html: string,
   drop: (name: string, open: string) => boolean,
   comments = false,
+  syntax: MarkupSyntax = "html",
 ): string {
   let out = "";
   let kept = 0;
@@ -173,10 +181,11 @@ function without(
     const comment = tag[0] === "<!--";
     const closing = tag[1] === "/";
     const tagName = (tag[2] ?? "").toLowerCase();
-    const opaque = comment || (!closing && RAW_TEXT.has(tagName));
+    const selfClosing = tag[0].endsWith("/>");
+    const opaque =
+      comment || (!closing && RAW_TEXT.has(tagName) && !(syntax === "xhtml" && selfClosing));
     const dropped =
-      depth === 0 &&
-      (comment ? comments : !closing && !tag[0].endsWith("/>") && drop(tagName, tag[0]));
+      depth === 0 && (comment ? comments : !closing && !selfClosing && drop(tagName, tag[0]));
     if (dropped) out += html.slice(kept, tag.index);
     if (opaque) {
       const end = rawTextEnd(html, comment ? null : tagName, tags.lastIndex);
@@ -188,7 +197,7 @@ function without(
     if (dropped) {
       name = tagName;
       depth = 1;
-    } else if (depth > 0 && tagName === name && !tag[0].endsWith("/>")) {
+    } else if (depth > 0 && tagName === name && !selfClosing) {
       depth += closing ? -1 : 1;
       if (depth === 0) kept = tags.lastIndex;
     }
@@ -246,6 +255,31 @@ function noscriptPiece(html: string): string | null {
   return null;
 }
 
+function inspectWall(
+  html: string,
+  scripted: string,
+  page: PageText,
+  prefix?: { readonly markup: string; readonly syntax: MarkupSyntax },
+): PageWall | null {
+  const syntax = prefix?.syntax ?? "html";
+  const content = without(
+    scripted,
+    (name, open) => CHROME.has(name) || (name === "form" && HIDDEN_FORM.test(open)),
+    false,
+    syntax,
+  );
+  const shape: Shape = {
+    title: titleOf(html),
+    text: page.text,
+    content,
+    article: innerOf(
+      without(prefix?.markup ?? content, (name) => INERT.has(name), true, syntax),
+      "article",
+    ).some((inner) => htmlToText(inner) !== ""),
+  };
+  return wallOf(html, shape, syntax);
+}
+
 /**
  * Classifies a complete HTML page. A wall is recognized by its structure, a challenge script, a
  * verification widget, a password form or a paywall flag, paired with a blocking title or
@@ -260,20 +294,7 @@ export function classifyHtml(html: string): HtmlPage {
   // Without its `noscript` blocks, so that only the fallback below ever reads one.
   const scripted = html.replace(NOSCRIPT, "");
   const page = pageText(scripted);
-  const content = without(
-    scripted,
-    (name, open) => CHROME.has(name) || (name === "form" && HIDDEN_FORM.test(open)),
-  );
-  const shape: Shape = {
-    title: titleOf(html),
-    text: page.text,
-    content,
-    article: innerOf(
-      without(content, (name) => INERT.has(name), true),
-      "article",
-    ).some((inner) => htmlToText(inner) !== ""),
-  };
-  const wall = wallOf(html, shape);
+  const wall = inspectWall(html, scripted, page);
   if (wall !== null) return { kind: "gated", wall };
   // `pageText` reads the first `article` or `main` when there is one, so this is its prose.
   const landmark = /<(?:article|main)\b/iu.test(scripted) && prose(page.text);
@@ -288,4 +309,12 @@ export function classifyHtml(html: string): HtmlPage {
     return { kind: "prose", page: { title: page.title, text: fallback }, from: "noscript" };
   }
   return shell ? { kind: "shell" } : { kind: "empty" };
+}
+
+export function classifyHtmlPrefix(html: string, syntax: MarkupSyntax = "html"): HtmlPage {
+  const { markup, title } = visibleHtmlPrefix(html, syntax);
+  const page = { ...pageText(markup), title };
+  const wall = inspectWall(html, html.replace(NOSCRIPT, ""), page, { markup, syntax });
+  if (wall !== null) return { kind: "gated", wall };
+  return prose(page.text) ? { kind: "prose", page, from: "document" } : { kind: "empty" };
 }

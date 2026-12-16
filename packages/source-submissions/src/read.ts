@@ -22,6 +22,7 @@ export const NOTHING_TO_READ = "nothing_to_read";
 interface Piece {
   readonly title: string | null;
   readonly text: string;
+  readonly truncated?: true;
 }
 
 /**
@@ -56,7 +57,9 @@ async function readPiece(
     pieceUsed: linked.page !== null,
     fallback: linked.page !== null ? "none" : entry.facts.note === null ? "nothing" : "note",
   });
-  return linked.page;
+  return linked.page !== null && linked.truncated
+    ? { ...linked.page, truncated: true }
+    : linked.page;
 }
 
 function clip(text: string, max: number): string {
@@ -159,6 +162,7 @@ export async function readSubmission(
     title: shownTitle(piece?.title ?? null),
     text: piece === null ? null : clip(piece.text, config.read.evidenceChars),
     note: facts.note,
+    ...(piece?.truncated === true ? { truncated: true } : {}),
   };
   const prompt = deepPrompt(evidence);
   if (ctx.now() >= ctx.deadline) {

@@ -93,8 +93,14 @@ async function gatherEvidence(
         });
   const page = linked?.page ?? null;
   const source = page ?? (story.text === null ? null : { title: null, text: story.text });
-  const piece =
-    source === null ? null : { title: source.title, text: source.text.slice(0, pieceLimit).trim() };
+  const piece: Evidence["piece"] =
+    source === null
+      ? null
+      : {
+          title: source.title,
+          text: source.text.slice(0, pieceLimit).trim(),
+          ...(page !== null && linked?.truncated === true ? { truncated: true } : {}),
+        };
   const hasPiece = piece !== null && piece.text !== "";
   const logAttempt = async (comments: boolean): Promise<void> => {
     if (story.url === null || linked === null) return;
