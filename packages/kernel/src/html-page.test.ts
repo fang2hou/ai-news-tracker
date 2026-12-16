@@ -172,3 +172,46 @@ test("a main landmark with only a breadcrumb or a JavaScript prompt is still a s
   const placeholder = `<html><body><main><p>Please enable JavaScript to continue.</p></main></body></html>`;
   assert.deepEqual(classifyHtml(placeholder), { kind: "shell" });
 });
+
+test("an article after a nested template's inner close in a noscript block is never read", () => {
+  const html = `<html><head><script src="/app.js"></script></head><body><div id="app"></div>
+    <noscript><template><template><p>x</p></template><article><p>${ARTICLE_TEXT}</p></article></template></noscript></body></html>`;
+  assert.deepEqual(classifyHtml(html), { kind: "shell" });
+});
+
+test("one sentence of instructions beside a sign-in form or a CAPTCHA is not an article", () => {
+  const login = `<html><head><title>Example News</title></head><body><main>
+    <p>Use your work account to read the rest of this page.</p>
+    <form action="/session" method="post"><p>Enter your email address and your password below.</p>
+    <input name="email"><input name="password" type="password"><button>Continue</button></form></main></body></html>`;
+  assert.deepEqual(classifyHtml(login), { kind: "gated", wall: "login" });
+  const captcha = `<html><head><title>Example News</title></head><body><main>
+    <p>Please complete the check below so we know you are a person.</p>
+    <form action="/verify" method="post"><div class="h-captcha" data-sitekey="k"></div></form></main></body></html>`;
+  assert.deepEqual(classifyHtml(captcha), { kind: "gated", wall: "captcha" });
+});
+
+test("a four-word release note in an article is prose beside a footer or comment CAPTCHA", () => {
+  for (const place of [
+    `<footer><form><div class="g-recaptcha" data-sitekey="k"></div></form></footer>`,
+    `<section><form action="/comments"><div class="g-recaptcha" data-sitekey="k"></div></form></section>`,
+  ]) {
+    const html = `<html><head><title>v2.4.1</title></head><body><article><p>Version 2.4.1 fixes crashes.</p></article>${place}</body></html>`;
+    assert.deepEqual(classifyHtml(html), {
+      kind: "prose",
+      page: { title: "v2.4.1", text: "Version 2.4.1 fixes crashes." },
+      from: "document",
+    });
+  }
+});
+
+test("a versioned breadcrumb beside an empty mount is still a shell", () => {
+  for (const crumb of [
+    `<nav>Home / Blog / Release v2.4.1</nav>`,
+    `<div class="crumbs">Home / Blog / Release v2.4.1</div>`,
+  ]) {
+    const html = `<html><head><script type="module" src="/app.js"></script></head><body>
+      <main>${crumb}<div id="root"></div></main></body></html>`;
+    assert.deepEqual(classifyHtml(html), { kind: "shell" }, crumb);
+  }
+});

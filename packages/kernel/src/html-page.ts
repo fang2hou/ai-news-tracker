@@ -69,31 +69,43 @@ function titleOf(html: string): string {
 // Everything a visitor could see, forms included, as one line: where a wall's own prompt is.
 function visibleText(html: string): string {
   return decodeEntities(
-    html
-      .replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, " ")
-      .replace(/<[^>]*>/gu, " "),
+    without(html, (name) => RAW.has(name) || name === "template").replace(/<[^>]*>/gu, " "),
   )
     .replace(/\s+/gu, " ")
     .trim();
 }
 
-// `text` is the page's readable text; `article` says whether an `article` or `main` holds prose.
-function wallOf(html: string, title: string, text: string, article: boolean): PageWall | null {
+interface Shape {
+  readonly title: string;
+  // The page's readable text, as `pageText` reads it.
+  readonly text: string;
+  // The markup outside headers, footers, navigation, asides and hidden forms.
+  readonly content: string;
+  // Whether an `article` there has any text of its own, outside its forms.
+  readonly article: boolean;
+}
+
+function wallOf(html: string, shape: Shape): PageWall | null {
+  const { title, text, content, article } = shape;
   const blockingTitle = BLOCKING_TITLE.test(title);
   const interstitial = text.length < INTERSTITIAL_CHARS;
   if (CHALLENGE_MARKS.some((mark) => mark.test(html)) && (blockingTitle || interstitial)) {
     return "challenge";
   }
-  // A widget beside an article's prose is a comment or newsletter form, however short the piece.
-  if (CAPTCHA_WIDGET.test(html) && (blockingTitle || (!article && !substantive(text)))) {
+  // A widget in a footer, an aside or beside an article is a comment or newsletter form, however
+  // short the piece; a sentence of instructions beside it is not an article.
+  if (
+    CAPTCHA_WIDGET.test(blockingTitle ? html : content) &&
+    (blockingTitle || (!article && !substantive(text)))
+  ) {
     return "captcha";
   }
   if (blockingTitle && interstitial) return "challenge";
-  const visible = visibleText(html);
+  const loginTitle = LOGIN_TITLE.test(title);
   if (
-    PASSWORD_FIELD.test(html) &&
     interstitial &&
-    (LOGIN_TITLE.test(title) || (LOGIN_MESSAGE.test(visible) && !article))
+    PASSWORD_FIELD.test(loginTitle ? html : content) &&
+    (loginTitle || !article)
   ) {
     return "login";
   }
@@ -101,7 +113,7 @@ function wallOf(html: string, title: string, text: string, article: boolean): Pa
     interstitial &&
     (PAYWALL_TITLE.test(title) ||
       NOT_FREE.test(html) ||
-      (PAYWALL_MESSAGE.test(visible) && !article))
+      (PAYWALL_MESSAGE.test(visibleText(content)) && !article))
   ) {
     return "paywall";
   }
@@ -118,25 +130,65 @@ function substantive(text: string): boolean {
   return withoutPlaceholders(text).length >= SUBSTANTIVE_CHARS;
 }
 
-const SENTENCE_END = /[.!?。！？]$/u;
 const MIN_SENTENCE_WORDS = 5;
 const MIN_SENTENCE_CJK = 10;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+// A sentence ends at a full stop followed by a space or the end, so `v2.4.1` ends none.
+const SENTENCE = /[^.!?。！？]*(?:[.!?](?=\s|$)|[。！？])/gu;
 
 // Whether short text reads as prose: at least one finished sentence of some length, which a
 // breadcrumb, a menu or a JavaScript or sign-in prompt is not.
 function prose(text: string): boolean {
   const kept = withoutPlaceholders(text.replace(new RegExp(LOGIN_MESSAGE.source, "giu"), ""));
   if (kept.length >= SUBSTANTIVE_CHARS) return true;
-  return kept
-    .split(/(?<=[.!?。！？])\s*/u)
-    .some(
-      (sentence) =>
-        SENTENCE_END.test(sentence) &&
-        (sentence.split(/\s+/u).length >= MIN_SENTENCE_WORDS ||
-          (sentence.match(CJK)?.length ?? 0) >= MIN_SENTENCE_CJK),
-    );
+  return Array.from(kept.matchAll(SENTENCE), (match) => match[0].trim()).some(
+    (sentence) =>
+      sentence.split(/\s+/u).length >= MIN_SENTENCE_WORDS ||
+      (sentence.match(CJK)?.length ?? 0) >= MIN_SENTENCE_CJK,
+  );
 }
+
+const RAW = new Set(["script", "style"]);
+const TAG = /<(\/?)([a-z][\w:-]*)\b[^>]*>/giu;
+
+/**
+ * `html` without every element `drop` picks, nested ones included: depth is counted per name,
+ * and a script or style ends at its first close. An unclosed element drops the rest.
+ */
+function without(html: string, drop: (name: string, open: string) => boolean): string {
+  let out = "";
+  let kept = 0;
+  let name = "";
+  let depth = 0;
+  const tags = new RegExp(TAG.source, "giu");
+  for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    const closing = tag[1] === "/";
+    const tagName = (tag[2] ?? "").toLowerCase();
+    if (depth === 0) {
+      if (closing || tag[0].endsWith("/>") || !drop(tagName, tag[0])) continue;
+      out += html.slice(kept, tag.index);
+      name = tagName;
+      depth = 1;
+      if (RAW.has(tagName)) {
+        const close = html.toLowerCase().indexOf(`</${tagName}`, tags.lastIndex);
+        if (close === -1) return out;
+        const end = html.indexOf(">", close);
+        if (end === -1) return out;
+        tags.lastIndex = end + 1;
+        kept = end + 1;
+        depth = 0;
+      }
+    } else if (tagName === name) {
+      depth += closing ? -1 : 1;
+      if (depth === 0) kept = tags.lastIndex;
+    }
+  }
+  return depth === 0 ? out + html.slice(kept) : out;
+}
+
+const CHROME = new Set(["header", "footer", "nav", "aside"]);
+const HIDDEN_FORM = /\shidden\b|display\s*:\s*none/iu;
+const NOSCRIPT_HIDDEN = new Set(["form", "script", "style", "template"]);
 
 // The element `open` starts, up to its last matching close inside `html`: enough for an
 // `article` or `main` inside one `noscript`, which holds no nested `noscript`.
@@ -147,16 +199,12 @@ function element(html: string, open: RegExpExecArray): string {
   return close > start ? html.slice(start, close) : html.slice(start);
 }
 
-// Content no landmark may be taken from, even when one is nested inside it. An unclosed one hides
-// the rest of the block.
-const HIDDEN = /<(form|script|style|template)\b[^>]*>(?:[\s\S]*?<\/\1\s*>|[\s\S]*$)/giu;
-
 // The readable piece a closed `noscript` block carries for clients without scripts, as
 // Discourse serves its topics. Only an `article` or a `main` landmark counts, never a warning,
 // and never one inside a form, a script, a style or a template.
 function noscriptPiece(html: string): string | null {
   for (const block of html.matchAll(NOSCRIPT)) {
-    const inner = (block[1] ?? "").replace(HIDDEN, " ");
+    const inner = without(block[1] ?? "", (name) => NOSCRIPT_HIDDEN.has(name));
     const open = NOSCRIPT_CONTENT.exec(inner);
     if (open === null) continue;
     const text = htmlToText(element(inner, open));
@@ -168,24 +216,34 @@ function noscriptPiece(html: string): string | null {
 /**
  * Classifies a complete HTML page. A wall is recognized by its structure, a challenge script, a
  * verification widget, a password form or a paywall flag, paired with a blocking title or
- * little else to read; a page that merely mentions a CAPTCHA, or embeds one beside an article,
- * is prose. Prose is the page's own text, however short, unless the page is an application
- * shell with no substantive text: an empty mount point with a bootstrap script, or nothing but a
- * JavaScript-only placeholder. A finished sentence inside an `article` or `main` outside
- * `noscript` is always prose; a breadcrumb or a placeholder there is not. When the page has no prose, the article or main landmark of a closed `noscript` block
- * is read instead.
+ * little else to read; a widget or a sign-in form in a footer, an aside or beside a non-empty
+ * `article` is not a wall. Prose is the page's own text, however short, unless the page is an
+ * application shell with no substantive text: an empty mount point with a bootstrap script, or
+ * nothing but a JavaScript-only placeholder. A finished sentence inside an `article` or `main`
+ * outside `noscript` is always prose; a breadcrumb or a placeholder there is not. When the page
+ * has no prose, the article or main landmark of a closed `noscript` block is read instead.
  */
 export function classifyHtml(html: string): HtmlPage {
   // Without its `noscript` blocks, so that only the fallback below ever reads one.
   const scripted = html.replace(NOSCRIPT, "");
   const page = pageText(scripted);
-  // `pageText` reads the first `article` or `main` when there is one, so this is its prose.
-  const article = /<(?:article|main)\b/iu.test(scripted) && prose(page.text);
-  const wall = wallOf(html, titleOf(html), page.text, article);
+  const content = without(
+    scripted,
+    (name, open) => CHROME.has(name) || (name === "form" && HIDDEN_FORM.test(open)),
+  );
+  const shape: Shape = {
+    title: titleOf(html),
+    text: page.text,
+    content,
+    article: /<article\b/iu.test(content) && pageText(content).text !== "",
+  };
+  const wall = wallOf(html, shape);
   if (wall !== null) return { kind: "gated", wall };
+  // `pageText` reads the first `article` or `main` when there is one, so this is its prose.
+  const landmark = /<(?:article|main)\b/iu.test(scripted) && prose(page.text);
   const shell =
     !substantive(page.text) &&
-    !article &&
+    !landmark &&
     ((EMPTY_ROOT.test(html) && BOOTSTRAP.test(html)) ||
       (JS_PLACEHOLDER.test(html) && withoutPlaceholders(page.text) === ""));
   if (page.text !== "" && !shell) return { kind: "prose", page, from: "document" };
