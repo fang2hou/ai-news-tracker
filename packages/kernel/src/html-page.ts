@@ -69,7 +69,7 @@ function titleOf(html: string): string {
 // Everything a visitor could see, forms included, as one line: where a wall's own prompt is.
 function visibleText(html: string): string {
   return decodeEntities(
-    without(html, (name) => RAW.has(name) || name === "template").replace(/<[^>]*>/gu, " "),
+    without(html, (name) => RAW.has(name) || name === "template", true).replace(/<[^>]*>/gu, " "),
   )
     .replace(/\s+/gu, " ")
     .trim();
@@ -149,39 +149,57 @@ function prose(text: string): boolean {
 }
 
 const RAW = new Set(["script", "style"]);
-const TAG = /<(\/?)([a-z][\w:-]*)\b[^>]*>/giu;
+const TAG = /<!--|<(\/?)([a-z][\w:-]*)\b[^>]*>/giu;
+
+// Where raw text or a comment that starts at `from` ends, past its close, or -1 when unclosed.
+function rawEnd(html: string, name: string | null, from: number): number {
+  if (name === null) {
+    const close = html.indexOf("-->", from);
+    return close === -1 ? -1 : close + 3;
+  }
+  const closer = new RegExp(String.raw`<\/${name}[\s/>]`, "giu");
+  closer.lastIndex = from;
+  const close = closer.exec(html);
+  const end = close === null ? -1 : html.indexOf(">", close.index);
+  return end === -1 ? -1 : end + 1;
+}
 
 /**
- * `html` without every element `drop` picks, nested ones included: depth is counted per name,
- * and a script or style ends at its first close. An unclosed element drops the rest.
+ * `html` without every element `drop` picks, nested ones included, in one pass from left to
+ * right: depth is counted per name, a comment, script or style is skipped whole (nothing in it
+ * is markup), and comments are dropped when `comments` is set. An unclosed element drops the
+ * rest.
  */
-function without(html: string, drop: (name: string, open: string) => boolean): string {
+function without(
+  html: string,
+  drop: (name: string, open: string) => boolean,
+  comments = false,
+): string {
   let out = "";
   let kept = 0;
   let name = "";
   let depth = 0;
   const tags = new RegExp(TAG.source, "giu");
   for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    const comment = tag[0] === "<!--";
     const closing = tag[1] === "/";
     const tagName = (tag[2] ?? "").toLowerCase();
-    if (depth === 0) {
-      if (closing || tag[0].endsWith("/>") || !drop(tagName, tag[0])) continue;
-      out += html.slice(kept, tag.index);
+    const opaque = comment || (!closing && RAW.has(tagName));
+    const dropped =
+      depth === 0 &&
+      (comment ? comments : !closing && !tag[0].endsWith("/>") && drop(tagName, tag[0]));
+    if (dropped) out += html.slice(kept, tag.index);
+    if (opaque) {
+      const end = rawEnd(html, comment ? null : tagName, tags.lastIndex);
+      if (end === -1) return dropped || depth > 0 ? out : out + html.slice(kept);
+      tags.lastIndex = end;
+      if (dropped) kept = end;
+      continue;
+    }
+    if (dropped) {
       name = tagName;
       depth = 1;
-      if (RAW.has(tagName)) {
-        // Raw text ends only at its own close tag; nothing else in it is markup.
-        const closer = new RegExp(String.raw`<\/${tagName}[\s/>]`, "giu");
-        closer.lastIndex = tags.lastIndex;
-        const close = closer.exec(html);
-        if (close === null) return out;
-        const end = html.indexOf(">", close.index);
-        if (end === -1) return out;
-        tags.lastIndex = end + 1;
-        kept = end + 1;
-        depth = 0;
-      }
-    } else if (tagName === name) {
+    } else if (depth > 0 && tagName === name && !tag[0].endsWith("/>")) {
       depth += closing ? -1 : 1;
       if (depth === 0) kept = tags.lastIndex;
     }
@@ -262,7 +280,7 @@ export function classifyHtml(html: string): HtmlPage {
     text: page.text,
     content,
     article: innerOf(
-      without(content.replace(/<!--[\s\S]*?(?:-->|$)/gu, ""), (name) => INERT.has(name)),
+      without(content, (name) => INERT.has(name), true),
       "article",
     ).some((inner) => htmlToText(inner) !== ""),
   };

@@ -252,3 +252,14 @@ test("article tags inside a script, style, template or comment do not move artic
     assert.deepEqual(classifyHtml(login), { kind: "gated", wall: "login" }, fake.slice(0, 12));
   }
 });
+
+test("a comment opener inside a script does not hide the article after it", () => {
+  const html = `<html><head><title>Example News</title></head><body>
+    <script>const x = "<!--";</script><article><p>Version 2.4.1 fixes crashes.</p></article>
+    <form action="/session"><input name="password" type="password"></form></body></html>`;
+  assert.equal(classifyHtml(html).kind, "prose");
+  const inComment = `<html><head><title>Example News</title></head><body>
+    <!-- <script> --><article><p>Version 2.4.1 fixes crashes.</p></article>
+    <form action="/session"><input name="password" type="password"></form></body></html>`;
+  assert.equal(classifyHtml(inComment).kind, "prose");
+});
