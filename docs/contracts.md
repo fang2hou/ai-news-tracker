@@ -234,6 +234,24 @@ The set of sources is open. The set of blocks is closed on purpose: adding a blo
 
 Every link shown to a reader comes from a field the program owns. Model prose is cleaned of URLs and markup before it is stored.
 
+## Linked pages
+
+A source that reads the page an entry links to calls `readLinkedPage(ctx, url, { bytes, timeoutMs })` from `@tracker/engine`; the Hacker News and submissions readers do. It makes one guarded GET and never retries or tries another client, URL or copy. It never throws: it returns `{ kind, page, reason, status, mediaFamily, bytes, truncated, elapsedMs }`, where `page` is a `PageText` only when `kind` is `page`. It stops, in this order:
+
+| Signal | `kind` | `reason` |
+| --- | --- | --- |
+| A refused address or redirect, a timeout, an oversized body, a transport failure | `failed` | `address_blocked`, `redirect_refused`, `timeout`, `too_large`, `unavailable`, `failed` |
+| `cf-mitigated: challenge` on the final response, whatever its status | `gated` | `challenge` |
+| Any final status outside 2xx | `refused` | `rate_limited` (429), `denied` (401, 403, 407, 451), `http_error` |
+| 204 or 206 | `refused` | `no_content`, `partial` |
+| A type other than HTML, XHTML, plain text or Markdown; a binary body under one | `unsupported` | `unsupported_type`, `binary` |
+| A wall recognized in the markup, even on a 200 | `gated` | `challenge`, `captcha`, `login`, `paywall` |
+| An application shell, or HTML or text with nothing in it | `unread` | `shell`, `empty` |
+
+HTML is classified by `classifyHtml` from `@tracker/kernel` on the raw markup before any text is taken. A wall needs a structural mark (a challenge script or form, a verification widget, a password form, a paywall flag) or a blocking title, paired with a blocking title or little else to read; a page that mentions a CAPTCHA, or embeds one beside an article, is prose, and so is a short genuine article. A shell is an empty mount point with a bootstrap script, or nothing but a JavaScript-only placeholder, with no substantive text. Only for a page with no prose, the article or `main` landmark of a closed `noscript` block is read (`reason: "noscript"`); a challenge's `noscript` is never read. The byte and time limits are strict: an oversized page is `too_large`, never a prefix, so `truncated` is always false for now.
+
+The caller logs each attempt once with `logLinkedPage(ctx, url, result, { revision, pieceUsed, fallback })` before the reading is judged: one `linked_page.read` line with `revision`, `urlSha256`, `stage` (the kind), `reason`, `statusClass`, `status`, `mediaFamily`, `bytes`, `chars`, `truncated`, `elapsedMs`, `pieceUsed` and `fallback`; the read's logger adds `job`, `entry`, `source` and `attempt`. The line never holds the URL, its query or any of the body.
+
 ## Platforms and deployments
 
 A platform provides the engine store, source state, blobs, queues, secrets, guarded egress, entry points and optional request identity. A deployment wires these together with explicit imports in two short files: `composition.ts` defines the deployment, and the entry module passes it to the platform adapter alongside the site (which a platform may not import directly):

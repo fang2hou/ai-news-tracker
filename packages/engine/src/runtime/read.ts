@@ -298,7 +298,12 @@ export async function read(rt: Runtime, id: string): Promise<void> {
 
   let reading: Reading;
   try {
-    const ctx = sourceContext(rt, source, at + rt.timing.readLeaseMs, current.log);
+    const ctx = sourceContext(
+      rt,
+      source,
+      at + rt.timing.readLeaseMs,
+      current.log.child({ attempt: claimed.attempts }),
+    );
     const outcome = await source.read(ctx, { ...claimed, facts: facts.data });
     reading = await toReading(source, claimed, outcome, now(rt));
   } catch (error) {

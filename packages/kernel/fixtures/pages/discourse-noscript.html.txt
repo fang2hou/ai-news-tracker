@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en" class="desktop-view not-mobile-device">
+  <head>
+    <meta charset="utf-8">
+    <title>Agent review mode shipped in 2.4 - Announcements - Example Forum</title>
+    <script defer src="https://forum.example.org/assets/start-discourse-1a2b3c.js"></script>
+    <script type="module" src="https://forum.example.org/assets/discourse-4d5e6f.js"></script>
+  </head>
+  <body class="">
+    <section id="d-splash"><div class="preloader-image"></div></section>
+    <noscript>
+      <style>html { overflow-y: revert !important; } #d-splash { display: none; }</style>
+    </noscript>
+    <section id='main'>
+    </section>
+    <noscript data-path="/t/agent-review-mode-shipped-in-2-4/4242">
+      <header>
+        <a href="/">Example Forum</a>
+      </header>
+      <div id="main-outlet" class="wrap" role="main">
+        <div id="topic-title">
+          <h1><a href="/t/agent-review-mode-shipped-in-2-4/4242">Agent review mode shipped in 2.4</a></h1>
+        </div>
+        <div id='post_1' class='topic-body crawler-post'>
+          <div class='crawler-post-meta'>
+            <span class="creator" itemprop="author"><a itemprop="url" href='/u/maintainer'><span itemprop='name'>maintainer</span></a></span>
+          </div>
+          <div class='post' itemprop='text'>
+            <p>Version 2.4 adds a review mode: the agent runs the whole test suite before it proposes a diff, and it refuses to propose one while any test fails.</p>
+            <p>Review mode is on by default for new projects. Existing projects keep the old behaviour until they set <code>review = true</code> in their configuration file.</p>
+          </div>
+        </div>
+        <div id='post_2' itemprop="comment" class='topic-body crawler-post'>
+          <div class='post' itemprop='text'>
+            <p>We tried it on a large monorepo; the suite takes nine minutes, so we scoped it to the changed packages.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="container wrap">
+        <nav class='crawler-nav'><ul><li><a href='/'>Home</a></li><li><a href='/categories'>Categories</a></li></ul></nav>
+      </footer>
+    </noscript>
+    <form id="hidden-login-form" method="post" action="/login" style="display: none;">
+      <input name="username" type="text" id="signin_username">
+      <input name="password" type="password" id="signin_password">
+    </form>
+  </body>
+</html>

@@ -1,6 +1,6 @@
-import { documentSchema, promptHash } from "@tracker/engine";
+import { documentSchema, logLinkedPage, promptHash, readLinkedPage } from "@tracker/engine";
 import type { Block, Document, Entry, ReadContext, ReadOutcome } from "@tracker/engine";
-import { AppError, cleanModelText, isAppError, pageText, parse, sha256Hex } from "@tracker/kernel";
+import { AppError, cleanModelText, isAppError, parse, sha256Hex } from "@tracker/kernel";
 import { displayHost } from "@tracker/ui";
 
 import type { SubmissionsConfig } from "./config.ts";
@@ -14,7 +14,6 @@ import { readXPost } from "./x.ts";
 
 const NO_MODEL = "none";
 const MAX_HEADLINE_CHARS = 300;
-const PAGE_TYPES = new Set(["text/html", "application/xhtml+xml", "text/plain", "text/markdown"]);
 const encoder = new TextEncoder();
 
 // Why a reading has nothing to publish: neither the page nor a note could be read.
@@ -26,56 +25,38 @@ interface Piece {
 }
 
 /**
- * The linked page as text, or null when it cannot be read: a blocked or private address, a
- * failure, an error status, a type that is not text, or a page with no text. None of these fail
- * the reading, which falls back to the note.
+ * The submitted link as text: an X post through its reader, any other page through the shared
+ * linked page reader, whose attempt is logged before the reading is judged. Neither failure
+ * fails the reading, which falls back to the note.
  */
-async function readPage(
-  ctx: ReadContext,
-  config: SubmissionsConfig,
-  url: string,
-): Promise<Piece | null> {
-  const response = await ctx.fetch(url, {
-    headers: { accept: "text/html, application/xhtml+xml, text/plain;q=0.9, text/markdown;q=0.9" },
-    timeoutMs: config.read.pageTimeoutMs,
-    maxBytes: config.read.pageBytes,
-  });
-  const type = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
-  if (!response.ok || type === undefined || !PAGE_TYPES.has(type)) {
-    ctx.log.info("submissions.page_skipped", { status: response.status, type: type ?? "" });
-    await response.body?.cancel();
-    return null;
-  }
-  const body = await response.text();
-  const page =
-    type === "text/html" || type === "application/xhtml+xml"
-      ? pageText(body)
-      : { title: null, text: body.trim() };
-  if (page.text !== "") return page;
-  ctx.log.info("submissions.page_empty", { type });
-  return null;
-}
-
-/** The submitted link as text: an X post through its reader, any other page as it is served. */
 async function readPiece(
   ctx: ReadContext,
   config: SubmissionsConfig,
-  url: string,
+  entry: Entry<Facts>,
 ): Promise<Piece | null> {
-  const link = submittedLink(url);
-  try {
-    if (link?.xPost !== null && link?.xPost !== undefined) {
+  const link = submittedLink(entry.url);
+  if (link?.xPost !== null && link?.xPost !== undefined) {
+    try {
       const post = await readXPost(ctx.fetch, link.xPost);
       if (post === null) ctx.log.info("submissions.post_unavailable");
       return post;
+    } catch (error) {
+      ctx.log.info("submissions.page_unreadable", {
+        code: isAppError(error) ? error.code : "internal",
+      });
+      return null;
     }
-    return await readPage(ctx, config, url);
-  } catch (error) {
-    ctx.log.info("submissions.page_unreadable", {
-      code: isAppError(error) ? error.code : "internal",
-    });
-    return null;
   }
+  const linked = await readLinkedPage(ctx, entry.url, {
+    bytes: config.read.pageBytes,
+    timeoutMs: config.read.pageTimeoutMs,
+  });
+  await logLinkedPage(ctx, entry.url, linked, {
+    revision: entry.revision,
+    pieceUsed: linked.page !== null,
+    fallback: linked.page !== null ? "none" : entry.facts.note === null ? "nothing" : "note",
+  });
+  return linked.page;
 }
 
 function clip(text: string, max: number): string {
@@ -162,7 +143,7 @@ export async function readSubmission(
   const facts = parse(factsSchema, entry.facts, "submission facts");
   const system = deepSystem(config.profile, ctx.locale);
   const hash = await promptHash(system, deepSchema);
-  const piece = await readPiece(ctx, config, entry.url);
+  const piece = await readPiece(ctx, config, { ...entry, facts });
   if (piece === null && facts.note === null) {
     return {
       kind: "nothing",

@@ -1,0 +1,8 @@
+<!doctype html><html><head><title>How bot walls broke our crawler, and what CAPTCHA vendors told us</title>
+<script src="https://www.google.com/recaptcha/api.js?render=site-key" async></script></head>
+<body><header><a href="/">Engineering blog</a></header>
+<article><h1>How bot walls broke our crawler</h1>
+<p>Our documentation crawler started failing on a third of the sites it indexed. Every failure was a challenge page: Cloudflare's "Just a moment..." interstitial, a DataDome CAPTCHA, or an hCaptcha checkbox.</p>
+<p>We stopped retrying challenged pages, recorded them as unreadable, and asked the site owners for an allowlist entry or a sitemap with plain HTML.</p></article>
+<section class="comments"><form action="/comments" method="post"><textarea name="body"></textarea><div class="g-recaptcha" data-sitekey="site-key"></div><button>Post</button></form></section>
+<footer>Copyright Example</footer></body></html>

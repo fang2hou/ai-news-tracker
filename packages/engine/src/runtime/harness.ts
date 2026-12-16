@@ -177,6 +177,7 @@ export function testSource(
 
     async read(ctx, entry): Promise<ReadOutcome<Judgment>> {
       source.reads.push({ key: entry.key, revision: entry.revision, at: ctx.now() });
+      ctx.log.info("test.read", { key: entry.key });
       const answer = nextAnswer(entry.key);
       const hashes = {
         inputHash: fakeHash(`input:${entry.id}:${entry.revision}:${entry.facts.n}`),
