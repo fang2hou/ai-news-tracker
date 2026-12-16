@@ -282,8 +282,99 @@ test("a linked page that cannot be read is not a failure: the reading goes on fr
     const prompt = userPrompt(llm);
     assert.equal(prompt.piece, null);
     assert.equal(prompt.comments.length, 3);
-    assert.ok(log.records.some((record) => record.event.startsWith("hn.page_")));
+    const linked = log.records.filter((record) => record.event === "linked_page.read");
+    assert.equal(linked.length, 1);
+    assert.equal(linked[0]?.fields["pieceUsed"], false);
+    assert.equal(linked[0]?.fields["fallback"], "discussion");
   }
+});
+
+const CHALLENGE = `<html><head><title>Just a moment...</title></head><body>
+<script>window._cf_chl_opt={cType:'managed'};</script><p>Verifying you are human.</p></body></html>`;
+const HTML = { "content-type": "text/html; charset=utf-8" };
+
+test("a wall or a denial in front of the linked page never reaches the model", async () => {
+  const pages: [CannedResponse, string][] = [
+    [{ headers: HTML, body: CHALLENGE }, "challenge"],
+    [
+      { status: 403, headers: { ...HTML, "cf-mitigated": "challenge" }, body: ARTICLE },
+      "challenge",
+    ],
+    [{ status: 401, headers: HTML, body: ARTICLE }, "denied"],
+    [{ status: 403, headers: HTML, body: ARTICLE }, "denied"],
+    [{ status: 429, headers: HTML, body: ARTICLE }, "rate_limited"],
+    [{ status: 503, headers: HTML, body: ARTICLE }, "http_error"],
+    [
+      {
+        headers: HTML,
+        body: '<html><head><script src="/app.js"></script></head><body><div id="root"></div></body></html>',
+      },
+      "shell",
+    ],
+  ];
+  for (const [page, reason] of pages) {
+    const { outcome, llm, log } = await read({ fetch: upstream(page) });
+    assert.equal(outcome.kind, "document", reason);
+    const prompt = userPrompt(llm);
+    assert.equal(prompt.piece, null, reason);
+    assert.doesNotMatch(llm.requests[0]?.prompt ?? "", /Verifying|review mode runs/iu);
+    const record = log.records.find((one) => one.event === "linked_page.read");
+    assert.equal(record?.fields["reason"], reason);
+  }
+});
+
+test("a gated link still leaves a text post's own body to read", async () => {
+  const fetch = upstream({ headers: HTML, body: CHALLENGE });
+  fetch.on(itemUrl(ID), story({ text: "We wrote up how review mode works." }));
+  const { llm, log } = await read({ fetch });
+  assert.deepEqual(userPrompt(llm).piece, {
+    title: null,
+    text: "We wrote up how review mode works.",
+  });
+  const record = log.records.find((one) => one.event === "linked_page.read");
+  assert.equal(record?.fields["pieceUsed"], false);
+  assert.equal(record?.fields["fallback"], "post_text");
+});
+
+test("an application shell's noscript article is the piece", async () => {
+  const post = "Version 2.4 adds a review mode that runs the whole suite before any diff. ".repeat(
+    4,
+  );
+  const { llm, log } = await read({
+    fetch: upstream({
+      headers: HTML,
+      body: `<html><head><title>Topic</title><script src="/app.js"></script></head><body>
+        <div id="root"></div><noscript><article><p>${post}</p></article></noscript></body></html>`,
+    }),
+  });
+  assert.deepEqual(userPrompt(llm).piece, { title: "Topic", text: post.trim() });
+  const record = log.records.find((one) => one.event === "linked_page.read");
+  assert.deepEqual(
+    [record?.fields["reason"], record?.fields["pieceUsed"], record?.fields["fallback"]],
+    ["noscript", true, "none"],
+  );
+});
+
+test("one linked page record is logged per reading, with a digest instead of the URL", async () => {
+  const { log } = await read();
+  const records = log.records.filter((record) => record.event === "linked_page.read");
+  assert.equal(records.length, 1);
+  assert.deepEqual(records[0]?.fields, {
+    revision: 1,
+    urlSha256: await sha256Hex(PAGE),
+    stage: "page",
+    reason: "document",
+    statusClass: "2xx",
+    status: 200,
+    mediaFamily: "html",
+    bytes: new TextEncoder().encode(ARTICLE).byteLength,
+    chars: "Review mode\n\nVersion 2.4 runs the test suite before it proposes a diff.".length,
+    truncated: false,
+    elapsedMs: 0,
+    pieceUsed: true,
+    fallback: "none",
+  });
+  assert.doesNotMatch(JSON.stringify(log.records), /example\.com\/story/u);
 });
 
 test("a text post is read from its own body, and links to its thread", async () => {
@@ -575,4 +666,16 @@ test("a deployment's readers open the title screen in place of the default ones"
   const screen = relevanceSystem(config.profile);
   assert.ok(screen.startsWith("You pick stories for the readers of a placeholder site. "));
   assert.ok(!screen.includes(parseConfig({}).profile.readers));
+});
+
+test("a linked page and a discussion that both give nothing log the attempt as falling back to nothing", async () => {
+  const fetch = upstream({ status: 403, headers: HTML, body: ARTICLE });
+  fetch.on(itemUrl(ID), story({ kids: [] }));
+  const { outcome, log } = await read({ fetch });
+  assert.equal(outcome.kind === "nothing" ? outcome.reason : "", NOTHING.noEvidence);
+  const records = log.records.filter((record) => record.event === "linked_page.read");
+  assert.deepEqual(
+    records.map((record) => [record.fields["reason"], record.fields["fallback"]]),
+    [["denied", "nothing"]],
+  );
 });

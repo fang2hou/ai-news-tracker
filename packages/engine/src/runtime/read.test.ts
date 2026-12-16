@@ -374,3 +374,19 @@ test("a read job finding its entry listed re-plans it only within the read lease
   assert.equal((await replayWithNewRoute(10 * MINUTE)).received.length, 0);
   assert.equal((await replayWithNewRoute(3 * 24 * 60 * MINUTE)).received.length, 0);
 });
+
+test("a source's read logs name the entry, the source and the attempt", async () => {
+  const source = testSource("alpha").publish("a1");
+  const h = single(source);
+  await h.tick();
+  await h.drain();
+  const entry = await h.entry("alpha", "a1");
+  const record = h.log.records.find((one) => one.event === "test.read");
+  assert.deepEqual(record?.fields, {
+    job: "read",
+    entry: entry.id,
+    source: "alpha",
+    attempt: 1,
+    key: "a1",
+  });
+});

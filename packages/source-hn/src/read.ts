@@ -1,16 +1,7 @@
 import { rubricPublishable } from "@tracker/editorial";
-import { documentSchema, promptHash } from "@tracker/engine";
+import { documentSchema, logLinkedPage, promptHash, readLinkedPage } from "@tracker/engine";
 import type { Block, Document, Entry, ReadContext, ReadOutcome } from "@tracker/engine";
-import {
-  AppError,
-  cleanModelText,
-  isAppError,
-  pageText,
-  parse,
-  publicLink,
-  sha256Hex,
-} from "@tracker/kernel";
-import type { PageText } from "@tracker/kernel";
+import { AppError, cleanModelText, parse, publicLink, sha256Hex } from "@tracker/kernel";
 
 import { commentTree, discussionUrl, story as readStory } from "./api.ts";
 import type { Comment, Story } from "./api.ts";
@@ -29,7 +20,6 @@ const MAX_STANCES = 4;
 // A comment longer than this adds little the reading needs, and the budget goes further.
 const MAX_COMMENT_CHARS = 1500;
 const NO_MODEL = "none";
-const PAGE_TYPES = new Set(["text/html", "application/xhtml+xml", "text/plain", "text/markdown"]);
 const encoder = new TextEncoder();
 
 export const NOTHING = {
@@ -37,40 +27,6 @@ export const NOTHING = {
   noEvidence: "no_evidence",
   notPublishable: "rubric_not_publishable",
 } as const;
-
-/**
- * The linked page as text, or null when it cannot be read: a blocked or private address, a
- * failure, an error status, a type that is not text, or a page with no text. None of these fail
- * the reading, which goes on from the discussion.
- */
-async function readPage(ctx: ReadContext, config: HnConfig, url: string): Promise<PageText | null> {
-  try {
-    const response = await ctx.fetch(url, {
-      headers: {
-        accept: "text/html, application/xhtml+xml, text/plain;q=0.9, text/markdown;q=0.9",
-      },
-      timeoutMs: config.read.pageTimeoutMs,
-      maxBytes: config.read.pageBytes,
-    });
-    const type = (response.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
-    if (!response.ok || type === undefined || !PAGE_TYPES.has(type)) {
-      ctx.log.info("hn.page_skipped", { status: response.status, type: type ?? "" });
-      await response.body?.cancel();
-      return null;
-    }
-    const body = await response.text();
-    const page =
-      type === "text/html" || type === "application/xhtml+xml"
-        ? pageText(body)
-        : { title: null, text: body.trim() };
-    if (page.text !== "") return page;
-    ctx.log.info("hn.page_empty", { type });
-    return null;
-  } catch (error) {
-    ctx.log.info("hn.page_unreadable", { code: isAppError(error) ? error.code : "internal" });
-    return null;
-  }
-}
 
 /**
  * The comments a reading sends, in display order: on a refresh the ones the previous reading did
@@ -115,29 +71,57 @@ async function priorReading(
   return stored === undefined ? null : readRow(readingRowSchema, stored, "hn reading row").value;
 }
 
+// The linked page is read first; a page that cannot be read leaves the reading to a text post's
+// body or the discussion, and the attempt is logged once the comments are known (or have failed),
+// before the reading is judged.
 async function gatherEvidence(
   ctx: ReadContext,
   config: HnConfig,
   story: Story,
   facts: Facts,
   prior: ReadingRow | null,
+  revision: number,
 ): Promise<{ evidence: Evidence; commentIds: number[] }> {
   const budget = config.read.evidenceChars;
   const pieceLimit = Math.ceil(budget * 0.75);
-  const page = story.url === null ? null : await readPage(ctx, config, story.url);
+  const linked =
+    story.url === null
+      ? null
+      : await readLinkedPage(ctx, story.url, {
+          bytes: config.read.pageBytes,
+          timeoutMs: config.read.pageTimeoutMs,
+        });
+  const page = linked?.page ?? null;
   const source = page ?? (story.text === null ? null : { title: null, text: story.text });
   const piece =
     source === null ? null : { title: source.title, text: source.text.slice(0, pieceLimit).trim() };
-  const comments = await commentTree(ctx.fetch, story, {
-    requests: config.read.commentRequests,
-    concurrency: config.fetchConcurrency,
-  });
+  const hasPiece = piece !== null && piece.text !== "";
+  const logAttempt = async (comments: boolean): Promise<void> => {
+    if (story.url === null || linked === null) return;
+    const pieceUsed = page !== null && hasPiece;
+    await logLinkedPage(ctx, story.url, linked, {
+      revision,
+      pieceUsed,
+      fallback: pieceUsed ? "none" : hasPiece ? "post_text" : comments ? "discussion" : "nothing",
+    });
+  };
+  let comments: Comment[];
+  try {
+    comments = await commentTree(ctx.fetch, story, {
+      requests: config.read.commentRequests,
+      concurrency: config.fetchConcurrency,
+    });
+  } catch (error) {
+    await logAttempt(false);
+    throw error;
+  }
   const selected = selectComments(
     comments,
     prior?.commentIds ?? [],
     config.read.maxComments,
     budget - (piece?.text.length ?? 0),
   );
+  await logAttempt(selected.length > 0);
   return {
     evidence: {
       title: story.title,
@@ -212,7 +196,14 @@ export async function readHnStory(
     };
   }
   const prior = await priorReading(ctx, id, entry.revision);
-  const { evidence, commentIds } = await gatherEvidence(ctx, config, story, facts, prior);
+  const { evidence, commentIds } = await gatherEvidence(
+    ctx,
+    config,
+    story,
+    facts,
+    prior,
+    entry.revision,
+  );
   const user = deepPrompt(evidence);
   const inputHash = await sha256Hex(user);
   if (evidence.piece === null && evidence.comments.length === 0) {

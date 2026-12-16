@@ -2,6 +2,15 @@ export type { ActionContext, SourceAction } from "./action.ts";
 export { blockSchema, documentSchema } from "./document.ts";
 export type { Block, Document } from "./document.ts";
 export { deliveryId, entryId, readingId } from "./ids.ts";
+export { logLinkedPage, readLinkedPage } from "./linked-page.ts";
+export type {
+  LinkedPage,
+  LinkedPageFallback,
+  LinkedPageKind,
+  LinkedPageLimits,
+  LinkedPageReason,
+  MediaFamily,
+} from "./linked-page.ts";
 export { outcomeRank, promotes } from "./outcome.ts";
 export type { Standing } from "./outcome.ts";
 export { routeSchema } from "./output.ts";

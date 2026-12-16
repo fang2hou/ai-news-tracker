@@ -78,6 +78,8 @@ Every platform serves HTML from the same server-rendered handler, with no client
 
 ## Failures
 
+A linked page that cannot be read is not a failure of the reading: the source goes on from what else it has, and a wall or a denial is never retried within the read or passed to the model ([Linked pages](contracts.md#linked-pages)).
+
 A failing stage is recorded as an incident per subject and stage and shown on the status page. The subject is what is broken: the source when polling or reading fails, the output when delivery fails. Every route to one output shares its delivery incident, so a healthy output never clears a broken one's, and a dry run, which never calls its output, neither opens nor clears one. Incidents never travel on a route. A deployment may configure one maintainer output (a separate webhook or direct message): the engine announces an incident there once after three consecutive failures or thirty minutes open, and announces recovery once if the incident itself was announced.
 
 ## Testing

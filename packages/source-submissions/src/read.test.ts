@@ -162,6 +162,19 @@ test("a page that cannot be read falls back to the note; with no note the readin
     { headers: { "content-type": "text/html" }, body: "<html><body><nav>menu</nav></body></html>" },
     new AppError("address_blocked", "private address"),
     new AppError("timeout", "slow"),
+    {
+      headers: { "content-type": "text/html" },
+      body: `<html><head><title>Just a moment...</title></head><body><script>window._cf_chl_opt={};</script><p>Verifying you are human.</p></body></html>`,
+    },
+    { status: 403, headers: { "content-type": "text/html", "cf-mitigated": "challenge" } },
+    { status: 401, ...html },
+    { status: 403, ...html },
+    { status: 429, ...html },
+    { status: 503, ...html },
+    {
+      headers: { "content-type": "text/html" },
+      body: `<html><head><script type="module" src="/main.js"></script></head><body><div id="app"></div></body></html>`,
+    },
   ];
   for (const response of cases) {
     const withNote = setup({ [PAGE_URL]: response });
@@ -179,6 +192,9 @@ test("a page that cannot be read falls back to the note; with no note the readin
     assert.equal(evidence["text"], null);
     assert.equal(evidence["title"], null);
     assert.equal(evidence["note"], "本文の抜粋：エージェントにレビューさせた。");
+    assert.doesNotMatch(withNote.llm.requests[0]?.prompt ?? "", /Verifying|Median time/u);
+    const record = withNote.log.records.find((one) => one.event === "linked_page.read");
+    assert.deepEqual([record?.fields["pieceUsed"], record?.fields["fallback"]], [false, "note"]);
     // No title anywhere: the headline is the page's address.
     assert.equal(
       outcome.kind === "document" ? outcome.document.headline : "",
@@ -196,7 +212,47 @@ test("a page that cannot be read falls back to the note; with no note the readin
       { kind: "nothing", reason: NOTHING_TO_READ, model: "none" },
     );
     assert.equal(bare.llm.requests.length, 0);
+    const bareRecord = bare.log.records.find((one) => one.event === "linked_page.read");
+    assert.equal(bareRecord?.fields["fallback"], "nothing");
   }
+});
+
+test("a short genuine page is kept, and its attempt is logged with a digest instead of the URL", async () => {
+  const url = `${PAGE_URL}?ref=hn&session=s3cr3t`;
+  const body =
+    "<html><head><title>2.4.1</title></head><body><article><p>2.4.1 fixes a crash on start-up.</p></article></body></html>";
+  const { ctx, llm, log } = setup({ [url]: { headers: { "content-type": "text/html" }, body } });
+  llm.answer("deep", answer());
+  await readSubmission(ctx, config, submission(url));
+  const evidence = JSON.parse(llm.requests[0]?.prompt ?? "{}") as Record<string, unknown>;
+  assert.equal(evidence["text"], "2.4.1 fixes a crash on start-up.");
+  const records = log.records.filter((one) => one.event === "linked_page.read");
+  assert.equal(records.length, 1);
+  assert.deepEqual(records[0]?.fields, {
+    revision: 1,
+    urlSha256: await sha256Hex(url),
+    stage: "page",
+    reason: "document",
+    statusClass: "2xx",
+    status: 200,
+    mediaFamily: "html",
+    bytes: new TextEncoder().encode(body).byteLength,
+    chars: "2.4.1 fixes a crash on start-up.".length,
+    truncated: false,
+    elapsedMs: 0,
+    pieceUsed: true,
+    fallback: "none",
+  });
+  assert.doesNotMatch(JSON.stringify(log.records), /s3cr3t|session=|blog\.example\.com/u);
+});
+
+test("an X post is read through its own reader, not as a linked page", async () => {
+  const { ctx, llm, log } = setup({
+    [FX_URL]: { json: JSON.parse(fixture("x-conversation.json")) },
+  });
+  llm.answer("deep", answer());
+  await readSubmission(ctx, config, submission(POST_URL));
+  assert.equal(log.records.filter((one) => one.event === "linked_page.read").length, 0);
 });
 
 test("an X post is read through FxTwitter: the quoted post, the author's thread and the top replies", async () => {
