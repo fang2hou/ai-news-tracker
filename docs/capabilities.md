@@ -10,7 +10,7 @@ This page tracks what is built, what is planned, and what is deliberately left o
 | Changelog pages and GitHub projects | `source-changelog` | Built. Page diffs (Claude Code, Codex, Antigravity parsers) and GitHub releases, falling back to tags and the changelog file. |
 | Hacker News | `source-hn` | Built, with its trend board at `/s/hn/trend`, a title screen on the `fast` role, and revisions when a published story runs hotter or its discussion grows. |
 | Reader submissions | `source-submissions` | Built: a passphrase form and an MCP endpoint behind a bearer token. Publishing anyway (`force`) needs a platform that identifies readers. |
-| Linked pages | `kernel`, `engine` | Built: the shared reader for Hacker News and submissions, which stops on walls and denials, reads a shell's `noscript` article, and logs one `linked_page.read` line per attempt. Not built yet: keeping the start of an oversized page, PDF text, rendering a shell in a browser. |
+| Linked pages | `kernel`, `engine` | Built: the shared reader for Hacker News and submissions stops on walls and denials, keeps readable prefixes of oversized text, reads a complete shell's `noscript` article, and logs one `linked_page.read` line per attempt. Planned: PDF text and rendering a shell in a browser. |
 | Discord output | `output-discord` | Built; the `personal` deployment's news and maintainer channels. |
 | Slack output | `output-slack` | Built, with an injectable transport; no deployment uses it yet. |
 | Reader site | `site`, `ui` | Built: timeline, entry and status pages, source pages and panels, mounting under a path prefix, the write boundary for actions. |

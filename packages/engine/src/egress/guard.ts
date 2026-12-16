@@ -1,5 +1,6 @@
 import { AppError, isAppError } from "@tracker/kernel";
 
+import { pageMediaFamily } from "../page-media.ts";
 import type { GuardedFetch, GuardedFetchInit } from "../ports.ts";
 import { isPublicAddress, literalAddress } from "./address.ts";
 
@@ -102,31 +103,53 @@ function nextHop(hop: Hop, status: number, location: string): Hop {
     : { url, method: hop.method, headers, body: hop.body };
 }
 
+interface PageBody {
+  readonly overflow: "prefix" | "reject";
+  readonly complete: (bytes: number, truncated: boolean) => void;
+}
+
+function sizeError(maxBytes: number): AppError {
+  return new AppError("response_too_large", `The response is larger than ${maxBytes} bytes`, {
+    details: { maxBytes },
+  });
+}
+
 // Reads the body through a byte counter, so the cap and the timeout hold however the caller
 // consumes it.
-function limited(response: Response, maxBytes: number, signal: AbortSignal): Response {
+function limited(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+  page?: PageBody,
+): Response {
   const source = response.body;
-  if (source === null) return response;
+  if (source === null) {
+    page?.complete(0, false);
+    return response;
+  }
   const reader = source.getReader();
-  let received = 0;
+  let delivered = 0;
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
+        if (page !== undefined) signal.throwIfAborted();
         const chunk = await abortable(reader.read(), signal);
         if (chunk.done) {
+          page?.complete(delivered, false);
           controller.close();
           return;
         }
-        received += chunk.value.byteLength;
-        if (received > maxBytes) {
-          throw new AppError(
-            "response_too_large",
-            `The response is larger than ${maxBytes} bytes`,
-            {
-              details: { maxBytes },
-            },
-          );
+        const remaining = maxBytes - delivered;
+        if (chunk.value.byteLength > remaining) {
+          if (page?.overflow !== "prefix") throw sizeError(maxBytes);
+          if (remaining > 0) controller.enqueue(chunk.value.slice(0, remaining));
+          page.complete(maxBytes, true);
+          controller.close();
+          // A stalled upstream cancellation must not delay the recovered prefix.
+          void reader.cancel().catch(() => undefined);
+          return;
         }
+        delivered += chunk.value.byteLength;
         controller.enqueue(chunk.value);
       } catch (error) {
         void reader.cancel().catch(() => undefined);
@@ -135,10 +158,15 @@ function limited(response: Response, maxBytes: number, signal: AbortSignal): Res
     },
     cancel: (reason) => reader.cancel(reason),
   });
+  const headers = new Headers(response.headers);
+  if (page?.overflow === "prefix") {
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+  }
   return new Response(body, {
     status: response.status,
     statusText: response.statusText,
-    headers: response.headers,
+    headers,
   });
 }
 
@@ -153,6 +181,35 @@ function failure(error: unknown, signal: AbortSignal): AppError {
 function tooLarge(response: Response, maxBytes: number): boolean {
   const length = Number(response.headers.get("content-length") ?? Number.NaN);
   return Number.isFinite(length) && length > maxBytes;
+}
+
+function finalResponse(
+  response: Response,
+  maxBytes: number,
+  signal: AbortSignal,
+  page?: PageBody,
+): Response {
+  if (page?.overflow !== "prefix" && tooLarge(response, maxBytes)) {
+    void response.body?.cancel().catch(() => undefined);
+    throw sizeError(maxBytes);
+  }
+  return limited(response, maxBytes, signal, page);
+}
+
+function pageResponse(
+  response: Response,
+  url: string,
+  page: NonNullable<GuardedFetchInit["page"]>,
+  maxBytes: number,
+  signal: AbortSignal,
+): Response {
+  const family = pageMediaFamily(response.headers);
+  const prefix = response.ok && response.status !== 206 && (family === "text" || family === "html");
+  const pageBytes = prefix ? page.textPrefixBytes : family === "pdf" ? page.pdfBytes : maxBytes;
+  return finalResponse(response, Math.min(maxBytes, pageBytes), signal, {
+    overflow: prefix ? "prefix" : "reject",
+    complete: (bytes, truncated) => page.onResult?.({ finalUrl: url, truncated, bytes }),
+  });
 }
 
 /**
@@ -174,6 +231,19 @@ export function guardedFetch(options: EgressOptions): GuardedFetch {
       headers: init.headers ?? {},
       body: init.body,
     };
+    const page = init.page;
+    if (page !== undefined) {
+      if (hop.method !== "GET") {
+        throw new AppError("upstream_rejected", "Page mode requires a GET request");
+      }
+      if (
+        ![maxBytes, page.textPrefixBytes, page.pdfBytes].every(
+          (cap) => Number.isSafeInteger(cap) && cap >= 0,
+        )
+      ) {
+        throw new AppError("invalid_config", "Page byte limits must be nonnegative integers");
+      }
+    }
     try {
       for (let redirects = 0; ; redirects += 1) {
         await assertPublic(hop.url, resolve, signal);
@@ -187,19 +257,20 @@ export function guardedFetch(options: EgressOptions): GuardedFetch {
           }),
           signal,
         );
+        const finalUrl = hop.url.href;
+        if (
+          page !== undefined &&
+          response.headers.get("cf-mitigated")?.toLowerCase() === "challenge"
+        ) {
+          void response.body?.cancel().catch(() => undefined);
+          page.onResult?.({ finalUrl, truncated: false, bytes: 0 });
+          return new Response(null, response);
+        }
         const location = response.headers.get("location");
         if (!REDIRECTS.has(response.status) || location === null) {
-          if (tooLarge(response, maxBytes)) {
-            void response.body?.cancel().catch(() => undefined);
-            throw new AppError(
-              "response_too_large",
-              `The response is larger than ${maxBytes} bytes`,
-              {
-                details: { maxBytes },
-              },
-            );
-          }
-          return limited(response, maxBytes, signal);
+          return page === undefined
+            ? finalResponse(response, maxBytes, signal)
+            : pageResponse(response, finalUrl, page, maxBytes, signal);
         }
         void response.body?.cancel().catch(() => undefined);
         if (init.redirect === "error") {

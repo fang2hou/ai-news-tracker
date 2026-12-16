@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { READER_PROFILE, insightInstructions } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
-import type { Entry, LocaleId, SourceState } from "@tracker/engine";
+import type { Entry, GuardedFetch, LocaleId, SourceState } from "@tracker/engine";
+import { guardedFetch } from "@tracker/engine/egress";
 import { manualClock, memoryBlobs, memorySourceState } from "@tracker/engine/memory";
 import {
   entryRow,
@@ -43,7 +44,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "517c00bd2e69b5497b9241d4fdb1fe8ef7bb28790cefefaf82885a4087459c80";
+const GOLDEN_DEEP_HASH = "3a5946549c8d92924cfac2d47625ad18653cb5216973dc0fb439b0bc4e62ded7";
 const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -143,7 +144,7 @@ function answer(over: Partial<DeepAnswer> = {}): DeepAnswer {
 }
 
 interface Setup {
-  readonly fetch?: FakeFetch;
+  readonly fetch?: GuardedFetch;
   readonly answer?: unknown;
   readonly locale?: LocaleId;
   readonly options?: HnOptions;
@@ -185,7 +186,7 @@ const userPrompt = (llm: ReturnType<typeof scriptedLlm>) =>
     title: string;
     hackerNews: { level: string | null; points: number; comments: number };
     url: string | null;
-    piece: { title: string | null; text: string } | null;
+    piece: { title: string | null; text: string; truncated?: true } | null;
     comments: { depth: number; text: string }[];
     prior: { summary: string; points: string[]; discussion: string | null } | null;
   };
@@ -375,6 +376,30 @@ test("one linked page record is logged per reading, with a digest instead of the
     fallback: "none",
   });
   assert.doesNotMatch(JSON.stringify(log.records), /example\.com\/story/u);
+});
+
+test("an oversized linked page reaches the judge as an excerpt of the original", async () => {
+  const api = upstream();
+  const guarded = guardedFetch({
+    resolve: async () => ["93.184.215.14"],
+    transport: async () => new Response(`${ARTICLE}outside the prefix`, { headers: HTML }),
+  });
+  const fetch: GuardedFetch = (url, init) => (url === PAGE ? guarded(url, init) : api(url, init));
+  const { outcome, llm, log } = await read({
+    fetch,
+    options: { read: { pageBytes: ARTICLE.length } },
+  });
+  assert.equal(outcome.kind, "document");
+  assert.deepEqual(userPrompt(llm).piece, {
+    title: "Review mode",
+    text: "Review mode\n\nVersion 2.4 runs the test suite before it proposes a diff.",
+    truncated: true,
+  });
+  assert.match(llm.requests[0]?.system ?? "", /excerpt from the start of the linked page/u);
+  assert.equal(
+    log.records.find((record) => record.event === "linked_page.read")?.fields["truncated"],
+    true,
+  );
 });
 
 test("a text post is read from its own body, and links to its thread", async () => {

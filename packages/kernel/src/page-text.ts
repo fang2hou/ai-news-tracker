@@ -89,6 +89,12 @@ const TAG = /<(\/?)([a-z][\w:-]*)/iu;
 // Elements whose text is never markup: nothing in them, a comment opener included, is parsed.
 export const RAW_TEXT: ReadonlySet<string> = new Set(["script", "style"]);
 
+function rawTextClose(html: string, name: string, from: number): number {
+  const closer = new RegExp(String.raw`<\/${name}[\s/>]`, "giu");
+  closer.lastIndex = from;
+  return closer.exec(html)?.index ?? -1;
+}
+
 /**
  * Where a raw-text element named `name` whose content starts at `from` ends, past its own close
  * tag, or with `name` null where a comment does, past its `-->`. -1 when it is never closed.
@@ -98,10 +104,8 @@ export function rawTextEnd(html: string, name: string | null, from: number): num
     const close = html.indexOf("-->", from);
     return close === -1 ? -1 : close + 3;
   }
-  const closer = new RegExp(String.raw`<\/${name}[\s/>]`, "giu");
-  closer.lastIndex = from;
-  const close = closer.exec(html);
-  const end = close === null ? -1 : html.indexOf(">", close.index);
+  const close = rawTextClose(html, name, from);
+  const end = close === -1 ? -1 : html.indexOf(">", close);
   return end === -1 ? -1 : end + 1;
 }
 
@@ -236,4 +240,59 @@ export function pageText(html: string): PageText {
     title: title === undefined ? null : htmlToText(title) || null,
     text: htmlToText(body ?? html),
   };
+}
+
+/**
+ * Markup usable as visible evidence from a prefix. Remove opaque blocks before looking for
+ * article landmarks, which can otherwise match markup inside a script or a template.
+ */
+export function visibleHtmlPrefix(html: string): { markup: string; title: string | null } {
+  let visible = "";
+  let title: string | null = null;
+  let cursor = 0;
+  const skipped: string[] = [];
+  while (cursor < html.length) {
+    const open = html.indexOf("<", cursor);
+    if (skipped.length === 0) visible += html.slice(cursor, open === -1 ? undefined : open);
+    if (open === -1) break;
+    if (html.startsWith("<!--", open)) {
+      cursor = rawTextEnd(html, null, open + 4);
+      if (cursor === -1) break;
+      continue;
+    }
+    const tag = TAG.exec(html.slice(open, open + 64));
+    if (tag === null && !/^<(?:[!?]|\/?$)/u.test(html.slice(open, open + 3))) {
+      if (skipped.length === 0) visible += "<";
+      cursor = open + 1;
+      continue;
+    }
+    const end = tagEnd(html, open + 1);
+    if (end === -1) break;
+    cursor = end;
+    if (tag === null) continue;
+    const name = (tag[2] ?? "").toLowerCase();
+    const closing = tag[1] === "/";
+    if (!closing && (RAW_TEXT.has(name) || name === "title" || name === "textarea")) {
+      const close = rawTextClose(html, name, end);
+      cursor = close === -1 ? -1 : tagEnd(html, close + 2);
+      if (cursor === -1) break;
+      if (
+        name === "title" &&
+        title === null &&
+        (skipped.length === 0 || (skipped.length === 1 && skipped[0] === "head"))
+      ) {
+        title = htmlToText(html.slice(end, close)) || null;
+      }
+      continue;
+    }
+    if (closing && skipped.at(-1) === name) {
+      skipped.pop();
+    } else if (SKIPPED.has(name)) {
+      if (!closing && (name === "template" || html.slice(end - 2, end) !== "/>"))
+        skipped.push(name);
+    } else if (skipped.length === 0) {
+      visible += `<${closing ? "/" : ""}${name}>`;
+    }
+  }
+  return { markup: visible, title };
 }

@@ -9,7 +9,7 @@ export type { Json } from "./json.ts";
 export { consoleLogger, createRedactor } from "./log.ts";
 export type { ConsoleLoggerOptions, LogFields, Logger, LogLevel, Redactor } from "./log.ts";
 export { cleanModelText } from "./model-text.ts";
-export { classifyHtml } from "./html-page.ts";
+export { classifyHtml, classifyHtmlPrefix } from "./html-page.ts";
 export type { HtmlPage, PageWall } from "./html-page.ts";
 export { decodeEntities, htmlToText, pageText } from "./page-text.ts";
 export type { PageText } from "./page-text.ts";

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { AppError, sha256Hex } from "@tracker/kernel";
 
+import { guardedFetch } from "./egress/guard.ts";
 import { manualClock } from "./memory/clock.ts";
 import { logLinkedPage, readLinkedPage } from "./linked-page.ts";
 import type { LinkedPage } from "./linked-page.ts";
@@ -25,6 +26,8 @@ async function read(page: CannedResponse | AppError): Promise<LinkedPage> {
   assert.equal(fetch.calls.length, 1);
   assert.equal(fetch.calls[0]?.init?.maxBytes, LIMITS.bytes);
   assert.equal(fetch.calls[0]?.init?.timeoutMs, LIMITS.timeoutMs);
+  assert.equal(fetch.calls[0]?.init?.page?.textPrefixBytes, LIMITS.bytes);
+  assert.equal(fetch.calls[0]?.init?.page?.pdfBytes, 0);
   return result;
 }
 
@@ -47,6 +50,98 @@ test("plain text and Markdown are read as they are, trimmed", async () => {
   assert.equal(result.kind, "page");
   assert.deepEqual(result.page, { title: null, text: "# Notes" });
   assert.equal(result.mediaFamily, "text");
+});
+
+test("a UTF-8 prefix keeps complete code points across chunks and drops the cut code point", async () => {
+  const parts = new TextEncoder().encode("café😀");
+  const fetch = guardedFetch({
+    resolve: async () => ["93.184.215.14"],
+    transport: async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(parts.subarray(0, 4));
+            controller.enqueue(parts.subarray(4));
+            controller.close();
+          },
+        }),
+        { headers: { "content-type": "text/plain" } },
+      ),
+  });
+  for (const [cap, text, truncated] of [
+    [8, "café", true],
+    [9, "café😀", false],
+  ] as const) {
+    const result = await readLinkedPage(readContext({ fetch }), LINK, { ...LIMITS, bytes: cap });
+    assert.equal(result.bytes, cap);
+    assert.equal(result.truncated, truncated);
+    assert.deepEqual(result.page, { title: null, text });
+  }
+});
+
+test("a prefix drops invalid surrogate bytes at the cut and keeps a literal replacement character", async () => {
+  const prose = new TextEncoder().encode("café\uFFFD");
+  const body = new Uint8Array([...prose, 0xed, 0xa0, 0x80, 0x21]);
+  const fetch = guardedFetch({
+    resolve: async () => ["93.184.215.14"],
+    transport: async () => new Response(body, { headers: { "content-type": "text/plain" } }),
+  });
+  for (const extra of [0, 1, 2, 3]) {
+    const result = await readLinkedPage(readContext({ fetch }), LINK, {
+      ...LIMITS,
+      bytes: prose.length + extra,
+    });
+    assert.equal(result.truncated, true);
+    assert.equal(result.page?.text, "café\uFFFD");
+  }
+});
+
+test("a short visible article survives a cut tag and a head full of script stays empty", async () => {
+  const title = "<head><title>Review mode</title>";
+  const text = "Version 2.4 runs the test suite before it proposes a diff.";
+  const cases = [
+    [`${title}</head><body><article><p>${text}</p><a href=">unfinished`, text],
+    [`${title}<script>const markup = '<article>${text}</article>';`, null],
+    [`${title}<template></head><article>${text}</article>`, null],
+    [`${title}</head><body><template><article>${text}</article>`, null],
+    [`${title}</head><body><!--<article>${text}</article>`, null],
+    [`${title}</head><body><style><article>${text}</article>`, null],
+    [`${title}</head><body><p>Home / Releases</p><script>`, null],
+  ] as const;
+  for (const [prefix, expected] of cases) {
+    const log = recordingLogger();
+    const fetch = guardedFetch({
+      resolve: async () => ["93.184.215.14"],
+      transport: async () => new Response(`${prefix}discarded suffix`, { headers: HTML }),
+    });
+    const ctx = readContext({ fetch, log });
+    const result = await readLinkedPage(ctx, LINK, { ...LIMITS, bytes: prefix.length });
+    assert.equal(result.truncated, true);
+    assert.equal(result.bytes, prefix.length);
+    assert.deepEqual(
+      result.page,
+      expected === null ? null : { title: "Review mode", text: expected },
+    );
+    assert.equal(result.reason, expected === null ? "empty" : "document");
+    await logLinkedPage(ctx, LINK, result, {
+      revision: 1,
+      pieceUsed: expected !== null,
+      fallback: expected === null ? "discussion" : "none",
+    });
+    assert.equal(log.records[0]?.fields["truncated"], true);
+  }
+});
+
+test("a partial page is still checked for wall markers in discarded markup", async () => {
+  const body = `${CHALLENGE}more text`;
+  const cut = body.indexOf(";</script>");
+  const fetch = guardedFetch({
+    resolve: async () => ["93.184.215.14"],
+    transport: async () => new Response(body, { headers: HTML }),
+  });
+  const result = await readLinkedPage(readContext({ fetch }), LINK, { ...LIMITS, bytes: cut });
+  assert.equal(result.truncated, true);
+  assert.deepEqual([result.kind, result.reason, result.page], ["gated", "challenge", null]);
 });
 
 test("a challenge stops the read, marked by header or by markup, whatever the status", async () => {

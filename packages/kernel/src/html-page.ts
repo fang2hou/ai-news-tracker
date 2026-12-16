@@ -2,7 +2,14 @@
 // application shell with nothing to read yet, or prose. Raw markup is inspected first, because
 // `pageText` drops the scripts, forms and frames that mark a wall.
 
-import { RAW_TEXT, decodeEntities, htmlToText, pageText, rawTextEnd } from "./page-text.ts";
+import {
+  RAW_TEXT,
+  decodeEntities,
+  htmlToText,
+  pageText,
+  rawTextEnd,
+  visibleHtmlPrefix,
+} from "./page-text.ts";
 import type { PageText } from "./page-text.ts";
 
 export type PageWall = "challenge" | "captcha" | "login" | "paywall";
@@ -246,6 +253,28 @@ function noscriptPiece(html: string): string | null {
   return null;
 }
 
+function inspectWall(
+  html: string,
+  scripted: string,
+  page: PageText,
+  articleMarkup?: string,
+): PageWall | null {
+  const content = without(
+    scripted,
+    (name, open) => CHROME.has(name) || (name === "form" && HIDDEN_FORM.test(open)),
+  );
+  const shape: Shape = {
+    title: titleOf(html),
+    text: page.text,
+    content,
+    article: innerOf(
+      without(articleMarkup ?? content, (name) => INERT.has(name), true),
+      "article",
+    ).some((inner) => htmlToText(inner) !== ""),
+  };
+  return wallOf(html, shape);
+}
+
 /**
  * Classifies a complete HTML page. A wall is recognized by its structure, a challenge script, a
  * verification widget, a password form or a paywall flag, paired with a blocking title or
@@ -260,20 +289,7 @@ export function classifyHtml(html: string): HtmlPage {
   // Without its `noscript` blocks, so that only the fallback below ever reads one.
   const scripted = html.replace(NOSCRIPT, "");
   const page = pageText(scripted);
-  const content = without(
-    scripted,
-    (name, open) => CHROME.has(name) || (name === "form" && HIDDEN_FORM.test(open)),
-  );
-  const shape: Shape = {
-    title: titleOf(html),
-    text: page.text,
-    content,
-    article: innerOf(
-      without(content, (name) => INERT.has(name), true),
-      "article",
-    ).some((inner) => htmlToText(inner) !== ""),
-  };
-  const wall = wallOf(html, shape);
+  const wall = inspectWall(html, scripted, page);
   if (wall !== null) return { kind: "gated", wall };
   // `pageText` reads the first `article` or `main` when there is one, so this is its prose.
   const landmark = /<(?:article|main)\b/iu.test(scripted) && prose(page.text);
@@ -288,4 +304,12 @@ export function classifyHtml(html: string): HtmlPage {
     return { kind: "prose", page: { title: page.title, text: fallback }, from: "noscript" };
   }
   return shell ? { kind: "shell" } : { kind: "empty" };
+}
+
+export function classifyHtmlPrefix(html: string): HtmlPage {
+  const { markup, title } = visibleHtmlPrefix(html);
+  const page = { ...pageText(markup), title };
+  const wall = inspectWall(html, html.replace(NOSCRIPT, ""), page, markup);
+  if (wall !== null) return { kind: "gated", wall };
+  return prose(page.text) ? { kind: "prose", page, from: "document" } : { kind: "empty" };
 }

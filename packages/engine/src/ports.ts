@@ -63,6 +63,15 @@ export interface GuardedFetchInit {
   readonly maxBytes?: number;
   // `follow` by default. A request that carries a credential passes `error`.
   readonly redirect?: "follow" | "error";
+  readonly page?: {
+    readonly textPrefixBytes: number;
+    readonly pdfBytes: number;
+    readonly onResult?: (info: {
+      readonly finalUrl: string;
+      readonly truncated: boolean;
+      readonly bytes: number;
+    }) => void;
+  };
 }
 
 /**
@@ -78,6 +87,9 @@ export interface GuardedFetchInit {
  * rejects with `upstream_rejected`. A 303, or a 301 or 302 answering a POST, continues as a GET
  * without a body. A hop to another origin drops the `authorization`, `cookie` and
  * `proxy-authorization` headers, and they stay dropped for the rest of the chain.
+ *
+ * GET requests with `page` stop at a marked challenge and can return a bounded text prefix.
+ * `onResult` reports the final hop and delivered bytes on successful body completion.
  */
 export type GuardedFetch = (url: string, init?: GuardedFetchInit) => Promise<Response>;
 

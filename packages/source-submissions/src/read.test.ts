@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { RUBRIC_INSTRUCTIONS, insightInstructions } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry } from "@tracker/engine";
+import { guardedFetch } from "@tracker/engine/egress";
 import { memoryBlobs } from "@tracker/engine/memory";
 import {
   entryRow,
@@ -21,7 +22,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "5d6c261cf4cd67045727d499581d246bbf12d99d23762316693da1590db4a746";
+const GOLDEN_DEEP_HASH = "7c43b767b61279aee05ff2991639475b55f63f24dc76f1a5ebf0a10569b31908";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";
@@ -226,6 +227,7 @@ test("a short genuine page is kept, and its attempt is logged with a digest inst
   await readSubmission(ctx, config, submission(url));
   const evidence = JSON.parse(llm.requests[0]?.prompt ?? "{}") as Record<string, unknown>;
   assert.equal(evidence["text"], "2.4.1 fixes a crash on start-up.");
+  assert.equal(Object.hasOwn(evidence, "truncated"), false);
   const records = log.records.filter((one) => one.event === "linked_page.read");
   assert.equal(records.length, 1);
   assert.deepEqual(records[0]?.fields, {
@@ -244,6 +246,36 @@ test("a short genuine page is kept, and its attempt is logged with a digest inst
     fallback: "none",
   });
   assert.doesNotMatch(JSON.stringify(log.records), /s3cr3t|session=|blog\.example\.com/u);
+});
+
+test("an oversized submitted page reaches the judge as an excerpt of the original", async () => {
+  const { ctx, llm, log } = setup({});
+  const text = "Version 2.4 fixes a crash when loading the editor.";
+  const prefix = `<article><p>${text}</p>`;
+  const fetch = guardedFetch({
+    resolve: async () => ["93.184.215.14"],
+    transport: async () =>
+      new Response(`${prefix}<p>Outside the prefix.</p>`, { headers: html.headers }),
+  });
+  llm.answer("deep", answer());
+  const result = await readSubmission(
+    { ...ctx, fetch },
+    { ...config, read: { ...config.read, pageBytes: prefix.length } },
+    submission(PAGE_URL),
+  );
+  assert.equal(result.kind, "document");
+  assert.deepEqual(JSON.parse(llm.requests[0]?.prompt ?? "{}"), {
+    url: PAGE_URL,
+    title: null,
+    text,
+    note: null,
+    truncated: true,
+  });
+  assert.match(llm.requests[0]?.system ?? "", /excerpt from the start of the linked page/u);
+  assert.equal(
+    log.records.find((record) => record.event === "linked_page.read")?.fields["truncated"],
+    true,
+  );
 });
 
 test("an X post is read through its own reader, not as a linked page", async () => {
