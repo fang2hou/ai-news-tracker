@@ -188,6 +188,7 @@ export async function readSubmission(
     system,
     prompt,
     schema: deepSchema,
+    timeoutMs: ctx.deadline - ctx.now(),
   });
   const document = documentOf({ ...entry, facts }, piece, value, ctx.locale.id);
   const judgment = judgmentOf(value);

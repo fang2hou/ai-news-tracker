@@ -7,6 +7,7 @@ import { AppError, consoleLogger, createRedactor, isAppError } from "@tracker/ke
 import { z } from "zod";
 
 import { createLlm, models } from "./client.ts";
+import { DEFAULT_TARGET_TIMEOUT_MS } from "./targets.ts";
 import type { LlmProvider } from "./providers.ts";
 import type { LlmTarget, RoleTargets } from "./targets.ts";
 
@@ -415,6 +416,110 @@ test("the deadline covers the whole call and stops further targets", async () =>
   assert.equal(h.calls.length, 2);
   assert.equal(error.code, "timeout");
   assert.equal(error.kind, "retryable");
+});
+
+const ok = '{"title":"Release","tier":2}';
+const timedOut = (): never => {
+  throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+};
+const slowThenFast: RoleTargets = {
+  deep: [
+    { provider: "commandcode", model: "deepseek/slow", timeoutMs: 240_000 },
+    { provider: "commandcode", model: "z-ai/fast" },
+  ],
+  fast,
+};
+const unbounded = { role: "deep", system: SYSTEM, prompt: PROMPT, schema } as const;
+
+test("a target that times out leaves its fallback a fresh limit of its own", async () => {
+  const replies: Reply[] = [];
+  const h = harness(replies, slowThenFast);
+  replies.push(
+    ({ init }) => {
+      assert.equal(init?.timeoutMs, 240_000);
+      h.advance(240_000);
+      return timedOut();
+    },
+    ({ init }) => {
+      assert.equal(init?.timeoutMs, 120_000);
+      return chat(ok);
+    },
+  );
+  const result = await h.llm.object(unbounded);
+  assert.equal(result.model, "commandcode/z-ai/fast");
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(events(h.lines), [
+    {
+      level: "warn",
+      event: "llm.target_failed",
+      target: "commandcode/deepseek/slow",
+      code: "timeout",
+    },
+  ]);
+});
+
+test("a target without its own limit gets the default one", async () => {
+  const { llm, calls } = harness([chat(ok)], { deep, fast });
+  await llm.object(unbounded);
+  assert.equal(calls[0]?.init?.timeoutMs, DEFAULT_TARGET_TIMEOUT_MS);
+  assert.equal(DEFAULT_TARGET_TIMEOUT_MS, 120_000);
+});
+
+test("the caller's cap shortens a target's limit and the fallback gets only what is left", async () => {
+  const replies: Reply[] = [];
+  const h = harness(replies, slowThenFast);
+  replies.push(
+    ({ init }) => {
+      assert.equal(init?.timeoutMs, 240_000);
+      h.advance(240_000);
+      return failure(500);
+    },
+    ({ init }) => {
+      assert.equal(init?.timeoutMs, 60_000);
+      return chat(ok);
+    },
+  );
+  await h.llm.object({ ...unbounded, timeoutMs: 300_000 });
+  assert.equal(h.calls.length, 2);
+
+  const short = harness([chat(ok)], slowThenFast);
+  await short.llm.object({ ...unbounded, timeoutMs: 90_000 });
+  assert.equal(short.calls[0]?.init?.timeoutMs, 90_000);
+});
+
+test("once the caller's cap is spent no fallback is tried", async () => {
+  const replies: Reply[] = [];
+  const h = harness(replies, slowThenFast);
+  replies.push(() => {
+    h.advance(200_000);
+    return timedOut();
+  });
+  const error = await rejection(h.llm.object({ ...unbounded, timeoutMs: 200_000 }));
+  assert.equal(h.calls.length, 1);
+  assert.equal(error.code, "timeout");
+  assert.equal(error.kind, "retryable");
+  assert.equal(error.details?.["last"], "timeout");
+
+  const spent = harness([], slowThenFast);
+  const none = await rejection(spent.llm.object({ ...unbounded, timeoutMs: 0 }));
+  assert.equal(none.code, "timeout");
+  assert.equal(spent.calls.length, 0);
+});
+
+test("a target's time limit must be a positive whole number of milliseconds", () => {
+  for (const timeoutMs of [0, -1, 1.5, Number.NaN, "120000"]) {
+    const targets = {
+      deep: [{ provider: "hyper", model: "m", timeoutMs }],
+      fast,
+    } as unknown as RoleTargets;
+    assert.throws(
+      () => models(targets),
+      (error) => isAppError(error) && error.code === "invalid_config",
+    );
+  }
+  assert.doesNotThrow(() =>
+    models({ deep: [{ provider: "hyper", model: "m", timeoutMs: 1 }], fast }),
+  );
 });
 
 test("an Anthropic Messages target sends a bearer token and reads a text answer", async () => {

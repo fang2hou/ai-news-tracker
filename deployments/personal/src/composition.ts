@@ -30,12 +30,17 @@ export const SECRETS = {
   submissionsMcpToken: "SUBMISSIONS_MCP_TOKEN",
 } as const;
 
+// Each target has its own time limit, so the whole chain takes at most 240 s + 120 s, inside the
+// 10-minute read lease. DeepSeek's reasoning is slow and its limit is the longer one.
+const DEEPSEEK_TIMEOUT_MS = 240_000;
+
 // DeepSeek misbehaves with reasoning off, so its target always sends an effort and never "off".
 const CHAIN = [
   {
     provider: "commandcode",
     model: "deepseek/deepseek-v4.1-flash",
     body: { reasoning_effort: "high" },
+    timeoutMs: DEEPSEEK_TIMEOUT_MS,
   },
   { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
 ] as const;

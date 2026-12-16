@@ -112,6 +112,7 @@ export async function readRelease(
     system,
     prompt,
     schema: responseSchema,
+    timeoutMs: ctx.deadline - ctx.now(),
   });
 
   if (value.impact === 0 || value.points.length === 0) {

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { createEngine } from "@tracker/engine";
+import { DEFAULT_TIMING, createEngine } from "@tracker/engine";
 import { recordingLogger } from "@tracker/engine/testing";
+import { DEFAULT_TARGET_TIMEOUT_MS } from "@tracker/llm";
 import { queueStage } from "@tracker/platform-cloudflare";
 import { memoryPlatform } from "@tracker/platform-memory";
 import { z } from "zod";
@@ -126,6 +127,7 @@ test("both roles try DeepSeek V4.1 Flash with reasoning on, then GLM, on Command
       provider: "commandcode",
       model: "deepseek/deepseek-v4.1-flash",
       body: { reasoning_effort: "high" },
+      timeoutMs: 240_000,
     },
     { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
   ];
@@ -135,6 +137,17 @@ test("both roles try DeepSeek V4.1 Flash with reasoning on, then GLM, on Command
     const [deepseek, glm] = targets;
     assert.match(deepseek?.body?.["reasoning_effort"] ?? "", /^(low|high|max)$/u);
     assert.equal(glm?.body, undefined);
+  }
+});
+
+test("every target keeps its own time, and a whole chain fits inside the read lease", () => {
+  for (const targets of [MODELS.deep, MODELS.fast]) {
+    const total = targets.reduce(
+      (sum, target) => sum + (target.timeoutMs ?? DEFAULT_TARGET_TIMEOUT_MS),
+      0,
+    );
+    assert.equal(total, 360_000);
+    assert.ok(total < DEFAULT_TIMING.readLeaseMs);
   }
 });
 

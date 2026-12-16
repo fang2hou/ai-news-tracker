@@ -9,8 +9,6 @@ import { sdkFetch } from "./fetch.ts";
 import { resolveModels } from "./targets.ts";
 import type { InjectedProviders, ResolvedTarget, RoleTargets } from "./targets.ts";
 
-export const DEFAULT_TIMEOUT_MS = 120_000;
-
 export interface LlmOptions extends LlmDeps {
   readonly models: RoleTargets;
   // Providers the targets may name besides the known ones, such as one that signs its requests
@@ -27,7 +25,9 @@ function usage(reported: LanguageModelUsage): Usage | null {
 /**
  * Tries the role's targets in order and returns the first answer that parses. Every failure moves
  * on to the next target; a permanent one is logged as an error so a broken key or configuration
- * is not hidden behind a working fallback. `timeoutMs` bounds the whole call, not each target.
+ * is not hidden behind a working fallback. Each target has its own time limit, so a slow one
+ * cannot use up what its fallback needs; the request's `timeoutMs`, when given, is a cap over the
+ * whole call that shortens a target's limit and stops the chain once spent.
  */
 export function createLlm(options: LlmOptions): Llm {
   const { secrets, clock, log } = options;
@@ -38,9 +38,9 @@ export function createLlm(options: LlmOptions): Llm {
   const attempt = async <T>(
     target: ResolvedTarget,
     request: { readonly system: string; readonly prompt: string; readonly schema: z.ZodType<T> },
-    remainingMs: number,
+    budgetMs: number,
   ): Promise<{ readonly value: T; readonly model: string; readonly usage: Usage | null }> => {
-    const fetch = sdkFetch(options.fetch, remainingMs);
+    const fetch = sdkFetch(options.fetch, budgetMs);
     const result = await generateText({
       model: await target.implementation.model(target.model, { secrets, fetch }),
       instructions: request.system,
@@ -48,7 +48,7 @@ export function createLlm(options: LlmOptions): Llm {
       output: Output.object({ schema: request.schema }),
       // Retries come from the queue and from the next target; SDK retries would multiply them.
       maxRetries: 0,
-      timeout: remainingMs,
+      timeout: budgetMs,
     });
     const warnings = result.warnings ?? [];
     if (warnings.length > 0) {
@@ -63,7 +63,7 @@ export function createLlm(options: LlmOptions): Llm {
   return {
     async object(request) {
       const targets = roles[request.role];
-      const deadline = clock.now() + (request.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      const deadline = request.timeoutMs === undefined ? Infinity : clock.now() + request.timeoutMs;
       let last: AppError | undefined;
       for (const target of targets) {
         const remainingMs = deadline - clock.now();
@@ -73,7 +73,7 @@ export function createLlm(options: LlmOptions): Llm {
           });
         }
         try {
-          return await attempt(target, request, remainingMs);
+          return await attempt(target, request, Math.min(target.timeoutMs, remainingMs));
         } catch (error) {
           last = classify(error, target.name);
           const fields = {

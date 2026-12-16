@@ -42,7 +42,7 @@ llm: models({
 | `openrouter`            | OpenAI Chat Completions     | `https://openrouter.ai/api/v1`           | `OPENROUTER_API_KEY`   |
 | `hyper`                 | OpenAI Chat Completions     | `https://hyper.charm.land/v1`            | `HYPER_API_KEY`        |
 
-A target on an OpenAI-compatible API may also give `body`, fields merged into every request it sends, over the provider's own, but never over what the client builds for the call. A deployment uses it for settings a model needs, such as `body: { reasoning_effort: "high" }` on `deepseek/deepseek-v4.1-flash`, which Command Code takes from the chat request and which keeps DeepSeek reasoning (`off` is a level it accepts). A `body` on an Anthropic Messages target or an injected provider, a `body` that sets `model`, `messages`, `response_format`, `tools`, `tool_choice`, `stream` or `stream_options`, and a `body` with a value that is not plain JSON (`bigint`, function, symbol, `undefined`, non-finite number, class instance, cycle) are `invalid_config`. The reasoning text a model returns (`reasoning_content`) is not read as the answer; the structured output comes from `content`.
+A target may also give `timeoutMs`, a positive whole number of milliseconds for one attempt (see Calls below). A target on an OpenAI-compatible API may also give `body`, fields merged into every request it sends, over the provider's own, but never over what the client builds for the call. A deployment uses it for settings a model needs, such as `body: { reasoning_effort: "high" }` on `deepseek/deepseek-v4.1-flash`, which Command Code takes from the chat request and which keeps DeepSeek reasoning (`off` is a level it accepts). A `body` on an Anthropic Messages target or an injected provider, a `body` that sets `model`, `messages`, `response_format`, `tools`, `tool_choice`, `stream` or `stream_options`, and a `body` with a value that is not plain JSON (`bigint`, function, symbol, `undefined`, non-finite number, class instance, cycle) are `invalid_config`. The reasoning text a model returns (`reasoning_content`) is not read as the answer; the structured output comes from `content`.
 
 Adding a provider is one entry in `src/providers.ts`. A target for a known provider may not override its base URL or secret, so a key always goes to its own host. `models()` and `createLlm` parse the targets and throw `invalid_config` for an empty role, an unknown provider without connection fields, or a non-https base URL, so a bad target fails when the deployment loads.
 
@@ -71,7 +71,9 @@ llm: models(
 ## Calls
 
 - Targets are tried in order. A failure of any kind moves on to the next target; a permanent one (`unauthorized`, `secret_missing`, `invalid_config`, `upstream_rejected`) is logged at error level, a retryable one at warn. When every target fails, the last error is thrown.
-- `timeoutMs` (default 120 s) bounds the whole call. Each target gets what is left, both as the SDK timeout and as the guarded fetch's `timeoutMs`; no target starts after the deadline.
+- Every target has its own time limit: `timeoutMs` on the target, default 120 s (`DEFAULT_TARGET_TIMEOUT_MS`). An attempt gets the whole limit as both the SDK timeout and the guarded fetch's `timeoutMs`, so a slow target that times out never uses up what its fallback needs. A slow reasoning model gets a longer limit, such as 240 s, and its fallback keeps 120 s.
+- The request's `timeoutMs` is optional and caps the whole call, as a caller with a lease or deadline passes it (`ctx.deadline - ctx.now()`): it shortens a target's limit to what is left, and no target starts once it is spent. Without it only the per-target limits apply, so the worst case is the sum of the targets' limits, which a deployment keeps inside its read lease.
+- There is no abort signal: a caller bounds the call with `timeoutMs`.
 - `value` is what the SDK parsed with the zod schema, transforms applied. `model` is `provider/model` of the target that answered. `usage` is that target's token counts, or `null` when the provider reported none.
 - SDK retries are off; retries come from the next target and from queue redelivery.
 - Every request goes through the injected guarded fetch. Keys come from `secrets` only when a target is tried.
@@ -81,7 +83,7 @@ llm: models(
 | -------------------------------------------------------- | ---------------------- | --------- |
 | HTTP 401, 403                                            | `unauthorized`         | permanent |
 | HTTP 429                                                 | `rate_limited`         | retryable |
-| HTTP 408, 504, or the deadline                           | `timeout`              | retryable |
+| HTTP 408, 504, or a time limit                            | `timeout`              | retryable |
 | HTTP 5xx, or no response                                 | `upstream_unavailable` | retryable |
 | Other HTTP status                                        | `upstream_rejected`    | permanent |
 | Output that is not JSON or does not match the schema     | `invalid_response`     | retryable |
