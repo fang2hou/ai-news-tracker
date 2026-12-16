@@ -72,7 +72,8 @@ async function priorReading(
 }
 
 // The linked page is read first; a page that cannot be read leaves the reading to a text post's
-// body or the discussion, and the attempt is logged either way before the reading is judged.
+// body or the discussion, and the attempt is logged once the comments are known (or have failed),
+// before the reading is judged.
 async function gatherEvidence(
   ctx: ReadContext,
   config: HnConfig,
@@ -94,24 +95,33 @@ async function gatherEvidence(
   const source = page ?? (story.text === null ? null : { title: null, text: story.text });
   const piece =
     source === null ? null : { title: source.title, text: source.text.slice(0, pieceLimit).trim() };
-  if (story.url !== null && linked !== null) {
-    const pieceUsed = page !== null && piece !== null && piece.text !== "";
+  const hasPiece = piece !== null && piece.text !== "";
+  const logAttempt = async (comments: boolean): Promise<void> => {
+    if (story.url === null || linked === null) return;
+    const pieceUsed = page !== null && hasPiece;
     await logLinkedPage(ctx, story.url, linked, {
       revision,
       pieceUsed,
-      fallback: pieceUsed ? "none" : story.text === null ? "discussion" : "post_text",
+      fallback: pieceUsed ? "none" : hasPiece ? "post_text" : comments ? "discussion" : "nothing",
     });
+  };
+  let comments: Comment[];
+  try {
+    comments = await commentTree(ctx.fetch, story, {
+      requests: config.read.commentRequests,
+      concurrency: config.fetchConcurrency,
+    });
+  } catch (error) {
+    await logAttempt(false);
+    throw error;
   }
-  const comments = await commentTree(ctx.fetch, story, {
-    requests: config.read.commentRequests,
-    concurrency: config.fetchConcurrency,
-  });
   const selected = selectComments(
     comments,
     prior?.commentIds ?? [],
     config.read.maxComments,
     budget - (piece?.text.length ?? 0),
   );
+  await logAttempt(selected.length > 0);
   return {
     evidence: {
       title: story.title,

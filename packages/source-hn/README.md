@@ -394,7 +394,7 @@ Each request through the platform's guarded fetch may cost more subrequests than
 
 A failed search request also logs `hn.bulk_failed` with the request (`front_page`, `by_id` or `scan`) and its error code.
 
-**The linked page line.** A reading of a story with a link logs one `linked_page.read` line before the model call (see [Linked pages](../../docs/contracts.md#linked-pages)). Its `fallback` is `none` when the page is the piece, `post_text` when a text post's body is, and `discussion` otherwise.
+**The linked page line.** A reading of a story with a link logs one `linked_page.read` line before the model call (see [Linked pages](../../docs/contracts.md#linked-pages)). It is written once the comments are known, or when fetching them fails. Its `fallback` is `none` when the page is the piece, `post_text` when a text post's body is, `discussion` when only comments remain, and `nothing` when the reading has no evidence.
 
 On a platform that caps subrequests per invocation, `bulk: false` costs the most requests; lower `top` and `read.commentRequests` to fit.
 

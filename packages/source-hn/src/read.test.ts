@@ -667,3 +667,15 @@ test("a deployment's readers open the title screen in place of the default ones"
   assert.ok(screen.startsWith("You pick stories for the readers of a placeholder site. "));
   assert.ok(!screen.includes(parseConfig({}).profile.readers));
 });
+
+test("a linked page and a discussion that both give nothing log the attempt as falling back to nothing", async () => {
+  const fetch = upstream({ status: 403, headers: HTML, body: ARTICLE });
+  fetch.on(itemUrl(ID), story({ kids: [] }));
+  const { outcome, log } = await read({ fetch });
+  assert.equal(outcome.kind === "nothing" ? outcome.reason : "", NOTHING.noEvidence);
+  const records = log.records.filter((record) => record.event === "linked_page.read");
+  assert.deepEqual(
+    records.map((record) => [record.fields["reason"], record.fields["fallback"]]),
+    [["denied", "nothing"]],
+  );
+});

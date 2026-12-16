@@ -2,7 +2,7 @@
 // application shell with nothing to read yet, or prose. Raw markup is inspected first, because
 // `pageText` drops the scripts, forms and frames that mark a wall.
 
-import { htmlToText, pageText } from "./page-text.ts";
+import { decodeEntities, htmlToText, pageText } from "./page-text.ts";
 import type { PageText } from "./page-text.ts";
 
 export type PageWall = "challenge" | "captcha" | "login" | "paywall";
@@ -41,7 +41,12 @@ const BLOCKING_TITLE =
 const LOGIN_TITLE =
   /^(?:sign[ -]?in|log[ -]?in|login|sign[ -]?up|create (?:an |your )?account)\b|\b(?:sign|log) in to continue\b/iu;
 const PASSWORD_FIELD = /<input\b[^>]*\btype=["']?password\b/iu;
+// A prompt a wall shows in its own words, wherever it sits on the page, the form included.
+const LOGIN_MESSAGE =
+  /\b(?:sign|log) in to (?:continue|keep reading|read|view|access|see)\b|\byou (?:must|need to) (?:be )?(?:sign(?:ed)? in|log(?:ged)? in)\b|\bplease (?:sign|log) in\b/iu;
 const PAYWALL_TITLE = /^(?:subscribe to (?:continue|read)|subscription required)\b/iu;
+const PAYWALL_MESSAGE =
+  /\bsubscribe to (?:continue|keep) reading\b|\b(?:this|the) (?:article|story|content|post) is (?:for|available to|only available to) (?:paid )?(?:subscribers|members)(?: only)?\b/iu;
 const NOT_FREE = /["']isAccessibleForFree["']\s*:\s*(?:false|["']false["'])/iu;
 
 // An element applications mount into, empty as served.
@@ -61,17 +66,45 @@ function titleOf(html: string): string {
   return raw === undefined ? "" : htmlToText(raw).replace(/\s+/gu, " ").trim();
 }
 
-function wallOf(html: string, title: string, text: string): PageWall | null {
+// Everything a visitor could see, forms included, as one line: where a wall's own prompt is.
+function visibleText(html: string): string {
+  return decodeEntities(
+    html
+      .replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, " ")
+      .replace(/<[^>]*>/gu, " "),
+  )
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+// `text` is the page's readable text; `article` says whether an `article` or `main` holds prose.
+function wallOf(html: string, title: string, text: string, article: boolean): PageWall | null {
   const blockingTitle = BLOCKING_TITLE.test(title);
   const interstitial = text.length < INTERSTITIAL_CHARS;
   if (CHALLENGE_MARKS.some((mark) => mark.test(html)) && (blockingTitle || interstitial)) {
     return "challenge";
   }
-  if (CAPTCHA_WIDGET.test(html) && (blockingTitle || text.length < SUBSTANTIVE_CHARS))
+  // A widget beside an article's prose is a comment or newsletter form, however short the piece.
+  if (CAPTCHA_WIDGET.test(html) && (blockingTitle || (!article && !substantive(text)))) {
     return "captcha";
+  }
   if (blockingTitle && interstitial) return "challenge";
-  if (PASSWORD_FIELD.test(html) && LOGIN_TITLE.test(title) && interstitial) return "login";
-  if ((PAYWALL_TITLE.test(title) || NOT_FREE.test(html)) && interstitial) return "paywall";
+  const visible = visibleText(html);
+  if (
+    PASSWORD_FIELD.test(html) &&
+    interstitial &&
+    (LOGIN_TITLE.test(title) || (LOGIN_MESSAGE.test(visible) && !article))
+  ) {
+    return "login";
+  }
+  if (
+    interstitial &&
+    (PAYWALL_TITLE.test(title) ||
+      NOT_FREE.test(html) ||
+      (PAYWALL_MESSAGE.test(visible) && !article))
+  ) {
+    return "paywall";
+  }
   return null;
 }
 
@@ -85,6 +118,26 @@ function substantive(text: string): boolean {
   return withoutPlaceholders(text).length >= SUBSTANTIVE_CHARS;
 }
 
+const SENTENCE_END = /[.!?。！？]$/u;
+const MIN_SENTENCE_WORDS = 5;
+const MIN_SENTENCE_CJK = 10;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+
+// Whether short text reads as prose: at least one finished sentence of some length, which a
+// breadcrumb, a menu or a JavaScript or sign-in prompt is not.
+function prose(text: string): boolean {
+  const kept = withoutPlaceholders(text.replace(new RegExp(LOGIN_MESSAGE.source, "giu"), ""));
+  if (kept.length >= SUBSTANTIVE_CHARS) return true;
+  return kept
+    .split(/(?<=[.!?。！？])\s*/u)
+    .some(
+      (sentence) =>
+        SENTENCE_END.test(sentence) &&
+        (sentence.split(/\s+/u).length >= MIN_SENTENCE_WORDS ||
+          (sentence.match(CJK)?.length ?? 0) >= MIN_SENTENCE_CJK),
+    );
+}
+
 // The element `open` starts, up to its last matching close inside `html`: enough for an
 // `article` or `main` inside one `noscript`, which holds no nested `noscript`.
 function element(html: string, open: RegExpExecArray): string {
@@ -94,11 +147,16 @@ function element(html: string, open: RegExpExecArray): string {
   return close > start ? html.slice(start, close) : html.slice(start);
 }
 
+// Content no landmark may be taken from, even when one is nested inside it. An unclosed one hides
+// the rest of the block.
+const HIDDEN = /<(form|script|style|template)\b[^>]*>(?:[\s\S]*?<\/\1\s*>|[\s\S]*$)/giu;
+
 // The readable piece a closed `noscript` block carries for clients without scripts, as
-// Discourse serves its topics. Only an `article` or a `main` landmark counts, never a warning.
+// Discourse serves its topics. Only an `article` or a `main` landmark counts, never a warning,
+// and never one inside a form, a script, a style or a template.
 function noscriptPiece(html: string): string | null {
   for (const block of html.matchAll(NOSCRIPT)) {
-    const inner = block[1] ?? "";
+    const inner = (block[1] ?? "").replace(HIDDEN, " ");
     const open = NOSCRIPT_CONTENT.exec(inner);
     if (open === null) continue;
     const text = htmlToText(element(inner, open));
@@ -113,20 +171,21 @@ function noscriptPiece(html: string): string | null {
  * little else to read; a page that merely mentions a CAPTCHA, or embeds one beside an article,
  * is prose. Prose is the page's own text, however short, unless the page is an application
  * shell with no substantive text: an empty mount point with a bootstrap script, or nothing but a
- * JavaScript-only placeholder. Text inside an `article` or `main` outside `noscript` is always
- * prose. When the page has no prose, the article or main landmark of a closed `noscript` block
+ * JavaScript-only placeholder. A finished sentence inside an `article` or `main` outside
+ * `noscript` is always prose; a breadcrumb or a placeholder there is not. When the page has no prose, the article or main landmark of a closed `noscript` block
  * is read instead.
  */
 export function classifyHtml(html: string): HtmlPage {
   // Without its `noscript` blocks, so that only the fallback below ever reads one.
   const scripted = html.replace(NOSCRIPT, "");
   const page = pageText(scripted);
-  const wall = wallOf(html, titleOf(html), page.text);
+  // `pageText` reads the first `article` or `main` when there is one, so this is its prose.
+  const article = /<(?:article|main)\b/iu.test(scripted) && prose(page.text);
+  const wall = wallOf(html, titleOf(html), page.text, article);
   if (wall !== null) return { kind: "gated", wall };
-  const landmark = /<(?:article|main)\b/iu.test(scripted);
   const shell =
     !substantive(page.text) &&
-    !(landmark && page.text !== "") &&
+    !article &&
     ((EMPTY_ROOT.test(html) && BOOTSTRAP.test(html)) ||
       (JS_PLACEHOLDER.test(html) && withoutPlaceholders(page.text) === ""));
   if (page.text !== "" && !shell) return { kind: "prose", page, from: "document" };

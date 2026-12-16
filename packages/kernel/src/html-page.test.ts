@@ -122,3 +122,53 @@ test("a challenge never yields its noscript text", () => {
 test("a page with no text and no application marks is empty", () => {
   assert.deepEqual(classifyHtml("<html><body></body></html>"), { kind: "empty" });
 });
+
+test("a landmark inside a form, script, style or template in a noscript block is never read", () => {
+  const post = `<p>${ARTICLE_TEXT}</p>`;
+  const shell = `<html><head><script src="/app.js"></script></head><body><div id="app"></div>`;
+  for (const wrapper of [
+    `<form action="/login"><main>${post}</main></form>`,
+    `<script>var t = '<article>${ARTICLE_TEXT}</article>';</script>`,
+    `<template><article>${post}</article></template>`,
+    `<style>/* <main>${ARTICLE_TEXT}</main> */</style>`,
+    `<form action="/login"><article>${post}</article>`,
+  ]) {
+    const html = `${shell}<noscript>${wrapper}</noscript></body></html>`;
+    assert.deepEqual(classifyHtml(html), { kind: "shell" }, wrapper.slice(0, 20));
+  }
+  const beside = `${shell}<noscript><form action="/s"><input name="q"></form><article>${post}</article></noscript></body></html>`;
+  assert.equal(classifyHtml(beside).kind, "prose");
+});
+
+test("a short article with a CAPTCHA in its footer form is prose", () => {
+  const html = `<html><head><title>2.4.1</title></head><body><main><article>
+    <p>2.4.1 fixes a crash on start-up.</p></article></main>
+    <footer><form action="/newsletter"><input name="email"><div class="g-recaptcha" data-sitekey="k"></div></form></footer></body></html>`;
+  assert.deepEqual(classifyHtml(html), {
+    kind: "prose",
+    page: { title: "2.4.1", text: "2.4.1 fixes a crash on start-up." },
+    from: "document",
+  });
+});
+
+test("a sign-in or subscribe prompt with a generic title is still a wall", () => {
+  const login = `<html><head><title>Example News</title></head><body><main><h1>Sign in to continue</h1>
+    <form action="/session" method="post"><input name="email"><input name="password" type="password"><button>Continue</button></form>
+    </main></body></html>`;
+  assert.deepEqual(classifyHtml(login), { kind: "gated", wall: "login" });
+  const paywall = `<html><head><title>Example News</title></head><body><main><h2>This article is for subscribers only</h2>
+    <a href="/subscribe">Subscribe</a></main></body></html>`;
+  assert.deepEqual(classifyHtml(paywall), { kind: "gated", wall: "paywall" });
+  const article = `<html><head><title>Example News</title></head><body><article>
+    <p>2.4.1 fixes a crash on start-up.</p></article><aside><p>Please sign in to comment.</p>
+    <form><input type="password" name="p"></form></aside></body></html>`;
+  assert.equal(classifyHtml(article).kind, "prose");
+});
+
+test("a main landmark with only a breadcrumb or a JavaScript prompt is still a shell", () => {
+  const mount = `<html><head><script type="module" src="/app.js"></script></head><body>
+    <main><div class="crumbs">Home / Blog / Launch notes</div><div id="root"></div></main></body></html>`;
+  assert.deepEqual(classifyHtml(mount), { kind: "shell" });
+  const placeholder = `<html><body><main><p>Please enable JavaScript to continue.</p></main></body></html>`;
+  assert.deepEqual(classifyHtml(placeholder), { kind: "shell" });
+});
