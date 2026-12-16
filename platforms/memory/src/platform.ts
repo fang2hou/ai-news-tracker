@@ -1,5 +1,5 @@
 import { AppError } from "@tracker/kernel";
-import type { EngineStore, GuardedFetch, Identity, Platform } from "@tracker/engine";
+import type { EngineStore, GuardedFetch, Identity, PdfText, Platform } from "@tracker/engine";
 import {
   manualClock,
   memoryBlobs,
@@ -16,6 +16,7 @@ export interface MemoryPlatformOptions {
   readonly secrets?: Readonly<Record<string, string>>;
   // Defaults to one that refuses every URL: the memory platform has no network of its own.
   readonly fetch?: GuardedFetch;
+  readonly pdfText?: PdfText;
   readonly paused?: { readonly ai?: boolean; readonly notifications?: boolean };
   // Who sent a request. The memory platform identifies nobody itself; a test or a local run may
   // pass one in.
@@ -45,6 +46,7 @@ export function memoryPlatform(options: MemoryPlatformOptions = {}): MemoryPlatf
     queue: memoryQueue(clock),
     secrets: memorySecrets(options.secrets),
     fetch: options.fetch ?? offline,
+    ...(options.pdfText === undefined ? {} : { pdfText: options.pdfText }),
     clock,
     paused: {
       ai: options.paused?.ai ?? false,

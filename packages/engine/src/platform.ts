@@ -1,6 +1,6 @@
 import type { Clock } from "@tracker/kernel";
 
-import type { BlobStore, GuardedFetch, Secrets, SourceState } from "./ports.ts";
+import type { BlobStore, GuardedFetch, PdfText, Secrets, SourceState } from "./ports.ts";
 import type { Identity, Job } from "./records.ts";
 import type { EngineStore } from "./store.ts";
 
@@ -16,6 +16,7 @@ export interface Platform {
   };
   readonly secrets: Secrets;
   readonly fetch: GuardedFetch;
+  readonly pdfText?: PdfText;
   readonly clock: Clock;
   readonly paused: { readonly ai: boolean; readonly notifications: boolean };
   // Who sent a request, when the platform can tell. Absent: nobody is ever identified.

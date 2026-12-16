@@ -71,9 +71,7 @@ async function priorReading(
   return stored === undefined ? null : readRow(readingRowSchema, stored, "hn reading row").value;
 }
 
-// The linked page is read first; a page that cannot be read leaves the reading to a text post's
-// body or the discussion, and the attempt is logged once the comments are known (or have failed),
-// before the reading is judged.
+// Finish required comment requests before spending the remaining lease on optional recovery.
 async function gatherEvidence(
   ctx: ReadContext,
   config: HnConfig,
@@ -84,12 +82,17 @@ async function gatherEvidence(
 ): Promise<{ evidence: Evidence; commentIds: number[] }> {
   const budget = config.read.evidenceChars;
   const pieceLimit = Math.ceil(budget * 0.75);
+  const comments = await commentTree(ctx.fetch, story, {
+    requests: config.read.commentRequests,
+    concurrency: config.fetchConcurrency,
+  });
   const linked =
     story.url === null
       ? null
       : await readLinkedPage(ctx, story.url, {
           bytes: config.read.pageBytes,
           timeoutMs: config.read.pageTimeoutMs,
+          pieceChars: pieceLimit,
         });
   const page = linked?.page ?? null;
   const source = page ?? (story.text === null ? null : { title: null, text: story.text });
@@ -102,32 +105,26 @@ async function gatherEvidence(
           ...(page !== null && linked?.truncated === true ? { truncated: true } : {}),
         };
   const hasPiece = piece !== null && piece.text !== "";
-  const logAttempt = async (comments: boolean): Promise<void> => {
-    if (story.url === null || linked === null) return;
-    const pieceUsed = page !== null && hasPiece;
-    await logLinkedPage(ctx, story.url, linked, {
-      revision,
-      pieceUsed,
-      fallback: pieceUsed ? "none" : hasPiece ? "post_text" : comments ? "discussion" : "nothing",
-    });
-  };
-  let comments: Comment[];
-  try {
-    comments = await commentTree(ctx.fetch, story, {
-      requests: config.read.commentRequests,
-      concurrency: config.fetchConcurrency,
-    });
-  } catch (error) {
-    await logAttempt(false);
-    throw error;
-  }
   const selected = selectComments(
     comments,
     prior?.commentIds ?? [],
     config.read.maxComments,
     budget - (piece?.text.length ?? 0),
   );
-  await logAttempt(selected.length > 0);
+  if (story.url !== null && linked !== null) {
+    const pieceUsed = page !== null && hasPiece;
+    await logLinkedPage(ctx, story.url, linked, {
+      revision,
+      pieceUsed,
+      fallback: pieceUsed
+        ? "none"
+        : hasPiece
+          ? "post_text"
+          : selected.length > 0
+            ? "discussion"
+            : "nothing",
+    });
+  }
   return {
     evidence: {
       title: story.title,

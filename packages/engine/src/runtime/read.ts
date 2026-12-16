@@ -5,7 +5,7 @@ import { readingId } from "../ids.ts";
 import { promotes } from "../outcome.ts";
 import { readingSchema, verdictDraftSchema } from "../records.ts";
 import type { Entry, EntryStatus, Outcome, Reading, RuleRef, Tier, Verdict } from "../records.ts";
-import type { DecideInput, ReadOutcome } from "../source.ts";
+import type { DecideInput, ReadContext, ReadOutcome } from "../source.ts";
 import { recordFailure, recordSuccess } from "./incidents.ts";
 import { planDeliveries } from "./plan.ts";
 import { asAppError, now, retryDelay, sourceContext } from "./runtime.ts";
@@ -298,12 +298,27 @@ export async function read(rt: Runtime, id: string): Promise<void> {
 
   let reading: Reading;
   try {
-    const ctx = sourceContext(
+    const base = sourceContext(
       rt,
       source,
       at + rt.timing.readLeaseMs,
       current.log.child({ attempt: claimed.attempts }),
     );
+    const { pdfText } = rt.platform;
+    const ctx: ReadContext =
+      pdfText === undefined
+        ? base
+        : {
+            ...base,
+            pdfText: (bytes, timeoutMs) => {
+              if (rt.platform.paused.ai) {
+                return Promise.reject(
+                  new AppError("ai_paused", "AI is paused: no PDF conversion was made"),
+                );
+              }
+              return pdfText(bytes, timeoutMs);
+            },
+          };
     const outcome = await source.read(ctx, { ...claimed, facts: facts.data });
     reading = await toReading(source, claimed, outcome, now(rt));
   } catch (error) {

@@ -11,6 +11,7 @@ The Cloudflare implementation of the engine's platform ports and the Worker entr
 | `DB` | D1 database | `store` and `state(source)`, through `d1Driver` |
 | `BLOBS` | R2 bucket | `blobs` |
 | `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE` | Queues producers | `queue`, one queue per job kind |
+| `AI` (optional) | Workers AI | `pdfText`, plain-text PDF conversion with metadata and embedded image conversion disabled |
 | `PAUSE_AI`, `PAUSE_NOTIFICATIONS` | Variables | `paused`. Unset, `false`, `"false"`, `"0"` or `""` means running. `true`, `"true"` or `"1"` means paused. Anything else is `invalid_config`. |
 | Any other text binding | Secret | `secrets.get(name)` |
 
@@ -51,6 +52,8 @@ A successful run logs `worker.ready` with the ids it applied (empty when the dat
 **Logs.** The engine, the sources, the outputs and the site log through the kernel's `consoleLogger`: one JSON object per line on the Worker's console, which `wrangler tail` and Workers Logs show as the message. The redactor is seeded with the value of every text binding in `env`. Those are the secrets and the switches, and the switches are shorter than the redactor's minimum, so every secret value is removed from every line wherever it appears, as well as every field whose key looks sensitive.
 
 ## Other ports
+
+- **PDF text.** The adapter passes a PDF Blob to `AI.toMarkdown`, accepts plain text up to 1,000,000 characters and returns null for empty, invalid or unsuccessful responses. A timeout stops the read from waiting for the conversion.
 
 - **Blobs.** `r2Blobs(bucket)` keys each object by the SHA-256 hex digest of its bytes.
   - A put first checks `head`, and writes only when the object is missing. The write passes `sha256` so that R2 verifies the bytes on receipt.

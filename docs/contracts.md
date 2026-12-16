@@ -236,21 +236,24 @@ Every link shown to a reader comes from a field the program owns. Model prose is
 
 ## Linked pages
 
-A source that reads the page an entry links to calls `readLinkedPage(ctx, url, { bytes, timeoutMs })` from `@tracker/engine`; the Hacker News and submissions readers do. It makes one guarded GET and never retries or tries another client, URL or copy. It never throws: it returns `{ kind, page, reason, status, mediaFamily, bytes, truncated, elapsedMs }`, where `page` is a `PageText` only when `kind` is `page`. It stops, in this order:
+A source that reads the page an entry links to calls `readLinkedPage(ctx, url, { bytes, timeoutMs, pieceChars })` from `@tracker/engine`; the Hacker News and submissions readers do. It makes one guarded GET, with one additional GET for a verified GitHub PDF viewer. It returns `{ kind, page, reason, status, mediaFamily, bytes, truncated, elapsedMs }`, where `page` is a `PageText` only when `kind` is `page`. Acquisition failures become bounded reasons. An AI pause propagates to the read queue. The reader stops on these signals:
 
 | Signal | `kind` | `reason` |
 | --- | --- | --- |
 | A refused address or redirect, a timeout, a body over a strict cap, a transport failure | `failed` | `address_blocked`, `redirect_refused`, `timeout`, `too_large`, `unavailable`, `failed` |
 | `cf-mitigated: challenge` at any hop, whatever its status | `gated` | `challenge` |
 | Any final status outside 2xx | `refused` | `rate_limited` (429), `denied` (401, 403, 407, 451), `http_error` |
-| 204 or 206 | `refused` | `no_content`, `partial` |
-| A type other than HTML, XHTML, plain text or Markdown; a binary body under one | `unsupported` | `unsupported_type`, `binary` |
+| 204, 206 or a partial file | `refused` | `no_content`, `partial` |
+| An unsupported media type or a mismatch between the media type and bytes | `unsupported` | `unsupported_type`, `binary` |
 | A wall recognized in the markup, even on a 200 | `gated` | `challenge`, `captcha`, `login`, `paywall` |
 | An application shell, HTML or text with nothing in it, or a prefix with no readable prose | `unread` | `shell`, `empty` |
+| An unverified PDF viewer, absent converter, insufficient lease, or unsuccessful PDF conversion | `unread` | `pdf_viewer_unverified`, `pdf_unavailable`, `pdf_deadline`, `pdf_unreadable` |
 
 HTML is classified by `classifyHtml` from `@tracker/kernel` on the raw markup before any text is taken. A wall needs a structural mark (a challenge script or form, a verification widget, a password form, a paywall flag) or a blocking title, paired with a blocking title or little else to read; a password form or verification widget outside headers, footers, navigation and asides is a wall when no `article` there has text, and so is a subscribe prompt; a sentence of instructions beside it is not an article. A page that mentions a CAPTCHA, or embeds one in a footer or beside a non-empty `article`, is prose, and so is a short genuine article. A shell is exempted only by a finished sentence in an `article` or `main` (a full stop before a space or the end, so `v2.4.1` ends none); a breadcrumb or a JavaScript prompt there is not enough. A shell is an empty mount point with a bootstrap script, or nothing but a JavaScript-only placeholder, with no prose. Only for a complete page with no prose, the article or `main` landmark of a closed `noscript` block is read (`reason: "noscript"`), never one inside a form, script, style or template at any depth; a challenge's `noscript` is never read.
 
 Oversized HTML, XHTML, plain text and Markdown may yield a bounded UTF-8 prefix. The decoder discards an incomplete trailing UTF-8 sequence. A partial HTML page is checked for walls in the raw markup and requires meaningful visible prose after discarding incomplete tags and unclosed script, style, template and comment blocks. A cut within the head may yield `empty`. The default cap is 1 MiB and the timeout is 10 seconds for both readers. `truncated` records whether the body exceeded the byte cap, even if the prefix yields no usable text. When a prefix becomes evidence, the source sets `truncated: true` in the JSON sent to the judge. The field is absent for other evidence.
+
+The optional `PdfText(bytes, timeoutMs)` port returns extracted text or null. The engine supplies it only to reads and checks the AI pause before calling it. Direct PDFs require `application/pdf`, a `%PDF-` header and a complete body within 5 MiB. A complete ungated HTML response at an exact HTTPS GitHub PDF viewer can authorize one credential-free, redirect-refusing request to the matching raw path. The path must use `main`, `master` or a full commit hash, with validated path segments and no query. The same PDF checks apply there, with `application/octet-stream` also permitted. The viewer itself supplies no evidence. Both kinds retain the entry's original link. Successful text is bounded by `pieceChars` and reported as `pdf` or `github_pdf`; failures fall back to other evidence.
 
 The caller logs each attempt once with `logLinkedPage(ctx, url, result, { revision, pieceUsed, fallback })` before the reading is judged: one `linked_page.read` line with `revision`, `urlSha256`, `stage` (the kind), `reason`, `statusClass`, `status`, `mediaFamily`, `bytes`, `chars`, `truncated`, `elapsedMs`, `pieceUsed` and `fallback`; the read's logger adds `job`, `entry`, `source` and `attempt`. The line never holds the URL, its query or any of the body.
 

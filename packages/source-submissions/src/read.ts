@@ -51,6 +51,7 @@ async function readPiece(
   const linked = await readLinkedPage(ctx, entry.url, {
     bytes: config.read.pageBytes,
     timeoutMs: config.read.pageTimeoutMs,
+    pieceChars: config.read.evidenceChars,
   });
   await logLinkedPage(ctx, entry.url, linked, {
     revision: entry.revision,

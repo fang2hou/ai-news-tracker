@@ -9,6 +9,8 @@ import { r2Blobs } from "./blobs.ts";
 import type { R2Bucket } from "./blobs.ts";
 import { dohResolver } from "./dns.ts";
 import { d1EngineStore } from "./engine-store.ts";
+import { workersPdfText } from "./pdf.ts";
+import type { WorkersPdfAi } from "./pdf.ts";
 import { cloudflareQueue } from "./queue.ts";
 import type { Queue } from "./queue.ts";
 import { d1SourceState } from "./source-state.ts";
@@ -22,6 +24,7 @@ export interface CloudflareEnv {
   readonly POLL_QUEUE: Queue;
   readonly READ_QUEUE: Queue;
   readonly DELIVER_QUEUE: Queue;
+  readonly AI?: WorkersPdfAi;
   readonly PAUSE_AI?: unknown;
   readonly PAUSE_NOTIFICATIONS?: unknown;
 }
@@ -62,6 +65,7 @@ export function cloudflarePlatform(
       ...options.egress,
     }),
     clock,
+    ...(env.AI === undefined ? {} : { pdfText: workersPdfText(env.AI) }),
     paused: pausedFrom(env),
   };
 }

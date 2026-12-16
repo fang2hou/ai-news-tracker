@@ -11,6 +11,7 @@ interface Env {
   readonly POLL_QUEUE: Queue;
   readonly READ_QUEUE: Queue;
   readonly DELIVER_QUEUE: Queue;
+  readonly AI: Ai;
   readonly PAUSE_AI?: string;
   readonly PAUSE_NOTIFICATIONS?: string;
 }

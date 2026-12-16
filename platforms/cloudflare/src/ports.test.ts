@@ -175,9 +175,22 @@ test("cloudflarePlatform assembles every port from the bindings", async () => {
     resolve: async () => ["93.184.215.14"],
   });
   assert.equal(platform.clock, clock);
+  assert.equal(platform.pdfText, undefined);
   assert.deepStrictEqual(platform.paused, { ai: false, notifications: true });
   assert.equal(await platform.secrets.get("DISCORD_NEWS"), "https://discord.example/webhook");
   await assert.rejects(platform.secrets.get("DB"), { code: "secret_missing" });
+  const withAi = cloudflarePlatform(
+    {
+      ...env,
+      AI: { toMarkdown: async () => ({ format: "text", data: "Converted text" }) },
+    },
+    { clock },
+  );
+  assert.equal(
+    await withAi.pdfText?.(new Uint8Array([37, 80, 68, 70, 45]), 1000),
+    "Converted text",
+  );
+  await assert.rejects(withAi.secrets.get("AI"), { code: "secret_missing" });
   await platform.queue.send({ kind: "poll", source: "alpha" });
   assert.equal(queues.poll.sent.length, 1);
   const key = await platform.blobs.put(new TextEncoder().encode("b"));
