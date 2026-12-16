@@ -234,3 +234,21 @@ test("text between two empty articles is not an article", () => {
     <article></article></body></html>`;
   assert.deepEqual(classifyHtml(html), { kind: "gated", wall: "login" });
 });
+
+test("article tags inside a script, style, template or comment do not move article bounds", () => {
+  const real = `<html><head><title>Example News</title></head><body><article>
+    <p>Version 2.4.1 fixes crashes.</p><script>const x = "</article>";</script></article>
+    <form action="/session"><input name="password" type="password"></form></body></html>`;
+  assert.equal(classifyHtml(real).kind, "prose");
+  for (const fake of [
+    `<script>const x = "<article>fake</article>";</script>`,
+    `<style>/* <article>fake</article> */</style>`,
+    `<template><article>fake</article></template>`,
+    `<!-- <article>fake</article> -->`,
+  ]) {
+    const login = `<html><head><title>Example News</title></head><body><article></article>${fake}
+      <p>Use your work account to read the rest of this page.</p>
+      <form action="/session" method="post"><input name="password" type="password"></form></body></html>`;
+    assert.deepEqual(classifyHtml(login), { kind: "gated", wall: "login" }, fake.slice(0, 12));
+  }
+});

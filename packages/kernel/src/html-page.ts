@@ -210,6 +210,8 @@ function innerOf(html: string, name: string): string[] {
   return inners;
 }
 
+// Elements whose text is never markup a reader sees.
+const INERT = new Set(["script", "style", "template"]);
 const CHROME = new Set(["header", "footer", "nav", "aside"]);
 const HIDDEN_FORM = /\shidden\b|display\s*:\s*none/iu;
 const NOSCRIPT_HIDDEN = new Set(["form", "script", "style", "template"]);
@@ -259,7 +261,10 @@ export function classifyHtml(html: string): HtmlPage {
     title: titleOf(html),
     text: page.text,
     content,
-    article: innerOf(content, "article").some((inner) => htmlToText(inner) !== ""),
+    article: innerOf(
+      without(content.replace(/<!--[\s\S]*?(?:-->|$)/gu, ""), (name) => INERT.has(name)),
+      "article",
+    ).some((inner) => htmlToText(inner) !== ""),
   };
   const wall = wallOf(html, shape);
   if (wall !== null) return { kind: "gated", wall };
