@@ -16,7 +16,8 @@ export interface LlmTarget {
   readonly secret?: string;
   // Fields merged into every request body of this target, after the provider's own.
   readonly body?: Readonly<Record<string, unknown>>;
-  // How long one attempt on this target may take, in ms. Defaults to `DEFAULT_TARGET_TIMEOUT_MS`.
+  // How long one attempt on this target may take, in ms, up to 2_147_483_647. Defaults to
+  // `DEFAULT_TARGET_TIMEOUT_MS`.
   readonly timeoutMs?: number;
 }
 
@@ -39,6 +40,8 @@ export interface ResolvedTarget {
 export type InjectedProviders = Readonly<Record<string, LlmProvider>>;
 
 export const DEFAULT_TARGET_TIMEOUT_MS = 120_000;
+// Node's timers fire after 1 ms when given more than a signed 32-bit number of milliseconds.
+const MAX_TARGET_TIMEOUT_MS = 2_147_483_647;
 
 const providerName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/u);
 
@@ -104,7 +107,7 @@ const targetSchema = z
     baseUrl: z.url({ protocol: /^https$/u }).optional(),
     secret: z.string().min(1).optional(),
     body: bodySchema.optional(),
-    timeoutMs: z.number().int().positive().optional(),
+    timeoutMs: z.number().int().positive().max(MAX_TARGET_TIMEOUT_MS).optional(),
   })
   .strict();
 

@@ -507,7 +507,7 @@ test("once the caller's cap is spent no fallback is tried", async () => {
 });
 
 test("a target's time limit must be a positive whole number of milliseconds", () => {
-  for (const timeoutMs of [0, -1, 1.5, Number.NaN, "120000"]) {
+  for (const timeoutMs of [0, -1, 1.5, Number.NaN, "120000", 2_147_483_648]) {
     const targets = {
       deep: [{ provider: "hyper", model: "m", timeoutMs }],
       fast,
@@ -520,6 +520,39 @@ test("a target's time limit must be a positive whole number of milliseconds", ()
   assert.doesNotThrow(() =>
     models({ deep: [{ provider: "hyper", model: "m", timeoutMs: 1 }], fast }),
   );
+  assert.doesNotThrow(() =>
+    models({ deep: [{ provider: "hyper", model: "m", timeoutMs: 2_147_483_647 }], fast }),
+  );
+});
+
+test("a target's limit also bounds its provider's setup, and the fallback is still tried", async () => {
+  const stalled: LlmProvider = { model: () => new Promise(() => undefined) };
+  const targets: RoleTargets = {
+    deep: [
+      { provider: "stalled", model: "slow", timeoutMs: 20 },
+      { provider: "hyper", model: "fast-1" },
+    ],
+    fast,
+  };
+  const { llm, calls, lines } = harness(
+    [chat(ok)],
+    targets,
+    models(targets, { providers: { stalled } }),
+  );
+  const started = Date.now();
+  const result = await llm.object(unbounded);
+  assert.ok(Date.now() - started < 5_000);
+  assert.equal(result.model, "hyper/fast-1");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(events(lines), [
+    { level: "warn", event: "llm.target_failed", target: "stalled/slow", code: "timeout" },
+  ]);
+
+  const only: RoleTargets = { deep: [{ provider: "stalled", model: "slow" }], fast };
+  const capped = harness([], only, models(only, { providers: { stalled } }));
+  const error = await rejection(capped.llm.object({ ...unbounded, timeoutMs: 10 }));
+  assert.equal(error.code, "timeout");
+  assert.equal(capped.calls.length, 0);
 });
 
 test("an Anthropic Messages target sends a bearer token and reads a text answer", async () => {

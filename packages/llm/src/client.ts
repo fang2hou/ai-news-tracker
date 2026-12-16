@@ -16,6 +16,16 @@ export interface LlmOptions extends LlmDeps {
   readonly providers?: InjectedProviders;
 }
 
+// Settles with `promise`, or rejects with the signal's reason as soon as it aborts.
+function within<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
 function usage(reported: LanguageModelUsage): Usage | null {
   const { inputTokens, outputTokens } = reported;
   if (inputTokens === undefined && outputTokens === undefined) return null;
@@ -40,15 +50,22 @@ export function createLlm(options: LlmOptions): Llm {
     request: { readonly system: string; readonly prompt: string; readonly schema: z.ZodType<T> },
     budgetMs: number,
   ): Promise<{ readonly value: T; readonly model: string; readonly usage: Usage | null }> => {
+    // One timer, started before the provider is set up, bounds the whole attempt: reading the
+    // key and building the model count against the target's limit like the request itself.
+    const signal = AbortSignal.timeout(budgetMs);
     const fetch = sdkFetch(options.fetch, budgetMs);
+    const model = await within(
+      signal,
+      Promise.resolve(target.implementation.model(target.model, { secrets, fetch })),
+    );
     const result = await generateText({
-      model: await target.implementation.model(target.model, { secrets, fetch }),
+      model,
       instructions: request.system,
       prompt: request.prompt,
       output: Output.object({ schema: request.schema }),
       // Retries come from the queue and from the next target; SDK retries would multiply them.
       maxRetries: 0,
-      timeout: budgetMs,
+      abortSignal: signal,
     });
     const warnings = result.warnings ?? [];
     if (warnings.length > 0) {
