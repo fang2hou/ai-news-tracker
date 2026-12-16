@@ -86,6 +86,24 @@ const BLOCKS = new Set([
   "ul",
 ]);
 const TAG = /<(\/?)([a-z][\w:-]*)/iu;
+// Elements whose text is never markup: nothing in them, a comment opener included, is parsed.
+export const RAW_TEXT: ReadonlySet<string> = new Set(["script", "style"]);
+
+/**
+ * Where a raw-text element named `name` whose content starts at `from` ends, past its own close
+ * tag, or with `name` null where a comment does, past its `-->`. -1 when it is never closed.
+ */
+export function rawTextEnd(html: string, name: string | null, from: number): number {
+  if (name === null) {
+    const close = html.indexOf("-->", from);
+    return close === -1 ? -1 : close + 3;
+  }
+  const closer = new RegExp(String.raw`<\/${name}[\s/>]`, "giu");
+  closer.lastIndex = from;
+  const close = closer.exec(html);
+  const end = close === null ? -1 : html.indexOf(">", close.index);
+  return end === -1 ? -1 : end + 1;
+}
 
 function tagEnd(html: string, start: number): number {
   let quote = "";
@@ -141,6 +159,11 @@ export function htmlToText(html: string): string {
     cursor = end;
     const closing = tag[1] === "/";
     const name = (tag[2] ?? "").toLowerCase();
+    if (!closing && RAW_TEXT.has(name) && !html.slice(open, end).endsWith("/>")) {
+      cursor = rawTextEnd(html, name, end);
+      if (cursor === -1) break;
+      continue;
+    }
     if (skipDepth > 0) {
       if (name === skipName && !VOID.has(name)) skipDepth += closing ? -1 : 1;
       continue;

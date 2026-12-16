@@ -27,3 +27,9 @@ test("a page's text is its article, else its main or body, and its title", () =>
   });
   assert.deepEqual(pageText("<body><p>Body only</p></body>"), { title: null, text: "Body only" });
 });
+
+test("raw script and style text ends only at its own close tag, comment openers included", () => {
+  assert.equal(htmlToText(`<p>a</p><script>x = "<!--";</script><p>b</p>`), "a\n\nb");
+  assert.equal(htmlToText(`<p>a</p><style>/* <!-- </stylesheet> */</style><p>b</p>`), "a\n\nb");
+  assert.equal(htmlToText(`<p>a</p><script>never closed`), "a");
+});

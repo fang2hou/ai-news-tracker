@@ -263,3 +263,23 @@ test("a comment opener inside a script does not hide the article after it", () =
     <form action="/session"><input name="password" type="password"></form></body></html>`;
   assert.equal(classifyHtml(inComment).kind, "prose");
 });
+
+test("a comment opener in a script or style inside an article does not hide the rest of it", () => {
+  for (const raw of [`<script>const marker = "<!--";</script>`, `<style>/* <!-- */</style>`]) {
+    const html = `<html><head><title>Example News</title></head><body><article>
+      <p>Version 2.4.1 fixes crashes.</p>${raw}<p>It also speeds up start-up.</p></article>
+      <form action="/session"><input name="password" type="password"></form></body></html>`;
+    assert.deepEqual(
+      classifyHtml(html),
+      {
+        kind: "prose",
+        page: {
+          title: "Example News",
+          text: "Version 2.4.1 fixes crashes.\n\nIt also speeds up start-up.",
+        },
+        from: "document",
+      },
+      raw,
+    );
+  }
+});

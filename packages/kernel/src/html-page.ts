@@ -2,7 +2,7 @@
 // application shell with nothing to read yet, or prose. Raw markup is inspected first, because
 // `pageText` drops the scripts, forms and frames that mark a wall.
 
-import { decodeEntities, htmlToText, pageText } from "./page-text.ts";
+import { RAW_TEXT, decodeEntities, htmlToText, pageText, rawTextEnd } from "./page-text.ts";
 import type { PageText } from "./page-text.ts";
 
 export type PageWall = "challenge" | "captcha" | "login" | "paywall";
@@ -69,7 +69,10 @@ function titleOf(html: string): string {
 // Everything a visitor could see, forms included, as one line: where a wall's own prompt is.
 function visibleText(html: string): string {
   return decodeEntities(
-    without(html, (name) => RAW.has(name) || name === "template", true).replace(/<[^>]*>/gu, " "),
+    without(html, (name) => RAW_TEXT.has(name) || name === "template", true).replace(
+      /<[^>]*>/gu,
+      " ",
+    ),
   )
     .replace(/\s+/gu, " ")
     .trim();
@@ -148,21 +151,7 @@ function prose(text: string): boolean {
   );
 }
 
-const RAW = new Set(["script", "style"]);
 const TAG = /<!--|<(\/?)([a-z][\w:-]*)\b[^>]*>/giu;
-
-// Where raw text or a comment that starts at `from` ends, past its close, or -1 when unclosed.
-function rawEnd(html: string, name: string | null, from: number): number {
-  if (name === null) {
-    const close = html.indexOf("-->", from);
-    return close === -1 ? -1 : close + 3;
-  }
-  const closer = new RegExp(String.raw`<\/${name}[\s/>]`, "giu");
-  closer.lastIndex = from;
-  const close = closer.exec(html);
-  const end = close === null ? -1 : html.indexOf(">", close.index);
-  return end === -1 ? -1 : end + 1;
-}
 
 /**
  * `html` without every element `drop` picks, nested ones included, in one pass from left to
@@ -184,13 +173,13 @@ function without(
     const comment = tag[0] === "<!--";
     const closing = tag[1] === "/";
     const tagName = (tag[2] ?? "").toLowerCase();
-    const opaque = comment || (!closing && RAW.has(tagName));
+    const opaque = comment || (!closing && RAW_TEXT.has(tagName));
     const dropped =
       depth === 0 &&
       (comment ? comments : !closing && !tag[0].endsWith("/>") && drop(tagName, tag[0]));
     if (dropped) out += html.slice(kept, tag.index);
     if (opaque) {
-      const end = rawEnd(html, comment ? null : tagName, tags.lastIndex);
+      const end = rawTextEnd(html, comment ? null : tagName, tags.lastIndex);
       if (end === -1) return dropped || depth > 0 ? out : out + html.slice(kept);
       tags.lastIndex = end;
       if (dropped) kept = end;
