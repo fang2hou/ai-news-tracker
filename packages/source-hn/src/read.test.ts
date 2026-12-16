@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { READER_PROFILE, insightInstructions } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
-import type { Entry, GuardedFetch, LocaleId, SourceState } from "@tracker/engine";
+import type { Entry, GuardedFetch, LocaleId, PdfText, SourceState } from "@tracker/engine";
 import { guardedFetch } from "@tracker/engine/egress";
 import { manualClock, memoryBlobs, memorySourceState } from "@tracker/engine/memory";
 import {
@@ -151,6 +151,7 @@ interface Setup {
   readonly state?: SourceState;
   readonly entry?: Entry;
   readonly fail?: AppError;
+  readonly pdfText?: PdfText;
 }
 
 async function read(setup: Setup = {}) {
@@ -176,6 +177,7 @@ async function read(setup: Setup = {}) {
     fetch,
     log,
     locale: testLocale(setup.locale ?? "en"),
+    ...(setup.pdfText === undefined ? {} : { pdfText: setup.pdfText }),
   });
   const outcome = await readHnStory(ctx, config, setup.entry ?? entry());
   return { outcome, llm, blobs, state, fetch, log, config };
@@ -399,6 +401,50 @@ test("an oversized linked page reaches the judge as an excerpt of the original",
   assert.equal(
     log.records.find((record) => record.event === "linked_page.read")?.fields["truncated"],
     true,
+  );
+});
+
+test("PDF text becomes evidence after comments are fetched and keeps the original source link", async () => {
+  const fetch = upstream({
+    body: "%PDF-1.7\n%%EOF\n",
+    headers: { "content-type": "application/pdf" },
+  });
+  const { outcome, llm, log } = await read({
+    fetch,
+    pdfText: async () => {
+      assert.ok(fetch.calls.some(({ url }) => url === itemUrl(5004)));
+      return "Results from the report.";
+    },
+  });
+  assert.equal(outcome.kind === "document" && outcome.document.links.source, PAGE);
+  assert.deepEqual(userPrompt(llm).piece, { title: null, text: "Results from the report." });
+  assert.equal(
+    log.records.find(({ event }) => event === "linked_page.read")?.fields["reason"],
+    "pdf",
+  );
+});
+
+test("a comment fetch failure aborts before reading or converting the linked page", async () => {
+  const fetch = upstream({
+    body: "%PDF-1.7\n%%EOF\n",
+    headers: { "content-type": "application/pdf" },
+  });
+  fetch.on(itemUrl(5001), new AppError("upstream_unavailable", "firebase down"));
+  let conversions = 0;
+  await assert.rejects(
+    read({
+      fetch,
+      pdfText: async () => {
+        conversions++;
+        return "unused";
+      },
+    }),
+    { code: "upstream_unavailable" },
+  );
+  assert.equal(conversions, 0);
+  assert.equal(
+    fetch.calls.some(({ url }) => url === PAGE),
+    false,
   );
 });
 

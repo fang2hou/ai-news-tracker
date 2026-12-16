@@ -28,6 +28,7 @@ export type {
   BlobStore,
   GuardedFetch,
   GuardedFetchInit,
+  PdfText,
   LocaleId,
   LocalePack,
   Secrets,

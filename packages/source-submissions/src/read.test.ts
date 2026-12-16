@@ -138,6 +138,35 @@ test("a page and its note are read in one deep call that writes the document and
   );
 });
 
+test("a GitHub PDF submission uses converted text and keeps the viewer link", async () => {
+  const viewer = "https://github.com/owner/repo/blob/main/report.pdf";
+  const raw = "https://raw.githubusercontent.com/owner/repo/main/report.pdf";
+  const { ctx, llm, log } = setup({});
+  const fetch = guardedFetch({
+    resolve: async () => ["93.184.215.14"],
+    transport: async (input) => {
+      if (input === viewer) return new Response(html.body, { headers: html.headers });
+      assert.equal(input, raw);
+      return new Response("%PDF-1.7\n%%EOF\n", { headers: { "content-type": "application/pdf" } });
+    },
+  });
+  llm.answer("deep", answer());
+  const text = "Results from the report.";
+  const outcome = await readSubmission(
+    { ...ctx, fetch, pdfText: async () => text },
+    config,
+    submission(viewer),
+  );
+  assert.equal(outcome.kind === "document" && outcome.document.links.source, viewer);
+  const evidence = JSON.parse(llm.requests[0]?.prompt ?? "{}") as Record<string, unknown>;
+  assert.equal(evidence["url"], viewer);
+  assert.equal(evidence["text"], text);
+  assert.equal(
+    log.records.find(({ event }) => event === "linked_page.read")?.fields["reason"],
+    "github_pdf",
+  );
+});
+
 test("a rubric below the bar still writes the document, so a later override has one to publish", async () => {
   const { ctx, llm } = setup({ [PAGE_URL]: html });
   llm.answer(

@@ -3,22 +3,22 @@ import type { PageText, PageWall } from "@tracker/kernel";
 
 import { pageMediaFamily, pageMediaType } from "./page-media.ts";
 import type { MediaFamily } from "./page-media.ts";
-import type { BaseContext } from "./source.ts";
+import type { GuardedFetchInit } from "./ports.ts";
+import type { BaseContext, ReadContext } from "./source.ts";
 
 export type { MediaFamily } from "./page-media.ts";
 
 export interface LinkedPageLimits {
   readonly bytes: number;
   readonly timeoutMs: number;
+  readonly pieceChars: number;
 }
 
 /**
- * Why a linked page was or was not read. `document` and `noscript` say where its text came from;
- * every other reason ends the page's acquisition for this read.
+ * Why a linked page was or was not read, including where a successful page got its text.
  */
-export type LinkedPageReason =
-  | "document"
-  | "noscript"
+type PageReason = "document" | "noscript" | "pdf" | "github_pdf";
+type Stop =
   | "address_blocked"
   | "redirect_refused"
   | "timeout"
@@ -33,10 +33,14 @@ export type LinkedPageReason =
   | "partial"
   | "unsupported_type"
   | "binary"
+  | "pdf_unavailable"
+  | "pdf_unreadable"
+  | "pdf_deadline"
+  | "pdf_viewer_unverified"
   | "shell"
   | "empty";
 
-type Stop = Exclude<LinkedPageReason, "document" | "noscript">;
+export type LinkedPageReason = PageReason | Stop;
 
 export type LinkedPageKind = "page" | "failed" | "gated" | "refused" | "unsupported" | "unread";
 
@@ -52,7 +56,7 @@ interface Measures {
 
 export type LinkedPage = Measures &
   (
-    | { readonly kind: "page"; readonly page: PageText; readonly reason: "document" | "noscript" }
+    | { readonly kind: "page"; readonly page: PageText; readonly reason: PageReason }
     | {
         readonly kind: Exclude<LinkedPageKind, "page">;
         readonly page: null;
@@ -61,6 +65,13 @@ export type LinkedPage = Measures &
   );
 
 const ACCEPT = "text/html, application/xhtml+xml, text/plain;q=0.9, text/markdown;q=0.9";
+const PDF_MEDIA = "application/pdf";
+const RAW_PDF_ACCEPT = "application/pdf, application/octet-stream";
+const PDF_BYTES = 5 * 1024 * 1024;
+const PDF_TIMEOUT_MS = 10_000;
+const RAW_TIMEOUT_MS = 10_000;
+// Keep 120 seconds for the deep model and 15 for storage and settlement.
+const READ_RESERVE_MS = 135_000;
 const DENIED = new Set([401, 403, 407, 451]);
 // Enough of the body to tell text from a binary file served under a text type.
 const SNIFF_BYTES = 1024;
@@ -74,7 +85,82 @@ const FAILURES: Readonly<Record<string, Stop>> = {
 };
 
 function binary(head: Uint8Array): boolean {
-  return head.includes(0) || new TextDecoder().decode(head.subarray(0, 5)) === "%PDF-";
+  return head.includes(0) || pdfMagic(head);
+}
+
+function pdfMagic(bytes: Uint8Array): boolean {
+  return (
+    bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70 && bytes[4] === 45
+  );
+}
+
+function githubPdfViewer(input: string): boolean {
+  const url = URL.parse(input);
+  return (
+    url?.hostname === "github.com" &&
+    (/^\/[^/]+\/[^/]+\/blob\/.+\.pdf$/iu.test(url.pathname) ||
+      /^https?:\/\/[^/?#]+\/[^/]+\/[^/]+\/blob\/[^?#]+\.pdf(?:[?#]|$)/iu.test(input))
+  );
+}
+
+function githubRawPdf(input: string): string | null {
+  // Inspect the original path before URL parsing can normalize dot segments.
+  const path = /^https:\/\/github\.com(?::443)?(\/[^?#\\\s]+)(?:#.*)?$/iu.exec(input)?.[1];
+  if (path === undefined || /[\p{Cc}]/u.test(path)) return null;
+  const [, owner = "", repo = "", blob, ref = "", ...file] = path.split("/");
+  if (
+    !/^[a-z\d][a-z\d-]*$/iu.test(owner) ||
+    !/^[a-z\d_.-]+$/iu.test(repo) ||
+    repo === "." ||
+    repo === ".." ||
+    blob !== "blob" ||
+    !/^(?:main|master|[a-fA-F\d]{40})$/u.test(ref) ||
+    file.length === 0 ||
+    !/\.pdf$/iu.test(file.at(-1) ?? "")
+  )
+    return null;
+  try {
+    for (const segment of file) {
+      const decoded = decodeURIComponent(segment);
+      if (decoded === "" || decoded === "." || decoded === ".." || /[/\\\p{Cc}]/u.test(decoded)) {
+        return null;
+      }
+    }
+  } catch {
+    return null;
+  }
+  const escapedFile = new URL(input).pathname.split("/").slice(5).join("/");
+  return "https://raw.githubusercontent.com/" + [owner, repo, ref, escapedFile].join("/");
+}
+
+function hasReadTime(ctx: ReadContext, extraMs: number): boolean {
+  return ctx.deadline - ctx.now() > READ_RESERVE_MS + extraMs;
+}
+
+function discard(response: Response): void {
+  void response.body?.cancel().catch(() => undefined);
+}
+
+function responseStop(response: Response): { kind: "refused" | "gated"; reason: Stop } | null {
+  if (response.headers.get("cf-mitigated")?.toLowerCase() === "challenge") {
+    return { kind: "gated", reason: "challenge" };
+  }
+  if (!response.ok) return { kind: "refused", reason: statusReason(response.status) };
+  if (response.status === 204) return { kind: "refused", reason: "no_content" };
+  if (response.status === 206 || response.headers.has("content-range")) {
+    return { kind: "refused", reason: "partial" };
+  }
+  return null;
+}
+
+function completePdf(response: Response, bytes: Uint8Array): boolean {
+  const length = response.headers.get("content-length")?.trim() ?? null;
+  const encoding = response.headers.get("content-encoding")?.trim().toLowerCase() ?? "";
+  const encoded = encoding !== "" && encoding !== "identity";
+  return (
+    (length === null || encoded || (/^\d+$/u.test(length) && Number(length) === bytes.length)) &&
+    /[\r\n]%%EOF[\t\n\f\r ]*$/u.test(new TextDecoder().decode(bytes.subarray(-1024)))
+  );
 }
 
 // UTF-8 reserves ED A0..BF for surrogate code units. The decoder emits one replacement per
@@ -118,17 +204,11 @@ function statusReason(status: number): "rate_limited" | "denied" | "http_error" 
 }
 
 /**
- * The page a reading links to, as text, or why it cannot be read. One guarded GET within the
- * byte and time limits; nothing is retried. It stops, with no page, on a refused address or
- * redirect, a timeout, an oversized non-text body, a transport failure, a challenge marked by
- * `cf-mitigated: challenge` or recognized in the markup (even on a 200), any final status
- * outside 2xx, a 204 or 206, a type that is not HTML or text, a binary body under a text type,
- * and HTML that is an application shell or has no text. HTML is classified by `classifyHtml`
- * before any of its text is used. Oversized text may yield a prefix. It never throws: a failure
- * is a reason, logged by the caller.
+ * The page a reading links to, as text, or a bounded reason for falling back. A verified
+ * GitHub PDF viewer can lead to one additional guarded GET. Only the AI pause escapes the read.
  */
 export async function readLinkedPage(
-  ctx: BaseContext,
+  ctx: ReadContext,
   url: string,
   limits: LinkedPageLimits,
 ): Promise<LinkedPage> {
@@ -137,6 +217,8 @@ export async function readLinkedPage(
   let family: MediaFamily = "none";
   let bytes = 0;
   let truncated = false;
+  let finalUrl = "";
+  const pdfBytes = ctx.pdfText !== undefined && hasReadTime(ctx, PDF_TIMEOUT_MS) ? PDF_BYTES : 0;
   const measures = (): Measures => ({
     status,
     mediaFamily: family,
@@ -150,54 +232,92 @@ export async function readLinkedPage(
     page: null,
     reason,
   });
-  const read = (page: PageText, reason: "document" | "noscript"): LinkedPage => ({
+  const read = (page: PageText, reason: PageReason): LinkedPage => ({
     ...measures(),
     kind: "page",
     page,
     reason,
   });
+  const onResult: NonNullable<NonNullable<GuardedFetchInit["page"]>["onResult"]> = (info) => {
+    finalUrl = info.finalUrl;
+    truncated = info.truncated;
+    bytes = info.bytes;
+  };
+  const convert = async (
+    response: Response,
+    reason: "pdf" | "github_pdf",
+    endsAt = Number.POSITIVE_INFINITY,
+    rawUrl?: string,
+  ): Promise<LinkedPage> => {
+    const budgetMs = (): number => Math.min(PDF_TIMEOUT_MS, endsAt - ctx.now());
+    if (ctx.pdfText === undefined) {
+      discard(response);
+      return none("unread", "pdf_unavailable");
+    }
+    const initialBudget = budgetMs();
+    if (initialBudget <= 0 || !hasReadTime(ctx, initialBudget)) {
+      discard(response);
+      return none("unread", "pdf_deadline");
+    }
+    const body = new Uint8Array(await response.arrayBuffer());
+    bytes = body.byteLength;
+    if (rawUrl !== undefined && finalUrl !== new URL(rawUrl).href) {
+      return none("failed", "redirect_refused");
+    }
+    if (bytes > pdfBytes) return none("failed", "too_large");
+    if (!pdfMagic(body)) return none("unsupported", "binary");
+    family = "pdf";
+    if (truncated || !completePdf(response, body)) return none("refused", "partial");
+    const timeoutMs = budgetMs();
+    if (timeoutMs <= 0 || !hasReadTime(ctx, timeoutMs)) return none("unread", "pdf_deadline");
+    let converted: string | null;
+    try {
+      converted = await ctx.pdfText(body, timeoutMs);
+    } catch (error) {
+      if (isAppError(error) && error.code === "ai_paused") throw error;
+      return none("unread", "pdf_unreadable");
+    }
+    const text = converted?.trim().slice(0, limits.pieceChars).trimEnd() ?? "";
+    if (text === "") return none("unread", "pdf_unreadable");
+    return read({ title: null, text }, reason);
+  };
+  const stop = (response: Response, kind: Exclude<LinkedPageKind, "page">, reason: Stop) => {
+    discard(response);
+    return none(kind, reason);
+  };
   try {
+    const viewer = githubPdfViewer(url);
+    const raw = viewer ? githubRawPdf(url) : null;
+    if (viewer && raw === null) return none("unread", "pdf_viewer_unverified");
     const response = await ctx.fetch(url, {
-      headers: { accept: ACCEPT },
+      headers: { accept: ctx.pdfText === undefined ? ACCEPT : ACCEPT + ", application/pdf" },
       timeoutMs: limits.timeoutMs,
-      maxBytes: limits.bytes,
+      maxBytes: Math.max(limits.bytes, pdfBytes),
       page: {
         textPrefixBytes: limits.bytes,
-        pdfBytes: 0,
-        onResult: (info) => {
-          truncated = info.truncated;
-          bytes = info.bytes;
-        },
+        pdfBytes,
+        onResult,
       },
     });
     status = response.status;
     const media = pageMediaType(response.headers);
     family = pageMediaFamily(media);
-    const discard = (): void => {
-      // An unread body must not hold up the fallback while upstream cancellation settles.
-      void response.body?.cancel().catch(() => undefined);
-    };
-    if (response.headers.get("cf-mitigated")?.toLowerCase() === "challenge") {
-      discard();
-      return none("gated", "challenge");
-    }
-    if (!response.ok) {
-      discard();
-      return none("refused", statusReason(response.status));
-    }
-    if (response.status === 204 || response.status === 206) {
-      discard();
-      return none("refused", response.status === 204 ? "no_content" : "partial");
+    const stopped = responseStop(response);
+    if (stopped !== null) return stop(response, stopped.kind, stopped.reason);
+    if (viewer && family !== "html") return stop(response, "unread", "pdf_viewer_unverified");
+    if (family === "pdf") {
+      if (ctx.pdfText === undefined) return stop(response, "unsupported", "unsupported_type");
+      return await convert(response, "pdf");
     }
     if (family !== "html" && family !== "text") {
-      discard();
-      return none("unsupported", "unsupported_type");
+      return stop(response, "unsupported", "unsupported_type");
     }
     const decoded = await decodePage(response.body, () => truncated);
     bytes = decoded.bytes;
     if (decoded.binary) return none("unsupported", "binary");
     const { text } = decoded;
     if (family === "text") {
+      if (githubPdfViewer(finalUrl)) return none("unread", "pdf_viewer_unverified");
       const trimmed = text.trim();
       if (trimmed === "") return none("unread", "empty");
       return read({ title: null, text: trimmed }, "document");
@@ -206,10 +326,44 @@ export async function readLinkedPage(
       ? classifyHtmlPrefix(text, media === "application/xhtml+xml" ? "xhtml" : "html")
       : classifyHtml(text);
     if (html.kind === "gated") return none("gated", html.wall);
+    if (viewer || githubPdfViewer(finalUrl)) {
+      if (
+        raw === null ||
+        truncated ||
+        response.status !== 200 ||
+        finalUrl.split("#")[0] !== new URL(url).href.split("#")[0]
+      ) {
+        return none("unread", "pdf_viewer_unverified");
+      }
+      if (ctx.pdfText === undefined) return none("unread", "pdf_unavailable");
+      if (!hasReadTime(ctx, RAW_TIMEOUT_MS + PDF_TIMEOUT_MS)) return none("unread", "pdf_deadline");
+      bytes = 0;
+      status = null;
+      family = "none";
+      finalUrl = "";
+      const endsAt = ctx.now() + RAW_TIMEOUT_MS + PDF_TIMEOUT_MS;
+      const file = await ctx.fetch(raw, {
+        headers: { accept: RAW_PDF_ACCEPT },
+        redirect: "error",
+        timeoutMs: RAW_TIMEOUT_MS,
+        maxBytes: pdfBytes,
+        page: { textPrefixBytes: 0, pdfBytes, onResult },
+      });
+      status = file.status;
+      const type = pageMediaType(file.headers);
+      family = pageMediaFamily(type);
+      const rawStop = responseStop(file);
+      if (rawStop !== null) return stop(file, rawStop.kind, rawStop.reason);
+      if (type !== PDF_MEDIA && type !== "application/octet-stream") {
+        return stop(file, "unsupported", "unsupported_type");
+      }
+      return await convert(file, "github_pdf", endsAt, raw);
+    }
     if (html.kind !== "prose") return none("unread", html.kind);
     return read(html.page, html.from);
   } catch (error) {
     const code = isAppError(error) ? error.code : "internal";
+    if (code === "ai_paused") throw error;
     return none("failed", FAILURES[code] ?? "failed");
   }
 }

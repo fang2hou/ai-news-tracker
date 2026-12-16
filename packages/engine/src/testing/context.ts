@@ -28,7 +28,7 @@ export interface ContextParts extends Partial<BaseContext> {
  * responses and a model with no scripted answers. Pass any part to replace it, and keep a
  * reference to the fakes you pass to inspect them afterwards.
  */
-export function readContext(parts: ContextParts = {}): ReadContext {
+export function readContext(parts: ContextParts & Pick<ReadContext, "pdfText"> = {}): ReadContext {
   const { source = "alpha", clock = manualClock(TEST_EPOCH), ...given } = parts;
   return {
     now: () => clock.now(),

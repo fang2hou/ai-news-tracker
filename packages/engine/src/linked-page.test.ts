@@ -13,12 +13,396 @@ import type { CannedResponse } from "./testing/fetch.ts";
 import { recordingLogger } from "./testing/logger.ts";
 
 const LINK = "https://blog.example.com/posts/agent-review?token=s3cr3t-query&ref=hn";
-const LIMITS = { bytes: 1024 * 1024, timeoutMs: 10_000 };
+const LIMITS = { bytes: 1024 * 1024, timeoutMs: 10_000, pieceChars: 12_000 };
 const HTML = { "content-type": "text/html; charset=utf-8" };
 const ARTICLE = `<html><head><title>Review mode</title></head><body><nav>Home</nav>
 <article><h1>Review mode</h1><p>Version 2.4 runs the test suite before it proposes a diff.</p></article></body></html>`;
 const CHALLENGE = `<html><head><title>Just a moment...</title></head><body><div id="challenge-stage"></div>
 <script>window._cf_chl_opt={cType:'managed'};</script><p>Verifying you are human. This may take a few seconds.</p></body></html>`;
+const PDF_LINK = "https://blog.example.com/report.pdf";
+const VIEWER = "https://github.com/blob/repo/blob/main/docs/report%20%231.pdf";
+const RAW = "https://raw.githubusercontent.com/blob/repo/main/docs/report%20%231.pdf";
+const PDF = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n";
+const PDF_HEADERS = { "content-type": "application/pdf" };
+
+function pdfFetch(responses: Record<string, () => Response>, blockedHost?: string) {
+  const calls: { url: string; headers: Headers }[] = [];
+  const fetch = guardedFetch({
+    resolve: async (host) => [host === blockedHost ? "127.0.0.1" : "93.184.215.14"],
+    transport: async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push({ url, headers: new Headers(init?.headers) });
+      const response = responses[url];
+      assert.ok(response, url);
+      return response();
+    },
+  });
+  return { fetch, calls };
+}
+
+test("a PDF goes whole to the converter, with the evidence cut to the source's character limit", async () => {
+  const { fetch } = pdfFetch({ [PDF_LINK]: () => new Response(PDF, { headers: PDF_HEADERS }) });
+  const calls: { pdf: string; timeoutMs: number }[] = [];
+  const ctx = readContext({
+    fetch,
+    pdfText: async (bytes, timeoutMs) => {
+      calls.push({ pdf: new TextDecoder().decode(bytes), timeoutMs });
+      return " Extracted report. More detail follows. ";
+    },
+  });
+  const result = await readLinkedPage(ctx, PDF_LINK, { ...LIMITS, bytes: 10, pieceChars: 17 });
+  assert.deepEqual(calls, [{ pdf: PDF, timeoutMs: 10_000 }]);
+  assert.deepEqual(result.page, { title: null, text: "Extracted report." });
+  assert.deepEqual([result.reason, result.bytes, result.truncated], ["pdf", PDF.length, false]);
+});
+
+test("a complete GitHub viewer can yield a raw PDF over the same guard without credentials", async () => {
+  for (const ref of ["main", "master", "a1".repeat(20)]) {
+    const viewer = VIEWER.replace("/main/", "/" + ref + "/");
+    const raw = RAW.replace("/main/", "/" + ref + "/");
+    const { fetch, calls } = pdfFetch({
+      [viewer]: () => new Response(ARTICLE, { headers: HTML }),
+      [raw]: () => new Response(PDF, { headers: { "content-type": "application/octet-stream" } }),
+    });
+    const ctx = readContext({ fetch, pdfText: async () => "The report's text." });
+    const result = await readLinkedPage(ctx, viewer, LIMITS);
+    assert.deepEqual(
+      calls.map((call) => call.url),
+      [viewer, raw],
+    );
+    assert.deepEqual([...(calls[1]?.headers.keys() ?? [])], ["accept"]);
+    assert.deepEqual(result.page, { title: null, text: "The report's text." });
+    assert.deepEqual(
+      [result.reason, result.mediaFamily, result.bytes],
+      ["github_pdf", "pdf", PDF.length],
+    );
+  }
+  const withFragment = VIEWER + "#page=2";
+  const { fetch, calls } = pdfFetch({
+    [withFragment]: () => new Response(ARTICLE, { headers: HTML }),
+    [RAW]: () => new Response(PDF, { headers: PDF_HEADERS }),
+  });
+  const result = await readLinkedPage(
+    readContext({ fetch, pdfText: async () => "Page two text." }),
+    withFragment,
+    LIMITS,
+  );
+  assert.deepEqual(
+    calls.map((call) => call.url),
+    [withFragment, RAW],
+  );
+  assert.deepEqual(
+    [result.reason, result.page],
+    ["github_pdf", { title: null, text: "Page two text." }],
+  );
+});
+
+test("a gate on the viewer or raw file stops acquisition", async () => {
+  const cases = [
+    [() => new Response(CHALLENGE, { headers: HTML }), "challenge"],
+    [() => new Response(null, { status: 403 }), "denied"],
+    [
+      () =>
+        new Response(null, {
+          status: 302,
+          headers: { "cf-mitigated": "challenge", location: RAW },
+        }),
+      "challenge",
+    ],
+  ] as const;
+  for (const [response, reason] of cases) {
+    const { fetch, calls } = pdfFetch({ [VIEWER]: response });
+    const result = await readLinkedPage(
+      readContext({ fetch, pdfText: unexpectedConversion }),
+      VIEWER,
+      LIMITS,
+    );
+    assert.equal(result.reason, reason);
+    assert.deepEqual(
+      calls.map((call) => call.url),
+      [VIEWER],
+    );
+  }
+  const { fetch } = pdfFetch({
+    [VIEWER]: () => new Response(ARTICLE, { headers: HTML }),
+    [RAW]: () => new Response(null, { status: 403 }),
+  });
+  const result = await readLinkedPage(
+    readContext({ fetch, pdfText: unexpectedConversion }),
+    VIEWER,
+    LIMITS,
+  );
+  assert.deepEqual([result.reason, result.page], ["denied", null]);
+});
+
+const unexpectedConversion = async (): Promise<string> => "Unexpected conversion";
+
+test("unverified GitHub paths never yield viewer chrome or request a raw copy", async () => {
+  const paths = [
+    VIEWER.replace("/main/", "/release/"),
+    VIEWER.replace("/main/", "/main%2fmore/"),
+    VIEWER.replace("/docs/", "/docs%5cmore/"),
+    VIEWER.replace("/docs/", "/docs/%2e%2e/"),
+    VIEWER.replace("/docs/", "/docs/../"),
+    VIEWER + "?download=1",
+    VIEWER.replace("github.com", "github.com:8443"),
+    VIEWER.replace("github.com", "reader@github.com"),
+  ];
+  for (const url of paths) {
+    const fetch = fakeFetch({ [url]: { headers: HTML, body: ARTICLE } });
+    const result = await readLinkedPage(
+      readContext({ fetch, pdfText: unexpectedConversion }),
+      url,
+      LIMITS,
+    );
+    assert.deepEqual([result.reason, result.page], ["pdf_viewer_unverified", null], url);
+    assert.equal(fetch.calls.length, 0, url);
+  }
+});
+
+test("a viewer redirect to a different origin or path cannot authorize a raw fetch", async () => {
+  for (const target of [
+    VIEWER.replace("github.com", "elsewhere.example.com"),
+    VIEWER.replace("/main/", "/master/"),
+  ]) {
+    const { fetch, calls } = pdfFetch({
+      [VIEWER]: () => Response.redirect(target),
+      [target]: () => new Response(ARTICLE, { headers: HTML }),
+    });
+    const result = await readLinkedPage(
+      readContext({ fetch, pdfText: unexpectedConversion }),
+      VIEWER,
+      LIMITS,
+    );
+    assert.deepEqual([result.reason, result.page], ["pdf_viewer_unverified", null]);
+    assert.deepEqual(
+      calls.map((call) => call.url),
+      [VIEWER, target],
+    );
+  }
+});
+
+test("the raw request still checks DNS and refuses redirects before contacting the target", async () => {
+  for (const [host, reason] of [
+    ["raw.githubusercontent.com", "address_blocked"],
+    [undefined, "redirect_refused"],
+  ] as const) {
+    const { fetch, calls } = pdfFetch(
+      {
+        [VIEWER]: () => new Response(ARTICLE, { headers: HTML }),
+        [RAW]: () => Response.redirect("https://other.example.com/report.pdf"),
+      },
+      host,
+    );
+    const result = await readLinkedPage(
+      readContext({ fetch, pdfText: unexpectedConversion }),
+      VIEWER,
+      LIMITS,
+    );
+    assert.deepEqual([result.reason, result.page], [reason, null]);
+    assert.deepEqual(
+      calls.map((call) => call.url),
+      host === undefined ? [VIEWER, RAW] : [VIEWER],
+    );
+  }
+});
+
+test("partial, wrong-type, mislabeled and LFS bodies do not reach the converter", async () => {
+  const cases = [
+    [PDF, { "content-type": "application/octet-stream" }, 200, "unsupported_type"],
+    [PDF, { "content-type": "text/plain" }, 200, "binary"],
+    ["Not a PDF\n%%EOF", PDF_HEADERS, 200, "binary"],
+    ["version https://git-lfs.github.com/spec/v1\nsize 1024\n", PDF_HEADERS, 200, "binary"],
+    [PDF, PDF_HEADERS, 206, "partial"],
+    [PDF, { ...PDF_HEADERS, "content-range": "bytes 0-9/20" }, 200, "partial"],
+    [PDF, { ...PDF_HEADERS, "content-length": "1000" }, 200, "partial"],
+    [PDF.replace("%%EOF", ""), PDF_HEADERS, 200, "partial"],
+  ] as const;
+  for (const [body, headers, status, reason] of cases) {
+    const { fetch } = pdfFetch({ [PDF_LINK]: () => new Response(body, { headers, status }) });
+    const ctx = readContext({ fetch, pdfText: unexpectedConversion });
+    const result = await readLinkedPage(ctx, PDF_LINK, LIMITS);
+    assert.deepEqual([result.reason, result.page], [reason, null]);
+  }
+  const { fetch } = pdfFetch({
+    [VIEWER]: () => new Response(ARTICLE, { headers: HTML }),
+    [RAW]: () =>
+      new Response("version https://git-lfs.github.com/spec/v1\n", {
+        headers: { "content-type": "application/octet-stream" },
+      }),
+  });
+  const result = await readLinkedPage(
+    readContext({ fetch, pdfText: unexpectedConversion }),
+    VIEWER,
+    LIMITS,
+  );
+  assert.deepEqual([result.reason, result.mediaFamily, result.page], ["binary", "other", null]);
+});
+
+test("both declared and observed PDF overflow stop the read before conversion", async () => {
+  const cap = 5 * 1024 * 1024;
+  for (const length of [undefined, String(cap + 1)]) {
+    const { fetch } = pdfFetch({
+      [PDF_LINK]: () =>
+        new Response(new Uint8Array(cap + 1), {
+          headers:
+            length === undefined ? PDF_HEADERS : { ...PDF_HEADERS, "content-length": length },
+        }),
+    });
+    const result = await readLinkedPage(
+      readContext({ fetch, pdfText: unexpectedConversion }),
+      PDF_LINK,
+      LIMITS,
+    );
+    assert.deepEqual(
+      [result.kind, result.reason, result.page, result.truncated],
+      ["failed", "too_large", null, false],
+    );
+  }
+  const { fetch } = pdfFetch({
+    [VIEWER]: () => new Response(ARTICLE, { headers: HTML }),
+    [RAW]: () =>
+      new Response(new Uint8Array(cap + 1), {
+        headers: { "content-type": "application/octet-stream" },
+      }),
+  });
+  const rawOverflow = await readLinkedPage(
+    readContext({ fetch, pdfText: unexpectedConversion }),
+    VIEWER,
+    LIMITS,
+  );
+  assert.deepEqual(
+    [rawOverflow.kind, rawOverflow.reason, rawOverflow.page, rawOverflow.truncated],
+    ["failed", "too_large", null, false],
+  );
+});
+
+test("empty and failed conversions return pdf_unreadable, while ai_paused propagates", async () => {
+  for (const pdfText of [
+    async () => " \n ",
+    async () => null,
+    async () => {
+      throw new Error("provider detail");
+    },
+  ]) {
+    const { fetch: viewerFetch } = pdfFetch({
+      [VIEWER]: () => new Response(ARTICLE, { headers: HTML }),
+      [RAW]: () => new Response(PDF, { headers: PDF_HEADERS }),
+    });
+    const viewerResult = await readLinkedPage(
+      readContext({ fetch: viewerFetch, pdfText }),
+      VIEWER,
+      LIMITS,
+    );
+    assert.deepEqual([viewerResult.reason, viewerResult.page], ["pdf_unreadable", null]);
+    const { fetch: directFetch } = pdfFetch({
+      [PDF_LINK]: () => new Response(PDF, { headers: PDF_HEADERS }),
+    });
+    const directResult = await readLinkedPage(
+      readContext({ fetch: directFetch, pdfText }),
+      PDF_LINK,
+      LIMITS,
+    );
+    assert.deepEqual([directResult.reason, directResult.page], ["pdf_unreadable", null]);
+  }
+  const { fetch: pauseFetch } = pdfFetch({
+    [PDF_LINK]: () => new Response(PDF, { headers: PDF_HEADERS }),
+  });
+  await assert.rejects(
+    readLinkedPage(
+      readContext({
+        fetch: pauseFetch,
+        pdfText: () => Promise.reject(new AppError("ai_paused", "paused")),
+      }),
+      PDF_LINK,
+      LIMITS,
+    ),
+    { code: "ai_paused" },
+  );
+});
+
+test("the viewer needs a converter and time for both extra operations", async () => {
+  for (const [pdfText, reason] of [
+    [undefined, "pdf_unavailable"],
+    [unexpectedConversion, "pdf_deadline"],
+  ] as const) {
+    const { fetch, calls } = pdfFetch({ [VIEWER]: () => new Response(ARTICLE, { headers: HTML }) });
+    const clock = manualClock(0);
+    const ctx = readContext({
+      fetch,
+      deadline: 155_000,
+      clock,
+      ...(pdfText === undefined ? {} : { pdfText }),
+    });
+    const result = await readLinkedPage(ctx, VIEWER, LIMITS);
+    assert.deepEqual([result.reason, result.page], [reason, null]);
+    assert.deepEqual(
+      calls.map((call) => call.url),
+      [VIEWER],
+    );
+  }
+});
+
+test("time is checked again after the file arrives", async () => {
+  const clock = manualClock(0);
+  let started = false;
+  const { fetch } = pdfFetch({
+    [PDF_LINK]: () =>
+      new Response(
+        new ReadableStream(
+          {
+            pull(controller) {
+              if (!started) {
+                started = true;
+                controller.enqueue(new TextEncoder().encode(PDF));
+                return;
+              }
+              clock.advance(1_000);
+              controller.close();
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+        { headers: PDF_HEADERS },
+      ),
+  });
+  const ctx = readContext({
+    fetch,
+    clock,
+    deadline: 146_000,
+    pdfText: unexpectedConversion,
+  });
+  const result = await readLinkedPage(ctx, PDF_LINK, LIMITS);
+  assert.deepEqual([result.reason, result.page, result.bytes], ["pdf_deadline", null, PDF.length]);
+
+  let pulled = false;
+  const { fetch: tightFetch } = pdfFetch({
+    [PDF_LINK]: () =>
+      new Response(
+        new ReadableStream(
+          {
+            pull(controller) {
+              pulled = true;
+              controller.close();
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+        { headers: PDF_HEADERS },
+      ),
+  });
+  const tight = await readLinkedPage(
+    readContext({
+      fetch: tightFetch,
+      clock: manualClock(0),
+      deadline: 145_000,
+      pdfText: unexpectedConversion,
+    }),
+    PDF_LINK,
+    LIMITS,
+  );
+  assert.deepEqual([tight.reason, tight.bytes, pulled], ["pdf_deadline", 0, false]);
+});
 
 async function read(page: CannedResponse | AppError): Promise<LinkedPage> {
   const fetch = fakeFetch({ [LINK]: page });

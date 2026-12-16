@@ -37,6 +37,7 @@ const config = z
     ),
     r2_buckets: z.array(z.object({ binding: z.string(), bucket_name: z.string() })),
     queues,
+    ai: z.strictObject({ binding: z.literal("AI") }),
     env: z.never().optional(),
   })
   .parse(JSON.parse(jsonc(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"))));
@@ -61,6 +62,10 @@ test("one production Worker, with no environments, binds the resources named aft
   ]) {
     assert.ok(!name.includes("-next") && !name.endsWith("-dev"), name);
   }
+});
+
+test("the Worker binds Workers AI for PDF text extraction", () => {
+  assert.deepEqual(config.ai, { binding: "AI" });
 });
 
 test("each queue binding produces to and consumes from the queue of its own stage", () => {

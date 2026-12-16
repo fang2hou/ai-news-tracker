@@ -94,6 +94,9 @@ export interface GuardedFetchInit {
  */
 export type GuardedFetch = (url: string, init?: GuardedFetchInit) => Promise<Response>;
 
+/** Extracts text from a complete PDF, or returns null when conversion is unavailable. */
+export type PdfText = (bytes: Uint8Array<ArrayBuffer>, timeoutMs: number) => Promise<string | null>;
+
 export interface Secrets {
   /** Rejects with `AppError` `secret_missing` when the name has no value. */
   get(name: string): Promise<string>;

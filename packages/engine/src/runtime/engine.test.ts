@@ -164,6 +164,20 @@ test("handle settles jobs naming an unknown source, entry or route, and malforme
 test("pausing AI leaves entries queued and pushes them back; resuming reads them", async () => {
   const source = testSource("alpha").publish("a1");
   const h = oneRoute(source, testOutput());
+  let conversions = 0;
+  Object.assign(h.platform, {
+    pdfText: async () => {
+      conversions++;
+      return "PDF text";
+    },
+  });
+  const read = source.read.bind(source);
+  Object.assign(source, {
+    read: async (ctx: ReadContext, entry: Parameters<TestSource["read"]>[1]) => {
+      assert.equal(await ctx.pdfText?.(new Uint8Array(), 10_000), "PDF text");
+      return read(ctx, entry);
+    },
+  });
   h.platform.paused.ai = true;
   await h.tick();
   await h.drain();
@@ -171,6 +185,7 @@ test("pausing AI leaves entries queued and pushes them back; resuming reads them
   assert.equal(entry.status, "queued");
   assert.equal(entry.wakeAt, TEST_EPOCH + 10 * MINUTE);
   assert.equal(source.reads.length, 0);
+  assert.equal(conversions, 0);
 
   await h.minutes(15);
   entry = await h.entry("alpha", "a1");
@@ -181,7 +196,49 @@ test("pausing AI leaves entries queued and pushes them back; resuming reads them
   h.platform.paused.ai = false;
   await h.minutes(5);
   assert.equal(source.reads.length, 1);
+  assert.equal(conversions, 1);
   assert.equal((await h.entry("alpha", "a1")).status, "listed");
+});
+
+test("a pause that begins in a read prevents the PDF port from invoking AI", async () => {
+  const source = testSource("alpha").publish("a1");
+  const h = oneRoute(source, testOutput());
+  let conversions = 0;
+  Object.assign(h.platform, {
+    pdfText: async () => {
+      conversions++;
+      return null;
+    },
+  });
+  const read = source.read.bind(source);
+  Object.assign(source, {
+    read: async (ctx: ReadContext, entry: Parameters<TestSource["read"]>[1]) => {
+      h.platform.paused.ai = true;
+      await ctx.pdfText?.(new Uint8Array(), 10_000);
+      return read(ctx, entry);
+    },
+  });
+  await h.tick();
+  await h.drain();
+  const entry = await h.entry("alpha", "a1");
+  assert.deepEqual([entry.status, entry.attempts, conversions], ["queued", 0, 0]);
+  assert.deepEqual(await h.store.listOpenIncidents(), []);
+});
+
+test("only reads receive the platform's PDF port, not polls", async () => {
+  const source = testSource("alpha");
+  const h = oneRoute(source, testOutput());
+  Object.assign(h.platform, { pdfText: async () => "PDF text" });
+  let pollHasPdf = true;
+  Object.assign(source, {
+    poll: async (ctx: PollContext<Facts>) => {
+      pollHasPdf = "pdfText" in ctx;
+      await ctx.entries.propose(seed("a1"));
+    },
+  });
+  await h.tick();
+  await h.drain();
+  assert.equal(pollHasPdf, false);
 });
 
 test("while AI is paused the model rejects every call, so a poll can skip it and carry on", async () => {

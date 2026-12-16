@@ -58,3 +58,9 @@ test("memoryPlatform takes secrets and pause switches", async () => {
   assert.deepStrictEqual(platform.paused, { ai: false, notifications: true });
   assert.deepStrictEqual(memoryPlatform().paused, { ai: false, notifications: false });
 });
+
+test("memoryPlatform omits pdfText unless injected", async () => {
+  assert.equal("pdfText" in memoryPlatform(), false);
+  const platform = memoryPlatform({ pdfText: async () => "PDF text" });
+  assert.equal(await platform.pdfText?.(new Uint8Array(), 1000), "PDF text");
+});

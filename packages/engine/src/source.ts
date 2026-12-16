@@ -9,6 +9,7 @@ import type {
   GuardedFetch,
   LocaleId,
   LocalePack,
+  PdfText,
   Secrets,
   SourceState,
 } from "./ports.ts";
@@ -81,7 +82,9 @@ export interface PollContext<Facts> extends BaseContext {
   };
 }
 
-export type ReadContext = BaseContext;
+export interface ReadContext extends BaseContext {
+  readonly pdfText?: PdfText;
+}
 
 export type ReadOutcome<Judgment> =
   | {
