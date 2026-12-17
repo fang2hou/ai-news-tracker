@@ -6,7 +6,7 @@ This guide covers the steps and requirements for landing a change in this reposi
 
 - Make the smallest complete change that solves the requirement, and keep unrelated cleanup out of it.
 - Keep each source's changes inside its own package. Update [ARCHITECTURE.md](ARCHITECTURE.md) or [docs/](docs/) in the same pull request whenever you change a contract or invariant.
-- Any change to a page's layout or to a shared UI component starts with a preview in [design/site.figcraft](design/site.figcraft), waits for the owner's approval on the exported preview before code is written, and includes before-and-after exports in the pull request (copy-only changes and bug-for-bug fixes are exempt; see [AGENTS.md](AGENTS.md#boundaries)).
+- Follow the [UI design preview rule](#ui-design-previews) and [design/README.md](design/README.md) whenever a pull request changes page layouts, shared UI components, or `design/site.figcraft`.
 - Do not add a third-party dependency without stating the reason in the pull request; pin it once under `catalog` in `pnpm-workspace.yaml`.
 - Use public sources only: no company names, internal hosts, or email addresses other than this repository's git identity.
 
@@ -23,6 +23,16 @@ This guide covers the steps and requirements for landing a change in this reposi
 9. Check the author email of the resulting commit on `main`.
 
 Merging to `main` deploys the `personal` deployment. Before merging, check the **Ask the owner first** list in [AGENTS.md](AGENTS.md#boundaries): a database migration, a change to the dependency rule or an invariant, removing a source or its route, and any change a runbook marks **☁ OWNER CONFIRMS** (such as pausing AI or notifications, or stopping the schedule in [deployments/personal/README.md](deployments/personal/README.md#rolling-back-and-deleting)) wait for the owner. Every other pull request merges once steps 6 and 7 are done.
+
+## UI design previews
+
+Visual changes are previewed in [design/site.figcraft](design/site.figcraft) before implementation (opening, editing and export commands live in [design/README.md](design/README.md)):
+
+- **Applies to**: layout, spacing, typography, colour, or new-component changes under `packages/ui/src/`, `packages/site/src/pages/`, `packages/source-changelog/src/panel.ts`, `packages/source-hn/src/pages/`, `packages/source-submissions/src/pages/`, or any source package's pages or panels.
+- **Exempt**: copy-only changes, or fixes that restore the layout `design/site.figcraft` already shows. Name the exemption in the pull request description.
+- **Process**: update `design/site.figcraft` at `1440 px` and `390 px`, export the changed frames to PNG outside the repository, and ask the owner to approve the preview (required before writing code for any new page or new component). Never commit exported PNGs.
+- **Pull request requirements**: list the changed frame names (so the reviewer can export them with `figcraft-cli`), describe the binary `design/site.figcraft` changes in words (pages, frames, and what changed), and record approval as `Design preview approved: <frame names> (<YYYY-MM-DD>)`. Without that line (or an explicit exemption), the pull request is not ready to merge.
+- **Done when**: the `design/site.figcraft` change lands with the code (or in an earlier merged pull request), the frames match the rendered pages by eye at both widths, and the pull request description carries the frame list, change description, and approval line.
 
 ## Required checks
 
