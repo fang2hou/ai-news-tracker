@@ -28,7 +28,7 @@ import type { Facts } from "./facts.ts";
 import { categoryLabel } from "./labels.ts";
 import { pollChangelog } from "./poll.ts";
 import { MAX_POINTS, PROSE_LIMITS, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
-import { readRelease } from "./read.ts";
+import { originalRelease, readRelease } from "./read.ts";
 
 const PAGE = "https://code.claude.com/docs/en/changelog";
 const config = parseConfig({
@@ -133,6 +133,12 @@ test("a reading becomes a document from the closed block vocabulary", async () =
   assert.equal(result.model, "test/deep");
   assert.deepEqual(result.usage, { inputTokens: 10, outputTokens: 5 });
   assert.equal(result.evidenceRef, facts.notesRef);
+  const stored = (await blobs.get(facts.notesRef)) ?? new Uint8Array();
+  assert.deepEqual(originalRelease(stored), {
+    title: null,
+    text: new TextDecoder().decode(stored),
+    discussion: [],
+  });
 
   assert.equal(llm.requests.length, 1);
   const [request] = llm.requests;

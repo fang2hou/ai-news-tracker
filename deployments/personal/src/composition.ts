@@ -1,4 +1,4 @@
-import { daily } from "@tracker/digest";
+import { daily, weekly } from "@tracker/digest";
 import type { Deployment, Route } from "@tracker/engine";
 import { DEFAULT_TARGET_TIMEOUT_MS, models } from "@tracker/llm";
 import type { LlmTarget, RoleTargets } from "@tracker/llm";
@@ -56,6 +56,15 @@ const DIGEST_CHAIN = CHAIN.map((target: LlmTarget): LlmTarget => ({
 }));
 export const DIGEST_MODELS: RoleTargets = { deep: DIGEST_CHAIN, fast: DIGEST_CHAIN };
 
+// The weekly's calls reason over a whole week, and its primary's answers spread around the doubled
+// reading limit, so the primary gets 360 s. The fallback keeps its 480 s, which the step's deadline
+// cuts to what is left of it.
+const WEEKLY_PRIMARY_TIMEOUT_MS = 360_000;
+const WEEKLY_CHAIN = DIGEST_CHAIN.map((target, index): LlmTarget =>
+  index === 0 ? { ...target, timeoutMs: WEEKLY_PRIMARY_TIMEOUT_MS } : target,
+);
+export const WEEKLY_MODELS: RoleTargets = { deep: WEEKLY_CHAIN, fast: WEEKLY_CHAIN };
+
 // A queue consumer may run 15 minutes. A read may run the whole chain twice: the changelog source
 // asks again when the first answer finds nothing to report, so the read lease holds two chains
 // (12 minutes) and a minute to settle. A digest runs its chain once (12 minutes); its lease adds
@@ -65,6 +74,17 @@ export const ENGINE = { readLeaseMs: 13 * 60_000, issueLeaseMs: 14 * 60_000 } as
 // The morning brief covers the day up to 07:30 in Tokyo and comes out at 08:00. Past noon it is
 // old news, and is not sent.
 export const DAILY = { closesAt: "07:30", publishAfterMinutes: 30, staleAfterHours: 4 } as const;
+
+// The weekly report covers Monday 07:30 to Monday 07:30 in Tokyo. It is written from 08:00, the
+// hour the morning brief is also due, one step per lease, and comes out at 09:00 or as soon as it is
+// written. It lives on the site only. A week the deployment missed until Tuesday morning is left.
+export const WEEKLY = {
+  weekday: 1,
+  closesAt: "07:30",
+  writeAfterMinutes: 30,
+  publishAfterMinutes: 90,
+  staleAfterHours: 24,
+} as const;
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
@@ -156,7 +176,10 @@ export function composition(llm?: Deployment["llm"]): Deployment {
       }),
     ],
     outputs: { news: discord({ webhookSecret: SECRETS.news }) },
-    digests: [daily({ to: "news", ...DAILY, llm: llm ?? models(DIGEST_MODELS) })],
+    digests: [
+      daily({ to: "news", ...DAILY, llm: llm ?? models(DIGEST_MODELS) }),
+      weekly({ ...WEEKLY, llm: llm ?? models(WEEKLY_MODELS) }),
+    ],
     routes: [
       {
         from: "changelog",

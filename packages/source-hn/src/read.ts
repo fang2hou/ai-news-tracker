@@ -1,7 +1,9 @@
 import { rubricPublishable } from "@tracker/editorial";
 import { documentSchema, logLinkedPage, promptHash, readLinkedPage } from "@tracker/engine";
-import type { Block, Document, Entry, ReadContext, ReadOutcome } from "@tracker/engine";
+import type { Block, Document, Entry, Original, ReadContext, ReadOutcome } from "@tracker/engine";
 import { AppError, cleanModelText, parse, publicLink, sha256Hex } from "@tracker/kernel";
+
+import { z } from "zod";
 
 import { commentTree, discussionUrl, story as readStory } from "./api.ts";
 import type { Comment, Story } from "./api.ts";
@@ -21,6 +23,20 @@ const MAX_STANCES = 4;
 const MAX_COMMENT_CHARS = 1500;
 const NO_MODEL = "none";
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+// The parts of the evidence that are the story's own: the earlier reading it may carry is not.
+const originalSchema = z.object({
+  title: z.string(),
+  piece: z
+    .object({
+      title: z.string().nullable(),
+      text: z.string(),
+      truncated: z.literal(true).optional(),
+    })
+    .nullable(),
+  comments: z.array(z.object({ text: z.string() })),
+});
 
 export const NOTHING = {
   unavailable: "story_unavailable",
@@ -282,5 +298,19 @@ export async function readHnStory(
     // typed over any `ArrayBufferLike`.
     evidenceRef: await ctx.blobs.put(new Uint8Array(encoder.encode(user))),
     usage,
+  };
+}
+
+/**
+ * A story's original from the evidence its reading kept: the linked page or the text post, and
+ * the comments read with it. The earlier reading a refresh carries is left out.
+ */
+export function originalStory(evidence: Uint8Array): Original {
+  const kept = parse(originalSchema, JSON.parse(decoder.decode(evidence)), "hn evidence");
+  return {
+    title: kept.piece?.title ?? kept.title,
+    text: kept.piece?.text ?? null,
+    discussion: kept.comments.map((comment) => comment.text),
+    ...(kept.piece?.truncated === true ? { truncated: true } : {}),
   };
 }

@@ -21,6 +21,7 @@ type Scripted =
       readonly value: unknown;
       readonly model: string;
       readonly usage: Usage | null;
+      readonly suspect: boolean;
     }
   | { readonly kind: "fail"; readonly error: AppError };
 
@@ -32,7 +33,7 @@ export interface ScriptedLlm extends Llm {
   answer(
     role: Role,
     value: unknown,
-    meta?: { readonly model?: string; readonly usage?: Usage | null },
+    meta?: { readonly model?: string; readonly usage?: Usage | null; readonly suspect?: true },
   ): ScriptedLlm;
   // Queues a failure for the next request with this role.
   fail(role: Role, error: AppError): ScriptedLlm;
@@ -67,7 +68,12 @@ export function scriptedLlm(): ScriptedLlm {
           cause: parsed.error,
         });
       }
-      return { value: parsed.data, model: next.model, usage: next.usage };
+      return {
+        value: parsed.data,
+        model: next.model,
+        usage: next.usage,
+        ...(next.suspect ? { suspect: true as const } : {}),
+      };
     },
     answer(role, value, meta = {}) {
       queues[role].push({
@@ -75,6 +81,7 @@ export function scriptedLlm(): ScriptedLlm {
         value,
         model: meta.model ?? `scripted-${role}`,
         usage: meta.usage ?? null,
+        suspect: meta.suspect === true,
       });
       return llm;
     },

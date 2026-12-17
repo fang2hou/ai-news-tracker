@@ -11,7 +11,7 @@ import type { Judgment } from "./judgment.ts";
 import { SOURCE_TITLES } from "./labels.ts";
 import { trendPage } from "./pages/trend.ts";
 import { pollHn } from "./poll.ts";
-import { readHnStory } from "./read.ts";
+import { originalStory, readHnStory } from "./read.ts";
 
 /**
  * The Hacker News source: samples the front page and the stories that left it, mostly through the
@@ -36,6 +36,7 @@ export function hn(options: HnOptions = {}): Source<Facts, Judgment> {
     read: (ctx, entry) => readHnStory(ctx, config, entry),
     decide: (input) => decideStory(config.push, input),
     explain: explainStory,
+    original: originalStory,
     pages: { trend: trendPage(config) },
   };
 }

@@ -98,6 +98,19 @@ export function deliveryContract(it: StoreTest): void {
       assert.deepStrictEqual(await store.listDeliveries(entryId), [early, late]);
       assert.deepStrictEqual(await store.listDeliveries(fakeHash("none")), []);
     });
+
+    it("listDeliveriesOf lists the rows of every entry it is given and no other", async (store) => {
+      const one = deliveryRow({ entryId: fakeHash("entry:one"), output: "a" });
+      const two = deliveryRow({ entryId: fakeHash("entry:one"), output: "b" });
+      const three = deliveryRow({ entryId: fakeHash("entry:two"), output: "a" });
+      await insertAll(store, [one, two, three, deliveryRow({ entryId: fakeHash("entry:three") })]);
+      const found = await store.listDeliveriesOf([fakeHash("entry:one"), fakeHash("entry:two")]);
+      assert.deepStrictEqual(
+        found.map((row) => row.id).toSorted(),
+        [one, two, three].map((row) => row.id).toSorted(),
+      );
+      assert.deepStrictEqual(await store.listDeliveriesOf([]), []);
+    });
   });
 
   describe("claimNextDelivery", () => {

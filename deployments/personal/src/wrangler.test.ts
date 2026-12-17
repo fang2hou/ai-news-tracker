@@ -18,7 +18,14 @@ import { queueStage } from "@tracker/platform-cloudflare";
 import { memoryPlatform } from "@tracker/platform-memory";
 import { z } from "zod";
 
-import { DIGEST_MODELS, ENGINE, MODELS, SITE_ORIGIN, composition } from "./composition.ts";
+import {
+  DIGEST_MODELS,
+  ENGINE,
+  MODELS,
+  SITE_ORIGIN,
+  WEEKLY_MODELS,
+  composition,
+} from "./composition.ts";
 import { ASSETS_OUT } from "./static.ts";
 import { D1_DATABASE } from "./wrangler-d1.ts";
 
@@ -247,6 +254,27 @@ test("the digests try the same chain, each target with twice its time", () => {
   }
 });
 
+test("the weekly's primary waits 360 s and its fallback keeps 480 s, cut to what the step's deadline leaves", () => {
+  for (const targets of [WEEKLY_MODELS.deep, WEEKLY_MODELS.fast]) {
+    assert.deepEqual(
+      targets.map((target) => ({ ...target, timeoutMs: 0 })),
+      DIGEST_MODELS.deep.map((target) => ({ ...target, timeoutMs: 0 })),
+    );
+    assert.deepEqual(
+      targets.map((target) => target.timeoutMs),
+      [360_000, 480_000],
+    );
+  }
+  const deadline = ENGINE.issueLeaseMs - SETTLE_MS;
+  assert.equal(deadline, 780_000);
+  assert.ok(chainMs(WEEKLY_MODELS.deep) > deadline);
+  assert.equal(deadline - (WEEKLY_MODELS.deep[0]?.timeoutMs ?? 0), 420_000);
+  assert.deepEqual(
+    DIGEST_MODELS.deep.map((target) => target.timeoutMs),
+    [240_000, 480_000],
+  );
+});
+
 test("the digest lease holds the whole digest chain, a minute to gather the window, a minute to settle, and ends inside a queue consumer's run", async () => {
   assert.ok(chainMs(DIGEST_MODELS.deep) + 2 * SETTLE_MS <= ENGINE.issueLeaseMs);
   assert.ok(ENGINE.issueLeaseMs + SETTLE_MS <= QUEUE_CONSUMER_WALL_MS);
@@ -298,6 +326,76 @@ test("the digest lease holds the whole digest chain, a minute to gather the wind
   const issue = await platform.store.getIssue("daily:2026-12-16");
   assert.equal(issue?.state, "written");
   assert.ok(clock.now() - started + SETTLE_MS <= ENGINE.issueLeaseMs);
+});
+
+test("each step of the weekly report reads originals and fits a lease of its own, however slow the chain", async () => {
+  // Monday 2026-12-14, 07:30 in Tokyo: the week closes, and writing begins half an hour later.
+  const closes = Date.UTC(2026, 11, 13, 22, 30);
+  const clock = manualClock(closes - 24 * 60 * 60_000);
+  const platform = memoryPlatform({ clock });
+  const notes = "## v1.4.311\n\nWorktrees open in a new window.";
+  const evidenceRef = await platform.blobs.put(new TextEncoder().encode(notes));
+  const entry = entryRow({
+    source: "changelog",
+    key: "github/stablyai/orca/v1.4.311",
+    status: "listed",
+    outcome: "notify",
+    tier: 3,
+    readingId: fakeHash("reading"),
+    listedAt: clock.now(),
+  });
+  await platform.store.insertEntry(entry);
+  await platform.store.putReading(
+    readingRow({
+      id: fakeHash("reading"),
+      entryId: entry.id,
+      document: documentRow(),
+      evidenceRef,
+    }),
+  );
+  const prompts: string[] = [];
+  const llm: Llm = {
+    object(request) {
+      prompts.push(request.prompt);
+      // The answer arrives as late as the weekly chain allows inside the step's deadline.
+      clock.advance(Math.min(chainMs(WEEKLY_MODELS.deep), request.timeoutMs ?? Infinity));
+      const step = (JSON.parse(request.prompt) as { step?: string }).step;
+      const answer =
+        step === "plan"
+          ? {
+              line: "Orca's week.",
+              sections: [{ heading: "Orca 发布", focus: "The release.", items: [1] }],
+              superseded: [],
+            }
+          : {
+              paragraphs: [{ text: "Orca.", items: [1] }],
+              headline: "Orca",
+              lede: "Orca.",
+            };
+      return Promise.resolve({
+        value: request.schema.parse(answer),
+        model: "test/chain",
+        usage: null,
+      });
+    },
+  };
+  const engine = createEngine(
+    composition(() => llm),
+    platform,
+    { ...ENGINE, log: recordingLogger() },
+  );
+  clock.set(closes + 30 * 60_000);
+  await engine.tick();
+  for (const step of ["plan", "section"]) {
+    const started = clock.now();
+    await engine.handle({ kind: "digest", digest: "weekly", period: "2026-12-14" });
+    assert.ok(clock.now() - started + SETTLE_MS <= ENGINE.issueLeaseMs, step);
+  }
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts[1]?.includes("Worktrees open in a new window."));
+  const issue = await platform.store.getIssue("weekly:2026-12-14");
+  assert.equal(issue?.state, "written");
+  assert.equal(issue?.sendState, null);
 });
 
 test("the Worker serves the assembled static assets, built first", () => {

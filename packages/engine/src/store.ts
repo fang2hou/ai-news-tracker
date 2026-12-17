@@ -45,6 +45,12 @@ export interface EngineStore {
   getEntry(id: string): Promise<Entry | null>;
 
   /**
+   * One query, however many ids: the entries with these ids, in no particular order, each once,
+   * with missing ids left out.
+   */
+  getEntries(ids: readonly string[]): Promise<readonly Entry[]>;
+
+  /**
    * Compare-and-set: one conditional write. Replaces the row with `next` only when the stored
    * `version` equals `next.version - 1`. Returns false, having written nothing, when the row is
    * missing or the version differs. The caller sets `next.updatedAt`.
@@ -105,6 +111,12 @@ export interface EngineStore {
   getReading(id: string): Promise<Reading | null>;
 
   /**
+   * One query, however many ids: the readings with these ids, in no particular order, each once,
+   * with missing ids left out.
+   */
+  getReadings(ids: readonly string[]): Promise<readonly Reading[]>;
+
+  /**
    * Appends with `seq` one above the entry's highest, starting at 1, and returns the stored
    * verdict. Concurrent appends for one entry all succeed with distinct, gapless `seq` values.
    * This is the one write that may take two steps on a key-value table (read the last `seq`,
@@ -136,6 +148,9 @@ export interface EngineStore {
 
   /** One range query: all of an entry's deliveries, in ascending `createdAt` order. */
   listDeliveries(entryId: string): Promise<readonly Delivery[]>;
+
+  /** One query, however many entries: all of their deliveries, in no particular order. */
+  listDeliveriesOf(entryIds: readonly string[]): Promise<readonly Delivery[]>;
 
   /**
    * Atomic claim of the next delivery on a route. `route` is a route id. In this order:

@@ -32,7 +32,17 @@ export interface Source<Facts, Judgment> {
   // Pure, over the stored verdict alone: the source's reasons in the locale's words.
   // A score on a short scale also comes as `meter`, which the site draws as segments.
   explain?(input: { verdict: Verdict; locale: LocalePack }): readonly ExplainRow[];
+
+  // Pure, over the evidence blob its reading kept: the original it holds (the page, post or
+  // notes and their comments, never an earlier reading), or null. Digests read originals here.
+  original?(evidence: Uint8Array): Original | null;
+
+  // True when each entry is a release of a tool; a digest tells a tool's releases as where it stands.
+  readonly releases?: boolean;
 }
+
+// truncated: the source kept only the start of the piece or of its discussion.
+interface Original { title: string | null; text: string | null; discussion: readonly string[]; truncated?: boolean }
 
 type ReadOutcome<Judgment> =
   | { kind: "document"; document: Document; judgment: Judgment; inputHash: string; promptHash: string;
@@ -187,7 +197,7 @@ Two stores handle structured state, alongside content-addressed blobs.
 | `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id, and for a delivery a re-read planned again, the reading, the mode and whether it is a new post marked as an update |
 | `schedule` | source id | next poll, poll slot claim, consecutive failures |
 | `incidents` | subject and stage | open failures for the status page; the subject is the source for polling and reading, the output for delivery, the digest for writing an issue |
-| `issues` | `digest:period` | window, publish and stale times, writing state and attempts, body or the reason there is none, model, prompt and input hashes, usage, send state and attempts, provider message id |
+| `issues` | `digest:period` | window, publish and stale times, writing state and attempts, the draft of a writer that works in steps, body or the reason there is none, model, prompt and input hashes, usage, send state and attempts, provider message id |
 
 **Source state.** One generic partitioned key-value store that sources use for private state:
 
@@ -281,19 +291,33 @@ export interface DigestSchedule {
   readonly staleAfterHours: number;   // past this, a period not yet opened is never opened and an unsent issue is not sent
 }
 
-// Every entry listed in [windowStart, windowEnd) that has a document, newest first.
-export interface DigestItem { entry: Entry; document: Document; evidenceRef: string | null; delivered: boolean }
+// Every entry listed in [windowStart, windowEnd) that has a document, newest first. release: by
+// its source's `releases`.
+export interface DigestItem { entry: Entry; document: Document; evidenceRef: string | null; delivered: boolean; release: boolean }
+
+// draft: what the writer's previous step returned, or null on the first step. items: the window's
+// items on a first step; empty on a step that continues a draft, which holds what the writer kept.
+export interface DigestInput { window: IssueWindow; items: readonly DigestItem[]; draft: unknown }
+
+// The context also reads an original through its source, by the evidence blob a reading kept:
+// ctx.original(source, evidenceRef); reads the window again when a writer must start over:
+// ctx.window(); and tells the step's last attempt: ctx.lastAttempt, on which a writer keeps what
+// it can rather than fail the issue. ctx.llm.object returns { value, model, usage } and, optionally,
+// suspect: true when the answer looked cut short and was kept because no later target of the chain
+// gave one that did not (each later target also looked cut, failed in any way, or the call's cap
+// left it no time); a writer may keep it or treat it as a failure.
 
 type DigestOutcome =
   | { kind: "issue"; body: DigestBody; inputHash: string; promptHash: string; model: string;
       evidenceRef: string | null; usage: Usage | null }
-  | { kind: "nothing"; reason: string };   // a quiet period: nothing is published or sent
+  | { kind: "nothing"; reason: string }    // a quiet period: nothing is published or sent
+  | { kind: "draft"; draft: unknown };     // more to do: kept, and written again in a new lease
 
 // Sections of paragraphs; each paragraph links the entries it covers by id.
 interface DigestBody { headline: string; lede: string | null; sections: readonly DigestSection[] }
 ```
 
-A period is named by the local date its window closes on. The engine checks a body against `digestBodySchema` and refuses one that links an entry outside the window. An output that sends issues implements `digest(message: IssueMessage, ctx)`: the message carries the text, the entry links and the issue's URL, all absolute on the site.
+A period is named by the local date its window closes on. The engine checks a body against `digestBodySchema`, whose text limits are `DIGEST_LIMITS` (headline 200, lede 2,000, heading 100 and paragraph 4,000 UTF-16 code units), and refuses one that links an entry outside the window. A writer that works in steps checks each text it keeps against these limits as readers will see it, so a body it assembles never fails the check. Every text in a body is what readers see: the weekly report's section headings are written by its plan in the deployment's language and kept as given, while the plan's English focus and line stay internal. It reads a window in three store calls per page of 100 entries (the entries, `getReadings` and `listDeliveriesOf`), and only on a writer's first step; a later step reads nothing of the window, and its issue's links are checked with one `getEntries`. An output that sends issues implements `digest(message: IssueMessage, ctx)`: the message carries the text, the entry links and the issue's URL, all absolute on the site.
 
 ## Platforms and deployments
 

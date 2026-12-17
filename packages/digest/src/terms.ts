@@ -6,6 +6,13 @@ export const TITLES = {
   weekly: { "zh-CN": "周报", ja: "週報", en: "Weekly report" },
 } as const satisfies Readonly<Record<string, Readonly<Record<LocaleId, string>>>>;
 
+// The weekly report's headline when its lead lost text it was written from: it claims nothing.
+export const NEUTRAL_HEADLINE = {
+  "zh-CN": "本周回顾",
+  ja: "今週のまとめ",
+  en: "The week in review",
+} as const satisfies Readonly<Record<LocaleId, string>>;
+
 /**
  * How long a piece runs, per locale, from its reading time. Chinese and Japanese are counted in
  * characters at roughly 400 and 450 a minute; English in words at roughly 220 a minute. The daily
@@ -27,14 +34,14 @@ export const LENGTHS: Readonly<Record<LocaleId, Lengths>> = {
   "zh-CN": {
     unit: "Chinese characters (count each Latin word, number or code identifier as two)",
     daily: [800, 1200],
-    weekly: [2500, 4500],
+    weekly: [2000, 4000],
     headline: 30,
     heading: 12,
   },
   ja: {
     unit: "characters (count each Latin word, number or code identifier as two)",
     daily: [900, 1300],
-    weekly: [2800, 5000],
+    weekly: [2250, 4500],
     headline: 35,
     heading: 14,
   },

@@ -1,7 +1,9 @@
 import { documentSchema, logLinkedPage, promptHash, readLinkedPage } from "@tracker/engine";
-import type { Block, Document, Entry, ReadContext, ReadOutcome } from "@tracker/engine";
+import type { Block, Document, Entry, Original, ReadContext, ReadOutcome } from "@tracker/engine";
 import { AppError, cleanModelText, isAppError, parse, sha256Hex } from "@tracker/kernel";
 import { displayHost } from "@tracker/ui";
+
+import { z } from "zod";
 
 import type { SubmissionsConfig } from "./config.ts";
 import { factsSchema } from "./facts.ts";
@@ -15,6 +17,14 @@ import { readXPost } from "./x.ts";
 const NO_MODEL = "none";
 const MAX_HEADLINE_CHARS = 300;
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+const originalSchema = z.object({
+  title: z.string().nullable(),
+  text: z.string().nullable(),
+  note: z.string().nullable(),
+  truncated: z.literal(true).optional(),
+});
 
 // Why a reading has nothing to publish: neither the page nor a note could be read.
 export const NOTHING_TO_READ = "nothing_to_read";
@@ -191,5 +201,19 @@ export async function readSubmission(
     model,
     evidenceRef,
     usage,
+  };
+}
+
+/**
+ * A submission's original from the evidence its reading kept: the page's text, and the
+ * submitter's note as what was said about it.
+ */
+export function originalSubmission(evidence: Uint8Array): Original {
+  const kept = parse(originalSchema, JSON.parse(decoder.decode(evidence)), "submission evidence");
+  return {
+    title: kept.title,
+    text: kept.text,
+    discussion: kept.note === null ? [] : [kept.note],
+    ...(kept.truncated === true ? { truncated: true } : {}),
   };
 }

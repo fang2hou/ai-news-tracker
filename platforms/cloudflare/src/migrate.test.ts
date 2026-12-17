@@ -47,10 +47,28 @@ async function columns(db: ReturnType<typeof nodeSqliteDriver>, table: string): 
   return rows.map((row) => String(row["name"]));
 }
 
-test("the schema is the baseline, the digest issues and the re-read columns", async () => {
+test("migrations are numbered in the order they apply, past the numbers folded into the baseline", () => {
+  const numbers = MIGRATIONS.map((migration) => Number(migration.id.slice(0, 4)));
+  assert.ok(numbers.slice(1).every((number, index) => number > (numbers[index] ?? number)));
+  assert.ok(numbers.slice(2).every((number) => number > 4));
+});
+
+test("a database at production's ledger gains the issue drafts and nothing else", async () => {
+  const db = nodeSqliteDriver();
+  const applied = ["0001_engine_store", "0002_digest_issues", "0005_reread"];
+  await migrate(
+    db,
+    clock,
+    MIGRATIONS.filter((migration) => applied.includes(migration.id)),
+  );
+  assert.deepStrictEqual(await migrate(db, clock), ["0006_issue_drafts"]);
+  assert.equal((await columns(db, "issues")).at(-1), "draft_ref");
+});
+
+test("the schema is the baseline, the digest issues, the re-read columns and the issue drafts", async () => {
   assert.deepStrictEqual(
     MIGRATIONS.map((migration) => migration.id),
-    ["0001_engine_store", "0002_digest_issues", "0005_reread"],
+    ["0001_engine_store", "0002_digest_issues", "0005_reread", "0006_issue_drafts"],
   );
   const db = nodeSqliteDriver();
   await migrate(db, clock);
@@ -74,6 +92,7 @@ test("the schema is the baseline, the digest issues and the re-read columns", as
   ]);
   assert.ok(!entries.includes("subject"));
   assert.equal((await columns(db, "deliveries")).at(-1), "reread");
+  assert.equal((await columns(db, "issues")).at(-1), "draft_ref");
 });
 
 test("rows written before the re-read columns read back with no request", async () => {
@@ -81,7 +100,7 @@ test("rows written before the re-read columns read back with no request", async 
   await migrate(
     db,
     clock,
-    MIGRATIONS.filter((migration) => migration.id !== "0005_reread"),
+    MIGRATIONS.filter((migration) => migration.id < "0005"),
   );
   const id = fakeHash("entry");
   await db
@@ -105,7 +124,7 @@ test("rows written before the re-read columns read back with no request", async 
     )
     .bind(fakeHash("delivery"), id)
     .run();
-  assert.deepStrictEqual(await migrate(db, clock), ["0005_reread"]);
+  assert.deepStrictEqual(await migrate(db, clock), ["0005_reread", "0006_issue_drafts"]);
   const store = d1EngineStore(db);
   assert.equal((await store.getEntry(id))?.reread, null);
   assert.equal((await store.getDelivery(fakeHash("delivery")))?.reread, null);

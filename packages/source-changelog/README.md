@@ -138,6 +138,7 @@ github("owner/name", { label?, strategy?, prereleases?, tagPrefix?, changelogPat
 - **A model slip:** if the model returned points but cleaning leaves no summary or no point, the read fails as `invalid_response` (retryable). It is read again rather than stored as `nothing`.
 - **Empty notes** (a tag with no changelog section): `nothing` with the reason `no_release_notes`, without a model call.
 - **Errors:** model errors pass through unchanged. Missing notes are `not_found`.
+- **The original.** The `evidenceRef` is the notes blob, and `original` gives a digest those notes as the release's text, with no discussion.
 
 ### Labels
 

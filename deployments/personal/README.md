@@ -4,12 +4,12 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 
 | File | Holds |
 | --- | --- |
-| `src/composition.ts` | The deployment: locale, site origin, model targets, watch list, thresholds, outputs, the routes and the daily brief. The Worker, the offline test and the local run all use it; only the model, the platform and the secrets differ. |
+| `src/composition.ts` | The deployment: locale, site origin, model targets, watch list, thresholds, outputs, the routes, the daily brief and the weekly report. The Worker, the offline test and the local run all use it; only the model, the platform and the secrets differ. |
 | `src/worker.ts` | The Worker module: `cloudflare(composition(), { site: createSite })`. Typechecked against the official Workers types (`tsconfig.worker.json`). |
 | `wrangler.jsonc` | The one production Worker, with no environments: its custom domain, `workers.dev` and Preview URLs, its cron, the D1 database, the R2 bucket, three queues and Workers AI for PDF text. |
 | `src/offline.ts`, `fixtures/` | The composition on `memoryRun` from the memory platform, with saved pages, saved GitHub answers, the Hacker News source's scripted Hacker News, an offline model made of each source's offline answers, and made-up secrets. Only the fixtures and the secrets are this deployment's own. `offlineRun({ locale })` runs it in another locale, and the offline model writes in that locale. |
 | `src/offline.test.ts` | Runs the offline composition in English and Japanese and checks that the pages are in that language, with no Chinese offline text. |
-| `src/e2e.test.ts` | The whole path on the memory platform: a new release posted to the news webhook, an unchanged page, an edited release, and a failing page with its maintainer notices; a Hacker News story that qualifies, is read with its discussion, is listed, shows its heat line on the trend page and is posted once; a burst of Hacker News stories that does not delay a release on the changelog route; submissions, declined, published and posted once; and the daily brief, written at 07:30, posted once at 08:00, and skipped on a quiet day. |
+| `src/e2e.test.ts` | The whole path on the memory platform: a new release posted to the news webhook, an unchanged page, an edited release, and a failing page with its maintainer notices; a Hacker News story that qualifies, is read with its discussion, is listed, shows its heat line on the trend page and is posted once; a burst of Hacker News stories that does not delay a release on the changelog route; submissions, declined, published and posted once; and the daily brief, written at 07:30, posted once at 08:00, and skipped on a quiet day; and the weekly report, written on Monday from the week's originals, on the site at 09:00 and never posted. |
 | `src/site-pin.test.ts` | Pins the changelog-only site byte for byte, from the composition with the changelog source and its route alone, and the daily brief's empty archive. |
 | `src/write-issue.ts` | Writes one digest issue on this machine from production data read with `SELECT` alone: see [Writing a brief by hand](#writing-a-brief-by-hand). |
 | `src/wrangler.test.ts` | Holds `wrangler.jsonc` to one Worker with no environments, resources named after it, the entry points' queue-name rule, the custom domain of `SITE_ORIGIN`, and Preview URLs; and holds the model chain's time limits to the read lease and the digest lease. |
@@ -693,6 +693,52 @@ To have production write a day's brief again (**☁ OWNER CONFIRMS**): before 11
    - `/d/daily` and every brief answer 404, and 日报 leaves the navigation.
    - The `issues` rows stay in the table.
 2. Optionally delete them (**☁ OWNER CONFIRMS**): `d1 execute … --command "DELETE FROM issues WHERE digest = 'daily'"`.
+
+## Weekly report
+
+The `weekly` digest (`@tracker/digest`) is part of the deployment: `weekly({ weekday: 1, closesAt: "07:30", writeAfterMinutes: 30, publishAfterMinutes: 90, staleAfterHours: 24 })`, on the digest chain.
+
+### What it does
+
+- **The window.** Each report covers Monday 07:30 to the next Monday 07:30, Tokyo time, and is named by the Monday it closes on: the report of `2026-12-14` covers 2026-12-07 07:30 to 2026-12-14 07:30.
+- **Writing, in steps.** At 08:00 on Monday (23:00 UTC on Sunday) the tick opens the week's issue, the same tick that may still be writing or retrying Monday's morning brief; the report does not wait for it. The first step reads everything listed in the week at that moment, including submissions, settles which later items supersede earlier ones and plans the report from an index of the week's readings, all of them whatever their tier; each next step writes one section from its items' original texts ([@tracker/digest](../../packages/digest/README.md#the-weekly-report)). Each step is its own `digest` job on `ai-news-tracker-read` with its own 14-minute lease, three attempts and backoff. Its model calls use the brief's chain with a longer first target (`WEEKLY_MODELS`): GLM waits 360 s, since a plan or section call reasons over the whole week and its answers came at 220 to 233 s, then DeepSeek keeps its 480 s, cut to what is left of the step's 13-minute deadline (about 420 s after a GLM timeout). The brief keeps GLM at 240 s. The report as a whole gets as many leases as it has steps: a plan and up to six sections, so at most seven leases and up to about 84 minutes of model time before retries. A failed step is retried from the draft it was given; earlier steps are kept, and a store or R2 failure is retried rather than failing the report. The lease is not a lock: after 14 minutes the next tick may claim the step again, and a step that overran still settles if nobody did. Each step holds one of the read queue's two consumers while it runs.
+- **Publishing.** At 09:00 (00:00 UTC), or as soon as the last step finishes when that is later, the report appears at `/d/weekly/<Monday>` and in the archive at `/d/weekly`. It is never posted to Discord. The navigation is 时间线, 日报, 周报, 热榜 and 投稿.
+- **A missed week.** A week whose writing has not begun by Tuesday 07:30 is left alone.
+
+### Production effects of the change that adds it
+
+- **Migration `0006_issue_drafts`** (**☁ OWNER CONFIRMS** at the merge): `ALTER TABLE issues ADD COLUMN draft_ref TEXT`, the reference of a step's draft while an issue is written in steps. It only adds; existing rows read it as null. It never rolls back.
+- **No new cron, queue, binding, variable or secret.**
+- **Load.** A week is at most seven `deep` calls (a plan and one per section), more on retries, each on GLM and on DeepSeek on fallback, plus one R2 read per original a section reads.
+- **The first report.** A deploy before Monday 08:00 writes the first report that Monday from 08:00. A deploy between Monday 08:00 and Tuesday 07:30 writes that week's report within minutes. A deploy at any other time waits for the next Monday.
+
+### Checks
+
+All read-only. After the first Monday 09:00 following the deploy:
+
+```sh
+pnpm exec wrangler d1 execute ai-news-tracker --remote --command "SELECT id, state, attempts, item_count, model, draft_ref, last_error_code FROM issues WHERE digest = 'weekly' ORDER BY period DESC LIMIT 4"
+```
+
+- The week's row is `written` with `draft_ref` null, or `skipped` with a `skipped_reason`. While it is being written, `draft_ref` is set and the row alternates between `queued` and `writing`.
+- Workers Logs have one `engine.digest.step` per step and then `engine.digest.written`.
+- `/d/weekly` lists the report, `/d/weekly/<Monday>` shows it, and `/status` shows no 撰写 incident for `weekly`.
+
+### Writing a report by hand
+
+`src/write-issue.ts` writes the report as it writes a brief, running every step in turn with a lease's deadline each and a retryable failure tried again from the same draft up to the engine's three attempts, and saves each step's draft beside the issue, with the originals each step read listed in the Markdown:
+
+```sh
+node --env-file=<file with COMMAND_CODE_API_KEY> deployments/personal/src/write-issue.ts weekly 2026-12-14
+```
+
+The report lives on the site only, so `--post` is refused for it before anything is read.
+
+The writer's model calls go through `undici` (a development dependency only, never in the Worker bundle) without Node's 300 s wait for response headers, so a call may run as long as its target allows, as in a Worker, whose subrequests have no set time limit within a queue consumer's 15 minutes. Every model answer is saved as it came, before any cleaning, as `<name>.answer-<step>-<attempt>-<call>.json`, and `--draft <name>.draft-N.json` continues a run from a saved draft at step N + 1. After the issue is written, `write_issue.prose_finding` is logged and listed under `findings` for every paragraph that stops mid-sentence, holds a run of item numbers, leaves a code span open or links nothing; a heading that does not fit its items is left to reading.
+
+### Turning the report off
+
+**☁ OWNER CONFIRMS** at the merge, which deploys. Remove `weekly(…)` from `digests` in `src/composition.ts`, with its tests, through a pull request. A step already queued logs `engine.digest.unknown_digest` and does nothing; `/d/weekly` answers 404 and 周报 leaves the navigation. The rows stay in `issues`.
 
 ## Rolling back and deleting
 

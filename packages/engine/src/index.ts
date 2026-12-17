@@ -1,6 +1,7 @@
 export type { ActionContext, SourceAction } from "./action.ts";
 export {
   clockTimeSchema,
+  DIGEST_LIMITS,
   digestBodySchema,
   digestRefSchema,
   digestScheduleSchema,
@@ -160,6 +161,7 @@ export type {
   ExplainRow,
   Llm,
   LlmDeps,
+  Original,
   PollContext,
   ReadContext,
   ReadOutcome,

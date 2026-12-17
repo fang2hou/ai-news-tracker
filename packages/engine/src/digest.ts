@@ -5,7 +5,7 @@ import type { Document } from "./document.ts";
 import type { BlobStore, LocaleId, LocalePack } from "./ports.ts";
 import { hashSchema, reasonSchema, slugSchema, usageSchema } from "./records.ts";
 import type { Entry, Usage } from "./records.ts";
-import type { Llm, LlmDeps } from "./source.ts";
+import type { Llm, LlmDeps, Original } from "./source.ts";
 
 /**
  * When a digest's issues close and come out, in the deployment's time zone. A daily window ends
@@ -79,18 +79,26 @@ export interface DigestItem {
   readonly evidenceRef: string | null;
   // Whether a delivery of the entry was sent for real to any output.
   readonly delivered: boolean;
+  // Whether the entry is a release of a tool, by its source.
+  readonly release: boolean;
 }
 
 export interface DigestInput {
   readonly window: IssueWindow;
-  // Every entry listed in the window that has a document, newest first.
+  // Every entry listed in the window that has a document, newest first, on a writer's first step.
+  // Empty on a step that continues a draft, which holds what the writer kept of them; the writer
+  // reads the window again with `DigestContext.window` if it must start over.
   readonly items: readonly DigestItem[];
+  // What the writer's previous step returned as its draft, or null on the first step.
+  readonly draft: unknown;
 }
 
 export interface DigestContext {
   now(): number;
   // Epoch ms after which the writer must stop starting work.
   readonly deadline: number;
+  // True on the step's last attempt: a writer then keeps what it can rather than fail the issue.
+  readonly lastAttempt: boolean;
   readonly log: Logger;
   readonly locale: LocalePack;
   readonly timeZone: string;
@@ -98,6 +106,11 @@ export interface DigestContext {
   // The model client the digest asked for: the deployment's, or the digest's own. It rejects with
   // `ai_paused` while AI is paused, like a source's.
   readonly llm: Llm;
+  // The original a source's evidence blob holds, read by that source, or null when the source
+  // reads none or the evidence is gone. A store failure rejects with a retryable error.
+  original(source: string, evidenceRef: string): Promise<Original | null>;
+  // The window's items as `DigestInput.items` gives them on a first step, read now.
+  window(): Promise<readonly DigestItem[]>;
 }
 
 export type DigestOutcome =
@@ -112,12 +125,17 @@ export type DigestOutcome =
       readonly usage: Usage | null;
     }
   // Nothing in the window was worth an issue: nothing is published or sent.
-  | { readonly kind: "nothing"; readonly reason: string };
+  | { readonly kind: "nothing"; readonly reason: string }
+  // The writer has more to do than one lease holds: the engine keeps the draft, a JSON value, and
+  // calls the writer again in a new lease with it as the input's `draft`.
+  | { readonly kind: "draft"; readonly draft: unknown };
 
 /**
  * A periodic piece written across many entries, such as a daily brief or a weekly report. The
  * engine schedules its issues, gathers each window's entries, stores what `write` returns once
- * per period, publishes it on the site and sends it to the output `to` names, never twice.
+ * per period, publishes it on the site and sends it to the output `to` names, never twice. A
+ * writer with more work than one lease holds returns drafts, one step per lease, until it returns
+ * the issue.
  */
 export interface Digest {
   readonly id: string;
@@ -142,15 +160,23 @@ export const digestRefSchema = z.strictObject({
   label: text.max(200),
 }) satisfies z.ZodType<DigestRef>;
 
+// The most UTF-16 code units each text of a stored body may hold.
+export const DIGEST_LIMITS = { headline: 200, lede: 2000, heading: 100, paragraph: 4000 } as const;
+
 export const digestBodySchema = z.strictObject({
-  headline: text.max(200),
-  lede: text.max(2000).nullable(),
+  headline: text.max(DIGEST_LIMITS.headline),
+  lede: text.max(DIGEST_LIMITS.lede).nullable(),
   sections: z
     .array(
       z.strictObject({
-        heading: text.max(100),
+        heading: text.max(DIGEST_LIMITS.heading),
         paragraphs: z
-          .array(z.strictObject({ text: text.max(4000), refs: z.array(digestRefSchema).max(20) }))
+          .array(
+            z.strictObject({
+              text: text.max(DIGEST_LIMITS.paragraph),
+              refs: z.array(digestRefSchema).max(20),
+            }),
+          )
           .min(1)
           .max(10),
       }),
@@ -216,6 +242,8 @@ export interface Issue {
   readonly usage: Usage | null;
   readonly writtenAt: number | null;
   readonly lastErrorCode: string | null;
+  // The blob of the writer's last draft while the issue is being written in steps, otherwise null.
+  readonly draftRef: string | null;
   // Null when the digest has no output, or until the issue is written.
   readonly sendState: IssueSendState | null;
   readonly sendAttempts: number;
@@ -250,6 +278,7 @@ export const issueSchema = z
     usage: usageSchema.nullable(),
     writtenAt: epochMs.nullable(),
     lastErrorCode: text.nullable(),
+    draftRef: text.nullable(),
     sendState: z.enum(["pending", "sending", "sent", "failed", "unknown", "expired"]).nullable(),
     sendAttempts: count,
     providerMessageId: text.nullable(),
@@ -270,6 +299,10 @@ export const issueSchema = z
     error: "skippedReason is set exactly when the issue is skipped",
     path: ["skippedReason"],
   })
+  .refine(
+    (issue) => issue.draftRef === null || issue.state === "queued" || issue.state === "writing",
+    { error: "only an issue still being written keeps a draft", path: ["draftRef"] },
+  )
   .refine((issue) => issue.sendState === null || issue.state === "written", {
     error: "only a written issue is sent",
     path: ["sendState"],

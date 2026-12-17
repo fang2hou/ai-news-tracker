@@ -35,7 +35,15 @@ export interface Llm {
     // engine sets it for an operator's re-read that names a model; sources never do. A name the
     // role does not have rejects with the permanent `invalid_config`.
     readonly target?: string;
-  }): Promise<{ readonly value: T; readonly model: string; readonly usage: Usage | null }>;
+  }): Promise<{
+    readonly value: T;
+    readonly model: string;
+    readonly usage: Usage | null;
+    // Set when the answer looked cut short and was kept because no later target gave one that did
+    // not: each later target also looked cut, failed in any way, or the call's cap left it no time.
+    // The first answer that looked cut is the one returned, and a pinned target returns it the same way.
+    readonly suspect?: true;
+  }>;
 }
 
 // What the engine builds a deployment's model client from: the platform's secrets, egress and
@@ -129,6 +137,21 @@ export interface ExplainRow {
   readonly meter?: { readonly value: number; readonly max: number };
 }
 
+/**
+ * The original material a reading was written from, as a digest reads it: the source's own text,
+ * never a reading of it.
+ */
+export interface Original {
+  readonly title: string | null;
+  // The piece itself: an article, a post or a release's notes. Null when there was none, as for a
+  // discussion whose linked page could not be read.
+  readonly text: string | null;
+  // What people said about it, one comment each, in the order the source kept them.
+  readonly discussion: readonly string[];
+  // True when the source kept only the start of the piece or of its discussion.
+  readonly truncated?: boolean;
+}
+
 export interface Source<Facts, Judgment> {
   readonly id: string;
   // Null: entries arrive by action, not by poll.
@@ -138,6 +161,8 @@ export interface Source<Facts, Judgment> {
   readonly rule: RuleRef;
   // The filter label for this source's entries, per locale.
   readonly title: Readonly<Record<LocaleId, string>>;
+  // True when each entry is a release of a tool, which a digest tells as where the tool stands.
+  readonly releases?: boolean;
   // A reference value on its entries' 0 to 100 pulse scale, such as the floor of a heat level.
   // The site then draws each entry's pulse on the whole scale, ruled at this value. Display only.
   readonly pulseThreshold?: number;
@@ -151,6 +176,9 @@ export interface Source<Facts, Judgment> {
     readonly verdict: Verdict;
     readonly locale: LocalePack;
   }): readonly ExplainRow[];
+  // Pure, over the evidence blob a reading of this source kept: the original it holds, or null
+  // when it holds none. A digest that reads originals reads them through this.
+  original?(evidence: Uint8Array): Original | null;
   // Pages this source mounts on the reader site, by name: served at /s/<id>/<name>, and the page
   // named "" at /s/<id>/.
   readonly pages?: Readonly<Record<string, SourcePage>>;

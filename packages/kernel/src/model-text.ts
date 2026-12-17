@@ -50,6 +50,8 @@ const MARKER =
 // A string field that ends in the JSON punctuation which should have closed it, or that holds
 // only the name of the next schema field, is a structured-output slip rather than prose.
 const JSON_TAIL = /\s*["']?\s*[{}[\]]+[\s,.;:{}[\]"']*$/u;
+// A bracketed number that ends the text, as in 上限 [30] or a[0], closes its own bracket.
+const NUMBER_TAIL = /\[\s*\d{1,3}(?:\s*[,，、;；]?\s*\d{1,3})*\s*\][\s.。!?！？]*$/u;
 const SCHEMA_TOKEN = /^[a-z][a-z\d]*(?:_[a-z\d]+)*$/u;
 const HAS_WORD = /[\p{L}\p{N}]/u;
 
@@ -104,7 +106,7 @@ function withoutAddress(
     : url.slice(trimAddress(url).length) + (close ?? "");
 }
 
-function cleanProse(prose: string): string {
+function cleanProse(prose: string, keepFootnotes: boolean): string {
   return prose
     .split("\n")
     .map((line) =>
@@ -116,7 +118,7 @@ function cleanProse(prose: string): string {
         .replace(MENTION_TAG, "")
         .replace(BROADCAST, "$1")
         .replace(HTML_TAG, "")
-        .replace(MARKER, "")
+        .replace(MARKER, keepFootnotes ? "$&" : "")
         .replace(BARE_URL, withoutAddress)
         .replace(EMPTY_BRACKETS, "")
         .replace(STRONG, "$2")
@@ -132,9 +134,15 @@ function cleanProse(prose: string): string {
  * mention, no citation marker or appended citation, and no invisible or bidirectional control
  * characters. Balanced inline code spans are kept. Returns null when nothing readable is left,
  * when the text is only a schema field name, or when it is a degenerate repetition. Given `fit`,
- * the text is then held to its length as `fitSentences` does.
+ * the text is then held to its length as `fitSentences` does. A caller that judges bracketed
+ * numbers itself, as the weekly report does with its item numbers, sets `keepFootnotes` so that
+ * [1] or 【1】 reaches it as written, at the end of the text too.
  */
-export function cleanModelText(input: string, fit?: SentenceFit): string | null {
+export function cleanModelText(
+  input: string,
+  fit?: SentenceFit,
+  options: CleanOptions = {},
+): string | null {
   const spans: string[] = [];
   const protectedText = input
     .replace(INVISIBLE, (char) => (char === "\n" || char === "\t" ? char : " "))
@@ -145,9 +153,12 @@ export function cleanModelText(input: string, fit?: SentenceFit): string | null 
       spans.push(span);
       return `\ue000${spans.length - 1}\ue001`;
     });
-  const text = cleanProse(protectedText)
+  const keepFootnotes = options.keepFootnotes === true;
+  const text = cleanProse(protectedText, keepFootnotes)
     .replace(/`/gu, "")
-    .replace(JSON_TAIL, "")
+    .replace(JSON_TAIL, (tail: string, _at: number, whole: string) =>
+      keepFootnotes && NUMBER_TAIL.test(whole) ? tail : "",
+    )
     .replace(CITATION_TAIL, "")
     .replace(/\s+/gu, " ")
     .replace(SPACE_BEFORE_PUNCTUATION, "")
@@ -155,6 +166,10 @@ export function cleanModelText(input: string, fit?: SentenceFit): string | null 
     .trim();
   if (!HAS_WORD.test(text) || SCHEMA_TOKEN.test(text) || degenerate(text)) return null;
   return fit === undefined ? text : fitSentences(text, fit.limit, fit.locale);
+}
+
+export interface CleanOptions {
+  readonly keepFootnotes?: boolean;
 }
 
 export interface SentenceFit {

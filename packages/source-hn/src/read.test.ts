@@ -34,13 +34,14 @@ import { STANCE_LABELS } from "./labels.ts";
 import {
   POINTS_BUDGET,
   PROSE_LIMITS,
+  deepPrompt,
   deepSchema,
   deepSystem,
   relevanceSchema,
   relevanceSystem,
 } from "./prompt.ts";
 import type { DeepAnswer } from "./prompt.ts";
-import { NOTHING, readHnStory, selectComments } from "./read.ts";
+import { NOTHING, originalStory, readHnStory, selectComments } from "./read.ts";
 import { READING, readingKey, readingRowSchema } from "./state.ts";
 
 const HOUR = 3_600_000;
@@ -249,6 +250,46 @@ test("a reading becomes a document with a points block and a discussion block, l
   ]);
   assert.equal(prompt.prior, null);
   assert.deepEqual(prompt.hackerNews, { level: "H2", points: 140, comments: 40 });
+  assert.deepEqual(originalStory(pinned ?? new Uint8Array()), {
+    title: "Review mode",
+    text: "Review mode\n\nVersion 2.4 runs the test suite before it proposes a diff.",
+    discussion: [
+      "It caught a regression for me on the first day.",
+      "Same here, it found a flaky test & a real bug.",
+      "Running the whole suite on every diff is slow on a big repository.",
+    ],
+  });
+});
+
+test("a story's original leaves out the earlier reading a refresh carries", () => {
+  const evidence = deepPrompt({
+    title: "Ask HN: Which agent do you use?",
+    hackerNews: { level: null, points: 10, comments: 2 },
+    url: null,
+    piece: null,
+    comments: [{ depth: 0, text: "Mostly the terminal one." }],
+    prior: { summary: "An earlier summary.", points: ["An earlier point."], discussion: null },
+  });
+  assert.deepEqual(originalStory(new TextEncoder().encode(evidence)), {
+    title: "Ask HN: Which agent do you use?",
+    text: null,
+    discussion: ["Mostly the terminal one."],
+  });
+  assert.throws(() => originalStory(new TextEncoder().encode("{}")), { code: "invalid_data" });
+});
+
+test("a story's original is marked truncated when the reading kept only the start of its page", () => {
+  const evidence = {
+    title: "A long post",
+    piece: { title: "A long post", text: "The first part.", truncated: true },
+    comments: [],
+  };
+  assert.deepEqual(originalStory(new TextEncoder().encode(JSON.stringify(evidence))), {
+    title: "A long post",
+    text: "The first part.",
+    discussion: [],
+    truncated: true,
+  });
 });
 
 test("the stance labels come from this source's table in the deployment's locale", async () => {
