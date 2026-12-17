@@ -61,6 +61,12 @@ test("the queue sends each job kind to its own queue as JSON, with a capped whol
   await queue.send({ kind: "read", entry: fakeHash("e") }, { delaySeconds: 1.2 });
   await queue.send({ kind: "deliver", route: "alpha>news" }, { delaySeconds: 3 * 86_400 });
   await queue.send({ kind: "deliver", route: "alpha>news" }, { delaySeconds: -5 });
+  await queue.send({ kind: "digest", digest: "daily", period: "2026-12-17" });
+  assert.deepStrictEqual(queues.read.sent[1]?.body, {
+    kind: "digest",
+    digest: "daily",
+    period: "2026-12-17",
+  });
   assert.deepStrictEqual(queues.poll.sent, [
     { body: { kind: "poll", source: "alpha" }, options: { contentType: "json", delaySeconds: 0 } },
   ]);
@@ -85,19 +91,23 @@ test("the queue sends each job kind to its own queue as JSON, with a capped whol
 
 const message = (body: unknown) => ({ id: String(Math.random()), body, attempts: 1 });
 
-test("decodeJobs keeps valid jobs of its kind and rejects everything else", () => {
+test("decodeJobs keeps valid jobs of its queue and rejects everything else", () => {
   const good = message({ kind: "read", entry: fakeHash("e") });
+  const digest = message({ kind: "digest", digest: "daily", period: "2026-12-17" });
   const bad = [
     message({ kind: "read", entry: "not-a-hash" }),
     message({ kind: "poll", source: "alpha" }),
+    message({ kind: "digest", digest: "daily", period: "17 December" }),
     message("read"),
     message(null),
     message({ kind: "unknown" }),
   ];
-  const decoded = decodeJobs({ messages: [good, ...bad] }, "read");
+  const decoded = decodeJobs({ messages: [good, digest, ...bad] }, "read");
   assert.deepStrictEqual(decoded.jobs, [
     { job: { kind: "read", entry: fakeHash("e") }, message: good },
+    { job: { kind: "digest", digest: "daily", period: "2026-12-17" }, message: digest },
   ]);
+  assert.deepStrictEqual(decodeJobs({ messages: [digest] }, "deliver").jobs, []);
   assert.deepStrictEqual(
     decoded.rejected.map((rejected) => [rejected.message, rejected.error.code]),
     bad.map((rejected) => [rejected, "invalid_data"]),

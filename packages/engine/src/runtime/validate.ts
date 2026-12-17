@@ -1,5 +1,6 @@
 import { AppError } from "@tracker/kernel";
 
+import { digestScheduleSchema } from "../digest.ts";
 import { routeSchema } from "../output.ts";
 import type { Deployment } from "../output.ts";
 import { slugSchema } from "../records.ts";
@@ -62,6 +63,25 @@ export function validateDeployment(deployment: Deployment): void {
     }
   }
   assertDistinctRoutes(deployment.routes);
+
+  const digests = new Set<string>();
+  for (const digest of deployment.digests ?? []) {
+    if (!slugSchema.safeParse(digest.id).success) {
+      throw invalid(`The digest id "${digest.id}" is not a lowercase slug`);
+    }
+    if (digests.has(digest.id)) throw invalid(`Two digests share the id "${digest.id}"`);
+    digests.add(digest.id);
+    configValue(digestScheduleSchema, digest.schedule, `digest ${digest.id} schedule`);
+    if (digest.to !== undefined) {
+      const output = Object.hasOwn(deployment.outputs, digest.to)
+        ? deployment.outputs[digest.to]
+        : undefined;
+      if (output === undefined) throw invalid(`The digest ${digest.id} names an unknown output`);
+      if (output.digest === undefined) {
+        throw invalid(`The output ${digest.to} cannot send the digest ${digest.id}`);
+      }
+    }
+  }
 
   const maintainer = deployment.maintainer;
   if (maintainer !== undefined) {

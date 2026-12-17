@@ -8,5 +8,6 @@ export const cardJa = {
   "card.submittedBy": "{name} さんが投稿",
   "card.articleOn": "{site} の記事",
   "card.source": "原文",
+  "card.readIssue": "サイトで読む",
   "card.thread": "議論",
 } satisfies CardMessages;

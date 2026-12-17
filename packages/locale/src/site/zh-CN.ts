@@ -46,8 +46,13 @@ export const siteZhCN = {
   "site.status.stage.poll": "轮询",
   "site.status.stage.read": "分析",
   "site.status.stage.deliver": "推送",
+  "site.status.stage.digest": "撰写",
   "site.status.failingSince": "自 {time} 起持续失败",
   "site.status.errorCode": "错误代码",
+  "site.digest.empty": "还没有发布过。",
+  "site.digest.past": "往期{title}",
+  "site.digest.refs": "本段涉及的消息",
+  "site.digest.range": "{start} 至 {end}",
   "site.error.notFound": "找不到这条内容。",
   "site.error.generic": "暂时无法连接，请稍后再试。",
 } satisfies SiteMessages;

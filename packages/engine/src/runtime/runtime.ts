@@ -4,6 +4,7 @@ import type { Json, Logger } from "@tracker/kernel";
 import type { Deployment, OutputContext, Route } from "../output.ts";
 import type { Platform } from "../platform.ts";
 import type { BaseContext, Llm, Source } from "../source.ts";
+import type { EngineDigest } from "./digest.ts";
 import type { EngineTiming } from "./options.ts";
 
 // Sources as the engine handles them: facts and judgments are stored as JSON.
@@ -19,6 +20,8 @@ export interface Runtime {
   readonly sources: ReadonlyMap<string, EngineSource>;
   // By route id.
   readonly routes: ReadonlyMap<string, Route>;
+  // By digest id.
+  readonly digests: ReadonlyMap<string, EngineDigest>;
 }
 
 export function now(rt: Runtime): number {

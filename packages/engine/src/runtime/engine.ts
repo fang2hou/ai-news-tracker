@@ -9,6 +9,8 @@ import { routeId } from "../routing.ts";
 import type { Llm } from "../source.ts";
 import { actionContext } from "./action.ts";
 import { deliver } from "./deliver.ts";
+import { digestJob } from "./digest.ts";
+import type { EngineDigest } from "./digest.ts";
 import { engineTiming } from "./options.ts";
 import type { EngineOptions } from "./options.ts";
 import { poll } from "./poll.ts";
@@ -60,15 +62,13 @@ export function createEngine(
   validateDeployment(deployment);
   const timing = engineTiming(options);
   const log = options.log ?? consoleLogger();
-  const llm = pausable(
-    deployment.llm({
-      secrets: platform.secrets,
-      fetch: platform.fetch,
-      clock: platform.clock,
-      log: log.child({ part: "llm" }),
-    }),
-    platform,
-  );
+  const llmDeps = {
+    secrets: platform.secrets,
+    fetch: platform.fetch,
+    clock: platform.clock,
+    log: log.child({ part: "llm" }),
+  };
+  const llm = pausable(deployment.llm(llmDeps), platform);
   const rt: Runtime = {
     deployment,
     platform,
@@ -77,11 +77,18 @@ export function createEngine(
     llm,
     sources: new Map<string, EngineSource>(deployment.sources.map((source) => [source.id, source])),
     routes: new Map<string, Route>(deployment.routes.map((route) => [routeId(route), route])),
+    digests: new Map<string, EngineDigest>(
+      (deployment.digests ?? []).map((digest) => [
+        digest.id,
+        { digest, llm: digest.llm === undefined ? llm : pausable(digest.llm(llmDeps), platform) },
+      ]),
+    ),
   };
 
   const run = (job: Job): Promise<void> => {
     if (job.kind === "poll") return poll(rt, job.source);
     if (job.kind === "read") return read(rt, job.entry);
+    if (job.kind === "digest") return digestJob(rt, job.digest, job.period);
     return deliver(rt, job.route);
   };
 

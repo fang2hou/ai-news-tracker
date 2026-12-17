@@ -186,7 +186,8 @@ Two stores handle structured state, alongside content-addressed blobs.
 | `verdicts` | append-only per entry | reading id, rule id and version, inputs, outcome, tier, reasons |
 | `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id |
 | `schedule` | source id | next poll, poll slot claim, consecutive failures |
-| `incidents` | subject and stage | open failures for the status page; the subject is the source for polling and reading, the output for delivery |
+| `incidents` | subject and stage | open failures for the status page; the subject is the source for polling and reading, the output for delivery, the digest for writing an issue |
+| `issues` | `digest:period` | window, publish and stale times, writing state and attempts, body or the reason there is none, model, prompt and input hashes, usage, send state and attempts, provider message id |
 
 **Source state.** One generic partitioned key-value store that sources use for private state:
 
@@ -257,6 +258,43 @@ The optional `PdfText(bytes, timeoutMs)` port returns extracted text or null. Th
 
 The caller logs each attempt once with `logLinkedPage(ctx, url, result, { revision, pieceUsed, fallback })` before the reading is judged: one `linked_page.read` line with `revision`, `urlSha256`, `stage` (the kind), `reason`, `statusClass`, `status`, `mediaFamily`, `bytes`, `chars`, `truncated`, `elapsedMs`, `pieceUsed` and `fallback`; the read's logger adds `job`, `entry`, `source` and `attempt`. The line never holds the URL, its query or any of the body.
 
+## Digests
+
+A digest writes one piece per period from the readings of the entries listed in its window, such as the daily brief and the weekly report. The engine owns the schedule, the issue record, leases, retries and the send; the digest owns what it asks the model and how the answer becomes a body.
+
+```ts
+export interface Digest {
+  readonly id: string;                                   // "daily", "weekly"; the site serves /d/<id>
+  readonly title: Readonly<Record<LocaleId, string>>;    // navigation, archive and issue titles
+  readonly schedule: DigestSchedule;
+  readonly to?: string;                                  // output key an issue is sent to; absent: site only
+  readonly llm?: (deps: LlmDeps) => Llm;                 // its own model client; absent: the deployment's
+  write(ctx: DigestContext, input: DigestInput): Promise<DigestOutcome>;
+}
+
+export interface DigestSchedule {
+  readonly every: "day" | "week";
+  readonly weekday?: number;          // ISO weekday the window closes on, for "week" only
+  readonly closesAt: string;          // HH:MM in the deployment's time zone
+  readonly writeAfterMinutes: number; // after the window closes
+  readonly publishAfterMinutes: number;
+  readonly staleAfterHours: number;   // past this, a period not yet opened is never opened and an unsent issue is not sent
+}
+
+// Every entry listed in [windowStart, windowEnd) that has a document, newest first.
+export interface DigestItem { entry: Entry; document: Document; evidenceRef: string | null; delivered: boolean }
+
+type DigestOutcome =
+  | { kind: "issue"; body: DigestBody; inputHash: string; promptHash: string; model: string;
+      evidenceRef: string | null; usage: Usage | null }
+  | { kind: "nothing"; reason: string };   // a quiet period: nothing is published or sent
+
+// Sections of paragraphs; each paragraph links the entries it covers by id.
+interface DigestBody { headline: string; lede: string | null; sections: readonly DigestSection[] }
+```
+
+A period is named by the local date its window closes on. The engine checks a body against `digestBodySchema` and refuses one that links an entry outside the window. An output that sends issues implements `digest(message: IssueMessage, ctx)`: the message carries the text, the entry links and the issue's URL, all absolute on the site.
+
 ## Platforms and deployments
 
 A platform provides the engine store, source state, blobs, queues, secrets, guarded egress, entry points and optional request identity. A deployment wires these together with explicit imports in two short files: `composition.ts` defines the deployment, and the entry module passes it to the platform adapter alongside the site (which a platform may not import directly):
@@ -277,6 +315,7 @@ export const composition = (): Deployment => ({
     { from: "changelog", to: "news", minTier: 1, expiresAfterHours: 168 },
     { from: "hn", to: "news", minTier: 2, paceMinutes: 10, expiresAfterHours: 6 },
   ],
+  digests: [daily({ to: "news", closesAt: "07:30", publishAfterMinutes: 30, staleAfterHours: 4 })],
   maintainer: discord({ webhookSecret: "DISCORD_MAINTAINER" }),
 });
 

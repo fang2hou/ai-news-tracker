@@ -4,14 +4,15 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 
 | File | Holds |
 | --- | --- |
-| `src/composition.ts` | The deployment: locale, site origin, model targets, watch list, thresholds, outputs and the routes. The Worker, the offline test and the local run all use it; only the model, the platform and the secrets differ. |
+| `src/composition.ts` | The deployment: locale, site origin, model targets, watch list, thresholds, outputs, the routes and the daily brief. The Worker, the offline test and the local run all use it; only the model, the platform and the secrets differ. |
 | `src/worker.ts` | The Worker module: `cloudflare(composition(), { site: createSite })`. Typechecked against the official Workers types (`tsconfig.worker.json`). |
 | `wrangler.jsonc` | The one production Worker, with no environments: its custom domain, `workers.dev` and Preview URLs, its cron, the D1 database, the R2 bucket, three queues and Workers AI for PDF text. |
 | `src/offline.ts`, `fixtures/` | The composition on `memoryRun` from the memory platform, with saved pages, saved GitHub answers, the Hacker News source's scripted Hacker News, an offline model made of each source's offline answers, and made-up secrets. Only the fixtures and the secrets are this deployment's own. `offlineRun({ locale })` runs it in another locale, and the offline model writes in that locale. |
 | `src/offline.test.ts` | Runs the offline composition in English and Japanese and checks that the pages are in that language, with no Chinese offline text. |
-| `src/e2e.test.ts` | The whole path on the memory platform: a new release posted to the news webhook, an unchanged page, an edited release, and a failing page with its maintainer notices; a Hacker News story that qualifies, is read with its discussion, is listed, shows its heat line on the trend page and is posted once; a burst of Hacker News stories that does not delay a release on the changelog route; and submissions, declined, published and posted once. |
-| `src/site-pin.test.ts` | Pins the changelog-only site byte for byte, from the composition with the changelog source and its route alone. |
-| `src/wrangler.test.ts` | Holds `wrangler.jsonc` to one Worker with no environments, resources named after it, the entry points' queue-name rule, the custom domain of `SITE_ORIGIN`, and Preview URLs; and holds the model chain's time limits to the read lease. |
+| `src/e2e.test.ts` | The whole path on the memory platform: a new release posted to the news webhook, an unchanged page, an edited release, and a failing page with its maintainer notices; a Hacker News story that qualifies, is read with its discussion, is listed, shows its heat line on the trend page and is posted once; a burst of Hacker News stories that does not delay a release on the changelog route; submissions, declined, published and posted once; and the daily brief, written at 07:30, posted once at 08:00, and skipped on a quiet day. |
+| `src/site-pin.test.ts` | Pins the changelog-only site byte for byte, from the composition with the changelog source and its route alone, and the daily brief's empty archive. |
+| `src/write-issue.ts` | Writes one digest issue on this machine from production data read with `SELECT` alone: see [Writing a brief by hand](#writing-a-brief-by-hand). |
+| `src/wrangler.test.ts` | Holds `wrangler.jsonc` to one Worker with no environments, resources named after it, the entry points' queue-name rule, the custom domain of `SITE_ORIGIN`, and Preview URLs; and holds the model chain's time limits to the read lease and the digest lease. |
 | `src/serve.ts` | `mise run serve`: the reader site, locally and offline, with the static assets (`public/` and the shared files from `@tracker/ui`) served as the Worker would. `LOCALE=ja` (the default), `zh-CN` or `en` picks the language of the demo content. `SEED=offline` serves what the pipeline made of the saved fixtures instead. |
 | `src/demo.ts`, `src/demo.test.ts` | The demo content for `mise run serve`, written straight into the memory stores in the chosen locale. It holds the design's strings, a hero, the watched-tools panel (with an Orca row whose newest version has no reading yet and opens the one before), rows with a pulse, a figure and neither, a second page, the trend board, and deliveries that were sent, are waiting or were skipped below the route's floor. The test renders every page from it in all three locales. |
 | `public/` | This deployment's own static assets: a file at `public/<path>` is served at `/<path>`, before the Worker runs. `public/_headers` gives every static asset, shared ones included, the security headers and their caching; it is not served. `mise run serve` serves the same files with the same headers (`src/static.ts`). |
@@ -40,7 +41,7 @@ These values come from the predecessor's `tools/local/seed.ts` and the configura
 | Hacker News route | Tier 1 and up, 10 minutes apart, expires after 6 hours, **live** | `min_tier: 1`, `delivery.min_interval_minutes`, `expiry_hours.hn` |
 | Submissions route | Every tier, 10 minutes apart, expires after 24 hours, **live** | `expiry_hours.submission` |
 | Models, both roles | `commandcode` `z-ai/glm-5.3-flash`, then `commandcode` `deepseek/deepseek-v4.1-flash`, sent `reasoning_effort: "high"` | Not carried over: the seed's `commandcode` profile used DeepSeek, then Haiku. This order is the personal deployment's own choice. DeepSeek's reasoning is always on, never `off`, because its latest model misbehaves with it off; `high` is a level Command Code lists for it (`off`, `low`, `high`, `max`), and `max` is avoided for latency. The reasoning tokens count toward the target's own `timeoutMs`: 120 s (the default) for GLM, then 240 s for DeepSeek, so the chain takes at most 6 minutes, and a slow GLM never leaves DeepSeek without time. |
-| Read lease | 13 minutes (`ENGINE` in `src/composition.ts`, passed to the Worker), up from the engine's 10 | New: the changelog source asks the model a second time when the first answer finds nothing to report, so one read can run the chain twice (12 minutes). The lease holds both and a minute to settle, inside the 15 minutes a queue consumer may run; `src/wrangler.test.ts` checks both bounds and that a recheck after a first answer that took the whole chain still gets the whole chain. A reader that dies holds its entry 13 minutes before another takes it. |
+| Read lease | 13 minutes (`ENGINE` in `src/composition.ts`, passed to the Worker, with the digest lease of 14 minutes: see [Daily brief](#daily-brief)), up from the engine's 10 | New: the changelog source asks the model a second time when the first answer finds nothing to report, so one read can run the chain twice (12 minutes). The lease holds both and a minute to settle, inside the 15 minutes a queue consumer may run; `src/wrangler.test.ts` checks both bounds and that a recheck after a first answer that took the whole chain still gets the whole chain. A reader that dies holds its entry 13 minutes before another takes it. |
 
 The owner still has to decide three things:
 
@@ -420,7 +421,7 @@ The `hn` source and its route are part of the deployment.
 
 - **The source.** `hn({ pollEveryMinutes: 5, top: 30 })` polls every five minutes on the poll queue. One poll makes four requests: the official top list from `hacker-news.firebaseio.com`, then three requests to the search API on `hn.algolia.com` (the front page, the stories it follows after they leave the front page, and the product-release scan). It also makes at most one `fast` model call, the title screen. When the search API fails or lags, up to 30 official requests replace it. A story that qualifies is read like a release: one story request, one page, at most 60 comment requests and one `deep` call.
 - **The route.** `hn>news` takes tier 1 and up, sends 10 minutes apart and expires after 6 hours. It is **live**. It paces apart from `changelog>news`, so a burst of stories never delays a release.
-- **The site.** `/s/hn/trend` is the front page with each story's momentum line, then the stories that left the front page. The navigation is 时间线, 热榜 and 投稿; the status page keeps `/status` but is not in the navigation.
+- **The site.** `/s/hn/trend` is the front page with each story's momentum line, then the stories that left the front page. The navigation is 时间线, 日报, 热榜 and 投稿; the status page keeps `/status` but is not in the navigation.
 - Both APIs are public and take no key. The source keeps its state in the `source_state` table.
 
 ### Checks
@@ -594,6 +595,58 @@ Use the variables of step 8. Checks 1 to 3 are read-only. Check 4 makes one mode
    - Published submissions stay on the timeline.
    - Rows still `pending` on `submissions>news` are never sent.
 2. Optionally delete the secrets (`pnpm exec wrangler secret delete SUBMISSIONS_PASSPHRASE`, and the token) and the recent list (`d1 execute … --command "DELETE FROM source_state WHERE source = 'submissions'"`), each **☁ OWNER CONFIRMS**.
+
+## Daily brief
+
+The `daily` digest (`@tracker/digest`) is part of the deployment: `daily({ to: "news", closesAt: "07:30", publishAfterMinutes: 30, staleAfterHours: 4 })`.
+
+### What it does
+
+- **The window.** Each brief covers the entries listed from 07:30 one day to 07:30 the next, Tokyo time, and is named by the day it closes on: the brief of `2026-12-16` covers 2026-12-15 07:30 to 2026-12-16 07:30.
+- **Writing.** At 07:30 (22:30 UTC the day before) the minute tick opens the day's issue and enqueues a `digest` job on `ai-news-tracker-read`. The job makes one `deep` call over the window's readings, on the reading chain with each target's limit doubled (GLM 240 s, then DeepSeek 480 s, so at most 12 minutes). The digest lease is 14 minutes (`ENGINE.issueLeaseMs`): the whole chain, a minute to gather the window, and a minute to settle, ending a minute inside the 15 minutes a queue consumer may run. `src/wrangler.test.ts` checks these bounds and runs a digest whose model takes the whole chain. The brief holds one of the read queue's two consumers while it is written, so readings that morning go through the other. A day with no listed entry, or none with a tier, is recorded as `skipped` with no model call and nothing published or sent.
+- **Publishing.** At 08:00 (23:00 UTC) the brief appears at `/d/daily/<day>` and in the archive at `/d/daily`, and one message goes to `DISCORD_NEWS_WEBHOOK`: the headline, each section with links to the entries' pages, and a button to the brief on the site. A brief not sent by 11:30 is `expired` and stays on the site only.
+- **The site.** The navigation is 时间线, 日报, 热榜 and 投稿.
+- **Nothing else changes.** No new cron, queue, binding or secret: the existing minute tick and read queue carry it, and it posts to the news webhook the routes already use. `PAUSE_AI` holds the writing and `PAUSE_NOTIFICATIONS` holds the send, as for entries.
+
+### Production effects of the change that added it
+
+- **Migration `0002_digest_issues`.** The first invocation after the deploy creates the `issues` table and its two indexes. It only adds; nothing existing changes. Migrations never roll back: a rollback to an earlier version refuses to run ([Rolling back and deleting](#rolling-back-and-deleting)).
+- **The first brief.** The first 07:30 Tokyo time after the deploy writes the first brief, and 08:00 sends it. A deploy between 07:30 and 11:30 Tokyo time writes and sends that morning's brief within minutes, because its period is open until 11:30; a deploy at any other time waits for the next morning.
+
+### Checks
+
+All read-only. After the first 08:00 following the deploy:
+
+```sh
+pnpm exec wrangler d1 execute ai-news-tracker --remote --command "SELECT id, state, attempts, item_count, model, send_state, last_error_code, send_error_code FROM issues ORDER BY period DESC LIMIT 7"
+```
+
+- The day's row is `written` with `send_state` `sent`, or `skipped` with a `skipped_reason` on a quiet day. `attempts` is 1 when the first model attempt succeeded.
+- `/d/daily` lists the brief and `/d/daily/<day>` shows it; `/status` shows no 撰写 incident.
+- The news channel has one message for the day, whose button opens the brief.
+- Workers Logs have `engine.digest.written` (with `items` and `model`) and `engine.digest.sent` once per day, or `engine.digest.skipped`.
+
+### Writing a brief by hand
+
+`src/write-issue.ts` writes one brief on this machine as the Worker would, from production data read with `SELECT` statements alone. It copies the window's entries, readings and deliveries into a local SQLite database, calls the same writer through the same digest chain, and writes the issue, its Discord message and its input under `$TMPDIR/ai-news-tracker-issues` (or `--out`). Nothing is written to production. It needs Wrangler's login and `COMMAND_CODE_API_KEY` in its environment, read from a file and never printed:
+
+```sh
+node --env-file=<file with COMMAND_CODE_API_KEY> deployments/personal/src/write-issue.ts daily 2026-12-16
+```
+
+`--export <file>` reuses a saved export instead of reading production again. `--post` also posts the message to the webhook in `TEST_DISCORD_WEBHOOK`, which must be a test channel, never the news channel.
+
+To have production write a day's brief again (**☁ OWNER CONFIRMS**): before 11:30 Tokyo time on that day, delete its row, `d1 execute … --command "DELETE FROM issues WHERE id = 'daily:<day>'"`. The next tick opens it again, writes it and sends it, so a brief already sent is sent a second time. After 11:30 a day's brief can no longer be written by production.
+
+### Turning the brief off
+
+**☁ OWNER CONFIRMS** at the merge, which deploys.
+
+1. Remove `daily(…)` from `digests` in `src/composition.ts`, with its e2e test, through a pull request. What to expect afterwards:
+   - No brief is opened, written or sent. A digest message already queued logs `engine.digest.unknown_digest` and does nothing.
+   - `/d/daily` and every brief answer 404, and 日报 leaves the navigation.
+   - The `issues` rows stay in the table.
+2. Optionally delete them (**☁ OWNER CONFIRMS**): `d1 execute … --command "DELETE FROM issues WHERE digest = 'daily'"`.
 
 ## Rolling back and deleting
 

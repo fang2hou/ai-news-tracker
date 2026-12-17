@@ -1,5 +1,7 @@
 import { AppError, parse } from "@tracker/kernel";
 
+import { issueSchema } from "../digest.ts";
+import type { Issue } from "../digest.ts";
 import {
   deliverySchema,
   entrySchema,
@@ -59,6 +61,7 @@ export function memoryStore(): EngineStore {
   const deliveries = new Map<string, Delivery>();
   const schedules = new Map<string, PollSchedule>();
   const incidents = new Map<string, Incident>();
+  const issues = new Map<string, Issue>();
 
   const onRoute = (route: string): Delivery[] =>
     [...deliveries.values()].filter((delivery) => delivery.route === route);
@@ -323,6 +326,45 @@ export function memoryStore(): EngineStore {
           (a.stage < b.stage ? -1 : a.stage > b.stage ? 1 : 0),
       );
       return copy(open);
+    },
+
+    async insertIssue(issue) {
+      const row = parse(issueSchema, issue, "issue");
+      if (issues.has(row.id)) return copy(false);
+      issues.set(row.id, copy(row));
+      return copy(true);
+    },
+
+    async getIssue(id) {
+      return copy(issues.get(id) ?? null);
+    },
+
+    async updateIssue(next) {
+      const row = parse(issueSchema, next, "issue");
+      const stored = issues.get(row.id);
+      if (stored?.version !== row.version - 1) return copy(false);
+      issues.set(row.id, copy(row));
+      return copy(true);
+    },
+
+    async listDueIssues({ now, limit }) {
+      const due = [...issues.values()]
+        .filter((issue) => issue.wakeAt !== null && issue.wakeAt <= now)
+        .toSorted((a, b) => (a.wakeAt ?? 0) - (b.wakeAt ?? 0) || byIdAscending(a, b));
+      return copy(due.slice(0, limit));
+    },
+
+    async listIssues({ digest, now, limit, before }) {
+      const listed = [...issues.values()]
+        .filter(
+          (issue) =>
+            issue.digest === digest &&
+            issue.state === "written" &&
+            issue.publishAt <= now &&
+            (before === undefined || issue.period < before),
+        )
+        .toSorted((a, b) => (a.period < b.period ? 1 : a.period > b.period ? -1 : 0));
+      return copy(listed.slice(0, limit));
     },
   };
 }

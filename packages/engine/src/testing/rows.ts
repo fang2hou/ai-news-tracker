@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import type { DigestBody, Issue } from "../digest.ts";
 import type { Document } from "../document.ts";
 import type { Delivery, Entry, Reading, Verdict } from "../records.ts";
 
@@ -111,5 +112,57 @@ export function deliveryRow(overrides: Partial<Delivery> = {}): Delivery {
     updatedAt: TEST_EPOCH,
     ...overrides,
     id: overrides.id ?? fakeHash(`delivery:${entryId}:${output}`),
+  };
+}
+
+/** A queued issue of the digest `daily` for `period`; `id` follows both unless it is given. */
+export function issueRow(overrides: Partial<Issue> = {}): Issue {
+  const digest = overrides.digest ?? "daily";
+  const period = overrides.period ?? "2026-01-01";
+  return {
+    id: `${digest}:${period}`,
+    digest,
+    period,
+    windowStart: TEST_EPOCH - 24 * 3_600_000,
+    windowEnd: TEST_EPOCH,
+    publishAt: TEST_EPOCH + 30 * 60_000,
+    staleAt: TEST_EPOCH + 4 * 3_600_000,
+    state: "queued",
+    attempts: 0,
+    wakeAt: TEST_EPOCH,
+    body: null,
+    skippedReason: null,
+    itemCount: 0,
+    model: null,
+    promptHash: null,
+    inputHash: null,
+    evidenceRef: null,
+    usage: null,
+    writtenAt: null,
+    lastErrorCode: null,
+    sendState: null,
+    sendAttempts: 0,
+    providerMessageId: null,
+    sendErrorCode: null,
+    createdAt: TEST_EPOCH,
+    updatedAt: TEST_EPOCH,
+    version: 1,
+    ...overrides,
+  };
+}
+
+/** A written issue body with one section and one paragraph that links `entry`. */
+export function issueBodyRow(entry: string = fakeHash("entry")): DigestBody {
+  return {
+    headline: "The day in one line",
+    lede: null,
+    sections: [
+      {
+        heading: "A theme",
+        paragraphs: [
+          { text: "What happened and why it matters.", refs: [{ entry, label: "An entry" }] },
+        ],
+      },
+    ],
   };
 }

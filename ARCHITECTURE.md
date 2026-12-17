@@ -23,6 +23,8 @@ The `personal` deployment runs as one Cloudflare Worker: a cron tick every minut
 | Output | A notification channel adapter (Discord, Slack) |
 | Route | One source feeding one output, with its own tier floor, pacing and expiry |
 | Delivery | One entry sent on one route to one output |
+| Digest | A piece written on a schedule over a window of listed entries: the daily brief, the weekly report |
+| Issue | One digest's piece for one period, published on the site and optionally sent to one output |
 | Platform | The infrastructure adapter: stores, queues, secrets, egress, entry points |
 | Deployment | The composition file that wires all of the above |
 
@@ -42,9 +44,15 @@ cron tick ─► poll(source) ─► source.poll ──propose/revise──► E
                               reader site (timeline, entry)        deliver(route) ─► Output
 
 browser form / MCP client ─► write boundary ─► source action ─► propose ─► read(entry)
+
+cron tick ─► digest(period) ─► digest.write(listed entries of the window) ─► Issue
+                                                                            │
+                                                     ┌──────────────────────┴──────────┐
+                                                     ▼                                 ▼
+                                          reader site (archive, issue)        send ─► Output
 ```
 
-The engine knows three steps: poll, read, deliver, each on its own queue. Whatever a source does inside its own step (scoring, a relevance pre-check, several model calls) is invisible to the engine. A reader action records and returns; reading and judging happen on the normal read path.
+The engine knows three steps per entry: poll, read, deliver, each on its own queue. Whatever a source does inside its own step (scoring, a relevance pre-check, several model calls) is invisible to the engine. A reader action records and returns; reading and judging happen on the normal read path. A digest is a fourth step on the read queue: once per period it writes one issue from the readings of the entries listed in its window, and sends it once.
 
 ## Codebase map
 
@@ -52,14 +60,15 @@ The engine knows three steps: poll, read, deliver, each on its own queue. Whatev
 | --- | --- |
 | `kernel` | Errors, ids, time, boundary parsing, text and link safety |
 | `editorial` | The editorial rubric and the readers' profile that sources judge by, the definition of an insight they write, and the plain-prose rules they write by |
-| `engine` | Vocabulary, contracts, the tick, poll, read and deliver handlers, routing and pacing policy, guarded egress, in-memory reference stores and contract suites |
+| `engine` | Vocabulary, contracts, the tick, poll, read, deliver and digest handlers, routing and pacing policy, guarded egress, in-memory reference stores and contract suites |
 | `llm` | The model client and provider adapters, mapped from roles (`deep`, `fast`) |
 | `locale` | Packs: site copy, labels, writing rules (`zh-CN`, `ja`, `en`) |
 | `ui` | Server-rendered layout and components, the shared app icon and fonts |
-| `site` | Timeline, entry and status pages; mounts source pages, panels and actions |
+| `site` | Timeline, entry, digest and status pages; mounts source pages, panels and actions |
 | `source-changelog` | Changelog pages and GitHub projects |
 | `source-hn` | Hacker News, with its trend board |
 | `source-submissions` | Reader submissions: the form and the MCP endpoint |
+| `digest` | The digests' writers: what each asks the model, and how its answer becomes an issue |
 | `output-discord`, `output-slack` | Notification channels |
 | `platforms/memory` | In-process platform for tests and local runs |
 | `platforms/cloudflare` | Workers, D1, R2 and Queues |
@@ -75,12 +84,13 @@ Every source package uses the same layout (factory, config, read, prompt, judgme
 | `engine` | `kernel` |
 | `llm`, `locale`, `ui` | `kernel`, `engine` |
 | `source-*` | `kernel`, `engine`, `llm`, `locale`, `ui`, `editorial` |
+| `digest` | `kernel`, `engine`, `editorial`, `locale` |
 | `output-*` | `kernel`, `engine`, `locale` |
 | `site` | `kernel`, `engine`, `locale`, `ui` |
 | `platforms/*` | `kernel`, `engine` |
 | `deployments/*` | anything |
 
-A source never imports another source, an output, a platform or a deployment. Lint enforces the table per workspace package, and boundary fixtures verify that forbidden imports fail.
+A source never imports another source, an output, a platform or a deployment; a digest never imports a source, an output, the model client, a platform or a deployment. Lint enforces the table per workspace package, and boundary fixtures verify that forbidden imports fail.
 
 ## Invariants
 

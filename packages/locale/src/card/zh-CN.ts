@@ -8,5 +8,6 @@ export const cardZhCN = {
   "card.submittedBy": "由 {name} 投稿",
   "card.articleOn": "{site} 上的文章",
   "card.source": "原文",
+  "card.readIssue": "在网站上阅读",
   "card.thread": "讨论",
 } satisfies CardMessages;

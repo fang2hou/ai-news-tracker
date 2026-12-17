@@ -47,8 +47,13 @@ export const siteJa = {
   "site.status.stage.poll": "ポーリング",
   "site.status.stage.read": "分析",
   "site.status.stage.deliver": "通知",
+  "site.status.stage.digest": "執筆",
   "site.status.failingSince": "{time}から失敗が続いています",
   "site.status.errorCode": "エラーコード",
+  "site.digest.empty": "まだ公開された号はありません。",
+  "site.digest.past": "過去の{title}",
+  "site.digest.refs": "この段落で取り上げた記事",
+  "site.digest.range": "{start}〜{end}",
   "site.error.notFound": "この記事は見つかりませんでした。",
   "site.error.generic": "一時的に接続できません。しばらくしてから再度お試しください。",
 } satisfies SiteMessages;

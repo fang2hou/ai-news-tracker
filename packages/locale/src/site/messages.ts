@@ -44,8 +44,17 @@ export interface SiteMessages {
   readonly "site.status.stage.poll": string;
   readonly "site.status.stage.read": string;
   readonly "site.status.stage.deliver": string;
+  readonly "site.status.stage.digest": string;
   readonly "site.status.failingSince": string;
   readonly "site.status.errorCode": string;
+  // A digest's archive with no issue out yet.
+  readonly "site.digest.empty": string;
+  // The link from an issue back to its digest's archive; `{title}` is the digest's name.
+  readonly "site.digest.past": string;
+  // The accessible name of the links under a paragraph of an issue.
+  readonly "site.digest.refs": string;
+  // The days a weekly issue covers: `{start}` and `{end}` are formatted days.
+  readonly "site.digest.range": string;
   readonly "site.error.notFound": string;
   readonly "site.error.generic": string;
 }

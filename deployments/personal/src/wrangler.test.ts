@@ -5,14 +5,20 @@ import { test } from "node:test";
 import { createEngine } from "@tracker/engine";
 import type { Llm } from "@tracker/engine";
 import { manualClock } from "@tracker/engine/memory";
-import { entryRow, recordingLogger } from "@tracker/engine/testing";
+import {
+  documentRow,
+  entryRow,
+  fakeHash,
+  readingRow,
+  recordingLogger,
+} from "@tracker/engine/testing";
 import { DEFAULT_TARGET_TIMEOUT_MS } from "@tracker/llm";
 import type { RoleTargets } from "@tracker/llm";
 import { queueStage } from "@tracker/platform-cloudflare";
 import { memoryPlatform } from "@tracker/platform-memory";
 import { z } from "zod";
 
-import { ENGINE, MODELS, SITE_ORIGIN, composition } from "./composition.ts";
+import { DIGEST_MODELS, ENGINE, MODELS, SITE_ORIGIN, composition } from "./composition.ts";
 import { ASSETS_OUT } from "./static.ts";
 
 // The file holds no comments; the formatter writes trailing commas, which JSON does not allow.
@@ -218,6 +224,73 @@ test("a recheck after a first answer that used the whole chain still gets the wh
   assert.equal(budgets.length, 2);
   assert.ok((budgets[1] ?? 0) >= chainMs(MODELS.deep));
   assert.equal((await platform.store.getEntry(entry.id))?.status, "listed");
+});
+
+test("the digests try the same chain, each target with twice its time", () => {
+  for (const targets of [DIGEST_MODELS.deep, DIGEST_MODELS.fast]) {
+    assert.deepEqual(
+      targets.map((target) => ({ ...target, timeoutMs: 0 })),
+      MODELS.deep.map((target) => ({ ...target, timeoutMs: 0 })),
+    );
+    assert.deepEqual(
+      targets.map((target) => target.timeoutMs),
+      MODELS.deep.map((target) => 2 * (target.timeoutMs ?? DEFAULT_TARGET_TIMEOUT_MS)),
+    );
+    assert.equal(chainMs(targets), 720_000);
+  }
+});
+
+test("the digest lease holds the whole digest chain, a minute to gather the window, a minute to settle, and ends inside a queue consumer's run", async () => {
+  assert.ok(chainMs(DIGEST_MODELS.deep) + 2 * SETTLE_MS <= ENGINE.issueLeaseMs);
+  assert.ok(ENGINE.issueLeaseMs + SETTLE_MS <= QUEUE_CONSUMER_WALL_MS);
+
+  const opens = Date.UTC(2026, 11, 15, 22, 30);
+  const clock = manualClock(opens - 60 * 60_000);
+  const platform = memoryPlatform({ clock });
+  const entry = entryRow({
+    source: "changelog",
+    key: "github/stablyai/orca/v1.4.311",
+    status: "listed",
+    outcome: "notify",
+    tier: 3,
+    readingId: fakeHash("reading"),
+    listedAt: clock.now(),
+  });
+  await platform.store.insertEntry(entry);
+  await platform.store.putReading(
+    readingRow({ id: fakeHash("reading"), entryId: entry.id, document: documentRow() }),
+  );
+  const budgets: number[] = [];
+  const llm: Llm = {
+    object(request) {
+      budgets.push(request.timeoutMs ?? Infinity);
+      // The answer arrives as late as the whole digest chain allows.
+      clock.advance(chainMs(DIGEST_MODELS.deep));
+      const answer = {
+        headline: "Orca",
+        sections: [{ heading: "Orca", text: "Orca.", items: [1] }],
+      };
+      return Promise.resolve({
+        value: request.schema.parse(answer),
+        model: "test/chain",
+        usage: null,
+      });
+    },
+  };
+  const engine = createEngine(
+    composition(() => llm),
+    platform,
+    { ...ENGINE, log: recordingLogger() },
+  );
+  clock.set(opens);
+  await engine.tick();
+  const started = clock.now();
+  await engine.handle({ kind: "digest", digest: "daily", period: "2026-12-16" });
+  assert.equal(budgets.length, 1);
+  assert.ok((budgets[0] ?? 0) >= chainMs(DIGEST_MODELS.deep));
+  const issue = await platform.store.getIssue("daily:2026-12-16");
+  assert.equal(issue?.state, "written");
+  assert.ok(clock.now() - started + SETTLE_MS <= ENGINE.issueLeaseMs);
 });
 
 test("the Worker serves the assembled static assets, built first", () => {

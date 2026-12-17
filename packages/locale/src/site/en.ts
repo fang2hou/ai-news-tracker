@@ -46,8 +46,13 @@ export const siteEn = {
   "site.status.stage.poll": "Poll",
   "site.status.stage.read": "Analysis",
   "site.status.stage.deliver": "Delivery",
+  "site.status.stage.digest": "Writing",
   "site.status.failingSince": "Failing since {time}",
   "site.status.errorCode": "Error code",
+  "site.digest.empty": "Nothing has been published yet.",
+  "site.digest.past": "{title} archive",
+  "site.digest.refs": "Stories in this paragraph",
+  "site.digest.range": "{start} – {end}",
   "site.error.notFound": "This item couldn’t be found.",
   "site.error.generic": "This page is temporarily unavailable. Try again later.",
 } satisfies SiteMessages;

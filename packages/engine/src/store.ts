@@ -1,3 +1,4 @@
+import type { Issue } from "./digest.ts";
 import type {
   Delivery,
   Entry,
@@ -232,4 +233,36 @@ export interface EngineStore {
    * at most one per subject and stage, so a deployment has a few per source and per output.
    */
   listOpenIncidents(): Promise<readonly Incident[]>;
+
+  /**
+   * Insert-if-absent by `issue.id`: one conditional write. Returns true when it wrote the row,
+   * false when an issue with that id already existed, which is left untouched.
+   */
+  insertIssue(issue: Issue): Promise<boolean>;
+
+  /** One key lookup. */
+  getIssue(id: string): Promise<Issue | null>;
+
+  /**
+   * Compare-and-set: one conditional write. Replaces the row with `next` only when the stored
+   * `version` equals `next.version - 1`. Returns false, having written nothing, otherwise.
+   */
+  updateIssue(next: Issue): Promise<boolean>;
+
+  /**
+   * One bounded range query: issues with a non-null `wakeAt <= now`, in ascending `wakeAt` order,
+   * at most `limit`.
+   */
+  listDueIssues(query: { readonly now: number; readonly limit: number }): Promise<readonly Issue[]>;
+
+  /**
+   * One bounded range query: one digest's `written` issues with `publishAt <= now`, newest period
+   * first, at most `limit`, only those whose period is before `before` when it is given.
+   */
+  listIssues(query: {
+    readonly digest: string;
+    readonly now: number;
+    readonly limit: number;
+    readonly before?: string;
+  }): Promise<readonly Issue[]>;
 }

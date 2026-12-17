@@ -23,6 +23,13 @@ export interface EngineTiming {
   // The wait after the nth failed attempt is the nth step; the last step repeats.
   readonly readBackoffMs: readonly number[];
   readonly sendBackoffMs: readonly number[];
+  // How long a writer holds a digest issue. The writer stops starting work a minute before it
+  // ends, to settle in time, so it stays a minute inside a queue consumer's 15-minute wall-clock
+  // limit on Cloudflare, for the work before the claim.
+  readonly issueLeaseMs: number;
+  // Writes of one issue, counting the ones whose writer died, before it is settled as failed.
+  readonly issueAttempts: number;
+  readonly issueBackoffMs: readonly number[];
 }
 
 const BACKOFF = [30 * SECOND, 2 * MINUTE, 10 * MINUTE, 30 * MINUTE];
@@ -37,6 +44,9 @@ export const DEFAULT_TIMING: EngineTiming = {
   firstReadGraceMs: 2 * MINUTE,
   readBackoffMs: BACKOFF,
   sendBackoffMs: BACKOFF,
+  issueLeaseMs: 14 * MINUTE,
+  issueAttempts: 3,
+  issueBackoffMs: [2 * MINUTE, 5 * MINUTE],
 };
 
 export interface EngineOptions extends Partial<EngineTiming> {
@@ -57,6 +67,9 @@ const timingSchema = z.object({
   firstReadGraceMs: z.number().int().nonnegative(),
   readBackoffMs: steps,
   sendBackoffMs: steps,
+  issueLeaseMs: positive,
+  issueAttempts: positive,
+  issueBackoffMs: steps,
 }) satisfies z.ZodType<EngineTiming>;
 
 export function engineTiming(options: EngineOptions): EngineTiming {

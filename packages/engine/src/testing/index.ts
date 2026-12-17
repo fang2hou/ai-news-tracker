@@ -9,6 +9,8 @@ export {
   documentRow,
   entryRow,
   fakeHash,
+  issueBodyRow,
+  issueRow,
   readingRow,
   verdictRow,
 } from "./rows.ts";

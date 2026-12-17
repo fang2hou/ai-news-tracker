@@ -12,6 +12,7 @@ const ACTIVITY: Readonly<Record<Stage, (subject: string) => string>> = {
   poll: (subject) => `Polling the source ${subject}`,
   read: (subject) => `Reading entries of the source ${subject}`,
   deliver: (subject) => `Delivering to the output ${subject}`,
+  digest: (subject) => `Writing the digest ${subject}`,
 };
 
 function activity(incident: Incident): string {
@@ -94,9 +95,9 @@ export async function recordSuccess(rt: Runtime, key: IncidentKey): Promise<void
 }
 
 function known(rt: Runtime, key: IncidentKey): boolean {
-  return key.stage === "deliver"
-    ? Object.hasOwn(rt.deployment.outputs, key.subject)
-    : rt.sources.has(key.subject);
+  if (key.stage === "deliver") return Object.hasOwn(rt.deployment.outputs, key.subject);
+  if (key.stage === "digest") return rt.digests.has(key.subject);
+  return rt.sources.has(key.subject);
 }
 
 // The tick's check, for an incident that stays open without failing again.

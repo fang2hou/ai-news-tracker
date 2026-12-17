@@ -6,14 +6,15 @@ This page tracks what is built, what is planned, and what is deliberately left o
 
 | Area | Package | Status |
 | --- | --- | --- |
-| Core | `kernel`, `editorial`, `engine`, `llm`, `locale`, `ui`, `site` | Built. The engine runs poll, read and deliver with leases, retries, pacing, incidents and maintainer notices. |
+| Core | `kernel`, `editorial`, `engine`, `llm`, `locale`, `ui`, `site` | Built. The engine runs poll, read, deliver and digest with leases, retries, pacing, incidents and maintainer notices. |
 | Changelog pages and GitHub projects | `source-changelog` | Built. Page diffs (Claude Code, Codex, Antigravity parsers) and GitHub releases, falling back to tags and the changelog file. |
 | Hacker News | `source-hn` | Built, with its trend board at `/s/hn/trend`, a title screen on the `fast` role, and revisions when a published story runs hotter or its discussion grows. |
 | Reader submissions | `source-submissions` | Built: a passphrase form and an MCP endpoint behind a bearer token. Publishing anyway (`force`) needs a platform that identifies readers. |
 | Linked pages | `kernel`, `engine`, `platforms/cloudflare` | Built: Hacker News and submissions stop on walls and denials, keep readable prefixes of oversized text, read a complete shell's `noscript` article, and recover text from complete PDFs and verified GitHub PDF viewers when a converter is bound. Both log one `linked_page.read` line per attempt. Planned: rendering a shell in a browser. |
+| Digests | `digest`, `engine`, `site` | Built: the daily brief, written each morning from the day's listed entries, published on the site and sent to the news channel. Planned: the weekly report, on the site only. |
 | Discord output | `output-discord` | Built; the `personal` deployment's news and maintainer channels. |
 | Slack output | `output-slack` | Built, with an injectable transport; no deployment uses it yet. |
-| Reader site | `site`, `ui` | Built: timeline, entry and status pages, source pages and panels, mounting under a path prefix, the write boundary for actions. |
+| Reader site | `site`, `ui` | Built: timeline, entry, digest and status pages, source pages and panels, mounting under a path prefix, the write boundary for actions. |
 | Memory platform | `platforms/memory` | Built: tests, the offline run and `mise run serve`. |
 | Cloudflare platform | `platforms/cloudflare` | Built: one Worker with D1, R2 and three queues; identifies nobody. |
 | Personal deployment | `deployments/personal` | Built and deployed by CI on every push to `main`; see [its runbook](../deployments/personal/README.md). |

@@ -1,3 +1,4 @@
+import { openIssue, wakeIssues } from "./digest.ts";
 import { announceOpenIncidents } from "./incidents.ts";
 import { asAppError, now } from "./runtime.ts";
 import type { EngineSource, Runtime } from "./runtime.ts";
@@ -40,6 +41,10 @@ export async function tick(rt: Runtime): Promise<void> {
       run: () => rt.platform.queue.send({ kind: "deliver", route }),
     });
   }
+  for (const { digest } of rt.digests.values()) {
+    parts.push({ name: `digest ${digest.id}`, run: () => openIssue(rt, digest, at) });
+  }
+  if (rt.digests.size > 0) parts.push({ name: "issues", run: () => wakeIssues(rt, at) });
   parts.push({ name: "incidents", run: () => announceOpenIncidents(rt) });
 
   const results = await Promise.allSettled(parts.map(async (part) => part.run()));

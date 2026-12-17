@@ -1,6 +1,7 @@
 import type { Logger } from "@tracker/kernel";
 import { z } from "zod";
 
+import type { Digest, IssueMessage } from "./digest.ts";
 import type { Document } from "./document.ts";
 import type { GuardedFetch, LocalePack, Secrets } from "./ports.ts";
 import { slugSchema, tierSchema } from "./records.ts";
@@ -29,6 +30,11 @@ export interface Output {
   readonly id: string;
   send(
     message: OutputMessage,
+    ctx: OutputContext,
+  ): Promise<{ readonly providerMessageId: string | null }>;
+  // Sends one digest issue. An output without it cannot be a digest's `to`.
+  digest?(
+    message: IssueMessage,
     ctx: OutputContext,
   ): Promise<{ readonly providerMessageId: string | null }>;
   notice?(
@@ -69,6 +75,8 @@ export interface Deployment {
   readonly sources: readonly Source<any, any>[];
   readonly outputs: Readonly<Record<string, Output>>;
   readonly routes: readonly Route[];
+  // Periodic pieces written across the entries of a window, such as a daily brief.
+  readonly digests?: readonly Digest[];
   readonly maintainer?: Output;
 }
 

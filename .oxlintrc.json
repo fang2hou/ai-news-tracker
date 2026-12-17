@@ -156,6 +156,36 @@
       }
     },
     {
+      "files": ["**/packages/digest/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@tracker/**",
+                  "!@tracker/kernel",
+                  "!@tracker/kernel/**",
+                  "!@tracker/engine",
+                  "!@tracker/engine/**",
+                  "!@tracker/editorial",
+                  "!@tracker/editorial/**",
+                  "!@tracker/locale",
+                  "!@tracker/locale/**"
+                ],
+                "message": "This import breaks the dependency rule in ARCHITECTURE.md."
+              },
+              {
+                "regex": "^(\\.\\./)+[^./][^/]*/([^/]+/)*src(/|$)",
+                "message": "A relative import may not reach into another workspace package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/packages/output-*/**"],
       "rules": {
         "no-restricted-imports": [

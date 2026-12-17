@@ -309,3 +309,23 @@ test("notice posts a plain maintainer card to the same webhook", async () => {
     { kind: "retryable" },
   );
 });
+
+test("digest posts the issue as one message and returns the created message id", async () => {
+  const { ctx, calls, lines } = context({ json: { id: "987" } });
+  const result = await output.digest?.(
+    {
+      digest: { id: "daily", title: "Daily" },
+      window: { key: "2026-12-17", windowStart: 0, windowEnd: Date.UTC(2026, 11, 16, 22, 30) },
+      timeZone: "Asia/Tokyo",
+      headline: "Headline",
+      lede: null,
+      sections: [{ heading: "Tools", paragraphs: [{ text: "Text.", links: [] }] }],
+      url: "https://news.example.org/d/daily/2026-12-17",
+    },
+    ctx,
+  );
+  assert.deepEqual(result, { providerMessageId: "987" });
+  const body = JSON.parse(calls[0]?.init?.body ?? "") as { embeds: { title: string }[] };
+  assert.equal(body.embeds[0]?.title, "Daily · Thu, Dec 17");
+  for (const line of lines()) assert.ok(!line.includes(TOKEN), line);
+});

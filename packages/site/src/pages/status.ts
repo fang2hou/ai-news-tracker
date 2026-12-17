@@ -9,7 +9,7 @@ import { timeDisplay } from "@tracker/ui";
 // A character no label contains, so the time element can sit where the locale puts `{time}`.
 const SLOT = "\u0000";
 
-const STAGE_ORDER: readonly Stage[] = ["poll", "read", "deliver"];
+const STAGE_ORDER: readonly Stage[] = ["poll", "read", "digest", "deliver"];
 
 function failingSince(ctx: PageContext, at: number): Html {
   const [before = "", after = ""] = ctx.pack
@@ -29,7 +29,8 @@ function incidentRow(ctx: PageContext, incident: Incident): Html {
   </li>`;
 }
 
-// An incident names what is broken: a source for polling and analysis, an output for delivery.
+// An incident names what is broken: a source for polling and analysis, a digest for writing, an
+// output for delivery.
 // The stage label under each name says which.
 export async function statusPage(ctx: PageContext, store: EngineStore): Promise<Html> {
   const incidents = await store.listOpenIncidents();
