@@ -48,6 +48,7 @@ export async function proposeEntry(
       firstSeenAt: at,
       updatedAt: at,
       version: 1,
+      reread: null,
     },
     `${source.id} entry`,
   );

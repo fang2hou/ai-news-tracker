@@ -16,6 +16,7 @@ AI News Tracker judges AI tooling news from several sources and publishes it to 
 | `mise run secrets` | Secret scan only (gitleaks) of the files Git tracks or would track; `mise run secrets <from>..<to>` scans the commits in a range. |
 | `mise run fix` | Apply lint fixes and format. |
 | `mise run serve` | Serve the personal deployment's reader site locally and offline. |
+| `mise run reread -- <entry>...` | Re-read production entries of the personal deployment (**☁ OWNER CONFIRMS** unless `--check`); see its runbook. |
 | `mise run check` | Format check, lint, import boundaries, typecheck, secret scan. The pre-commit hook runs it. |
 
 Use `pnpm`, never `npm` or `npx`, and never eslint, prettier or biome. Call Wrangler as `pnpm --dir deployments/personal exec wrangler`; `pnpm --dir deployments/personal exec wrangler deploy --dry-run --outdir "$TMPDIR/worker"` bundles the Worker as CI does.

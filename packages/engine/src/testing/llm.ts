@@ -12,6 +12,7 @@ export interface LlmRequestRecord {
   readonly prompt: string;
   readonly schema: z.ZodType;
   readonly timeoutMs?: number;
+  readonly target?: string;
 }
 
 type Scripted =
@@ -53,6 +54,7 @@ export function scriptedLlm(): ScriptedLlm {
         prompt: request.prompt,
         schema: request.schema,
         ...(request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs }),
+        ...(request.target === undefined ? {} : { target: request.target }),
       });
       const next = queues[request.role].shift();
       if (next === undefined) {

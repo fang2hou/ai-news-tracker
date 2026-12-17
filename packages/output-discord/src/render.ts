@@ -169,9 +169,15 @@ export function renderCard(message: OutputMessage, locale: LocalePack): WebhookP
   const submitter =
     document.attribution === undefined ? "" : markdownText(document.attribution, NAME_LIMIT);
 
+  // A reader's submission is introduced the way a person posts a link: a line above the card. An
+  // updated version of an entry already posted says so first.
+  const content = [
+    ...(message.updated ? [locale.label("card.updated")] : []),
+    ...(submitter === "" ? [] : [locale.label("card.submittedBy", { name: submitter })]),
+  ].join("\n");
+
   return {
-    // A reader's submission is introduced the way a person posts a link: a line above the card.
-    ...(submitter === "" ? {} : { content: locale.label("card.submittedBy", { name: submitter }) }),
+    ...(content === "" ? {} : { content }),
     embeds: [
       {
         title,

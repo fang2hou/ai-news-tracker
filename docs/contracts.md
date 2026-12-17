@@ -181,10 +181,10 @@ Two stores handle structured state, alongside content-addressed blobs.
 
 | Table | Key | Notes |
 | --- | --- | --- |
-| `entries` | `hash(source, key)` | url, title, publishedAt, revision, tags, facts, origin, figure, pulse, status, current outcome, listedAt |
+| `entries` | `hash(source, key)` | url, title, publishedAt, revision, tags, facts, origin, figure, pulse, status, current outcome, listedAt, the operator's latest re-read request |
 | `readings` | `hash(entry, revision, inputHash, promptHash)` | document or the reason there is none, judgment, model, usage; the first reading stored under a key is kept, so a replay is free |
 | `verdicts` | append-only per entry | reading id, rule id and version, inputs, outcome, tier, reasons |
-| `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id |
+| `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id, and for a delivery a re-read planned again, the reading, the mode and whether it is a new post marked as an update |
 | `schedule` | source id | next poll, poll slot claim, consecutive failures |
 | `incidents` | subject and stage | open failures for the status page; the subject is the source for polling and reading, the output for delivery, the digest for writing an issue |
 | `issues` | `digest:period` | window, publish and stale times, writing state and attempts, body or the reason there is none, model, prompt and input hashes, usage, send state and attempts, provider message id |

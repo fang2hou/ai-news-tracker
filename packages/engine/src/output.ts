@@ -24,6 +24,9 @@ export interface OutputMessage {
   readonly document: Document;
   readonly tier: Tier;
   readonly detailUrl: string;
+  // A new version of an entry already announced, posted by an operator's re-read: the output marks
+  // the message as an update.
+  readonly updated: boolean;
 }
 
 export interface Output {

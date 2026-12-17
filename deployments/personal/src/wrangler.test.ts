@@ -20,6 +20,7 @@ import { z } from "zod";
 
 import { DIGEST_MODELS, ENGINE, MODELS, SITE_ORIGIN, composition } from "./composition.ts";
 import { ASSETS_OUT } from "./static.ts";
+import { D1_DATABASE } from "./wrangler-d1.ts";
 
 // The file holds no comments; the formatter writes trailing commas, which JSON does not allow.
 function jsonc(text: string): string {
@@ -57,6 +58,7 @@ test("one production Worker, with no environments, binds the resources named aft
     config.d1_databases.map((db) => db.database_name),
     [config.name],
   );
+  assert.equal(D1_DATABASE, config.name, "the re-read command writes to this database");
   assert.deepEqual(
     config.r2_buckets.map((bucket) => bucket.bucket_name),
     [`${config.name}-blobs`],

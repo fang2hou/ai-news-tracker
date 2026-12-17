@@ -32,6 +32,26 @@ export function entryContract(it: StoreTest): void {
       assert.deepStrictEqual(await store.getEntry(entry.id), entry);
     });
 
+    it("round-trips a re-read request through updateEntry", async (store) => {
+      const entry = entryRow();
+      await store.insertEntry(entry);
+      const next = entryRow({
+        revision: 2,
+        version: 2,
+        reread: {
+          model: "commandcode/deepseek/deepseek-v4.1-flash",
+          delivery: "send",
+          requestedAt: T + 5,
+          revision: 2,
+        },
+      });
+      assert.equal(await store.updateEntry(next), true);
+      assert.deepStrictEqual(await store.getEntry(entry.id), next);
+      const cleared = { ...next, reread: null, version: 3 };
+      assert.equal(await store.updateEntry(cleared), true);
+      assert.deepStrictEqual(await store.getEntry(entry.id), cleared);
+    });
+
     it("getEntry returns null for a missing id", async (store) => {
       assert.equal(await store.getEntry(fakeHash("missing")), null);
     });

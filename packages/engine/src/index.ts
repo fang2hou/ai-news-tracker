@@ -73,10 +73,15 @@ export type {
 export { promptHash } from "./prompt.ts";
 export { createEngine } from "./runtime/engine.ts";
 export { PROMOTE_RULE, promotedBy } from "./runtime/promote.ts";
+export { messageReached } from "./runtime/plan.ts";
+export { pendingReread } from "./runtime/read.ts";
+export { requestReread } from "./runtime/reread.ts";
+export type { RereadOptions, RereadResult } from "./runtime/reread.ts";
 export type { Engine } from "./runtime/engine.ts";
 export { DEFAULT_TIMING } from "./runtime/options.ts";
 export type { EngineOptions, EngineTiming } from "./runtime/options.ts";
 export {
+  deliveryRereadSchema,
   deliverySchema,
   deliveryStateSchema,
   entrySchema,
@@ -89,12 +94,15 @@ export {
   jobSchema,
   MAX_FIGURE_LENGTH,
   MAX_PULSE_POINTS,
+  modelTargetSchema,
   originSchema,
   outcomeSchema,
   pollScheduleSchema,
   pulseSchema,
   readingSchema,
   reasonSchema,
+  rereadDeliverySchema,
+  rereadRequestSchema,
   ruleRefSchema,
   slugSchema,
   stageSchema,
@@ -106,6 +114,7 @@ export {
 } from "./records.ts";
 export type {
   Delivery,
+  DeliveryReread,
   DeliveryState,
   Entry,
   EntrySeed,
@@ -119,6 +128,8 @@ export type {
   PollSchedule,
   Pulse,
   Reading,
+  RereadDelivery,
+  RereadRequest,
   RuleRef,
   Stage,
   Stored,

@@ -77,6 +77,7 @@ function message(job: Delivering, entry: Entry, document: Document, row: Deliver
     document,
     tier: entry.tier ?? row.tier,
     detailUrl: entryUrl(job.rt.deployment.siteOrigin, entry.id),
+    updated: row.reread?.updated ?? false,
   };
 }
 
@@ -96,7 +97,8 @@ async function sendOne(job: Delivering, row: Delivery): Promise<boolean> {
   const readingId = entry?.readingId ?? null;
   const document =
     readingId === null ? null : ((await store.getReading(readingId))?.document ?? null);
-  if (route.deadline !== undefined && entry !== null) {
+  // An operator who asked to send anyway set the delivery's life without the deadline.
+  if (route.deadline !== undefined && entry !== null && row.reread?.mode !== "send") {
     const expiresAt = Math.min(row.expiresAt, route.deadline(entry));
     const sendingAt = now(rt);
     if (sendingAt >= expiresAt)

@@ -5,6 +5,8 @@ export interface CardMessages {
   readonly "card.insight": string;
   // The heading over what the comment thread says.
   readonly "card.comments": string;
+  // Above a new message that replaces one already posted about the same entry.
+  readonly "card.updated": string;
   // `{name}` sent the entry in.
   readonly "card.submittedBy": string;
   // A discussion of a piece published on `{site}`, a host name.

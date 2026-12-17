@@ -73,8 +73,9 @@ export async function findListed(store: EngineStore, id: string): Promise<Listed
 
 /**
  * The verdict that placed the entry where it is: the latest whose outcome and tier are the
- * entry's. Every reading appends a verdict, and an outcome only moves up, so the last verdict
- * can stand below the entry.
+ * entry's. Every reading appends a verdict, and an automatic outcome only moves up, so the last
+ * verdict can stand below the entry; an operator's re-read that discards a listed entry leaves it
+ * where it stood too.
  */
 export function placingVerdict(entry: Entry, verdicts: readonly Verdict[]): Verdict | null {
   return (
@@ -101,6 +102,10 @@ const PRECEDENCE: readonly NotificationState[] = [
 ];
 
 function notificationOf(delivery: Delivery): Notification {
+  const live = delivery.state === "sent" && !delivery.dryRun;
+  // A re-read's marked post stands for a message already in the channel, whatever became of the
+  // marked post itself; when that message was posted is no longer known.
+  if (!live && delivery.reread?.updated === true) return { state: "sent", at: null };
   switch (delivery.state) {
     case "sent":
       return delivery.dryRun

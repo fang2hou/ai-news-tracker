@@ -5,6 +5,7 @@ export const cardZhCN = {
   "card.details": "详情",
   "card.insight": "AI 解读：",
   "card.comments": "💬 评论区",
+  "card.updated": "🔄 内容已更新",
   "card.submittedBy": "由 {name} 投稿",
   "card.articleOn": "{site} 上的文章",
   "card.source": "原文",

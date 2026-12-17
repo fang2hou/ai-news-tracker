@@ -62,6 +62,7 @@ const message: OutputMessage = {
   },
   tier: 3,
   detailUrl: "https://news.example.org/e/e1",
+  updated: false,
 };
 
 const output = discord({ webhookSecret: "DISCORD_NEWS" });
@@ -136,6 +137,13 @@ test("every request names API v10, waits for the stored message and keeps the bu
     // Without it, Discord answers 204 with no message id, even for a message it did not save.
     assert.equal(url.searchParams.get("wait"), "true", secret);
   }
+});
+
+test("an update posted anew says so above the card", async () => {
+  const { ctx, calls } = context(() => Response.json({ id: "1" }));
+  await output.send({ ...message, updated: true }, ctx);
+  const body = JSON.parse(calls[0]?.init?.body ?? "") as Record<string, unknown>;
+  assert.equal(body["content"], "🔄 Updated");
 });
 
 test("the secret is read by name on every call", async () => {

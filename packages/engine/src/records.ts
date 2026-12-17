@@ -48,6 +48,24 @@ export interface EntrySeed<Facts> {
   readonly figure: string | null;
 }
 
+/**
+ * How an operator's re-read delivers its result. `auto` delivers as a read does: when the verdict
+ * notifies and the route's deadline has not passed. `send` also delivers after the deadline.
+ * `skip` plans no delivery.
+ */
+export type RereadDelivery = "auto" | "send" | "skip";
+
+/** An operator's request to read an entry again and let the new result replace the old one. */
+export interface RereadRequest {
+  // The one model target to use, by its name in the deployment's chain, or null for the chain.
+  readonly model: string | null;
+  readonly delivery: RereadDelivery;
+  readonly requestedAt: number;
+  // The revision the request applies to. It is pending while `readRevision` is below it; the
+  // read that consumes it records the revision it read here.
+  readonly revision: number;
+}
+
 export interface Entry<Facts = Json> extends EntrySeed<Facts> {
   // Set by `PollContext.entries.pulse` alone, outside revisions.
   readonly pulse: Pulse | null;
@@ -65,6 +83,8 @@ export interface Entry<Facts = Json> extends EntrySeed<Facts> {
   readonly firstSeenAt: number;
   readonly updatedAt: number;
   readonly version: number;
+  // The operator's latest re-read request, pending or consumed, or null.
+  readonly reread: RereadRequest | null;
 }
 
 export interface Usage {
@@ -118,6 +138,17 @@ export type DeliveryState =
   | "expired"
   | "skipped";
 
+/** A delivery planned by an operator's re-read. */
+export interface DeliveryReread {
+  // The reading the plan was made for: planning again for the same reading changes nothing.
+  readonly readingId: string;
+  // `send` delivers even after the route's deadline.
+  readonly mode: "auto" | "send";
+  // A new post marked as an update, because an earlier message of this delivery may have reached
+  // readers; false for a first post.
+  readonly updated: boolean;
+}
+
 export interface Delivery {
   readonly id: string;
   readonly entryId: string;
@@ -137,6 +168,7 @@ export interface Delivery {
   readonly lastErrorCode: string | null;
   readonly createdAt: number;
   readonly updatedAt: number;
+  readonly reread: DeliveryReread | null;
 }
 
 export type Job =
@@ -244,6 +276,27 @@ export const deliveryStateSchema = z.enum([
 ]);
 export const stageSchema = z.enum(["poll", "read", "deliver", "digest"]);
 
+export const rereadDeliverySchema = z.enum(["auto", "send", "skip"]);
+
+// A target's name is `provider/model`, as the model client reports it.
+export const modelTargetSchema = z
+  .string()
+  .max(200)
+  .regex(/^[a-z0-9][a-z0-9-]*\/\S+$/u);
+
+export const rereadRequestSchema = z.strictObject({
+  model: modelTargetSchema.nullable(),
+  delivery: rereadDeliverySchema,
+  requestedAt: epochMs,
+  revision: ordinal,
+}) satisfies z.ZodType<RereadRequest>;
+
+export const deliveryRereadSchema = z.strictObject({
+  readingId: hashSchema,
+  mode: z.enum(["auto", "send"]),
+  updated: z.boolean(),
+}) satisfies z.ZodType<DeliveryReread>;
+
 const tierMatchesOutcome = (row: { outcome: Outcome | null; tier: Tier | null }): boolean =>
   (row.outcome === "notify") === (row.tier !== null);
 const tierRule = { error: "tier is set exactly when the outcome is notify", path: ["tier"] };
@@ -273,6 +326,7 @@ export const entrySchema = z
     firstSeenAt: epochMs,
     updatedAt: epochMs,
     version: ordinal,
+    reread: rereadRequestSchema.nullable(),
   })
   .refine(tierMatchesOutcome, tierRule)
   .refine((entry) => entry.readRevision <= entry.revision, {
@@ -344,6 +398,7 @@ export const deliverySchema = z
     lastErrorCode: text.nullable(),
     createdAt: epochMs,
     updatedAt: epochMs,
+    reread: deliveryRereadSchema.nullable(),
   })
   .refine((delivery) => (delivery.state === "skipped") === (delivery.skippedReason !== null), {
     error: "skippedReason is set exactly when the state is skipped",

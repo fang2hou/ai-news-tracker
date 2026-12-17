@@ -118,16 +118,18 @@ A migration is never edited once it is deployed. Any change is a new migration.
 
 The one exception was a reset: on 2026-12-02 the four migrations deployed until then (`0001` to `0004`) were folded into `0001_engine_store`, because the production database was recreated empty. A database that still records `0002_incident_announcements`, `0003_incident_subjects` or `0004_entry_presentation` is refused as ahead of the code.
 
+`0005_reread` adds a nullable `reread` column to `entries` and to `deliveries`, after `0002_digest_issues`, numbered past the folded ids so it is never mistaken for one of them. Rows written before it read back with no request. Once it is applied, code older than it refuses the database, so a rollback past it needs a new deploy of code that knows it.
+
 ### Schema
 
 Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the default `BINARY` collation, so `source_state` keys sort by UTF-8 bytes, which is code point order.
 
 | Table | Primary key | Other columns |
 | --- | --- | --- |
-| `entries` | `id` | One column per `Entry` field, with `origin` as `origin_name` and `origin_icon`. `tags`, `facts` and `pulse` are JSON. `setEntryPulse` is one `UPDATE` of `pulse` alone, so it never moves `version`. |
+| `entries` | `id` | One column per `Entry` field, with `origin` as `origin_name` and `origin_icon`. `tags`, `facts`, `pulse` and `reread` are JSON. `setEntryPulse` is one `UPDATE` of `pulse` alone, so it never moves `version`. |
 | `readings` | `id` | One column per field. `document`, `judgment` and `usage` are JSON, so optional document fields round-trip absent rather than null. |
 | `verdicts` | `(entry_id, seq)` | `rule_id`, `rule_version`. `inputs` and `reasons` are JSON. |
-| `deliveries` | `id` | One column per field. `dry_run` is 0 or 1. |
+| `deliveries` | `id` | One column per field. `dry_run` is 0 or 1; `reread` is JSON. |
 | `schedule` | `source` | `next_poll_at`, `claimed_until`, `last_polled_at`, `consecutive_failures`. |
 | `incidents` | `(subject, stage)` | One row per open incident. The subject is a source id for `poll` and `read`, a digest id for `digest`, an output key for `deliver`. |
 | `issues` | `id` (`digest:period`) | One column per `Issue` field. `body` and `usage` are JSON. Added by `0002_digest_issues`. |
@@ -162,6 +164,7 @@ D1 has no interactive transactions. Every method below is either one statement o
 | `appendVerdict` | `INSERT INTO verdicts SELECT …, COALESCE(MAX(seq), 0) + 1 … FROM verdicts WHERE entry_id = ? RETURNING *`. The read of `MAX(seq)` and the insert are one statement. A duplicate would fail on the primary key, not be written. |
 | `insertDelivery` | `INSERT … ON CONFLICT (id) DO UPDATE SET … WHERE deliveries.state = 'skipped' AND excluded.state = 'pending' RETURNING id`. A returned row means it inserted or revived. |
 | `settleDelivery` | `UPDATE … WHERE id = ? AND state = 'sending' AND attempts = ? RETURNING id` |
+| `replanDelivery` | `UPDATE … WHERE id = ? AND state IN ('sent', 'failed', 'unknown', 'expired') AND state = ? AND attempts = ? AND updated_at = ? RETURNING id`, with the previous row's state, attempts and time. A claim or a settle in between changes one of them, so the plan writes nothing. |
 | `claimNextDelivery` | See below. |
 | `claimPoll` | `INSERT … ON CONFLICT (source) DO UPDATE SET claimed_until = until WHERE next_poll_at <= now AND (claimed_until IS NULL OR claimed_until <= now) RETURNING *` |
 | `recordPoll` | One upsert. `consecutive_failures` is reset or incremented in place. |

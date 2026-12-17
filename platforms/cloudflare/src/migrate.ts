@@ -15,6 +15,30 @@ async function appliedIds(db: SqlDriver): Promise<Set<string>> {
   return new Set(rows.map((row) => String(row["id"])));
 }
 
+export interface MigrationGap {
+  // Known to this code and not applied to the database.
+  readonly missing: readonly string[];
+  // Applied to the database and unknown to this code, which is older.
+  readonly unknown: readonly string[];
+}
+
+/**
+ * Where the database's migrations and this code's differ, read without changing anything: a tool
+ * that reaches the database outside the Worker checks this first, as `migrate` does before the
+ * Worker serves.
+ */
+export async function migrationGap(
+  db: SqlDriver,
+  migrations: readonly Migration[] = MIGRATIONS,
+): Promise<MigrationGap> {
+  const applied = await appliedIds(db);
+  const known = new Set(migrations.map((migration) => migration.id));
+  return {
+    missing: [...known].filter((id) => !applied.has(id)),
+    unknown: [...applied].filter((id) => !known.has(id)),
+  };
+}
+
 /**
  * Applies the migrations not yet recorded, in order, and returns the ids it applied. Safe to run
  * on every deploy, and concurrently: each migration and its ledger row commit in one batch, and

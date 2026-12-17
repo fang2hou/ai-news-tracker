@@ -31,6 +31,10 @@ export interface Llm {
     readonly prompt: string;
     readonly schema: z.ZodType<T>;
     readonly timeoutMs?: number;
+    // One target of the role's chain, by the name results carry, instead of the whole chain. The
+    // engine sets it for an operator's re-read that names a model; sources never do. A name the
+    // role does not have rejects with the permanent `invalid_config`.
+    readonly target?: string;
   }): Promise<{ readonly value: T; readonly model: string; readonly usage: Usage | null }>;
 }
 

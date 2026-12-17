@@ -5,6 +5,7 @@ export const cardEn = {
   "card.details": "Details",
   "card.insight": "AI take: ",
   "card.comments": "💬 In the comments",
+  "card.updated": "🔄 Updated",
   "card.submittedBy": "Submitted by {name}",
   "card.articleOn": "Article on {site}",
   "card.source": "Source",

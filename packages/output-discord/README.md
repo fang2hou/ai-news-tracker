@@ -7,6 +7,7 @@ discord({ webhookSecret: "DISCORD_NEWS" }): Output
 ```
 
 - `send(message, ctx)` renders the entry as one card and posts it with `?wait=true`, so Discord answers with the stored message. Its id is returned as `providerMessageId`, which the delivery records. Without `wait`, Discord answers `204` with no body, even for a message it failed to save.
+- `message.updated` marks a post that is an updated version of an entry already posted, which an operator's re-read with delivery `send` makes: the line `card.updated` (zh-CN `🔄 内容已更新`) goes above the card, before a submitter's line.
 - `digest(message, ctx)` posts one digest issue as one message ([Issue layout](#issue-layout)), with `?wait=true` like `send`.
 - `notice(notice, ctx)` posts a maintainer status card. It is for the deployment's maintainer output only, never for news.
 - The webhook URL is read from `ctx.secrets` by name on every call. It must be `https` on `discord.com` (or `ptb.`, `canary.`, `discordapp.com`) under `/api/webhooks/` or `/api/v<n>/webhooks/`; a `thread_id` query is kept. The URL is never logged and never appears in an error: errors carry the secret's name, the HTTP status and Discord's numeric error code only, and no `cause` from the transport.
@@ -19,7 +20,7 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 
 | Part | Content |
 | --- | --- |
-| Message text | For a reader's submission only: `card.submittedBy` with the attribution, above the card, the way a person posts a link |
+| Message text | `card.updated` for an update posted anew, then, for a reader's submission, `card.submittedBy` with the attribution, above the card, the way a person posts a link |
 | Author line | `message.origin`: the source's name, with its icon when it has one. For a discussion of someone's piece (the document has a discussion link), also `card.articleOn` with the source link's host |
 | Title | The headline, linked to `message.detailUrl`; falls back to the entry title |
 | Accent colour | One colour for every card |

@@ -318,3 +318,17 @@ test("a row with a meter shows lit segments, keeps its text for assistive techno
   assert.match(body, /<dt>Odd<\/dt> <dd><span>1\.5 \/ 3<\/span><\/dd>/u);
   assert.equal(body.match(/class="meter"/gu)?.length, 1);
 });
+
+test("an entry whose re-read posts marked, or failed to, still counts as sent", () => {
+  const reread = { readingId: "b".repeat(64), mode: "send", updated: true } as const;
+  for (const state of ["expired", "failed", "unknown", "pending", "sending"] as const) {
+    const row = deliveryRow({ state, reread, updatedAt: NOON });
+    assert.deepEqual(notificationState([row]), { state: "sent", at: null }, state);
+  }
+  const dry = deliveryRow({ state: "sent", dryRun: true, reread });
+  assert.deepEqual(notificationState([dry]), { state: "sent", at: null });
+  const live = deliveryRow({ state: "sent", reread, updatedAt: NOON });
+  assert.deepEqual(notificationState([live]), { state: "sent", at: NOON });
+  const first = deliveryRow({ state: "expired", reread: { ...reread, updated: false } });
+  assert.deepEqual(notificationState([first]), { state: "none", at: null });
+});

@@ -9,6 +9,7 @@ slack({ transport, container: false }): Output
 ```
 
 - `send(message, ctx)` renders the entry's document as one message and hands it to the transport. It returns the transport's message id as `providerMessageId`.
+- `message.updated` marks a new post of an entry already posted, which an operator's re-read with delivery `send` makes: `card.updated` goes before the byline in the subtitle.
 - `notice(notice, ctx)` renders a maintainer status message and hands it to the same transport. It is for the deployment's maintainer output only, never for news.
 - `renderMessage(message, locale, { container })` and `renderNotice(notice, now)` are pure, and `assertWithinLimits(payload)` runs on every payload before it reaches a transport.
 - `container` (default `true`) puts each message in one container block. `false` sends the same blocks without the frame. It is the one switch to turn off if a workspace or webhook refuses the container.

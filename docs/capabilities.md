@@ -15,6 +15,7 @@ This page tracks what is built, what is planned, and what is deliberately left o
 | Discord output | `output-discord` | Built; the `personal` deployment's news and maintainer channels. |
 | Slack output | `output-slack` | Built, with an injectable transport; no deployment uses it yet. |
 | Reader site | `site`, `ui` | Built: timeline, entry, digest and status pages, source pages and panels, mounting under a path prefix, the write boundary for actions. |
+| Operator re-read | `engine`, `llm`, `output-discord`, `deployments/personal` | Built: `mise run reread` re-reads entries in production with the chain or one pinned target, lets the new result replace the old one, and with `send` posts an entry already posted once more, marked as updated (`auto`, `send` or `skip`). |
 | Memory platform | `platforms/memory` | Built: tests, the offline run and `mise run serve`. |
 | Cloudflare platform | `platforms/cloudflare` | Built: one Worker with D1, R2 and three queues; identifies nobody. |
 | Personal deployment | `deployments/personal` | Built and deployed by CI on every push to `main`; see [its runbook](../deployments/personal/README.md). |

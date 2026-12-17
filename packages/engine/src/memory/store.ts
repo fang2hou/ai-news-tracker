@@ -36,6 +36,13 @@ function decodeCursor(cursor: string): { readonly listedAt: number; readonly id:
   return { listedAt: Number(match[1]), id: match[2] };
 }
 
+const REPLANNABLE: ReadonlySet<Delivery["state"]> = new Set([
+  "sent",
+  "failed",
+  "unknown",
+  "expired",
+]);
+
 function byIdAscending(a: { readonly id: string }, b: { readonly id: string }): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
@@ -166,6 +173,23 @@ export function memoryStore(): EngineStore {
       const stored = deliveries.get(row.id);
       const writes =
         stored === undefined || (stored.state === "skipped" && row.state === "pending");
+      if (!writes) return copy(false);
+      deliveries.set(row.id, copy(row));
+      return copy(true);
+    },
+
+    async replanDelivery(previous, next) {
+      const row = parse(deliverySchema, next, "delivery");
+      if (row.state !== "pending" || row.id !== previous.id) {
+        throw new AppError("internal", "A delivery is planned again as pending, under its own id");
+      }
+      const stored = deliveries.get(row.id);
+      const writes =
+        stored !== undefined &&
+        REPLANNABLE.has(stored.state) &&
+        stored.state === previous.state &&
+        stored.attempts === previous.attempts &&
+        stored.updatedAt === previous.updatedAt;
       if (!writes) return copy(false);
       deliveries.set(row.id, copy(row));
       return copy(true);

@@ -172,6 +172,8 @@ export interface OfflineOptions {
   readonly identify?: (request: Request) => Promise<Identity | null>;
   // Runs the composition in another locale, so the site and the offline model write in it.
   readonly locale?: LocaleId;
+  // Stands between the composition and the offline model, to change what some reads answer.
+  readonly model?: (offline: OfflineModel) => Llm;
 }
 
 export function offlineRun(options: OfflineOptions = {}): OfflineRun {
@@ -184,8 +186,9 @@ export function offlineRun(options: OfflineOptions = {}): OfflineRun {
     on: (url: string, response: Parameters<FakeFetch["on"]>[1]) => saved.on(url, response),
   });
   const locale = options.locale === undefined ? null : pack(options.locale);
-  const composed = composition(() => model);
+  const composed = composition(() => wrapped);
   const model = offlineModel(locale?.id ?? composed.locale.id);
+  const wrapped = options.model?.(model) ?? model;
   const full: Deployment = locale === null ? composed : { ...composed, locale };
   const keep = options.sources;
   const deployment: Deployment =
