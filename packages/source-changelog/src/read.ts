@@ -30,9 +30,10 @@ const NO_NOTES = "no_release_notes";
 const NO_MODEL = "none";
 const decoder = new TextDecoder();
 
-// The model ends with the points that matter least, so the cap keeps its first readable ones,
-// with every breaking change ahead of them since the model may place one late beside its
-// related features; only then are they grouped by category for the reader.
+// The prompt keeps protected points (breaking changes and required actions) on top of its ceiling,
+// so the cap guards only the rest: it keeps the first readable ordinary points, since the model
+// ends with the ones that matter least. A breaking point counts as protected even when the model
+// leaves the flag off. Only then are they grouped by category for the reader.
 function pointsBlock(response: Response, locale: LocalePack): Block | null {
   const readable = response.points.flatMap((point) => {
     const text = cleanModelText(point.text, { limit: PROSE_LIMITS.point, locale: locale.id });
@@ -44,12 +45,17 @@ function pointsBlock(response: Response, locale: LocalePack): Block | null {
             limit: PROSE_LIMITS.implication,
             locale: locale.id,
           });
-    return [{ category: point.category, text, note }];
+    return [
+      {
+        category: point.category,
+        kept: point.protected || point.category === "breaking",
+        text,
+        note,
+      },
+    ];
   });
-  const kept = [
-    ...readable.filter((point) => point.category === "breaking"),
-    ...readable.filter((point) => point.category !== "breaking"),
-  ].slice(0, MAX_POINTS);
+  const ordinary = readable.filter((point) => !point.kept).slice(0, MAX_POINTS);
+  const kept = readable.filter((point) => point.kept || ordinary.includes(point));
   const items = kept
     .toSorted((a, b) => CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category))
     .map(({ category, text, note }) => ({

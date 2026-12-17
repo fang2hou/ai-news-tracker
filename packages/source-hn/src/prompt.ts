@@ -1,23 +1,28 @@
 import {
+  BRIEF,
   PLAIN_PROSE,
+  BRIEF_LENGTHS,
+  hardLimit,
   READER_PROFILE,
   RELEVANCE,
   RUBRIC_INSTRUCTIONS,
   insightInstructions,
+  LANGUAGE_NAMES,
+  outputLanguage,
   profileLines,
 } from "@tracker/editorial";
 import type { Profile } from "@tracker/editorial";
-import type { LocaleId, LocalePack } from "@tracker/engine";
+import type { LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
 import type { HeatLevel } from "./config.ts";
 import { judgmentSchema } from "./judgment.ts";
 import { STANCES } from "./labels.ts";
 
-// The lengths each prose field is asked to keep. The schema allows twice as much because a
-// provider that decodes against it closes a string at its maxLength, mid-word; the reading holds
-// a field to its length by dropping whole sentences instead. The schema bound still stops an
-// essay in one bullet.
+// The most each prose field may run: the reading holds a field to it by dropping whole sentences,
+// so the prompt names each limit beside the far shorter target (BRIEF_LENGTHS). The schema allows
+// twice as much because a provider that decodes against it closes a string at its maxLength,
+// mid-word; the schema bound still stops an essay in one bullet.
 export const PROSE_LIMITS = {
   summary: 180,
   point: 180,
@@ -26,8 +31,8 @@ export const PROSE_LIMITS = {
   stance: 200,
 } as const;
 
-// A technical budget that refuses a runaway answer, not an editorial count: the prompt names no
-// number of points, and a reading keeps every point the model gives within it.
+// A technical budget that refuses a runaway answer, not an editorial count: the prompt sets the
+// count by importance, and a reading keeps every point the model gives within this budget.
 export const POINTS_BUDGET = 24;
 
 const prose = (limit: number) =>
@@ -91,40 +96,34 @@ export function relevancePrompt(stories: readonly ScreenedStory[]): string {
 
 // How the surfaces that print these fields render text, and where nothing but prose may go.
 const COMMON = [
-  'Report the subject itself. Never refer to the supplied material as "the item", "the post", "the article", "the guide" or "the discussion": write the finding directly.',
+  'Report the subject directly. Never refer to the supplied material as "the item", "the post", "the article", "the guide" or "the discussion".',
   // The surfaces that print these fields render inline code and nothing else.
-  "Wrap an identifier, command, flag, path, setting key or version string in single backticks, as in `claude auth login` or `todo.backend`. A product name, a model name, a plan name and ordinary prose stay bare: write Antigravity and Gemini 4 Neon, never `Antigravity`. Use no other markup anywhere: no asterisks, hash signs, underscores, bullet characters, headings, tables or bracketed links, and never a code block.",
-  "Use only supplied evidence.",
-  "State as fact only what the source shows directly: something released, merged or documented, or a measurement whose method it shows. Report what it only asserts, such as a result with no method shown, a forecast or a motive, as its author's claim, with a verb such as says, claims or expects, or its equivalent in the output language.",
+  "Wrap exact identifiers, commands, flags, file names, paths, setting keys and version strings in single backticks (`claude auth login`, `todo.backend`). Keep proper product, model and plan names bare (Antigravity, Gemini 4 Neon, never `Antigravity`). Use no other markup anywhere: no bold, headings, bullets, tables, links or code blocks.",
+  "Use only supplied evidence. State as fact only what the source shows directly (something released, merged or documented, or a measurement whose method it shows); report assertions without shown method, forecasts or motives as the author's claim (says, claims, expects, or the natural equivalent in the output language).",
   // Every link on the card is written by the program from a field it owns.
-  "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside the headline, the summary, a point's text or implication, or the discussion. Those fields are prose and end with the sentence.",
+  "Never write a URL, domain name, citation marker ([1], [citation:1]) or prefix (Source:) in headline, summary, points or discussion.",
 ];
 
 // A discussion: there is no release to sort and no upgrade to decide. The reader wants to know
 // what was claimed and what the room made of it.
 const BRIEFING = [
-  "Write a short briefing for a curious reader who has not opened the link and is not a specialist in this subject.",
-  `summary is one or two sentences, ${PROSE_LIMITS.summary} characters at the most. Its first sentence is shown alone in lists and opens the card, so it must carry the news by itself: the most consequential thing the piece reports or argues, with the name, number or condition that makes it concrete, and something the headline does not already say. For an argument, lead with the thesis and attribute it to its author. For a release or a finding, lead with what changed or what was measured. Do not open with what kind of piece it is. Keep it short enough to read at a glance: a second sentence, when there is one, adds the next most important fact in a few words. The points give the details, so the summary does not list them. Do not say that it is interesting.`,
-  `points reports the linked piece and nothing else: the claims, findings and numbers a reader most needs from it, one point for each, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two different findings mean two points, while the details and numbers of one finding or change stay together in one point, and several changes to one feature or several results of one measurement make one point led by the main one. Keep a point only when leaving it out would cost the reader something they need to know: drop background, asides, examples that only illustrate another point, and minor details. A piece full of measurements keeps the results that carry its claims, not every benchmark it reports. The piece sets the count, with no number to reach or to stay under: a short piece gives few points, and a long piece with many substantial findings keeps every one of them, but being in the piece is not by itself a reason to keep a point. The summary is printed above the points, so no point restates it, but the numbers, conditions and details behind its news belong in the points.`,
-  // Length comes from condensing, not from a cut: the reading drops whole sentences only past the
-  // limits above, as a guard.
-  "Condense every point to one sentence, adding a second only for a number, condition, caveat, warning or required step the point rests on, or to say what an unfamiliar tool or term is. Drop the words that do not change what the reader knows, and never shorten by dropping a name, number, condition, caveat, warning or required step the point rests on.",
+  "Write the briefing for an engineer who has not opened the link.",
+  ...BRIEF,
+  `summary is one sentence of ${BRIEF_LENGTHS.summary} (with any second sentence, ${hardLimit(PROSE_LIMITS.summary)}), shown alone in lists and opening the card; add a short second sentence only when needed to note that the linked page could not be read or was truncated. State the single most consequential finding, change or author-attributed thesis with the concrete name, number or condition it rests on, adding something the headline does not already say. Never name what kind of piece it is, list the points, or call it interesting.`,
+  `points reports what the reader needs beyond summary, from the linked piece alone: one concrete change, finding or result per point in one sentence of ${BRIEF_LENGTHS.point} (with any second sentence, ${hardLimit(PROSE_LIMITS.point)}), standing on its own without restating summary. Keep the numbers and conditions of one finding together, and group changes to one feature or results of one measurement into a single point led by the main one. Keep a point only when dropping it would hide an actionable change, a core result behind the claim, or a limit that alters a decision; cut background, asides, illustrative examples, non-reusable method details and secondary benchmarks. Let importance set the count: two or three points for a minor piece or narrow finding, three or four for a typical piece, and five or six (never more) only for a major release or multi-finding study. A step the piece says readers must take to stay safe or keep something working, such as rotating a key or upgrading past a flawed version, is always kept in a point of its own that opens with the step, and does not count toward that number; advice, principles and recommended practices are not such steps and count like any other point.`,
+  "Never join two separate facts in one point with a semicolon or extra clause: make a second fact its own point if it clears the bar, or drop it. Add a second short sentence only for a warning or critical caveat, or to define an unfamiliar tool or term in a few words (spelling out an acronym on first use and preferring plain words to jargon). Never put a required step in a second sentence, which the card drops first when a point runs long.",
   // Importance decides what is kept and which point opens, not the order of the rest.
-  "Order the points for reading, not by rank: open with the most consequential thing the summary leaves out; then keep the points on one subject together, the main one first and those that support it after it, rather than ranking each one; and end with the kept points that matter least.",
-  "What the Hacker News comments (the comments field) say goes in discussion only, never in a point or its implication, even a commenter's first-hand correction of the piece. Replies on the linked page itself, such as a maintainer's answer on an issue or the replies under a linked post, are part of the piece, but a reply that only agrees, objects or jokes, with no fact, number or first-hand account, is not a point, and neither is a quote whose content the page does not show. When piece is null, there is no piece to report: write the points from the claims, findings and numbers in the comments, one each, and when url is set, say in summary that the linked page could not be read, in a short second sentence when the first is full.",
-  "When piece.truncated is true, only an excerpt from the start of the linked page was read: say in summary that only the start of the linked page could be read, in a short second sentence when the first is full, and never state or imply that the whole page was read.",
-  "Explain before you judge: when a point names a tool, project or term a reader may not know, say what it is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
+  "Order points for readability rather than strict rank: open with the most consequential point outside summary, group points on the same subject together with the main one first, and finish with the least important kept points.",
+  "Keep Hacker News comments (the comments field) strictly in discussion, never in points or implication, even for a commenter's first-hand correction. Replies on the linked page itself (such as a maintainer's issue reply) count as part of the piece only when they add a fact, number or first-hand account, not bare agreement, objection, jokes or unquoted references. When piece is null, build points from concrete claims, findings and numbers in comments (one per point), and when url is set, note in summary that the linked page could not be read. One exception to keeping comments out of points, whether or not piece is null: a step readers must take that a comment states and that comes from the piece's author or the project's maintainer, as the comment itself shows, is a required step and gets a point of its own on top of the count. When piece.truncated is true, only an excerpt from the start of the linked page was read: note that briefly in summary and never imply the whole page was read.",
   insightInstructions(PROSE_LIMITS.implication),
-  "In discussion, leave out vote counts, karma, rankings, commenters' names and how many commenters said something. Describe the balance of opinion in words.",
-  "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
+  "Give no advice of your own, and do not predict company or market events.",
 ];
 
-const DISCUSSION = `Set discussion from the comments: summary is the overall mood and where the discussion lands, in at most ${PROSE_LIMITS.discussion} characters, and stances holds up to four of the strongest positions, each with its side (for, against, or context for first-hand knowledge or a correction that takes no side) and one sentence. Describe the balance in words; never report percentages or vote counts. Use null for discussion when the evidence contains no comments.`;
+const DISCUSSION = `Set discussion from comments (or null when comments is empty): summary captures the overall mood and where the room lands in one sentence (two at most, ${hardLimit(PROSE_LIMITS.discussion)}), describing the balance of opinion in words without vote counts, karma, percentages, commenter names or headcounts. stances holds up to three positions (usually two) that add first-hand experience, a correction or a substantive objection beyond the piece, each with side (for, against, or context when neutral) and one sentence of ${BRIEF_LENGTHS.point}, ${hardLimit(PROSE_LIMITS.stance)}. Cut jokes, bare agreement and restatements of the piece; when piece is null and points come from comments, no stance may repeat a point.`;
 
 // A refresh sees the prior points next to the same piece, and left alone it keeps all of them and
 // adds what it finds again, so the list grows with every refresh.
-const REFRESH =
-  "When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. The prior points are the selection a reading of this piece already made, so keep that selection: correct a prior point only where it misreads the piece, drop one the piece does not support, and add a point only for something the piece says that none of them covers and that matters more than the least important of them. Keeping every prior point and adding more on top is wrong. What newer comments add goes in discussion, and the points still report only the piece. Write for a reader who never saw the earlier reading: never mention it, and use no word that compares with it, such as still, so far, unchanged or newer; new or now is right only where the piece itself says what changed.";
+const REFRESH = `When a prior reading of this same story is supplied, update it with what the newer evidence adds or changes, and return a complete standalone result, not a diff or a changelog of your own edits. This instruction alone decides what a refresh keeps and adds. The prior points are the selection a reading of this piece already made: keep every prior point the piece still supports as it is, because the point count above limits what a reading adds and never removes a supported prior point; correct a prior point only where it misreads the piece, and drop one the piece no longer supports. Add an ordinary point only for something the piece says that none of them covers and that matters more than the least important of them; keeping every prior point and adding ordinary points on top is wrong. A required step that no prior point states is always added in a point of its own when the piece now supports it or a newer comment from the piece's author or a self-identified maintainer states it; when the points already number ${POINTS_BUDGET}, it replaces the least important ordinary prior point. Apart from that required step, the one case where a comment feeds a point on a refresh, what newer comments add goes in discussion and the points report only the piece. Write for a reader who never saw the earlier reading: never mention it, and use no word that compares with it, such as still, so far, unchanged or newer; new or now is right only where the piece itself says what changed.`;
 
 const RUBRIC_LEAD = [
   "Score the rubric on the linked piece, using the discussion as further evidence: a commenter's first-hand account or reproduction counts, while the size or heat of the discussion is not evidence for a claim.",
@@ -133,13 +132,6 @@ const RUBRIC_LEAD = [
 
 const PRODUCT_RELEASE =
   "A first-hand, material AI product release belongs in fit 3 if its capabilities or constraints inform teams building comparable products. Include AI workspaces, office and productivity suites, enterprise agent platforms, and other relevant competitive developments. A defined preview counts when it explains what engineers can evaluate and when. Minor cosmetic or maintenance changes have impact 1 and substance at most 1 when they add no engineering detail. A marketing piece with no verifiable new capability has substance 0 regardless of who published it.";
-
-// The language a document is written in, as the headline instruction names it.
-const LANGUAGE: Readonly<Record<LocaleId, string>> = {
-  en: "English",
-  ja: "Japanese",
-  "zh-CN": "Simplified Chinese",
-};
 
 // A card is read at a glance, so its shape is enforced here rather than asked for in prose. The
 // rubric comes last, after the model has read and written the whole story.
@@ -174,18 +166,19 @@ export type DeepAnswer = z.infer<typeof deepSchema>;
 
 /** The reading's system text: fixed instructions, the profile and the locale's writing rules. */
 export function deepSystem(profile: Profile, locale: LocalePack): string {
-  const language = LANGUAGE[locale.id];
+  const language = LANGUAGE_NAMES[locale.id];
   return [
     ...COMMON,
     ...BRIEFING,
     ...PLAIN_PROSE,
     locale.writingRules,
+    outputLanguage(language),
     ...READER_PROFILE,
     ...profileLines(profile),
     ...(profile.products.length === 0
       ? []
       : [
-          `The reader uses ${profile.products.join(", ")}. Keep a change that touches one of these even when it looks minor, and say which one it touches.`,
+          `The reader uses ${profile.products.join(", ")}. Rank a change that touches one of these above a comparable one that does not, within the same point count, and say which one it touches.`,
         ]),
     `Set headline to the source title rewritten in ${language}, or null when it is already in that language.`,
     DISCUSSION,

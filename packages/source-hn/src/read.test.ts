@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { READER_PROFILE, insightInstructions } from "@tracker/editorial";
+import {
+  BRIEF,
+  READER_PROFILE,
+  hardLimit,
+  insightInstructions,
+  LANGUAGE_NAMES,
+  outputLanguage,
+} from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry, GuardedFetch, LocaleId, PdfText, SourceState } from "@tracker/engine";
 import { guardedFetch } from "@tracker/engine/egress";
@@ -44,7 +51,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "d11c5e35ab73ae160e0a982a2a0cb850847b9327f00efb1885cfdb50e60b77d5";
+const GOLDEN_DEEP_HASH = "0aff8f653ec640ea5684161495f95376c38df8b0d2e85005a3d402c669e3a7df";
 const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -708,11 +715,33 @@ test("a reading keeps every point the model gives, and the schema refuses only a
 
 test("golden: the reading prompt's and the title screen's hashes", async () => {
   const config = parseConfig({});
+  const system = deepSystem(config.profile, testLocale("en"));
+  assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication)));
+  for (const line of BRIEF) assert.ok(system.includes(line));
+  assert.ok(system.includes(outputLanguage("English")));
+  assert.ok(!system.includes("rewrite any other English phrase"));
+  for (const id of ["ja", "zh-CN"] as const) {
+    assert.ok(
+      deepSystem(config.profile, testLocale(id)).includes(outputLanguage(LANGUAGE_NAMES[id])),
+    );
+  }
+  assert.ok(system.includes("does not count toward that number"));
+  assert.ok(system.includes("Never put a required step in a second sentence"));
+  assert.ok(system.includes("This instruction alone decides what a refresh keeps and adds."));
+  assert.ok(system.includes("the one case where a comment feeds a point on a refresh"));
   assert.ok(
-    deepSystem(config.profile, testLocale("en")).includes(
-      insightInstructions(PROSE_LIMITS.implication),
+    system.includes(
+      `when the points already number ${POINTS_BUDGET}, it replaces the least important ordinary prior point`,
     ),
   );
+  assert.ok(system.includes("from the piece's author or the project's maintainer"));
+  // A title-only post has no linked page, so it must never be said to be unreadable.
+  assert.ok(
+    system.includes("and when url is set, note in summary that the linked page could not be read"),
+  );
+  for (const limit of Object.values(PROSE_LIMITS)) {
+    assert.ok(system.includes(hardLimit(limit)), `the prompt hides the ${limit}-character limit`);
+  }
   assert.equal(
     await promptHash(deepSystem(config.profile, testLocale("en")), deepSchema),
     GOLDEN_DEEP_HASH,

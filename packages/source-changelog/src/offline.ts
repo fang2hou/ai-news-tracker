@@ -48,6 +48,7 @@ export function offlineRelease(
     .slice(0, 3)
     .map((text, index) => ({
       category: CATEGORIES[index % CATEGORIES.length],
+      protected: index % CATEGORIES.length === 0,
       text,
       implication: null,
     }));

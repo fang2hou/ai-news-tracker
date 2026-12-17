@@ -57,7 +57,7 @@ function scripted(replies: Readonly<Record<string, Reply>>, body: (text: string)
 function reading(point: string): string {
   return JSON.stringify({
     summary: "Pi speaks the stateless MCP revision.",
-    points: [{ category: "new", text: point, implication: null }],
+    points: [{ category: "new", protected: false, text: point, implication: null }],
     impact: 2,
   });
 }

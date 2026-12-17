@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { RUBRIC_INSTRUCTIONS, insightInstructions } from "@tracker/editorial";
+import {
+  BRIEF,
+  RUBRIC_INSTRUCTIONS,
+  hardLimit,
+  insightInstructions,
+  LANGUAGE_NAMES,
+  outputLanguage,
+} from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry } from "@tracker/engine";
 import { guardedFetch } from "@tracker/engine/egress";
@@ -22,7 +29,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "f86e72f53787259e0201df947dbcee84ecf1e269c69bd6505d8abbbca40fcfca";
+const GOLDEN_DEEP_HASH = "abfa64a97550d1dd951a3445cd010c09fb7b5ff6e642ff3e88df1c003051aa3f";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";
@@ -453,6 +460,20 @@ test("golden: the reading prompt's hash", async () => {
   const system = deepSystem(config.profile, testLocale("en"));
   for (const line of RUBRIC_INSTRUCTIONS) assert.ok(system.includes(line));
   assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication)));
+  for (const line of BRIEF) assert.ok(system.includes(line));
+  assert.ok(system.includes(outputLanguage("English")));
+  assert.ok(!system.includes("rewrite any other English phrase"));
+  for (const id of ["ja", "zh-CN"] as const) {
+    assert.ok(
+      deepSystem(config.profile, testLocale(id)).includes(outputLanguage(LANGUAGE_NAMES[id])),
+    );
+  }
+  assert.ok(system.includes("does not count toward that number"));
+  assert.ok(system.includes("Never put a required step in a second sentence"));
+  assert.ok(system.includes("When text is null, say in summary that the page could not be read."));
+  for (const limit of [PROSE_LIMITS.summary, PROSE_LIMITS.point, PROSE_LIMITS.implication]) {
+    assert.ok(system.includes(hardLimit(limit)), `the prompt hides the ${limit}-character limit`);
+  }
   assert.equal(await promptHash(system, deepSchema), GOLDEN_DEEP_HASH);
 });
 

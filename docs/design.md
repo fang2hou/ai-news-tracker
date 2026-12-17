@@ -104,7 +104,7 @@ A digest writes one issue per period from what was listed in the period's window
 
 ## Prompts and models
 
-- A prompt lives in its source. Text shared by more than one source (house style, locale writing rules, the plain-prose rules, the editorial rubric, the definition of an insight) lives in one place and is included by reference. The editorial rubric is `@tracker/editorial`: its anchor text, its score schema, the readers' profile (who they are, which a deployment may set, and what they follow) and the fixed reader profile (their languages and plans) it is scored against, and the relevance and importance derived from the scores, which the model never chooses.
+- A prompt lives in its source. Text shared by more than one source (house style, locale writing rules, the brief and its lengths, the plain-prose rules, the editorial rubric, the definition of an insight) lives in one place and is included by reference. The editorial rubric is `@tracker/editorial`: its anchor text, its score schema, the readers' profile (who they are, which a deployment may set, and what they follow) and the fixed reader profile (their languages and plans) it is scored against, and the relevance and importance derived from the scores, which the model never chooses.
 - A prompt's version is a hash of its system text and response schema, shared text included. Editing shared text therefore invalidates every reading that used it, without anyone remembering to bump a constant.
 - Sources ask for a model by role (`deep`, `fast`). The deployment maps roles to providers and fallbacks with `models()` from `llm`, and the engine builds the client from the platform's secrets, egress and clock, since neither the engine nor a platform may import `llm`.
 
