@@ -458,6 +458,10 @@ describe("weekly report", () => {
     assert.match(system, /2000 to 4000/u);
     assert.match(system, /lede: [^\n]*from this section's items only/u);
     assert.match(system, /never a catch-all/u);
+    assert.match(
+      system,
+      /they come before the length, so cut other material first and never drop one/u,
+    );
   });
 
   test("a section answer holds one to three paragraphs", () => {
