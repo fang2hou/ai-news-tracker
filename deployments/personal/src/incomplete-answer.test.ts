@@ -74,6 +74,18 @@ test("a reading cut inside a code span is never stored: the next model in the ch
   assert.deepEqual(points, [WHOLE]);
 });
 
+// Pi v0.99.0 fixed completion after a literal backtick.
+test("a whole reading with a backtick as content is stored from the first model", async () => {
+  const point = "修复在反引号 ` 后无法补全继承路径或使用 @ 补全的问题。";
+  const { engine, platform, asked, id } = await setup({ "z-ai/glm-5.3-flash": point });
+  await engine.handle({ kind: "read", entry: id });
+  assert.deepEqual(asked, ["z-ai/glm-5.3-flash"]);
+  const entry = await platform.store.getEntry(id);
+  assert.equal(entry?.status, "listed");
+  const reading = await platform.store.getReading(entry?.readingId ?? "");
+  assert.equal(reading?.model, "commandcode/z-ai/glm-5.3-flash");
+});
+
 test("when every model cuts its reading short, the read is retried and then recorded as incomplete", async () => {
   const { engine, platform, clock, asked, id } = await setup({
     "z-ai/glm-5.3-flash": CUT,

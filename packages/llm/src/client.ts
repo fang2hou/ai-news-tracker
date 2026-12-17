@@ -4,6 +4,7 @@ import { generateText, Output } from "ai";
 import type { LanguageModelUsage } from "ai";
 import type { z } from "zod";
 
+import { cutInCodeSpan } from "./cut.ts";
 import { classify } from "./errors.ts";
 import { sdkFetch } from "./fetch.ts";
 import { resolveModels } from "./targets.ts";
@@ -42,14 +43,8 @@ function* strings(value: unknown): Generator<string> {
   }
 }
 
-// Constrained decoding can end a string at a quote the model meant as text: DeepSeek, quoting a
-// value inside a code span, gave `"`, the grammar closed the string there, and the rest of the
-// object was completed for it. The provider still reports a normal stop and the JSON parses, so
-// the cut shows only as a code span left open.
-function cutInCodeSpan(output: unknown): boolean {
-  for (const text of strings(output)) {
-    if ((text.match(/`/gu)?.length ?? 0) % 2 === 1) return true;
-  }
+function cutShort(output: unknown): boolean {
+  for (const text of strings(output)) if (cutInCodeSpan(text)) return true;
   return false;
 }
 
@@ -109,7 +104,7 @@ export function createLlm(options: LlmOptions): Llm {
         details: { target: target.name, finishReason: result.finishReason },
       });
     }
-    if (cutInCodeSpan(result.output)) {
+    if (cutShort(result.output)) {
       throw new AppError("incomplete_response", `${target.name} left a code span open`, {
         details: { target: target.name, reason: "open_code_span" },
       });

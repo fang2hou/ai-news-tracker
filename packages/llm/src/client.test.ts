@@ -420,34 +420,96 @@ test("an answer cut short by any stop but a normal one falls through to the next
   }
 });
 
-// DeepSeek's answer on pi v1.8.0: a normal stop and valid JSON, but the point ends where the model
-// wrote the quote that opens `"protocol"` inside a code span, and the object was closed after it.
-test("a string cut inside a code span is an incomplete answer, even after a normal stop", async () => {
-  const nested = z.object({
-    summary: z.string(),
-    points: z.array(z.object({ text: z.string(), implication: z.string().nullable() })),
-  });
-  const cut = JSON.stringify({
+test("a cutoff the SDK cannot parse keeps its finish reason and is an incomplete answer", async () => {
+  const usage = { prompt_tokens: 120, completion_tokens: 30 };
+  for (const reason of ["length", "content_filter"]) {
+    const { llm, calls, lines } = harness(
+      [chat('{"title":"Release notes for', usage, reason), chat('{"title":"Release","tier":2}')],
+      { deep, fast },
+    );
+    assert.equal((await llm.object(ask)).model, "hyper/deep-2");
+    assert.equal(calls.length, 2);
+    assert.equal((events(lines)[0] as { code: string }).code, "incomplete_response");
+  }
+  const { llm } = harness(
+    [
+      chat('{"title":"Release notes for', usage, "length"),
+      chat('{"title":"Release notes for', usage, "length"),
+      chat('{"title":"Release notes for', usage, "length"),
+    ],
+    { deep, fast },
+  );
+  const error = await rejection(llm.object(ask));
+  assert.equal(error.code, "incomplete_response");
+  assert.deepEqual(error.details, { target: "gateway/deep-3", finishReason: "length" });
+});
+
+test("unparseable output after a normal stop is still an invalid answer", async () => {
+  const { llm, lines } = harness(
+    [chat('{"title":"Release notes for'), chat('{"title":"Release","tier":2}')],
+    { deep, fast },
+  );
+  assert.equal((await llm.object(ask)).model, "hyper/deep-2");
+  assert.equal((events(lines)[0] as { code: string }).code, "invalid_response");
+});
+
+const nested = z.object({
+  summary: z.string(),
+  points: z.array(z.object({ text: z.string(), implication: z.string().nullable() })),
+});
+
+function reading(text: string): string {
+  return JSON.stringify({
     summary: "新增 MCP `2026-07-28` 无状态协议支持。",
-    points: [{ text: "服务器同时支持两个版本时，可在 `mcp.json` 设置 `", implication: null }],
+    points: [{ text, implication: null }],
   });
-  const whole = JSON.stringify({
-    summary: "新增 MCP `2026-07-28` 无状态协议支持。",
-    points: [{ text: '可在 `mcp.json` 设置 `"protocol": "2026-07-28"`。', implication: null }],
-  });
-  const { llm, calls, lines } = harness([chat(cut), chat(whole)], { deep, fast });
+}
+
+// Pi v0.99.0 fixed completion after a literal backtick: a reading about it is whole.
+test("a complete answer with a backtick as content is taken from the first target", async () => {
+  const text = "修复在反引号 ` 后无法补全继承路径或使用 @ 补全的问题。";
+  const { llm, calls, lines } = harness([chat(reading(text))], { deep, fast });
   const result = await llm.object({ ...ask, schema: nested });
-  assert.equal(result.model, "hyper/deep-2");
-  assert.equal(result.value.points[0]?.text, '可在 `mcp.json` 设置 `"protocol": "2026-07-28"`。');
-  assert.equal(calls.length, 2);
-  assert.deepEqual(events(lines), [
-    {
-      level: "warn",
-      event: "llm.target_failed",
-      target: "openrouter/vendor/deep-1",
-      code: "incomplete_response",
-    },
-  ]);
+  assert.equal(result.model, "openrouter/vendor/deep-1");
+  assert.equal(result.value.points[0]?.text, text);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(lines, []);
+});
+
+test("a malformed id with a stray backtick is left to the caller", async () => {
+  const stories = z.object({ stories: z.array(z.object({ id: z.string() })) });
+  const answer = JSON.stringify({ stories: [{ id: "4512`" }, { id: "4513" }] });
+  const { llm, calls } = harness([chat(answer)], { deep, fast });
+  const result = await llm.object({ ...ask, schema: stories });
+  assert.deepEqual(result.value.stories, [{ id: "4512`" }, { id: "4513" }]);
+  assert.equal(calls.length, 1);
+});
+
+// The readings of pi v1.8.0 and oh-my-pi v19.7.1: a normal stop and valid JSON, but the point
+// ends where the model wrote a quote inside a code span, and the object was closed after it.
+test("a string cut inside a code span is an incomplete answer, even after a normal stop", async () => {
+  for (const cut of [
+    "服务器同时支持两个版本时，可在 `mcp.json` 设置 `",
+    "新增 后台 `task` 调用支持 `wake:",
+  ]) {
+    const whole = '可在 `mcp.json` 设置 `"protocol": "2026-07-28"`。';
+    const { llm, calls, lines } = harness([chat(reading(cut)), chat(reading(whole))], {
+      deep,
+      fast,
+    });
+    const result = await llm.object({ ...ask, schema: nested });
+    assert.equal(result.model, "hyper/deep-2");
+    assert.equal(result.value.points[0]?.text, whole);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(events(lines), [
+      {
+        level: "warn",
+        event: "llm.target_failed",
+        target: "openrouter/vendor/deep-1",
+        code: "incomplete_response",
+      },
+    ]);
+  }
 });
 
 test("when every target cuts its answer short, the read fails as a retryable incomplete answer", async () => {
@@ -455,7 +517,7 @@ test("when every target cuts its answer short, the read fails as a retryable inc
   const { llm } = harness(
     [
       chat('{"title":"a","tier":1}', usage, "length"),
-      chat('{"title":"`a","tier":1}'),
+      chat('{"title":"Set `a","tier":1}'),
       chat('{"title":"a","tier":1}', usage, "length"),
     ],
     { deep, fast },
