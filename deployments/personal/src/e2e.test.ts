@@ -696,7 +696,7 @@ test("the morning brief covers the day's listed entries, comes out at eight, is 
 
   const page = await run.page("/d/daily/2026-12-02");
   assert.equal(page.status, 200);
-  assert.match(page.html, /<h1 class="issue-title">离线示例：/u);
+  assert.match(page.html, /<h2 class="issue-title">离线示例：/u);
   assert.match(page.html, /<a class="issue-ref" href="\/e\/[0-9a-f]{64}">/u);
   assert.match((await run.page("/d/daily")).html, /href="\/d\/daily\/2026-12-02"/u);
   assert.match((await run.page("/")).html, /<a href="\/d\/daily"/u);

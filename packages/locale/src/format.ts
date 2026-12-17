@@ -103,6 +103,15 @@ export function formatDay(id: LocaleId, time: Instant, timeZone: string): string
     : `${month ?? ""}月${day ?? ""}日 ${weekday ?? ""}`;
 }
 
+/** The full name of a weekday, 1 (Monday) to 7 (Sunday): 星期一, 月曜日, Monday. */
+export function formatWeekday(id: LocaleId, weekday: number): string {
+  // 2024-01-01 was a Monday; the zone is fixed so the name never shifts with the host's.
+  const time = Date.UTC(2024, 0, weekday);
+  return new Intl.DateTimeFormat(INTL_LOCALES[id], { weekday: "long", timeZone: "UTC" }).format(
+    time,
+  );
+}
+
 /** The time of day on a 24-hour clock in the named time zone: 09:15. */
 export function formatClock(id: LocaleId, time: Instant, timeZone: string): string {
   const { hour, minute } = parts(id, time, timeZone, {
