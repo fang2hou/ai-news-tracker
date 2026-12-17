@@ -51,7 +51,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "2e2428f0ec2f78a91b7bc9a936451d7fca0efa3f21fbd9b212dbf1ce21d499f1";
+const GOLDEN_DEEP_HASH = "5c906419daba88e9496cd34d8fa46d7e044cbf2abd920489415e31b00ffac166";
 const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -726,6 +726,13 @@ test("golden: the reading prompt's and the title screen's hashes", async () => {
     );
   }
   assert.ok(system.includes("does not count toward that number"));
+  assert.ok(system.includes("Never put a required step in a second sentence"));
+  assert.ok(
+    system.includes(
+      "a required step that the evidence now supports and no prior point states is always added",
+    ),
+  );
+  assert.ok(system.includes("from the piece's author or the project's maintainer"));
   // A title-only post has no linked page, so it must never be said to be unreadable.
   assert.ok(
     system.includes("and when url is set, note in summary that the linked page could not be read"),

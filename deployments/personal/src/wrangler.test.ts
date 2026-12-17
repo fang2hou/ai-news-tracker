@@ -201,7 +201,12 @@ test("a recheck after a first answer that used the whole chain still gets the wh
           : {
               summary: "Type `/usage` in a chat to see its remaining quota.",
               points: [
-                { category: "new", text: "Type `/usage` to see the quota.", implication: null },
+                {
+                  category: "new",
+                  protected: false,
+                  text: "Type `/usage` to see the quota.",
+                  implication: null,
+                },
               ],
               impact: 2,
             };

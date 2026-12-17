@@ -25,6 +25,7 @@ import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 
 import { page, parseConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
+import { categoryLabel } from "./labels.ts";
 import { pollChangelog } from "./poll.ts";
 import { MAX_POINTS, PROSE_LIMITS, releasePrompt, responseSchema, systemPrompt } from "./prompt.ts";
 import { readRelease } from "./read.ts";
@@ -37,7 +38,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "2ea689f7f849288b3a5a9e5c1845682c233109c4336ba72763cb2e949964ce5c";
+const GOLDEN_PROMPT_HASH = "4eeccdbdd01173ae11b0c44e6e7a0b05c86d5e11c0c32cfc96d8da10dd4fd265";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -68,19 +69,35 @@ function read(
   return { llm, log, outcome: readRelease(ctx, config, entry) };
 }
 
-const point = (category: string, text: string) => ({ category, text, implication: null });
+const point = (category: string, text: string, isProtected = category === "breaking") => ({
+  category,
+  protected: isProtected,
+  text,
+  implication: null,
+});
 
 const reading = {
   summary:
     "Version 2.1.333 adds REVIEW.md support to `/code-review` and lets one workflow agent stop.",
   points: [
-    { category: "fix", text: "Fixed a stall in long sessions.", implication: null },
+    {
+      category: "fix",
+      protected: false,
+      text: "Fixed a stall in long sessions.",
+      implication: null,
+    },
     {
       category: "new",
+      protected: false,
       text: "Local reviews follow the root REVIEW.md on the default branch.",
       implication: "Teams can steer `/code-review` from one file.",
     },
-    { category: "breaking", text: "Removed the legacy `--old` flag.", implication: null },
+    {
+      category: "breaking",
+      protected: true,
+      text: "Removed the legacy `--old` flag.",
+      implication: null,
+    },
   ],
   impact: 2,
 };
@@ -140,17 +157,17 @@ test("a reading becomes a document from the closed block vocabulary", async () =
   assert.deepEqual(log.records, []);
 });
 
-test("the point cap keeps every breaking point and the model's first others, then groups by category", async () => {
+test("the point cap keeps every protected point and the model's first ordinary ones, then groups by category", async () => {
   const { entry, blobs } = await release();
-  const ranked = Array.from({ length: MAX_POINTS + 2 }, (_, index) =>
+  const ranked = Array.from({ length: MAX_POINTS + 3 }, (_, index) =>
     point(index === 1 ? "fix" : index === MAX_POINTS ? "breaking" : "new", `Point ${index + 1}.`),
   );
   const result = await read(entry, blobs, { ...reading, points: ranked }).outcome;
   assert.ok(result.kind === "document");
   const points = result.document.blocks[0];
   assert.ok(points?.kind === "points");
-  assert.equal(points.items.length, MAX_POINTS);
-  const others = ranked.filter((one) => one.category !== "breaking").slice(0, MAX_POINTS - 1);
+  assert.equal(points.items.length, MAX_POINTS + 1);
+  const others = ranked.filter((one) => one.category !== "breaking").slice(0, MAX_POINTS);
   assert.deepEqual(
     points.items.map((item) => item.text),
     [
@@ -160,6 +177,44 @@ test("the point cap keeps every breaking point and the model's first others, the
     ].map((one) => one.text),
   );
   assert.equal(points.items[0]?.strong, true, "a breaking point past the cap is kept");
+});
+
+test("eleven breaking points are all kept, past the cap", async () => {
+  const { entry, blobs } = await release();
+  const breaking = Array.from({ length: MAX_POINTS + 1 }, (_, index) =>
+    point("breaking", `Breaking ${index + 1}.`),
+  );
+  const result = await read(entry, blobs, { ...reading, impact: 3, points: breaking }).outcome;
+  assert.ok(result.kind === "document");
+  const points = result.document.blocks[0];
+  assert.ok(points?.kind === "points");
+  assert.deepEqual(
+    points.items.map((item) => item.text),
+    breaking.map((one) => one.text),
+  );
+});
+
+test("a required action under another category survives the cap beside six breaking points", async () => {
+  const { entry, blobs } = await release();
+  const answer = [
+    ...Array.from({ length: 6 }, (_, index) => point("breaking", `Breaking ${index + 1}.`)),
+    ...Array.from({ length: 5 }, (_, index) => point("new", `Capability ${index + 1}.`)),
+    point("change", "Move `auth.legacy` to `auth.mode` before updating.", true),
+    point("fix", "Fixed the token fallback; rerun `tool login` once.", true),
+  ];
+  const result = await read(entry, blobs, { ...reading, impact: 3, points: answer }).outcome;
+  assert.ok(result.kind === "document");
+  const points = result.document.blocks[0];
+  assert.ok(points?.kind === "points");
+  assert.deepEqual(
+    points.items.map((item) => item.text).toSorted(),
+    answer.map((one) => one.text).toSorted(),
+  );
+  assert.equal(
+    points.items.find((item) => item.text.startsWith("Fixed"))?.label,
+    categoryLabel("en", "fix"),
+    "a protected point keeps its own category",
+  );
 });
 
 test("the points title and category labels follow the deployment locale", async () => {
@@ -186,9 +241,15 @@ test("hostile model prose is cleaned before it enters the document", async () =>
   const result = await read(entry, blobs, {
     summary: "## **New** [review mode](https://evil.test/x) for <@123> @everyone [1]",
     points: [
-      { category: "new", text: "https://evil.test/only-a-link", implication: null },
+      {
+        category: "new",
+        protected: false,
+        text: "https://evil.test/only-a-link",
+        implication: null,
+      },
       {
         category: "change",
+        protected: false,
         text: "<b>Hooks</b> run in *parallel* now.\u202e",
         implication: "Faster turns. Source: https://evil.test",
       },
@@ -219,7 +280,7 @@ test("prose past its length keeps its whole leading sentences, never a cut claus
     "Long sessions keep their context for less time. Expect a compaction sooner than before.";
   const result = await read(entry, blobs, {
     summary,
-    points: [{ category: "change", text, implication }],
+    points: [{ category: "change", protected: false, text, implication }],
     impact: 2,
   }).outcome;
   assert.ok(result.kind === "document");
@@ -245,7 +306,7 @@ test("prose the cleaner empties is a model slip, read again rather than stored",
   await assert.rejects(
     read(entry, blobs, {
       summary: "https://evil.test",
-      points: [{ category: "new", text: "Real point.", implication: null }],
+      points: [{ category: "new", protected: false, text: "Real point.", implication: null }],
       impact: 2,
     }).outcome,
     (error) => isAppError(error) && error.code === "invalid_response" && error.kind === "retryable",
@@ -363,16 +424,19 @@ test("the prompt asks for a brief sized by impact and names the limits the readi
   assert.deepEqual(Object.keys(responseSchema.shape)[0], "impact");
   assert.ok(
     system.includes(
-      "ceiling on ordinary points: one or two at impact 1, three at impact 2, and five at impact 3",
+      "the ones with protected false: one or two at impact 1, three at impact 2, and five at impact 3",
     ),
   );
-  assert.ok(system.includes("each gets its own point on top of the ceiling"));
-  assert.ok(
-    system.includes(
-      "each required action as its own point, never merged, dropped or counted against the ceiling",
-    ),
-  );
+  assert.ok(system.includes("Protected points come on top of the ceiling"));
+  assert.ok(system.includes("keep up to two more"));
+  assert.ok(system.includes("Never raise impact to make room"));
+  const closing = system.slice(system.indexOf("<final_constraints>"));
+  assert.ok(closing.includes("Decide protected apart from the category"));
+  assert.ok(closing.includes("never merged, dropped or counted against the ceiling"));
   assert.ok(system.includes("never dropped as setup-specific or as an edge case"));
+  assert.ok(system.includes("never put it in a second sentence"));
+  assert.ok(system.includes("where the switch lives"));
+  assert.ok(system.includes("explicitly marks a breaking change"));
 });
 
 test("the prompt names the deployment's language, and asks for translation only outside English", () => {
@@ -423,9 +487,8 @@ test("the prompt states one classification order and scopes facts to the kept po
   const system = systemPrompt(testLocale("en"));
   const order = [
     "1. Separate first.",
-    "2. Breaking first.",
-    "3. A specific section heading decides the rest",
-    "4. With no specific heading",
+    "2. A specific section heading decides the category as it stands",
+    "3. With no specific heading",
   ].map((step) => system.indexOf(step));
   assert.ok(order.every((at) => at >= 0));
   assert.deepEqual(
@@ -433,7 +496,9 @@ test("the prompt states one classification order and scopes facts to the kept po
     order.toSorted((a, b) => a - b),
   );
   const closing = system.slice(system.indexOf("<final_constraints>"));
-  assert.ok(closing.includes("Classify in this order"));
+  assert.ok(closing.includes("Classify by the notes' own sorting"));
+  assert.ok(!system.includes("Breaking first"));
+  assert.ok(system.includes('is "fix", never "change", whatever its leading verb'));
   const kept = "the facts the notes state that you keep after condensing";
   assert.ok(system.slice(system.indexOf("<fields>"), system.indexOf("</fields>")).includes(kept));
   assert.ok(closing.toLowerCase().includes("facts the notes state that you keep after condensing"));

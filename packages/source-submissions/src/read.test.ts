@@ -29,7 +29,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "dc20f99a02e13e3293d570fe8f6879fb2f907873d3ded6b81b6d04c9478040e2";
+const GOLDEN_DEEP_HASH = "feea8caffcd02e8bdbd4f5849cd54bed7d4bb7f0da03f1bdd4b86da11ed74698";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";
@@ -469,6 +469,8 @@ test("golden: the reading prompt's hash", async () => {
     );
   }
   assert.ok(system.includes("does not count toward that number"));
+  assert.ok(system.includes("Never put a required step in a second sentence"));
+  assert.ok(system.includes("When text is null, say in summary that the page could not be read."));
   for (const limit of [PROSE_LIMITS.summary, PROSE_LIMITS.point, PROSE_LIMITS.implication]) {
     assert.ok(system.includes(hardLimit(limit)), `the prompt hides the ${limit}-character limit`);
   }

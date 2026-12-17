@@ -730,7 +730,14 @@ test("a GitHub release reads like any release and links to its release page", as
   const config = parseConfig({ watch: [github(GEMINI, { label: "Gemini CLI" })] });
   const llm = scriptedLlm().answer("deep", {
     summary: "Gemini CLI 0.71.1 patches the 0.71.0 release.",
-    points: [{ category: "fix", text: "Cherry-picks a fix into 0.71.1.", implication: null }],
+    points: [
+      {
+        category: "fix",
+        protected: false,
+        text: "Cherry-picks a fix into 0.71.1.",
+        implication: null,
+      },
+    ],
     impact: 1,
   });
   const result = await readRelease(readContext({ blobs: h.blobs, llm }), config, entry);
@@ -769,6 +776,7 @@ test("Orca 1.4.312: a nothing answer to its real notes is asked again, and kept 
         points: [
           {
             category: "new",
+            protected: false,
             text: "Type `/usage` in a Claude or Antigravity chat to see its account and remaining quota.",
             implication: null,
           },
