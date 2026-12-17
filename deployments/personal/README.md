@@ -324,6 +324,7 @@ These behaviors could not be verified offline. Record the result of each check i
 | CPU fits the ChatGPT page poll and a read | `grep -c exceededCpu $TAIL` | `0` |
 | A compressed page under the 16 MiB cap, and timeouts during a body read | `grep -c 'response_too_large\|"timeout"' $TAIL` | `0`. A non-zero count goes in the report with its source. |
 | The model answers through Command Code | `grep -c llm.target_failed $TAIL` and the readings query above, scoped to the check | `0`, or only on the first target |
+| An answer that looks cut is not a failure | `grep -c 'llm.target_suspect\|llm.suspect_kept' $TAIL` | Any count. `llm.target_suspect`: a model's answer looked cut inside a code span and the next model was asked. `llm.suspect_kept`: no model answered cleanly, so the first such answer was used. Neither fails a read. |
 | GitHub with the token, within its rate limit | `d1 execute … --command "SELECT key, status FROM entries WHERE key LIKE 'github/%'"` and `grep -c rate_limited $TAIL` | Three `listed` entries, and `0` |
 | The news channel receives real posts | Step 8.4 | One card per `sent` row, and `discord.sent` in `$TAIL` |
 | The maintainer channel receives a real notice | Only when an incident has been open 30 minutes or failed three times. Check the channel if step 8.5 showed an incident. Otherwise the owner may choose to raise one on purpose: see [Rehearsing a maintainer notice](#rehearsing-a-maintainer-notice). | One card per incident, and one recovery card when it clears |
