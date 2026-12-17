@@ -1,17 +1,21 @@
-import type { SourceState } from "@tracker/engine";
+import type { Entry, SourceState } from "@tracker/engine";
 import { parse } from "@tracker/kernel";
 import { z } from "zod";
 
 // One row per watched page or repository, keyed by its watch name: the release with a figure
 // most recently proposed for it, the key of its entry, and the releases recorded before it. The
-// watch list caps the partition. Rows written before the key was kept have none, and rows
-// written before the earlier releases were kept have none of those.
+// watch list caps the partition. Rows written before the key was kept have none. Rows written
+// before the earlier releases were kept have no `earlier` until the next poll fills it in.
 export const LATEST = "latest";
 
 // How many earlier releases a row keeps for the panel to fall back on when the latest one has
 // no document: enough for a run of empty patch releases, such as two "bug fixes" builds in a
 // row.
 export const EARLIER_LIMIT = 5;
+
+// How many of a watch's most recent releases the poll looks up to fill in `earlier` on a row
+// written before it was kept.
+export const HEAL_LOOKUPS = 20;
 
 const epochMs = z.int().nonnegative();
 
@@ -59,8 +63,51 @@ function rowValue(latest: LatestRelease, earlier: readonly Earlier[]) {
   return {
     ...rest,
     ...(key === undefined ? {} : { key }),
-    ...(earlier.length === 0 ? {} : { earlier }),
+    earlier,
   };
+}
+
+/** Whether the watch's row was written before `earlier` was kept, and so needs it filled in. */
+export async function lacksEarlier(state: SourceState, watch: string): Promise<boolean> {
+  const row = await state.get(LATEST, watch);
+  if (row === null) return false;
+  const current = latestSchema.safeParse(row.value).data;
+  return current !== undefined && current.earlier === undefined;
+}
+
+/**
+ * Fills in `earlier` on a row written before it was kept, from the entries of the watch's
+ * releases the poll sees (`keys`, most recent first), so the panel can fall back on them without
+ * waiting for the next release. A row that already has it is left alone, even when it is empty.
+ * Returns how many earlier releases it recorded, or null when the row needed nothing.
+ */
+export async function healLatest(
+  ctx: {
+    readonly state: SourceState;
+    readonly entries: { get(key: string): Promise<Entry | null> };
+  },
+  watch: string,
+  keys: readonly string[],
+): Promise<number | null> {
+  const row = await ctx.state.get(LATEST, watch);
+  const current = row === null ? undefined : latestSchema.safeParse(row.value).data;
+  if (row === null || current === undefined || current.earlier !== undefined) return null;
+  const found: LatestRelease[] = [];
+  for (const key of keys.filter((one) => one !== current.key).slice(0, HEAL_LOOKUPS)) {
+    const entry = await ctx.entries.get(key);
+    if (entry?.figure === null || entry?.figure === undefined) continue;
+    found.push({
+      figure: entry.figure,
+      key,
+      publishedAt: entry.publishedAt,
+      seenAt: entry.firstSeenAt,
+    });
+  }
+  const earlier = earlierList(found);
+  const written = await ctx.state.put(LATEST, watch, rowValue(current, earlier), {
+    ifVersion: row.version,
+  });
+  return written ? earlier.length : null;
 }
 
 /**

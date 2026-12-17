@@ -783,6 +783,47 @@ test("Orca 1.4.312: a nothing answer to its real notes is asked again, and kept 
   assert.ok(llm.requests[0]?.prompt.includes("Try out the App rail and Activity Center"));
 });
 
+test("Orca: a row written before earlier releases were kept is filled in from the known tags, with no request", async () => {
+  const repo = "stablyai/orca";
+  const h = harness({ watch: [github(repo)] });
+  h.gh.set(url.releases(repo), [release("v1.4.312", START)], 'W/"same"');
+  await h.state.put("github", repo, {
+    validators: { releases: 'W/"same"', tags: null, file: null },
+    tags: [],
+    known: ["v1.4.312", "v1.4.311", "android-v0.0.78", "v1.4.310"],
+  });
+  const legacy = {
+    figure: "1.4.312",
+    publishedAt: 1797428141000,
+    seenAt: 1797428869663,
+    key: "github/stablyai/orca/v1.4.312",
+  };
+  await h.state.put("latest", repo, legacy);
+  for (const [tag, at] of [
+    ["v1.4.311", 1797375043000],
+    ["v1.4.310", 1797257193000],
+  ] as const) {
+    await h.entries.propose({
+      key: `github/stablyai/orca/${tag}`,
+      url: `https://github.com/${repo}/releases/tag/${tag}`,
+      title: `orca ${tag}`,
+      publishedAt: at,
+      tags: [repo],
+      facts: {} as Facts,
+      origin: { name: repo, icon: null },
+      figure: tag.slice(1),
+    });
+  }
+  await h.poll();
+  assert.equal(h.gh.calls.length, 1);
+  assert.equal(h.gh.calls[0]?.init?.headers?.["if-none-match"], 'W/"same"');
+  assert.deepEqual(h.events(), ["changelog.latest_healed", "github.unchanged"]);
+  assert.deepEqual(
+    readLatest((await h.state.get("latest", repo))?.value).earlier?.map((one) => one.figure),
+    ["1.4.311", "1.4.310"],
+  );
+});
+
 test("a tag without notes is nothing, without asking the model", async () => {
   const repo = "acme/tagged";
   const h = harness({ watch: [github(repo, { strategy: "tags" })] });

@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { DEFAULT_TIMING, createEngine } from "@tracker/engine";
-import { recordingLogger } from "@tracker/engine/testing";
+import { createEngine } from "@tracker/engine";
+import type { Llm } from "@tracker/engine";
+import { manualClock } from "@tracker/engine/memory";
+import { entryRow, recordingLogger } from "@tracker/engine/testing";
 import { DEFAULT_TARGET_TIMEOUT_MS } from "@tracker/llm";
+import type { RoleTargets } from "@tracker/llm";
 import { queueStage } from "@tracker/platform-cloudflare";
 import { memoryPlatform } from "@tracker/platform-memory";
 import { z } from "zod";
 
-import { MODELS, SITE_ORIGIN, composition } from "./composition.ts";
+import { ENGINE, MODELS, SITE_ORIGIN, composition } from "./composition.ts";
 import { ASSETS_OUT } from "./static.ts";
 
 // The file holds no comments; the formatter writes trailing commas, which JSON does not allow.
@@ -145,15 +148,76 @@ test("both roles try GLM, then DeepSeek V4.1 Flash with reasoning on, on Command
   }
 });
 
-test("every target keeps its own time, and a whole chain fits inside the read lease", () => {
+// The wall time one queue consumer invocation may run on Cloudflare.
+const QUEUE_CONSUMER_WALL_MS = 15 * 60_000;
+const SETTLE_MS = 60_000;
+
+const chainMs = (targets: RoleTargets["deep"]): number =>
+  targets.reduce((sum, target) => sum + (target.timeoutMs ?? DEFAULT_TARGET_TIMEOUT_MS), 0);
+
+test("every target keeps its own time, and two whole chains fit inside the read lease", () => {
   for (const targets of [MODELS.deep, MODELS.fast]) {
-    const total = targets.reduce(
-      (sum, target) => sum + (target.timeoutMs ?? DEFAULT_TARGET_TIMEOUT_MS),
-      0,
-    );
-    assert.equal(total, 360_000);
-    assert.ok(total < DEFAULT_TIMING.readLeaseMs);
+    assert.equal(chainMs(targets), 360_000);
+    assert.ok(2 * chainMs(targets) + SETTLE_MS <= ENGINE.readLeaseMs);
   }
+  assert.ok(ENGINE.readLeaseMs + SETTLE_MS <= QUEUE_CONSUMER_WALL_MS);
+  assert.match(
+    readFileSync(new URL("worker.ts", import.meta.url), "utf8"),
+    /cloudflare<Env>\(composition\(\), \{\s*site: createSite,\s*engine: ENGINE,\s*\}\)/u,
+  );
+});
+
+test("a recheck after a first answer that used the whole chain still gets the whole chain", async () => {
+  const clock = manualClock(Date.UTC(2026, 11, 16, 13, 48));
+  const platform = memoryPlatform({ clock });
+  const notes = new TextEncoder().encode("- Type /usage in a chat to see its remaining quota.");
+  const ref = await platform.blobs.put(notes);
+  const facts = {
+    kind: "github",
+    repo: "stablyai/orca",
+    tag: "v1.4.312",
+    version: "1.4.312",
+    notesRef: ref,
+    notesHash: ref,
+    seenAt: clock.now(),
+  };
+  const entry = entryRow({ source: "changelog", key: "github/stablyai/orca/v1.4.312", facts });
+  await platform.store.insertEntry(entry);
+  const budgets: number[] = [];
+  const llm: Llm = {
+    object(request) {
+      budgets.push(request.timeoutMs ?? Infinity);
+      const answer =
+        budgets.length === 1
+          ? { summary: "Nothing.", points: [], impact: 0 }
+          : {
+              summary: "Type `/usage` in a chat to see its remaining quota.",
+              points: [
+                { category: "new", text: "Type `/usage` to see the quota.", implication: null },
+              ],
+              impact: 2,
+            };
+      // The first answer arrives as late as the whole chain allows.
+      if (budgets.length === 1) clock.advance(chainMs(MODELS.deep));
+      return Promise.resolve({
+        value: request.schema.parse(answer),
+        model: "test/chain",
+        usage: null,
+      });
+    },
+  };
+  const engine = createEngine(
+    composition(() => llm),
+    platform,
+    {
+      ...ENGINE,
+      log: recordingLogger(),
+    },
+  );
+  await engine.handle({ kind: "read", entry: entry.id });
+  assert.equal(budgets.length, 2);
+  assert.ok((budgets[1] ?? 0) >= chainMs(MODELS.deep));
+  assert.equal((await platform.store.getEntry(entry.id))?.status, "listed");
 });
 
 test("the Worker serves the assembled static assets, built first", () => {

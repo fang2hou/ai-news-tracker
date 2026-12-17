@@ -252,8 +252,11 @@ test("an older release published late does not replace a newer latest", async ()
     publishedAt: NOW - 2 * HOUR,
     seenAt: NOW,
   });
-  assert.deepEqual((await state.get("latest", "claude-code"))?.value, newer);
+  assert.deepEqual((await state.get("latest", "claude-code"))?.value, { ...newer, earlier: [] });
   const undated = { figure: "2.1", publishedAt: null, seenAt: NOW };
   await recordLatest(state, "claude-code", undated);
-  assert.deepEqual((await state.get("latest", "claude-code"))?.value, undated);
+  assert.deepEqual((await state.get("latest", "claude-code"))?.value, {
+    ...undated,
+    earlier: [],
+  });
 });

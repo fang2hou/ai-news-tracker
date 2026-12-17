@@ -2,17 +2,27 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import type { BlobStore, EntrySeed, PollContext, SourceState } from "@tracker/engine";
+import type { BlobStore, EntrySeed, PageContext, PollContext, SourceState } from "@tracker/engine";
 import { manualClock, memoryBlobs, memorySourceState } from "@tracker/engine/memory";
 import type { ManualClock } from "@tracker/engine/memory";
-import { fakeFetch, pollContext, recordingEntries, recordingLogger } from "@tracker/engine/testing";
+import {
+  entryRow,
+  fakeFetch,
+  pollContext,
+  readingRow,
+  recordingEntries,
+  recordingLogger,
+  testLocale,
+} from "@tracker/engine/testing";
 import type { FakeFetch, RecordingEntries, RecordingLogger } from "@tracker/engine/testing";
 import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
+import type { Json } from "@tracker/kernel";
 
 import { page, parseConfig } from "./config.ts";
 import type { ChangelogOptions, Watch } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { latestSchema } from "./latest.ts";
+import { latestPanel } from "./panel.ts";
 import { pollChangelog } from "./poll.ts";
 
 const fixture = (name: string): string =>
@@ -143,6 +153,7 @@ test("Rex resumes a mixed-platform cursor without replay and collects only new m
     key: "page/rex/mac-1.0.0",
     publishedAt: Date.parse("2026-11-30T10:00:00Z"),
     seenAt: NOW,
+    earlier: [],
   });
   h.serve(
     rexUrl,
@@ -193,10 +204,10 @@ test("an overlong Rex version does not block collection or rewrite the stale pan
   h.serve(url, rexRelease("mac", "1.0.0-preview.123", "2026-12-01T08:30:00Z"));
   await h.poll();
   assert.deepEqual(h.created(), ["page/rex/mac-1.0.0-preview.123"]);
-  assert.deepEqual((await h.state.get("latest", "rex"))?.value, stale);
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, { ...stale, earlier: [] });
 });
 
-test("unknown and unreadable Rex latest rows are not rewritten on an unchanged page", async () => {
+test("unknown and unreadable Rex latest rows keep their release on an unchanged page", async () => {
   const url = "https://example.com/rex/changelog";
   const h = harness({ watch: [page("rex", { label: "Rex", pageUrl: url, parser: "rex" })] });
   const body = rexRelease("mac", "1.0.0", "2026-12-01T08:30:00Z");
@@ -205,10 +216,15 @@ test("unknown and unreadable Rex latest rows are not rewritten on an unchanged p
     marks: {},
   });
   h.serve(url, body);
-  for (const value of [{ figure: "1.0.0", publishedAt: NOW, seenAt: NOW }, { figure: "" }]) {
+  const unknown = { figure: "1.0.0", publishedAt: NOW, seenAt: NOW };
+  const rows: readonly (readonly [Json, Json])[] = [
+    [unknown, { ...unknown, earlier: [] }],
+    [{ figure: "" }, { figure: "" }],
+  ];
+  for (const [value, after] of rows) {
     await h.state.put("latest", "rex", value);
     await h.poll();
-    assert.deepEqual((await h.state.get("latest", "rex"))?.value, value);
+    assert.deepEqual((await h.state.get("latest", "rex"))?.value, after);
   }
   assert.deepEqual(h.created(), []);
   assert.ok(events(h.log).includes("changelog.latest_unreadable"));
@@ -348,6 +364,7 @@ test("a release shows its product and version, and becomes the product's latest"
     key: "page/claude-code/2.1.332",
     publishedAt: day(11, 25),
     seenAt: NOW,
+    earlier: [],
   });
 
   h.clock.advance(HOUR);
@@ -388,6 +405,143 @@ test("a run of releases keeps the ones before the newest on its latest row", asy
     latest.earlier?.map((release) => release.key),
     ["page/claude-code/2.1.350", "page/claude-code/2.1.349", "page/claude-code/2.1.348"],
   );
+});
+
+// An entry as an earlier poll proposed it, with the figure and date its release had.
+async function seedEntry(
+  h: Harness,
+  key: string,
+  figure: string | null,
+  publishedAt: number | null,
+): Promise<void> {
+  await h.entries.propose({
+    key,
+    url: OPENAI_PAGE,
+    title: key,
+    publishedAt,
+    tags: ["chatgpt"],
+    facts: {} as Facts,
+    origin: { name: "Codex", icon: null },
+    figure,
+  });
+}
+
+test("Codex: a row written before earlier releases were kept is filled in on an unchanged page", async () => {
+  // The production row and page of 2026-12-17: the row names CLI 0.177.1, which the desktop-only
+  // watch no longer collects, and the app's 26.1209 is listed with a document.
+  const codex = page("chatgpt", { label: "Codex", pageUrl: OPENAI_PAGE, parser: "openai-desktop" });
+  const h = harness({ watch: [codex] });
+  const body = fixture("chatgpt-2026-12-17.html.txt");
+  await h.state.put("page", "chatgpt", {
+    pageHash: await sha256Hex(JSON.stringify(["openai-desktop", [], body])),
+    marks: {},
+  });
+  const legacy = {
+    figure: "0.177.1",
+    publishedAt: 1796947200000,
+    seenAt: 1796969506401,
+    key: "page/chatgpt/github-release-477730322",
+  };
+  await h.state.put("latest", "chatgpt", legacy);
+  await seedEntry(h, legacy.key, "0.177.1", legacy.publishedAt);
+  await seedEntry(h, "page/chatgpt/codex-2026-12-10-app", "26.1209", day(12, 10));
+  await seedEntry(h, "page/chatgpt/codex-2026-12-08-app", "26.1204", day(12, 8));
+  h.serve(OPENAI_PAGE, body);
+  await h.poll();
+  assert.equal(h.entries.proposals.length, 3);
+  const healed = latestSchema.parse((await h.state.get("latest", "chatgpt"))?.value);
+  assert.deepEqual(healed, {
+    ...legacy,
+    earlier: [
+      {
+        figure: "26.1209",
+        key: "page/chatgpt/codex-2026-12-10-app",
+        publishedAt: day(12, 10),
+        seenAt: NOW,
+      },
+      {
+        figure: "26.1204",
+        key: "page/chatgpt/codex-2026-12-08-app",
+        publishedAt: day(12, 8),
+        seenAt: NOW,
+      },
+    ],
+  });
+  assert.deepEqual(events(h.log), ["changelog.latest_healed", "changelog.unchanged"]);
+
+  const app = entryRow({
+    source: "changelog",
+    key: "page/chatgpt/codex-2026-12-10-app",
+    listedAt: NOW,
+  });
+  const ctx: PageContext = {
+    now: () => NOW,
+    locale: testLocale("zh-CN"),
+    timeZone: "Asia/Tokyo",
+    log: recordingLogger(),
+    sitePath: (path) => path,
+    state: h.state,
+    identity: null,
+    entries: {
+      get: async (key) => (key === app.key ? app : h.entries.get(key)),
+      reading: (key) =>
+        Promise.resolve(
+          key === app.key
+            ? readingRow({ entryId: app.id })
+            : readingRow({ document: null, nothingReason: "no_engineer_facing_change" }),
+        ),
+      deliveries: () => Promise.resolve([]),
+    },
+  };
+  const panel = await latestPanel(parseConfig({ watch: [codex] })).render(ctx);
+  assert.match(panel?.html ?? "", new RegExp(`<a class="figure-row" href="/e/${app.id}">`, "u"));
+  assert.ok(panel?.html.includes(`<span class="figure-note">暂无要点 · 查看 26.1209</span>`));
+
+  const version = (await h.state.get("latest", "chatgpt"))?.version;
+  await h.poll();
+  assert.equal((await h.state.get("latest", "chatgpt"))?.version, version);
+  assert.deepEqual(events(h.log), ["changelog.unchanged"]);
+});
+
+test("Claude Code: a legacy row gets the releases before it from the page", async () => {
+  const h = harness({ watch: [claude] });
+  const body = fixture("claude-code-bug-fixes-only.md");
+  await h.state.put("page", "claude-code", {
+    pageHash: await sha256Hex(JSON.stringify(["markdown", [], body])),
+    marks: {},
+  });
+  await h.state.put("latest", "claude-code", {
+    figure: "2.1.351",
+    publishedAt: 1797379200000,
+    seenAt: 1797467931078,
+    key: "page/claude-code/2.1.351",
+  });
+  for (const version of ["2.1.349", "2.1.350"]) {
+    await seedEntry(h, `page/claude-code/${version}`, version, 1797379200000);
+  }
+  h.serve(CLAUDE_MD, body);
+  await h.poll();
+  const healed = latestSchema.parse((await h.state.get("latest", "claude-code"))?.value);
+  assert.deepEqual(
+    healed.earlier?.map((release) => release.key),
+    ["page/claude-code/2.1.350", "page/claude-code/2.1.349"],
+  );
+});
+
+test("a legacy row on a page the parser now rejects is left alone, and the unchanged poll passes", async () => {
+  const rexUrl = "https://example.com/rex/changelog";
+  const h = harness({ watch: [page("rex", { label: "Rex", pageUrl: rexUrl, parser: "rex" })] });
+  const body = rexRelease("windows", "1.0.1", "2026-12-01T08:30:00Z");
+  await h.state.put("page", "rex", {
+    pageHash: await sha256Hex(JSON.stringify(["rex", [], body])),
+    marks: {},
+  });
+  const legacy = { figure: "1.0.0", key: "page/rex/mac-1.0.0", publishedAt: NOW, seenAt: NOW };
+  await h.state.put("latest", "rex", legacy);
+  h.serve(rexUrl, body);
+  await h.poll();
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, legacy);
+  assert.deepEqual(events(h.log), ["changelog.latest_heal_skipped", "changelog.unchanged"]);
 });
 
 test("an unchanged page is not parsed again", async () => {
