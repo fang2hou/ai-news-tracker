@@ -10,11 +10,17 @@ const CLOSE = "[）)］\\]】]";
 // A bracket right after an ASCII word is an index, as in a[0], never a citation.
 const CITE = String.raw`(?<![A-Za-z0-9_])${OPEN}\s*${RUN}\s*${CLOSE}`;
 const UNCLOSED = String.raw`\s*(?<![A-Za-z0-9_])${OPEN}\s*(${RUN})\s*[,，、;；]?\s*`;
+const CLOSE_QUOTES = "[”’\"'」』）)]";
 const END_MARK = String.raw`(?:[。！？!?]|\.(?!\d))`;
 // An unclosed run is never a value, so it goes where a citation goes: before an end mark or at the end.
 const UNCLOSED_BEFORE_END = new RegExp(`${UNCLOSED}(?=${END_MARK})`, "gu");
 const UNCLOSED_TAIL = new RegExp(`${UNCLOSED}$`, "u");
-const BARE_TAIL = new RegExp(String.raw`(?<=[。！？!?]|(?<!\d)\.)\s*(${RUN})\s*$`, "u");
+// A bare run after the last sentence goes when nothing else can be meant: after a full-width end
+// mark, or two or more numbers after any; one number after a period may be a figure, as in Fig. 2.
+const BARE_TAIL = new RegExp(
+  String.raw`(?<=[。！？]${CLOSE_QUOTES}*)\s*${RUN}\s*$|(?<=(?:[!?]|(?<!\d)\.)${CLOSE_QUOTES}*)\s*\d{1,3}(?:\s*[,，、;；]?\s*\d{1,3})+\s*$`,
+  "u",
+);
 // A closed run where a citation goes may still be a value, such as [2, 5] at the end of a sentence.
 const CLOSED_BEFORE_MARK = new RegExp(String.raw`${CITE}(?=\s*(?:[，,；;]|${END_MARK}))`, "gu");
 const CLOSED_TAIL = new RegExp(String.raw`${CITE}\s*$`, "u");

@@ -71,6 +71,16 @@ test("removes citation markers and appended citations", () => {
   assert.equal(cleanModelText("缓存命中率提升。来源：发布说明"), "缓存命中率提升。");
 });
 
+test("a caller that judges bracketed numbers itself may keep footnote markers, and every other caller loses them", () => {
+  const text = "请把重试间隔设置为 [2]。会话在崩溃后恢复 [1]。【3】";
+  assert.equal(cleanModelText(text), "请把重试间隔设置为。会话在崩溃后恢复。");
+  assert.equal(cleanModelText(text, undefined, { keepFootnotes: true }), text);
+  assert.equal(
+    cleanModelText("Sessions resume after a crash [1].", { limit: 200, locale: "en" }),
+    "Sessions resume after a crash.",
+  );
+});
+
 test("removes invisible and bidirectional control characters", () => {
   assert.equal(cleanModelText("safe\u202etxt.exe\u200b and\u0007 fine"), "safe txt.exe and fine");
   assert.equal(cleanModelText("👩\u200d💻 ready"), "👩\u200d💻 ready");

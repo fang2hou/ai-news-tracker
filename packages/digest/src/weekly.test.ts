@@ -1529,3 +1529,36 @@ describe("review round 3", () => {
     });
   });
 });
+
+describe("review round 4", () => {
+  test("a closed single item number where a citation goes is written again, and kept as written on the last attempt", async () => {
+    const text = "请把重试间隔设置为 [2]。";
+    const llm = scriptedLlm()
+      .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
+      .answer("deep", leadAnswer([{ text, items: [3] }]))
+      .answer("deep", leadAnswer([{ text, items: [3] }]));
+    const draft = await planned(llm);
+    await assert.rejects(report.write(context(llm), input([], draft)), {
+      code: "invalid_response",
+    });
+    const outcome = await report.write(context(llm, { lastAttempt: true }), input([], draft));
+    assert.equal(
+      outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
+      text,
+    );
+  });
+
+  test("bracketed numbers, ranges and versions reach the reader unchanged apart from spacing", async () => {
+    const text =
+      "把重试间隔设为 [2] 秒或 [2, 3] 秒两档，取值范围（2-5）秒，脚注 [1] 照录，适用于2.1.346及以后版本。";
+    const llm = scriptedLlm()
+      .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
+      .answer("deep", leadAnswer([{ text, items: [3] }]));
+    const { outcome } = await writeAll(context(llm), ITEMS);
+    assert.equal(
+      outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
+      spacedHan(text),
+    );
+    assert.match(spacedHan(text), /适用于 2\.1\.346 及以后版本/u);
+  });
+});

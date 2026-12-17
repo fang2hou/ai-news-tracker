@@ -61,6 +61,8 @@ const QUIET = "quiet_window";
 const PARAGRAPH_CHARS = DIGEST_LIMITS.paragraph / 2;
 const LEDE_CHARS = DIGEST_LIMITS.lede / 2;
 const TRAILING = /[\s。．.！!？?：:；;，,、]+$/u;
+// The shared cleaner would take [2] for a footnote; the weekly's own rules judge bracketed numbers.
+const KEEP_NUMBERS = { keepFootnotes: true } as const;
 
 export const planSchema = z.strictObject({
   line: z.string().max(600),
@@ -620,7 +622,11 @@ function cleaned(
   const byN = new Map(numbered.map((item) => [item.n, item]));
   const numbers = new Set(byN.keys());
   return paragraphs.map((paragraph) => {
-    const text = cleanModelText(withoutItemNumbers(paragraph.text, numbers));
+    const text = cleanModelText(
+      withoutItemNumbers(paragraph.text, numbers),
+      undefined,
+      KEEP_NUMBERS,
+    );
     if (text === null) return null;
     const entries = [...new Set(paragraph.items)].flatMap((n) => {
       const item = byN.get(n);
@@ -755,11 +761,16 @@ async function sectionStep(
   const cited = legible.filter((paragraph) => paragraph.entries.length > 0);
   const uncited = legible.length - cited.length;
   const cut = cited.filter((paragraph) => !endsWhole(paragraph.text)).length;
-  const stray = cited.filter((paragraph) => strayItemNumbers(paragraph.text, numbers)).length;
+  const stray = [
+    ...cited.map((paragraph) => paragraph.text),
+    ...(lead ? [answer.lede] : []),
+  ].filter((text) => strayItemNumbers(text, numbers)).length;
   const written = lead ? cleanModelText(answer.headline) : null;
   const headline = written === null ? null : shown(written);
   const headlineFits = headline !== null && headline.length <= DIGEST_LIMITS.headline;
-  const ledeText = lead ? cleanModelText(answer.lede) : null;
+  const ledeText = lead
+    ? cleanModelText(withoutItemNumbers(answer.lede, numbers), undefined, KEEP_NUMBERS)
+    : null;
   const ledeCut = ledeText !== null && !endsWhole(ledeText);
   const details = {
     paragraphs: all.length,

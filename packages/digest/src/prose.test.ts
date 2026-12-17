@@ -182,3 +182,12 @@ test("a text cut to fit ends at a character inside the limit, never inside a cod
   assert.equal(fitted("一二 三", 3), "一二");
   assert.equal(fitted("`abcdef`", 4), "");
 });
+
+test("a single bare number after an ASCII period stays, as in a figure number", () => {
+  const items = new Set([2, 3, 4]);
+  assert.equal(withoutItemNumbers("安装步骤见图 Fig. 2", items), "安装步骤见图 Fig. 2");
+  assert.equal(withoutItemNumbers("See Fig. 2", items), "See Fig. 2");
+  assert.equal(withoutItemNumbers("Done. 3 4", items), "Done.");
+  assert.equal(withoutItemNumbers("已修复。」 2", items), "已修复。」");
+  assert.equal(withoutItemNumbers("已修复！ 2", items), "已修复！");
+});
