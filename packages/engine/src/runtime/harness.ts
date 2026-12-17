@@ -13,6 +13,7 @@ import {
   memoryStore,
 } from "../memory/index.ts";
 import type { ManualClock, MemoryQueue } from "../memory/index.ts";
+import type { IssueMessage } from "../digest.ts";
 import type { Deployment, Output, OutputMessage, Route } from "../output.ts";
 import type { Platform } from "../platform.ts";
 import type { Entry, EntrySeed, Job, Tier } from "../records.ts";
@@ -53,7 +54,7 @@ function watch(body: () => Promise<void>): Promise<"done" | "hung"> {
 }
 
 // A fake's way to die mid-call: it never settles.
-function hang(): Promise<never> {
+export function hang(): Promise<never> {
   watching.getStore()?.();
   return new Promise<never>(() => undefined);
 }
@@ -257,6 +258,8 @@ export interface TestOutput extends Output {
   // Every call, whatever happened to it.
   readonly calls: Received[];
   readonly notices: Notice[];
+  // Every issue handed to `digest`, whatever happened to its send.
+  readonly issues: IssueMessage[];
   // The next sends fail with these, in order; then `always`, when set, applies.
   failNext(...failures: (AppError | "hang")[]): TestOutput;
   always: AppError | "hang" | null;
@@ -271,6 +274,7 @@ export function testOutput(id = "test"): TestOutput {
     messages: [],
     calls: [],
     notices: [],
+    issues: [],
     always: null,
     async send(message: OutputMessage, ctx) {
       const call: Received = {
@@ -292,6 +296,14 @@ export function testOutput(id = "test"): TestOutput {
         throw failure;
       }
       output.received.push(call);
+      sequence += 1;
+      return { providerMessageId: `${id}-${sequence}` };
+    },
+    async digest(message) {
+      output.issues.push(message);
+      const failure = next.shift() ?? output.always;
+      if (failure === "hang") return hang();
+      if (failure !== null) throw failure;
       sequence += 1;
       return { providerMessageId: `${id}-${sequence}` };
     },
@@ -330,6 +342,7 @@ export interface HarnessDeployment {
   readonly sources: Deployment["sources"];
   readonly outputs: Deployment["outputs"];
   readonly routes: readonly Route[];
+  readonly digests?: NonNullable<Deployment["digests"]>;
   readonly maintainer?: Output;
   readonly siteOrigin?: string;
 }

@@ -29,6 +29,7 @@ test("migrate applies every migration once and records it with the injected time
     "deliveries",
     "entries",
     "incidents",
+    "issues",
     "readings",
     "schedule",
     "source_state",
@@ -46,10 +47,10 @@ async function columns(db: ReturnType<typeof nodeSqliteDriver>, table: string): 
   return rows.map((row) => String(row["name"]));
 }
 
-test("the schema is one baseline migration", async () => {
+test("the schema is the baseline migration and the digest issues", async () => {
   assert.deepStrictEqual(
     MIGRATIONS.map((migration) => migration.id),
-    ["0001_engine_store"],
+    ["0001_engine_store", "0002_digest_issues"],
   );
   const db = nodeSqliteDriver();
   await migrate(db, clock);

@@ -1,5 +1,6 @@
 import type { Output } from "@tracker/engine";
 
+import { renderIssue } from "./issue.ts";
 import { assertWithinLimits } from "./limits.ts";
 import { renderCard, renderNotice } from "./render.ts";
 import { postWebhook } from "./webhook.ts";
@@ -18,6 +19,13 @@ export function discord(options: DiscordOptions): Output {
       assertWithinLimits(payload);
       const providerMessageId = await postWebhook(ctx, secret, payload);
       ctx.log.info("discord.sent", { entry: message.entry.id, providerMessageId });
+      return { providerMessageId };
+    },
+    async digest(message, ctx) {
+      const payload = renderIssue(message, ctx.locale);
+      assertWithinLimits(payload);
+      const providerMessageId = await postWebhook(ctx, secret, payload);
+      ctx.log.info("discord.issue_sent", { digest: message.digest.id, providerMessageId });
       return { providerMessageId };
     },
     async notice(notice, ctx) {

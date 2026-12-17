@@ -10,6 +10,7 @@
     "typecheck:worker": "tsc --project tsconfig.worker.json"
   },
   "dependencies": {
+    "@tracker/digest": "workspace:*",
     "@tracker/engine": "workspace:*",
     "@tracker/kernel": "workspace:*",
     "@tracker/llm": "workspace:*",

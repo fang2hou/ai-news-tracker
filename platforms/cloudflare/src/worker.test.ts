@@ -205,7 +205,7 @@ test("queueStage reads the one stage in a queue's name", () => {
   assert.equal(queueStage("tracker-poll-dev"), "poll");
   assert.equal(queueStage("read"), "read");
   assert.equal(queueStage("x-deliver"), "deliver");
-  for (const name of ["polls", "poll-read", "tracker", "deliver_dev"]) {
+  for (const name of ["polls", "poll-read", "tracker", "deliver_dev", "tracker-digest"]) {
     assert.throws(() => queueStage(name), { code: "invalid_config" });
   }
 });

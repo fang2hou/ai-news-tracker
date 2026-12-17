@@ -30,7 +30,19 @@ test("the local run's demo shows a hero, the panel and every kind of row, in eve
     );
     assert.match(timeline.html, /rel="next"/u, locale);
     const entry = /href="(\/e\/[0-9a-f]{64})"/u.exec(timeline.html)?.[1] ?? assert.fail("no entry");
-    for (const path of [entry, "/s/hn/trend", "/status", "/?source=hn", "/?source=changelog"]) {
+    const archive = await page(site, "/d/daily");
+    assert.match(archive.html, /href="\/d\/daily\/2026-12-01"/u, locale);
+    const brief = await page(site, "/d/daily/2026-12-01");
+    assert.equal(brief.html.match(/class="issue-ref"/gu)?.length, 5, locale);
+    for (const path of [
+      entry,
+      "/s/hn/trend",
+      "/status",
+      "/?source=hn",
+      "/?source=changelog",
+      "/d/daily",
+      "/d/daily/2026-12-01",
+    ]) {
       const found = await page(site, path);
       assert.equal(found.status, 200, `${locale} ${path}`);
       assert.doesNotMatch(

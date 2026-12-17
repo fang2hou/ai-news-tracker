@@ -1,0 +1,15 @@
+{
+  "name": "@tracker/digest",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tracker/editorial": "workspace:*",
+    "@tracker/engine": "workspace:*",
+    "@tracker/kernel": "workspace:*",
+    "zod": "catalog:"
+  }
+}

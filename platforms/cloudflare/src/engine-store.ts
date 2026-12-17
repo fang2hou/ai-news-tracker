@@ -2,6 +2,7 @@ import { AppError, parse } from "@tracker/kernel";
 import {
   deliverySchema,
   entrySchema,
+  issueSchema,
   incidentSchema,
   pollScheduleSchema,
   pulseSchema,
@@ -14,6 +15,7 @@ import type {
   EngineStore,
   Entry,
   Incident,
+  Issue,
   PollSchedule,
   Reading,
   Verdict,
@@ -85,6 +87,36 @@ const DELIVERY: Columns<Delivery> = [
   ["last_error_code", (d) => d.lastErrorCode],
   ["created_at", (d) => d.createdAt],
   ["updated_at", (d) => d.updatedAt],
+];
+
+const ISSUE: Columns<Issue> = [
+  ["id", (i) => i.id],
+  ["digest", (i) => i.digest],
+  ["period", (i) => i.period],
+  ["window_start", (i) => i.windowStart],
+  ["window_end", (i) => i.windowEnd],
+  ["publish_at", (i) => i.publishAt],
+  ["stale_at", (i) => i.staleAt],
+  ["state", (i) => i.state],
+  ["attempts", (i) => i.attempts],
+  ["wake_at", (i) => i.wakeAt],
+  ["body", (i) => (i.body === null ? null : json(i.body))],
+  ["skipped_reason", (i) => i.skippedReason],
+  ["item_count", (i) => i.itemCount],
+  ["model", (i) => i.model],
+  ["prompt_hash", (i) => i.promptHash],
+  ["input_hash", (i) => i.inputHash],
+  ["evidence_ref", (i) => i.evidenceRef],
+  ["usage", (i) => (i.usage === null ? null : json(i.usage))],
+  ["written_at", (i) => i.writtenAt],
+  ["last_error_code", (i) => i.lastErrorCode],
+  ["send_state", (i) => i.sendState],
+  ["send_attempts", (i) => i.sendAttempts],
+  ["provider_message_id", (i) => i.providerMessageId],
+  ["send_error_code", (i) => i.sendErrorCode],
+  ["created_at", (i) => i.createdAt],
+  ["updated_at", (i) => i.updatedAt],
+  ["version", (i) => i.version],
 ];
 
 const names = <T>(columns: Columns<T>): string => columns.map(([name]) => name).join(", ");
@@ -227,6 +259,42 @@ function toIncident(row: SqlRow): Incident {
   );
 }
 
+function toIssue(row: SqlRow): Issue {
+  return parse(
+    issueSchema,
+    {
+      id: row["id"],
+      digest: row["digest"],
+      period: row["period"],
+      windowStart: row["window_start"],
+      windowEnd: row["window_end"],
+      publishAt: row["publish_at"],
+      staleAt: row["stale_at"],
+      state: row["state"],
+      attempts: row["attempts"],
+      wakeAt: row["wake_at"],
+      body: unjsonOrNull(row["body"]),
+      skippedReason: row["skipped_reason"],
+      itemCount: row["item_count"],
+      model: row["model"],
+      promptHash: row["prompt_hash"],
+      inputHash: row["input_hash"],
+      evidenceRef: row["evidence_ref"],
+      usage: unjsonOrNull(row["usage"]),
+      writtenAt: row["written_at"],
+      lastErrorCode: row["last_error_code"],
+      sendState: row["send_state"],
+      sendAttempts: row["send_attempts"],
+      providerMessageId: row["provider_message_id"],
+      sendErrorCode: row["send_error_code"],
+      createdAt: row["created_at"],
+      updatedAt: row["updated_at"],
+      version: row["version"],
+    },
+    "stored issue",
+  );
+}
+
 const CURSOR = /^(\d+):([0-9a-f]{64})$/u;
 
 function decodeCursor(cursor: string): readonly [listedAt: number, id: string] {
@@ -243,6 +311,12 @@ const INSERT_ENTRY = `INSERT INTO entries (${names(ENTRY)}) VALUES (${slots(ENTR
 
 const UPDATE_ENTRY = `UPDATE entries SET ${assignments(ENTRY, (_, i) => `?${i + 1}`)}
   WHERE id = ?1 AND version = ?${ENTRY.length + 1} RETURNING id`;
+
+const INSERT_ISSUE = `INSERT INTO issues (${names(ISSUE)}) VALUES (${slots(ISSUE)})
+  ON CONFLICT (id) DO NOTHING RETURNING id`;
+
+const UPDATE_ISSUE = `UPDATE issues SET ${assignments(ISSUE, (_, i) => `?${i + 1}`)}
+  WHERE id = ?1 AND version = ?${ISSUE.length + 1} RETURNING id`;
 
 const SET_ENTRY_PULSE = "UPDATE entries SET pulse = ?2 WHERE id = ?1";
 
@@ -533,6 +607,44 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
       return (await many("SELECT * FROM incidents ORDER BY opened_at, subject, stage")).map(
         toIncident,
       );
+    },
+
+    async insertIssue(issue) {
+      const row = parse(issueSchema, issue, "issue");
+      return (await one(INSERT_ISSUE, ...values(ISSUE, row))) !== null;
+    },
+
+    async getIssue(id) {
+      const row = await one("SELECT * FROM issues WHERE id = ?1", id);
+      return row === null ? null : toIssue(row);
+    },
+
+    async updateIssue(next) {
+      const row = parse(issueSchema, next, "issue");
+      return (await one(UPDATE_ISSUE, ...values(ISSUE, row), row.version - 1)) !== null;
+    },
+
+    async listDueIssues(query) {
+      const rows = await many(
+        `SELECT * FROM issues WHERE wake_at IS NOT NULL AND wake_at <= ?1
+          ORDER BY wake_at, id LIMIT ?2`,
+        query.now,
+        query.limit,
+      );
+      return rows.map(toIssue);
+    },
+
+    async listIssues(query) {
+      const bound: SqlValue[] = [query.digest, query.now, query.limit];
+      const before = query.before === undefined ? "" : "AND period < ?4";
+      if (query.before !== undefined) bound.push(query.before);
+      const rows = await many(
+        `SELECT * FROM issues
+          WHERE digest = ?1 AND state = 'written' AND publish_at <= ?2 ${before}
+          ORDER BY period DESC LIMIT ?3`,
+        ...bound,
+      );
+      return rows.map(toIssue);
     },
   };
 }

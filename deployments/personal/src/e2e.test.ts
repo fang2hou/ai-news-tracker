@@ -662,3 +662,50 @@ test("submissions in the personal composition: submitted on the form, declined w
     [],
   );
 });
+
+test("the morning brief covers the day's listed entries, comes out at eight, is sent once to the news channel, and a quiet day sends nothing", async () => {
+  const run = offlineRun({ sources: ["changelog"] });
+  const store = run.platform.store;
+  await run.minutes(90);
+  const listed = (await store.listTimeline({ limit: 50 })).entries;
+  assert.ok(listed.some((entry) => entry.tier !== null));
+  const sentBefore = calls(run, WEBHOOKS.news).length;
+
+  // The window closes at 07:30 in Tokyo, when the brief is written; it is out at 08:00.
+  const closes = Date.parse("2026-12-02T07:30:00+09:00");
+  await run.minutes(Math.ceil((closes - run.platform.clock.now()) / 60_000) + 5);
+  const issue = await store.getIssue("daily:2026-12-02");
+  assert.equal(issue?.state, "written");
+  assert.equal(issue?.sendState, "pending");
+  assert.equal(issue?.itemCount, listed.length);
+  assert.equal(run.model.issues, 1);
+  assert.equal(calls(run, WEBHOOKS.news).length, sentBefore);
+  assert.equal((await run.page("/d/daily/2026-12-02")).status, 404);
+
+  await run.minutes(30);
+  const posts = calls(run, WEBHOOKS.news).slice(sentBefore);
+  assert.equal(posts.length, 1);
+  const posted = JSON.parse(String(posts[0]?.init?.body)) as {
+    embeds: { title: string; url: string; description: string }[];
+  };
+  const url = `${run.deployment.siteOrigin}/d/daily/2026-12-02`;
+  assert.equal(posted.embeds[0]?.url, url);
+  assert.match(posted.embeds[0]?.title ?? "", /^日报 · 12月2日/u);
+  assert.match(posted.embeds[0]?.description ?? "", /离线示例/u);
+  assert.equal((await store.getIssue("daily:2026-12-02"))?.sendState, "sent");
+
+  const page = await run.page("/d/daily/2026-12-02");
+  assert.equal(page.status, 200);
+  assert.match(page.html, /<h1 class="issue-title">离线示例：/u);
+  assert.match(page.html, /<a class="issue-ref" href="\/e\/[0-9a-f]{64}">/u);
+  assert.match((await run.page("/d/daily")).html, /href="\/d\/daily\/2026-12-02"/u);
+  assert.match((await run.page("/")).html, /<a href="\/d\/daily"/u);
+
+  // Nothing new is listed the next day: no brief is written, and nothing is sent.
+  await run.minutes(24 * 60);
+  const quiet = await store.getIssue("daily:2026-12-03");
+  assert.equal(quiet?.state, "skipped");
+  assert.equal(run.model.issues, 1);
+  assert.equal(calls(run, WEBHOOKS.news).length, sentBefore + 1);
+  assert.equal((await run.page("/d/daily/2026-12-03")).status, 404);
+});

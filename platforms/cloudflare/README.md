@@ -10,7 +10,7 @@ The Cloudflare implementation of the engine's platform ports and the Worker entr
 | --- | --- | --- |
 | `DB` | D1 database | `store` and `state(source)`, through `d1Driver` |
 | `BLOBS` | R2 bucket | `blobs` |
-| `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE` | Queues producers | `queue`, one queue per job kind |
+| `POLL_QUEUE`, `READ_QUEUE`, `DELIVER_QUEUE` | Queues producers | `queue`, one queue per stage; `digest` jobs go to the read queue |
 | `AI` (optional) | Workers AI | `pdfText`, plain-text PDF conversion with metadata and embedded image conversion disabled |
 | `PAUSE_AI`, `PAUSE_NOTIFICATIONS` | Variables | `paused`. Unset, `false`, `"false"`, `"0"` or `""` means running. `true`, `"true"` or `"1"` means paused. Anything else is `invalid_config`. |
 | Any other text binding | Secret | `secrets.get(name)` |
@@ -35,10 +35,10 @@ A platform may not import `@tracker/site`, so the deployment passes the site's f
 | Handler | Does |
 | --- | --- |
 | `scheduled` | `engine.tick()`. The cron should fire every minute. |
-| `queue` | Maps the batch's queue name to a job kind with `queueStage`, decodes the batch with `decodeJobs`, and calls `engine.handle` on each job in turn. A job that settled is acknowledged. A job whose handling rejected (the store or the queue could not be reached) is retried. A body that is not a job of that kind is logged (`worker.queue.dropped`) and acknowledged, because it can never succeed. |
+| `queue` | Maps the batch's queue name to a queue stage with `queueStage`, decodes the batch with `decodeJobs`, and calls `engine.handle` on each job in turn. A job that settled is acknowledged. A job whose handling rejected (the store or the queue could not be reached) is retried. A body that is not a job of that queue is logged (`worker.queue.dropped`) and acknowledged, because it can never succeed. |
 | `fetch` | Builds the site from the isolate's store and the deployment, and serves the request. |
 
-**Queue names.** One `queue` handler receives every consumer batch, so the job kind comes from the queue's name: exactly one of its hyphen-separated parts must be `poll`, `read` or `deliver`, as in `tracker-poll-dev`. Any other name fails the batch with `invalid_config` and acknowledges nothing, so the misconfiguration shows in the logs instead of jobs disappearing.
+**Queue names.** One `queue` handler receives every consumer batch, so the queue stage comes from the queue's name: exactly one of its hyphen-separated parts must be `poll`, `read` or `deliver`, as in `tracker-poll-dev`. `digest` jobs travel on the read queue (`queueOf`), so a digest needs no queue, binding or consumer of its own; both are long model calls under the same 15-minute consumer limit. Any other name fails the batch with `invalid_config` and acknowledges nothing, so the misconfiguration shows in the logs instead of jobs disappearing.
 
 **Once per isolate.** The platform and the engine are built from `env` on the first invocation and kept in a `WeakMap` keyed by `env`, which the runtime keeps for the isolate. They hold bindings and no pending promise, so later invocations can share them. The site handler is built per request instead: `createSite` starts hashing the stylesheet when it is built, and a promise begun in one invocation must not be awaited by another, because Workers may never run its continuations once that invocation has ended. A deployment or a switch that is invalid fails the build, which logs `worker.build_failed` at error level and fails the invocation. Nothing is cached, so the next invocation tries again.
 
@@ -59,11 +59,11 @@ A successful run logs `worker.ready` with the ids it applied (empty when the dat
   - A put first checks `head`, and writes only when the object is missing. The write passes `sha256` so that R2 verifies the bytes on receipt.
   - Two concurrent puts of the same bytes both write the same object, which is harmless.
   - A get for a key that is not a digest returns `null` without asking R2.
-- **Queue.** `cloudflareQueue(queues)` validates the job and sends it as its own JSON body to the queue for its kind.
+- **Queue.** `cloudflareQueue(queues)` validates the job and sends it as its own JSON body to the queue for its kind, `queueOf(kind)`: `digest` jobs to the read queue.
   - The delay is rounded up to whole seconds, so a job never wakes early.
   - It is then clamped to 0 to 86,400 seconds, the Queues limit. Zero is passed explicitly, so a queue-level default delay never applies.
   - A capped job only wakes sooner, and the store stays the source of truth.
-- **Queue decoder.** `decodeJobs(batch, kind)` parses each message body with the engine's `jobSchema`. It returns the valid jobs of that kind, each with its message. The other messages come back with an `invalid_data` error: a body that is not a job, and a job of another kind. Retrying them can never succeed, so the entry point should acknowledge them.
+- **Queue decoder.** `decodeJobs(batch, stage)` parses each message body with the engine's `jobSchema`. It returns the valid jobs that belong on that queue, each with its message. The other messages come back with an `invalid_data` error: a body that is not a job, and a job of another queue. Retrying them can never succeed, so the entry point should acknowledge them.
 - **Secrets.** `bindingSecrets(env)` reads own properties of `env` by name. Only a non-empty string counts as a value. An unset name, an empty string, and a non-text binding such as `DB` all reject with `secret_missing`.
 
 ## Guarded fetch
@@ -99,7 +99,7 @@ A successful run logs `worker.ready` with the ids it applied (empty when the dat
 | Driver | Where |
 | --- | --- |
 | `d1Driver(env.DB)` | In a Worker. Give it the plain D1 binding, never a `withSession` view. A read replica can lag the primary, and every claim below depends on reading the latest write. |
-| `nodeSqliteDriver()` (`src/node-sqlite.ts`, not exported) | In tests, over Node's built-in `node:sqlite` with an in-memory database. It works under the test runner's permission sandbox on Node 26.13.1, which bundles SQLite 3.54.1. |
+| `nodeSqliteDriver()` (`@tracker/platform-cloudflare/node-sqlite`, never imported by a Worker) | In tests and local tools, over Node's built-in `node:sqlite` with an in-memory database. It works under the test runner's permission sandbox on Node 26.13.1, which bundles SQLite 3.54.1. |
 
 The tests run every contract suite twice. The first run uses `nodeSqliteDriver`. The second uses `d1Driver` over a fake binding that has D1's result shapes and is backed by `node:sqlite`.
 
@@ -129,7 +129,8 @@ Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the 
 | `verdicts` | `(entry_id, seq)` | `rule_id`, `rule_version`. `inputs` and `reasons` are JSON. |
 | `deliveries` | `id` | One column per field. `dry_run` is 0 or 1. |
 | `schedule` | `source` | `next_poll_at`, `claimed_until`, `last_polled_at`, `consecutive_failures`. |
-| `incidents` | `(subject, stage)` | One row per open incident. The subject is a source id for `poll` and `read`, an output key for `deliver`. |
+| `incidents` | `(subject, stage)` | One row per open incident. The subject is a source id for `poll` and `read`, a digest id for `digest`, an output key for `deliver`. |
+| `issues` | `id` (`digest:period`) | One column per `Issue` field. `body` and `usage` are JSON. Added by `0002_digest_issues`. |
 | `source_state` | `(source, partition, key)` | `value` (JSON), `version`, `expires_at`. |
 | `tracker_migrations` | `id` | `applied_at`. |
 
@@ -141,6 +142,8 @@ Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the 
 | `deliveries_entry (entry_id, created_at, id)` | `listDeliveries` |
 | `deliveries_route_state (route, state, updated_at, id)` | Three uses in `claimNextDelivery` (the busy check, the pace check and the probe), plus `listStaleSending` |
 | `deliveries_route_pending (route, tier DESC, created_at, id) WHERE state = 'pending'` | The next pending row in `claimNextDelivery` |
+| `issues_due (wake_at, id) WHERE wake_at IS NOT NULL` | `listDueIssues` |
+| `issues_published (digest, period DESC) WHERE state = 'written'` | `listIssues`, the archive |
 | Primary keys | Every key lookup and insert. Also `listVerdicts` (`entry_id` prefix) and `source_state` get and list (`(source, partition)` prefix, then key range). |
 
 `listOpenIncidents` scans `incidents`. That table holds at most two rows per source and one per output.
@@ -153,8 +156,8 @@ D1 has no interactive transactions. Every method below is either one statement o
 
 | Method | How it is atomic |
 | --- | --- |
-| `insertEntry`, `putReading` | `INSERT … ON CONFLICT (id) DO NOTHING RETURNING id`. A returned row means this call wrote. |
-| `updateEntry` | `UPDATE … WHERE id = ? AND version = next.version - 1 RETURNING id` |
+| `insertEntry`, `putReading`, `insertIssue` | `INSERT … ON CONFLICT (id) DO NOTHING RETURNING id`. A returned row means this call wrote. |
+| `updateEntry`, `updateIssue` | `UPDATE … WHERE id = ? AND version = next.version - 1 RETURNING id` |
 | `claimEntryForReading` | `UPDATE … SET status = 'reading', attempts + 1, wake_at, updated_at, version + 1 WHERE id = ? AND (status = 'queued' OR (status = 'reading' AND wake_at IS NOT NULL AND wake_at <= now)) RETURNING *` |
 | `appendVerdict` | `INSERT INTO verdicts SELECT …, COALESCE(MAX(seq), 0) + 1 … FROM verdicts WHERE entry_id = ? RETURNING *`. The read of `MAX(seq)` and the insert are one statement. A duplicate would fail on the primary key, not be written. |
 | `insertDelivery` | `INSERT … ON CONFLICT (id) DO UPDATE SET … WHERE deliveries.state = 'skipped' AND excluded.state = 'pending' RETURNING id`. A returned row means it inserted or revived. |
@@ -193,7 +196,7 @@ The stores:
 - Type conversion: numbers are stored as `REAL` or `INTEGER` and read back as numbers. Booleans become `0` and `1`. `undefined` is not supported. STRICT tables are recommended. (<https://developers.cloudflare.com/d1/worker-api/#type-conversion>)
 - Single writer: "When using D1 without read replication, D1 routes all queries (both read and write) to a specific database instance … known as the primary database instance", and with replication, "All write queries are still forwarded to the primary database instance." (<https://developers.cloudflare.com/d1/best-practices/read-replication/>)
 - Limits (<https://developers.cloudflare.com/d1/platform/limits/>):
-  - 100 bound parameters per query. The widest statement here binds 21.
+  - 100 bound parameters per query. The widest statement here, `updateIssue`, binds 28.
   - 100 KB per SQL statement.
   - 2 MB per string, `BLOB` or row. A reading's document and an entry's facts must stay below this.
   - 100 columns per table.

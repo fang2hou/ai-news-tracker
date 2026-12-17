@@ -1,6 +1,7 @@
-import { identitySchema, siteAddress, sitePath } from "@tracker/engine";
+import { identitySchema, issuePath, periodKeySchema, siteAddress, sitePath } from "@tracker/engine";
 import type {
   ActionContext,
+  Digest,
   EngineStore,
   Identity,
   LocaleId,
@@ -18,6 +19,7 @@ import type { Html } from "@tracker/ui";
 
 import type { PageContext } from "./context.ts";
 import { CACHE, SECURITY_HEADERS } from "./headers.ts";
+import { archivePage, findDigest, findIssue, issuePage } from "./pages/digest.ts";
 import { entryPage, findListed } from "./pages/entry.ts";
 import { errorPage } from "./pages/error.ts";
 import { SOURCE_PAGE_PATH, mountSourcePages, sourcePage } from "./pages/source.ts";
@@ -42,6 +44,9 @@ export interface SiteOptions {
   // The deployment's sources. Each page a source mounts is served at /s/<source>/<page>.
   // oxlint-disable-next-line typescript/no-explicit-any -- sources with different Facts and Judgment share no other type; a page uses neither
   readonly sources?: readonly Source<any, any>[];
+  // The deployment's digests. Each has an archive at /d/<digest> and its issues below it, and a
+  // place in the navigation after the timeline.
+  readonly digests?: readonly Digest[];
   // Reads one source's private state. Required when a source mounts a page or a panel.
   readonly state?: (source: string) => StateReader;
   // Who sent a request, when the platform can tell. Absent: nobody is ever identified.
@@ -52,6 +57,7 @@ export interface SiteOptions {
 }
 
 const ENTRY_PATH = /^\/e\/([0-9a-f]{64})$/u;
+const DIGEST_PATH = /^\/d\/([a-z][a-z0-9-]*)(?:\/([^/]+))?$/u;
 const STYLESHEET_PATH = /^\/assets\/site\.[0-9a-f]{16}\.css$/u;
 const SCRIPT_PATH = /^\/assets\/site\.[0-9a-f]{16}\.js$/u;
 const CURSOR_LIMIT = 512;
@@ -117,6 +123,11 @@ export function createSite(options: SiteOptions): SiteHandler {
   checkTimeZone(options.locale.id, timeZone);
   const copy = typedPack(options.locale);
   const sources = options.sources ?? [];
+  const digests = options.digests ?? [];
+  const digestNav = digests.map((digest) => ({
+    href: issuePath(digest.id),
+    label: digest.title[options.locale.id],
+  }));
   const mounted = mountSourcePages(sources, options.locale.id);
   const hasPages = mounted.byPath.size > 0;
   const state = options.state;
@@ -161,6 +172,7 @@ export function createSite(options: SiteOptions): SiteHandler {
       script: at(await scriptPath),
       now: clock.now(),
       timeZone,
+      digestNav,
       sourceNav: mounted.nav,
     };
   }
@@ -274,6 +286,27 @@ export function createSite(options: SiteOptions): SiteHandler {
       }
       if (mounted.actions.has(pathname)) return bare(405, { allow: "POST" });
       throw new NotFound();
+    }
+    const digestPath = DIGEST_PATH.exec(pathname);
+    if (digestPath !== null) {
+      const digest = findDigest({ store, digests }, digestPath[1] ?? "");
+      if (digest === null) throw new NotFound();
+      const period = digestPath[2];
+      if (period === undefined) {
+        const before = url.searchParams.get("before") ?? undefined;
+        if (before !== undefined && !periodKeySchema.safeParse(before).success) {
+          throw new NotFound();
+        }
+        return htmlResponse(
+          await archivePage(ctx, { store, digests }, digest, before),
+          200,
+          CACHE.page,
+        );
+      }
+      if (!periodKeySchema.safeParse(period).success) throw new NotFound();
+      const issue = await findIssue(ctx, { store, digests }, digest, period);
+      if (issue === null) throw new NotFound();
+      return htmlResponse(issuePage(ctx, digest, issue), 200, CACHE.page);
     }
     const id = ENTRY_PATH.exec(pathname)?.[1];
     if (id !== undefined) {

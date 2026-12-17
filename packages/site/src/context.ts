@@ -22,7 +22,9 @@ export interface PageContext {
   readonly script: string;
   readonly now: number;
   readonly timeZone: string;
-  // Source pages that asked for a place in the navigation, after the timeline.
+  // The digests' archives, right after the timeline in the navigation.
+  readonly digestNav: readonly { readonly href: string; readonly label: string }[];
+  // Source pages that asked for a place in the navigation, after the digests.
   readonly sourceNav: readonly { readonly href: string; readonly label: string }[];
 }
 
@@ -54,8 +56,8 @@ export function canonical(ctx: PageContext, path: string): string {
   return `${ctx.origin}${ctx.sitePath(path)}`;
 }
 
-// The navigation item the page belongs to, by its path: "/", a source page's path, or null for
-// none. The status page has a route but no place in the navigation.
+// The navigation item the page belongs to, by its path: "/", a digest's archive, a source page's
+// path, or null for none. The status page has a route but no place in the navigation.
 export type Section = string | null;
 
 export interface PageProps {
@@ -73,6 +75,7 @@ export interface PageProps {
 export function page(ctx: PageContext, props: PageProps): Html {
   const items: NavItem[] = [
     { href: "/", label: ctx.pack.label("site.nav.timeline") },
+    ...ctx.digestNav,
     ...ctx.sourceNav,
   ].map((item) => ({
     href: ctx.sitePath(item.href),

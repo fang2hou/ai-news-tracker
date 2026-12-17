@@ -1,4 +1,4 @@
-import { createEngine, entryId, routeId, siteParts } from "@tracker/engine";
+import { createEngine, digestPeriod, entryId, routeId, siteParts } from "@tracker/engine";
 import type {
   Block,
   Deployment,
@@ -10,7 +10,14 @@ import type {
   Tier,
 } from "@tracker/engine";
 import { manualClock } from "@tracker/engine/memory";
-import { deliveryRow, entryRow, fakeHash, readingRow, verdictRow } from "@tracker/engine/testing";
+import {
+  deliveryRow,
+  entryRow,
+  fakeHash,
+  issueRow,
+  readingRow,
+  verdictRow,
+} from "@tracker/engine/testing";
 import type { Logger } from "@tracker/kernel";
 import { pack } from "@tracker/locale";
 import { memoryPlatform } from "@tracker/platform-memory";
@@ -934,6 +941,94 @@ async function writeSubmission(
   );
 }
 
+// The morning brief of December 1, over the entries listed in its window.
+const BRIEF = {
+  headline: t(
+    "oh-my-pi v3.1 で設定ファイルの形式が変更",
+    "oh-my-pi v3.1 改了配置文件格式",
+    "oh-my-pi v3.1 changes its settings file format",
+  ),
+  sections: [
+    {
+      heading: t("ツールの更新", "工具更新", "Tool updates"),
+      text: t(
+        "oh-my-pi v3.1 は設定ファイルの形式が変わり、古い設定は変換してから更新する必要があります。Antigravity 1.9 ではブラウザ操作を記録して再生でき、同じ手順の確認を何度も繰り返す作業が楽になります。",
+        "oh-my-pi v3.1 换了配置文件格式，旧配置要先转换再升级。Antigravity 1.9 可以录制浏览器操作并回放，反复验证同一段流程省事不少。",
+        "oh-my-pi v3.1 changes its settings file format, so an old file has to be converted before the upgrade. Antigravity 1.9 records browser actions and replays them, which takes the toil out of checking the same flow again and again.",
+      ),
+      entries: [
+        ["changelog", "can1357/oh-my-pi:3.1"],
+        ["changelog", "antigravity:1.9"],
+      ],
+    },
+    {
+      heading: t("ChatGPT のプロジェクト", "ChatGPT 项目", "ChatGPT projects"),
+      text: t(
+        "ChatGPT のプロジェクトでファイル検索が使えるようになり、プロジェクトにアップロードしたファイルの中を直接探せます。",
+        "ChatGPT 的项目现在支持文件搜索，项目里上传的文件可以直接检索。",
+        "ChatGPT projects now support file search, so the files uploaded to a project can be searched directly.",
+      ),
+      entries: [["changelog", "chatgpt:projects-file-search"]],
+    },
+    {
+      heading: t("ベンチマークとレビュー", "评测与评审", "Benchmarks and review"),
+      text: t(
+        "コーディングエージェントのベンチマークが何を測っているのかを問う記事と、AI コーディング導入後にレビューの負荷がどう変わったかをめぐる議論がありました。どちらも、生成が速くなっても確認の手間は減っていないという点に行き着きます。",
+        "一篇文章追问编程代理的基准测试到底在测什么，另一场讨论记录了团队引入 AI 编程后代码评审负担的变化。两者落在同一点上：代码生成得更快了，检查的成本却没有跟着降下来。",
+        "One piece asks what coding-agent benchmarks actually measure, and a discussion traces how review load changed after teams adopted AI coding. Both land on the same point: faster generation has not made checking the work any cheaper.",
+      ),
+      entries: [
+        ["hn", "41000003"],
+        ["hn", "41000005"],
+      ],
+    },
+  ],
+} as const;
+
+async function writeBrief(
+  platform: MemoryPlatform,
+  deployment: Deployment,
+  locale: LocaleId,
+): Promise<void> {
+  const daily = deployment.digests?.find((digest) => digest.id === "daily");
+  if (daily === undefined) return;
+  const period = digestPeriod(daily.schedule, deployment.timeZone, "2026-12-01");
+  const sections = [];
+  for (const section of BRIEF.sections) {
+    const refs = [];
+    for (const [source, key] of section.entries) {
+      const entry = ENTRIES.find((one) => one.source === source && one.key === key);
+      if (entry === undefined) throw new Error(`No demo entry ${source} ${key}`);
+      refs.push({ entry: await entryId(source, key), label: entry.headline[locale] });
+    }
+    sections.push({
+      heading: section.heading[locale],
+      paragraphs: [{ text: section.text[locale], refs }],
+    });
+  }
+  await platform.store.insertIssue(
+    issueRow({
+      digest: daily.id,
+      period: period.key,
+      windowStart: period.windowStart,
+      windowEnd: period.windowEnd,
+      publishAt: period.publishAt,
+      staleAt: period.staleAt,
+      state: "written",
+      attempts: 1,
+      wakeAt: null,
+      body: { headline: BRIEF.headline[locale], lede: null, sections },
+      itemCount: 5,
+      model: "demo",
+      writtenAt: period.writeAt,
+      sendState: "sent",
+      sendAttempts: 1,
+      createdAt: period.writeAt,
+      updatedAt: period.publishAt,
+    }),
+  );
+}
+
 export interface DemoRun {
   readonly deployment: Deployment;
   readonly platform: MemoryPlatform;
@@ -962,6 +1057,7 @@ export async function demoRun(
     await write(platform, deployment, entry, locale);
   }
   for (const item of SUBMISSIONS) await writeSubmission(platform, deployment, item, locale);
+  await writeBrief(platform, deployment, locale);
   await platform.state("hn").put(BOARD_PARTITION, BOARD_KEY, board(locale));
   const latest: readonly [string, string, string, number][] = [
     ["claude-code", "2.4.0", "claude-code:2.4.0", DEMO_NOW - 2 * HOUR],

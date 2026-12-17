@@ -1,19 +1,13 @@
 import { AppError, consoleLogger, createRedactor, isAppError } from "@tracker/kernel";
 import type { Logger, LogLevel } from "@tracker/kernel";
 import { createEngine, siteParts, stageSchema } from "@tracker/engine";
-import type {
-  Deployment,
-  Engine,
-  EngineOptions,
-  Platform,
-  SiteFactory,
-  Stage,
-} from "@tracker/engine";
+import type { Deployment, Engine, EngineOptions, Platform, SiteFactory } from "@tracker/engine";
 
 import { migrate } from "./migrate.ts";
 import { cloudflarePlatform } from "./platform.ts";
 import type { CloudflareEnv, CloudflarePlatformOptions } from "./platform.ts";
 import { decodeJobs } from "./queue.ts";
+import type { QueueStage } from "./queue.ts";
 import { d1Driver } from "./sql.ts";
 import type { SqlDriver } from "./sql.ts";
 
@@ -51,19 +45,21 @@ export interface WorkerHandlers<Env extends CloudflareEnv> {
   queue(batch: MessageBatch, env: Env): Promise<void>;
 }
 
+const queueStageSchema = stageSchema.exclude(["digest"]);
+
 /**
- * The job kind a queue carries, from its name: the one hyphen-separated part of the name that
- * is a stage, as in `tracker-poll-dev`. Anything else is `invalid_config`.
+ * The queue a batch came from, from its name: the one hyphen-separated part of the name that is
+ * `poll`, `read` or `deliver`, as in `tracker-poll-dev`. Anything else is `invalid_config`.
  */
-export function queueStage(name: string): Stage {
-  const stages = name.split("-").filter((part) => stageSchema.safeParse(part).success);
+export function queueStage(name: string): QueueStage {
+  const stages = name.split("-").filter((part) => queueStageSchema.safeParse(part).success);
   const [stage] = stages;
   if (stages.length !== 1 || stage === undefined) {
     throw new AppError("invalid_config", `The queue "${name}" does not name exactly one stage`, {
       details: { queue: name },
     });
   }
-  return stageSchema.parse(stage);
+  return queueStageSchema.parse(stage);
 }
 
 // Every text binding is a secret or a switch, and the switches are too short to redact, so every
@@ -171,7 +167,7 @@ export function cloudflare<Env extends CloudflareEnv>(
     async queue(batch, env) {
       const isolate = await ready(env);
       const log = isolate.log.child({ queue: batch.queue });
-      let stage: Stage;
+      let stage: QueueStage;
       try {
         stage = queueStage(batch.queue);
       } catch (error) {

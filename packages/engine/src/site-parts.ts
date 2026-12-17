@@ -20,6 +20,7 @@ export interface SiteParts {
   readonly timeZone: string;
   readonly logger?: Logger;
   readonly sources: Deployment["sources"];
+  readonly digests: NonNullable<Deployment["digests"]>;
   // Reads one source's private state; the site gives a source's pages only these two reads.
   readonly state: (source: string) => Pick<SourceState, "get" | "list">;
   // Who sent a request, when the platform can tell.
@@ -51,6 +52,7 @@ export function siteParts(
     timeZone: deployment.timeZone,
     ...(logger === undefined ? {} : { logger }),
     sources: deployment.sources,
+    digests: deployment.digests ?? [],
     state: (source) => platform.state(source),
     ...(platform.identify === undefined ? {} : { identify: platform.identify.bind(platform) }),
     actions: (source, identity) => engine.actionContext(source, identity),

@@ -7,6 +7,7 @@ discord({ webhookSecret: "DISCORD_NEWS" }): Output
 ```
 
 - `send(message, ctx)` renders the entry as one card and posts it with `?wait=true`, so Discord answers with the stored message. Its id is returned as `providerMessageId`, which the delivery records. Without `wait`, Discord answers `204` with no body, even for a message it failed to save.
+- `digest(message, ctx)` posts one digest issue as one message ([Issue layout](#issue-layout)), with `?wait=true` like `send`.
 - `notice(notice, ctx)` posts a maintainer status card. It is for the deployment's maintainer output only, never for news.
 - The webhook URL is read from `ctx.secrets` by name on every call. It must be `https` on `discord.com` (or `ptb.`, `canary.`, `discordapp.com`) under `/api/webhooks/` or `/api/v<n>/webhooks/`; a `thread_id` query is kept. The URL is never logged and never appears in an error: errors carry the secret's name, the HTTP status and Discord's numeric error code only, and no `cause` from the transport.
 - Every request also carries `?with_components=true`. A webhook that no application owns, which is what a channel's Integrations page creates, ignores a message's `components` without it. Discord still answers with success, so the card arrives without its buttons. Link buttons need no bot to handle a click.
@@ -34,6 +35,19 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 - There is no timestamp: Discord shows when the message arrived.
 - A label's own trailing space is kept outside the bold, because Markdown does not close `**` after a space.
 - Code spans are stripped from the title, where Discord shows the backticks.
+
+## Issue layout
+
+`renderIssue(message, locale)` is pure, like `renderCard`. An issue is one message with one embed; the whole issue is on the site, and the message is its readable short form.
+
+| Part | Content |
+| --- | --- |
+| Title | The digest's title and the day its window closes on (`日报 · 12月16日 周三`), linked to the issue page |
+| Description | The headline in bold, the lede when there is one, then each section: its heading in bold, its paragraph, and a `↳` line of masked links to the entries the paragraph uses |
+| Button | `card.readIssue` (📰) to the issue page |
+
+- The writer keeps an issue far below the description's 4096. If one would still not fit, sections go from the end until it does; the button and the title still lead to the whole issue.
+- Every piece of text is cleaned and escaped as below; every link comes from the issue message, whose URLs the engine builds from the site's origin.
 
 ## Escaping
 

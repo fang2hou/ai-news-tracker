@@ -10,12 +10,13 @@ import { offlineRun } from "./offline.ts";
 // and is pinned again on purpose. The composition also has Hacker News, which adds its page to
 // the navigation, so the pin is taken from the composition with the changelog source alone.
 const PINNED: Readonly<Record<string, string>> = {
-  timeline: "0914c6bb4482b0947d36337d833c0c1a0961f8ea55ac5a02c7fec7082aa949d2",
-  status: "6ce1e567f6af2e69d93ad3296ebc4b3391abb4f0613df109c5b2baca87b774c3",
-  entry: "4437a7166fe55f49ac0d51fefa13646632e07e03a0212ef35686fd4820b19f4e",
-  stylesheet: "4834351782d74ca6043ba22826b1b641069c5ce04b6f54d29569829d874b3573",
-  notFound: "7ea274b4604277ae0b2a31d0affbeb1ec5d6bd8b75457729e6831f60229a653d",
-  sourcePage: "7ea274b4604277ae0b2a31d0affbeb1ec5d6bd8b75457729e6831f60229a653d",
+  timeline: "c0034b5b6a6d3e2acb39d6a4d1c7ceadf44d519759863237444bb527b48cad75",
+  status: "8c0fde7301b5f88cca972c541f61eb1a0bce4ad5c1af3a7a9f868624cab9ab55",
+  entry: "8213a336ef530ff143088b70f1f17d256e584d0b3f0bb1d688a590376dac3036",
+  stylesheet: "33230366abf4067a1208d1f58dea9e6e07d387d8df65dc395fb56dceeeef0044",
+  notFound: "d598b1bb5c35668a2ce8bec623a99478929d219affe9c015e34c34c9c85d4fb1",
+  sourcePage: "d598b1bb5c35668a2ce8bec623a99478929d219affe9c015e34c34c9c85d4fb1",
+  archive: "7f79ef13d984056ac1b84647a0e5d5ab50000885316e358ec9b8cac05023151b",
   head: "0c27b3873607f107f7ca7846af041eb7e9ca45ac687eec207df2825a8fc5ef48",
   post: "e44c47e1d764ff8a98722d61761eae7e8b42889e2f5be3ee046c9684ca06c6c3",
 };
@@ -41,6 +42,7 @@ test("a composition whose sources mount no page renders the site exactly as pinn
     stylesheet: new Request(new URL(stylesheet, run.deployment.siteOrigin)),
     notFound: new Request(new URL("/nope", run.deployment.siteOrigin)),
     sourcePage: new Request(new URL("/s/changelog/trend", run.deployment.siteOrigin)),
+    archive: new Request(new URL("/d/daily", run.deployment.siteOrigin)),
     head: new Request(new URL("/", run.deployment.siteOrigin), { method: "HEAD" }),
     post: new Request(new URL("/", run.deployment.siteOrigin), { method: "POST" }),
   };

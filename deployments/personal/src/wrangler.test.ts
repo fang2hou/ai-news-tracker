@@ -12,7 +12,7 @@ import { queueStage } from "@tracker/platform-cloudflare";
 import { memoryPlatform } from "@tracker/platform-memory";
 import { z } from "zod";
 
-import { ENGINE, MODELS, SITE_ORIGIN, composition } from "./composition.ts";
+import { DIGEST_MODELS, ENGINE, MODELS, SITE_ORIGIN, composition } from "./composition.ts";
 import { ASSETS_OUT } from "./static.ts";
 
 // The file holds no comments; the formatter writes trailing commas, which JSON does not allow.
@@ -218,6 +218,21 @@ test("a recheck after a first answer that used the whole chain still gets the wh
   assert.equal(budgets.length, 2);
   assert.ok((budgets[1] ?? 0) >= chainMs(MODELS.deep));
   assert.equal((await platform.store.getEntry(entry.id))?.status, "listed");
+});
+
+test("the digests try the same chain, each target with twice its time, and fit inside the digest lease", () => {
+  for (const targets of [DIGEST_MODELS.deep, DIGEST_MODELS.fast]) {
+    assert.deepEqual(
+      targets.map((target) => ({ ...target, timeoutMs: 0 })),
+      MODELS.deep.map((target) => ({ ...target, timeoutMs: 0 })),
+    );
+    assert.deepEqual(
+      targets.map((target) => target.timeoutMs),
+      MODELS.deep.map((target) => 2 * (target.timeoutMs ?? DEFAULT_TARGET_TIMEOUT_MS)),
+    );
+    const total = targets.reduce((sum, target) => sum + (target.timeoutMs ?? 0), 0);
+    assert.ok(total < DEFAULT_TIMING.issueLeaseMs - 60_000);
+  }
 });
 
 test("the Worker serves the assembled static assets, built first", () => {

@@ -1,4 +1,40 @@
 export type { ActionContext, SourceAction } from "./action.ts";
+export {
+  clockTimeSchema,
+  digestBodySchema,
+  digestRefSchema,
+  digestScheduleSchema,
+  issueId,
+  issueSchema,
+  periodKeySchema,
+} from "./digest.ts";
+export type {
+  Digest,
+  DigestBody,
+  DigestContext,
+  DigestInput,
+  DigestItem,
+  DigestOutcome,
+  DigestParagraph,
+  DigestPeriod,
+  DigestRef,
+  DigestSchedule,
+  DigestSection,
+  Issue,
+  IssueMessage,
+  IssueSendState,
+  IssueState,
+  IssueWindow,
+} from "./digest.ts";
+export { digestItems, issueBody, issueMessage } from "./digest-items.ts";
+export {
+  addDays,
+  currentPeriod,
+  digestPeriod,
+  isoWeekday,
+  localDate,
+  zonedInstant,
+} from "./digest-period.ts";
 export { blockSchema, documentSchema } from "./document.ts";
 export type { Block, Document } from "./document.ts";
 export { deliveryId, entryId, readingId } from "./ids.ts";
@@ -95,7 +131,15 @@ export { assertDistinctRoutes, routeId, routesFor } from "./routing.ts";
 export { ruleVersion } from "./rule.ts";
 export { outline } from "./outline.ts";
 export type { Outline, OutlineGroup, OutlinePoint } from "./outline.ts";
-export { assetUrl, entryPath, entryUrl, siteAddress, sitePath, siteUrl } from "./site.ts";
+export {
+  assetUrl,
+  entryPath,
+  entryUrl,
+  issuePath,
+  siteAddress,
+  sitePath,
+  siteUrl,
+} from "./site.ts";
 export type { SiteAddress } from "./site.ts";
 export { siteParts } from "./site-parts.ts";
 export type { SiteFactory, SiteHandler, SiteParts } from "./site-parts.ts";

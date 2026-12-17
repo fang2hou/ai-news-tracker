@@ -4,7 +4,7 @@ The engine schedules polls, reads entries, paces deliveries and tracks failures 
 
 ## Work and isolation
 
-Work runs as three job kinds, each on its own queue: `poll {source}`, `read {entry}`, `deliver {route}`.
+Work runs as three job kinds, each on its own queue: `poll {source}`, `read {entry}`, `deliver {route}`. A fourth, `digest {digest, period}`, rides on the read queue ([Digests](#digests)).
 
 - **Polls are isolated per source.** Each poll runs as its own invocation with its own time and request budget. A failing secret, a slow upstream or an invalid configuration slice for one source cannot stop another.
 - **First readings go straight to the queue.** Re-readings (revisions) are marked due and released by the tick with a per-source cap, so a wave of Hacker News refreshes cannot hold back a new release.
@@ -52,6 +52,18 @@ The engine builds both URLs from `siteOrigin`. `detailUrl` is under the site's b
 
 Every channel builds notification cards with the same engine helper, `outline(document)`: the summary, every point grouped by label, each with its note right under it, and the discussion summary. The outline cuts nothing; an output whose platform would refuse the whole card drops points from the end, each with its note, until it fits. The entry page shows the full document, including the discussion's stances.
 
+## Digests
+
+A digest writes one issue per period from what was listed in the period's window, publishes it on the site, and may send it to one output.
+
+- **No cron of its own.** Every minute the tick works out each digest's current period from its schedule in the deployment's time zone, and once the period's write time has passed and it is not yet stale, inserts its issue as `queued` and enqueues a `digest` job. The insert is keyed by `digest:period`, so a period has one issue however often the tick or the queue repeats; a period the deployment missed while it was down is never opened later. A period is named by the local date its window closes on, and windows tile: each starts where the previous one ended, so an entry is in exactly one.
+- **The input is the timeline.** The window's items are the entries listed in it that have a document, with their tier and whether a delivery of theirs was sent. A digest weights them itself; the engine passes them all.
+- **Writing is leased like a reading.** A handler claims the issue for 15 minutes, a step's wall limit on Workers, and the writer stops starting work a minute before the lease ends. A digest may bring its own model client, so its targets can have longer limits than a reading's, as long as the whole chain fits the lease. A handler that dies leaves the claim to expire and the next tick to retry, up to three attempts in all; a retryable error is retried after two, then five minutes, a permanent one fails the issue at once. Pause AI holds the issue `queued` without spending an attempt.
+- **A quiet period publishes nothing.** An empty window, or a writer that returns `nothing`, records the issue as `skipped` with the reason: no page, no send, no model call when the writer can tell without one.
+- **Publishing is a time, not a write.** A `written` issue appears on the site at its publish time. When the digest has an output, the issue is sent at the same time under the rules of a delivery: one attempt at a time, `sent` and `unknown` final, an ambiguous send never retried, a send past the stale time `expired`, and pause notifications respected.
+- **Failures surface like a source's.** A failing write opens an incident with the digest as subject and `digest` as stage; a failing send opens one with the output as subject and `deliver` as stage. Both show on the status page and reach the maintainer output after three failures or thirty minutes.
+- **The model writes plain prose.** A body is cleaned of URLs and markup like a document, the engine refuses a body that links an entry outside the window, and the page and the output add every link from the entry ids. Length is asked for in the prompt, never enforced by cutting the answer.
+
 ## Prompts and models
 
 - A prompt lives in its source. Text shared by more than one source (house style, locale writing rules, the plain-prose rules, the editorial rubric, the definition of an insight) lives in one place and is included by reference. The editorial rubric is `@tracker/editorial`: its anchor text, its score schema, the readers' profile (who they are, which a deployment may set, and what they follow) and the fixed reader profile (their languages and plans) it is scored against, and the relevance and importance derived from the scores, which the model never chooses.
@@ -74,7 +86,7 @@ Every platform serves HTML from the same server-rendered handler, with no client
 - Pages work without JavaScript; small scripts are progressive.
 - The site may be mounted under a path. Any path after the origin in `siteOrigin`, such as `https://example.org/news`, acts as the base path: the handler serves requests only under that prefix (redirecting the bare path without a trailing slash), and places every page, action, hashed stylesheet and script, link, form action, redirect, canonical URL and outbound notification link under it. Paths in code stay site-relative (`/e/<id>`, `/s/<source>/<page>`), and a page or an action writes them through `sitePath`. Files the deployment serves itself (the app icon, the fonts, source icons) keep the root paths it gives them, so a platform can serve them from a separate static host. The app icon and the fonts are the same for every deployment, so they live in `@tracker/ui`'s `public/` (`UI_PUBLIC_DIR`), and a deployment serves them beside its own source icons without reaching into another deployment. The origin check on actions compares the origin alone.
 - Model prose and verbatim source text show a balanced backtick span as inline code (`prose` in `@tracker/ui`). Everything is escaped, inside a span too, and no other markup is read; titles and descriptions for the page head and link previews drop the backticks.
-- Generic pages: timeline, entry, status. A source may mount its own pages, built from the shared `ui` components.
+- Generic pages: timeline, entry, status, and for each digest an archive at `/d/<digest>` and an issue page at `/d/<digest>/<period>`, both in the navigation right after the timeline. A source may mount its own pages, built from the shared `ui` components.
 
 ## Failures
 
@@ -84,7 +96,7 @@ Hacker News finishes its comment requests before linked-page recovery. PDF conve
 
 The linked-page readers can recover the start of oversized HTML, XHTML, plain text and Markdown in the original guarded request. Partial HTML must contain readable prose after incomplete and hidden markup is removed. The telemetry records partial coverage even if extraction yields nothing. When an excerpt reaches the model, the evidence marks it as truncated and the prompt limits coverage claims to the excerpt.
 
-A failing stage is recorded as an incident per subject and stage and shown on the status page. The subject is what is broken: the source when polling or reading fails, the output when delivery fails. Every route to one output shares its delivery incident, so a healthy output never clears a broken one's, and a dry run, which never calls its output, neither opens nor clears one. Incidents never travel on a route. A deployment may configure one maintainer output (a separate webhook or direct message): the engine announces an incident there once after three consecutive failures or thirty minutes open, and announces recovery once if the incident itself was announced.
+A failing stage is recorded as an incident per subject and stage and shown on the status page. The subject is what is broken: the source when polling or reading fails, the digest when writing an issue fails, the output when delivery or an issue's send fails. Every route to one output shares its delivery incident, so a healthy output never clears a broken one's, and a dry run, which never calls its output, neither opens nor clears one. Incidents never travel on a route. A deployment may configure one maintainer output (a separate webhook or direct message): the engine announces an incident there once after three consecutive failures or thirty minutes open, and announces recovery once if the incident itself was announced.
 
 ## Testing
 

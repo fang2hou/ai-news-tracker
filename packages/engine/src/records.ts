@@ -142,7 +142,9 @@ export interface Delivery {
 export type Job =
   | { readonly kind: "poll"; readonly source: string }
   | { readonly kind: "read"; readonly entry: string }
-  | { readonly kind: "deliver"; readonly route: string };
+  | { readonly kind: "deliver"; readonly route: string }
+  // Writes or sends one digest's issue for one period, whichever it is due for.
+  | { readonly kind: "digest"; readonly digest: string; readonly period: string };
 
 export interface Stored {
   readonly key: string;
@@ -160,9 +162,9 @@ export interface PollSchedule {
 
 export type Stage = Job["kind"];
 
-// What is broken: the source a poll or a read failed for, or the output a delivery failed on.
-// A deliver incident is the output's, so every route to it shares one and a healthy output
-// cannot clear a broken one's.
+// What is broken: the source a poll or a read failed for, the digest whose issue could not be
+// written, or the output a delivery or an issue failed to reach. A deliver incident is the
+// output's, so every route to it shares one and a healthy output cannot clear a broken one's.
 export interface IncidentKey {
   readonly subject: string;
   readonly stage: Stage;
@@ -240,7 +242,7 @@ export const deliveryStateSchema = z.enum([
   "expired",
   "skipped",
 ]);
-export const stageSchema = z.enum(["poll", "read", "deliver"]);
+export const stageSchema = z.enum(["poll", "read", "deliver", "digest"]);
 
 const tierMatchesOutcome = (row: { outcome: Outcome | null; tier: Tier | null }): boolean =>
   (row.outcome === "notify") === (row.tier !== null);
@@ -352,6 +354,7 @@ export const jobSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("poll"), source: slugSchema }),
   z.object({ kind: z.literal("read"), entry: hashSchema }),
   z.object({ kind: z.literal("deliver"), route: text }),
+  z.object({ kind: z.literal("digest"), digest: slugSchema, period: z.iso.date() }),
 ]) satisfies z.ZodType<Job>;
 
 export const storedSchema = z.object({

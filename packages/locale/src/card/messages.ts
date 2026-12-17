@@ -12,4 +12,6 @@ export interface CardMessages {
   // Buttons: the original, and the comment thread.
   readonly "card.source": string;
   readonly "card.thread": string;
+  // The button under a digest issue that opens the issue's page on the site.
+  readonly "card.readIssue": string;
 }

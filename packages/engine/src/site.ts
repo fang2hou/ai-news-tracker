@@ -68,3 +68,12 @@ export function entryPath(entryId: string): string {
 export function entryUrl(siteOrigin: string, entryId: string): string {
   return siteUrl(siteAddress(siteOrigin), entryPath(entryId));
 }
+
+/**
+ * The path of a digest's archive, or of one of its issues, before the base: `/d/<digest>` or
+ * `/d/<digest>/<period>`.
+ */
+export function issuePath(digest: string, period?: string): string {
+  const archive = `/d/${encodeURIComponent(digest)}`;
+  return period === undefined ? archive : `${archive}/${encodeURIComponent(period)}`;
+}

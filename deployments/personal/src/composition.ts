@@ -1,6 +1,7 @@
+import { daily } from "@tracker/digest";
 import type { Deployment, Route } from "@tracker/engine";
-import { models } from "@tracker/llm";
-import type { RoleTargets } from "@tracker/llm";
+import { DEFAULT_TARGET_TIMEOUT_MS, models } from "@tracker/llm";
+import type { LlmTarget, RoleTargets } from "@tracker/llm";
 import { pack } from "@tracker/locale";
 import { discord } from "@tracker/output-discord";
 import { changelog, github, page } from "@tracker/source-changelog";
@@ -51,6 +52,18 @@ export const MODELS: RoleTargets = { deep: CHAIN, fast: CHAIN };
 // finds nothing to report. The read lease holds two chains (12 minutes) and a minute to settle,
 // inside the 15 minutes a queue consumer may run.
 export const ENGINE = { readLeaseMs: 13 * 60_000 } as const;
+
+// A digest is one long answer over a whole window's readings, so each target of the same chain
+// gets twice its reading limit: at most 480 s + 240 s, inside the 15-minute digest lease.
+const DIGEST_CHAIN = CHAIN.map((target: LlmTarget): LlmTarget => ({
+  ...target,
+  timeoutMs: 2 * (target.timeoutMs ?? DEFAULT_TARGET_TIMEOUT_MS),
+}));
+export const DIGEST_MODELS: RoleTargets = { deep: DIGEST_CHAIN, fast: DIGEST_CHAIN };
+
+// The morning brief covers the day up to 07:30 in Tokyo and comes out at 08:00. Past noon it is
+// old news, and is not sent.
+export const DAILY = { closesAt: "07:30", publishAfterMinutes: 30, staleAfterHours: 4 } as const;
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
@@ -113,14 +126,15 @@ export const WATCH = [
 
 /**
  * The deployment. Only the model client differs between the Worker, the offline test and the
- * local run; the platform and the secrets come from where it runs.
+ * local run: given one, the sources and the digests all use it. The platform and the secrets
+ * come from where it runs.
  */
-export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment {
+export function composition(llm?: Deployment["llm"]): Deployment {
   return {
     locale: pack("zh-CN"),
     siteOrigin: SITE_ORIGIN,
     timeZone: "Asia/Tokyo",
-    llm,
+    llm: llm ?? models(MODELS),
     sources: [
       changelog({
         watch: WATCH,
@@ -141,6 +155,7 @@ export function composition(llm: Deployment["llm"] = models(MODELS)): Deployment
       }),
     ],
     outputs: { news: discord({ webhookSecret: SECRETS.news }) },
+    digests: [daily({ to: "news", ...DAILY, llm: llm ?? models(DIGEST_MODELS) })],
     routes: [
       {
         from: "changelog",

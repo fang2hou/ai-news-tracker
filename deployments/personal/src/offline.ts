@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { offlineIssue } from "@tracker/digest";
 import type { Deployment, GuardedFetch, Identity, Llm, LocaleId } from "@tracker/engine";
 import { manualClock } from "@tracker/engine/memory";
 import { answeringLlm, fakeFetch } from "@tracker/engine/testing";
@@ -100,20 +101,23 @@ export interface OfflineModel extends Llm {
   readonly screened: string[];
   // The address of every submission it was asked to read, in order.
   readonly submissions: string[];
+  // How many digest issues it was asked to write.
+  readonly issues: number;
 }
 
 /**
  * A model that needs no network, from each source's own offline answers, writing in `locale`.
  * On the Hacker News title screen it calls every story core. On a Hacker News story it restates
  * the page and the first comment. On a submission it restates the text or the note. On a
- * changelog release it restates the first three list items of the notes. Every summary says it
- * is an offline reading.
+ * changelog release it restates the first three list items of the notes. On a digest it writes
+ * one section on the weightiest item. Every summary says it is an offline reading.
  */
 export function offlineModel(locale: LocaleId): OfflineModel {
   const titles: string[] = [];
   const stories: string[] = [];
   const screened: string[] = [];
   const submissions: string[] = [];
+  let issues = 0;
   const llm = answeringLlm(({ role, prompt }) => {
     const screen = offlineScreen(role, prompt);
     if (screen !== null) {
@@ -135,9 +139,23 @@ export function offlineModel(locale: LocaleId): OfflineModel {
       titles.push(release.title);
       return release.answer;
     }
+    const issue = offlineIssue(prompt, locale);
+    if (issue !== null) {
+      issues += 1;
+      return issue;
+    }
     return undefined;
   });
-  return { titles, stories, screened, submissions, object: (request) => llm.object(request) };
+  return {
+    titles,
+    stories,
+    screened,
+    submissions,
+    get issues() {
+      return issues;
+    },
+    object: (request) => llm.object(request),
+  };
 }
 
 export interface OfflineRun extends MemoryRun {

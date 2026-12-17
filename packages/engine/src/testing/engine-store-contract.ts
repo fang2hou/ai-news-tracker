@@ -4,6 +4,7 @@ import type { EngineStore } from "../store.ts";
 import type { Make, StoreTest } from "./concurrency.ts";
 import { deliveryContract } from "./store-deliveries.ts";
 import { entryContract } from "./store-entries.ts";
+import { issueContract } from "./store-issues.ts";
 import { scheduleContract } from "./store-schedule.ts";
 
 /**
@@ -18,5 +19,6 @@ export function engineStoreContract(name: string, make: Make<EngineStore>): void
     entryContract(it);
     deliveryContract(it);
     scheduleContract(it);
+    issueContract(it);
   });
 }
