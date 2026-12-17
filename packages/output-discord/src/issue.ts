@@ -45,7 +45,10 @@ export function renderIssue(message: IssueMessage, locale: LocalePack): WebhookP
   const date = formatDay(locale.id, message.window.windowEnd, message.timeZone);
   const title = plainLine(`${message.digest.title} · ${date}`, DISCORD_LIMITS.title);
   const headline = markdownText(message.headline, DISCORD_LIMITS.title);
-  const lede = message.lede === null ? "" : markdownText(message.lede, DISCORD_LIMITS.description);
+  const bold = headline === "" ? "" : `**${headline}**`;
+  // The lede shares the description with the headline above it and the blank line between.
+  const ledeLimit = DISCORD_LIMITS.description - (bold === "" ? 0 : bold.length + 2);
+  const lede = message.lede === null ? "" : markdownText(message.lede, ledeLimit);
   const sections = message.sections.map((section) => {
     const heading = markdownText(section.heading, HEADING_LIMIT);
     const paragraphs = section.paragraphs.map((paragraph) =>
@@ -58,9 +61,7 @@ export function renderIssue(message: IssueMessage, locale: LocalePack): WebhookP
       .join("\n");
   });
   const describe = (shown: number): string =>
-    [headline === "" ? "" : `**${headline}**`, lede, ...sections.slice(0, shown)]
-      .filter((part) => part !== "")
-      .join("\n\n");
+    [bold, lede, ...sections.slice(0, shown)].filter((part) => part !== "").join("\n\n");
   let shown = sections.length;
   while (shown > 0 && describe(shown).length > DISCORD_LIMITS.description) shown -= 1;
   const description = describe(shown);

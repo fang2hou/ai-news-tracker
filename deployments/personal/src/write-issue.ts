@@ -31,7 +31,7 @@ import { nodeSqliteDriver } from "@tracker/platform-cloudflare/node-sqlite";
 
 import { z } from "zod";
 
-import { composition } from "./composition.ts";
+import { ENGINE, composition } from "./composition.ts";
 
 // Writes one digest issue on this machine, as the Worker would, from production data read with
 // SELECT statements only. Nothing is written to production: the window's rows are copied into a
@@ -43,7 +43,6 @@ import { composition } from "./composition.ts";
 
 const DATABASE = "ai-news-tracker";
 const BUCKET = "ai-news-tracker-blobs";
-const LEASE_MS = 15 * 60_000;
 const SETTLE_MARGIN_MS = 60_000;
 const OUTPUT_LIMIT = 256 * 1024 * 1024;
 const here = new URL("..", import.meta.url).pathname;
@@ -184,7 +183,7 @@ const started = Date.now();
 const outcome: DigestOutcome = await digest.write(
   {
     now: () => Date.now(),
-    deadline: started + LEASE_MS - SETTLE_MARGIN_MS,
+    deadline: started + ENGINE.issueLeaseMs - SETTLE_MARGIN_MS,
     log,
     locale: deployment.locale,
     timeZone: deployment.timeZone,

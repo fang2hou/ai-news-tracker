@@ -1,4 +1,4 @@
-import { entryPath, issueId, issuePath } from "@tracker/engine";
+import { addDays, entryPath, issueId, issuePath, zonedInstant } from "@tracker/engine";
 import type { Digest, DigestParagraph, EngineStore, Issue } from "@tracker/engine";
 import { formatDay } from "@tracker/locale";
 import { html, nothing, pillLink, prose, proseText } from "@tracker/ui";
@@ -9,7 +9,6 @@ import type { PageContext } from "../context.ts";
 
 export const ISSUES_PER_PAGE = 20;
 const DESCRIPTION_LIMIT = 200;
-const DAY = 24 * 3_600_000;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -50,7 +49,10 @@ function dateOf(ctx: PageContext, digest: Digest, issue: Issue): string {
   const end = formatDay(ctx.pack.id, issue.windowEnd, ctx.timeZone);
   if (digest.schedule.every === "day") return end;
   const start = formatDay(ctx.pack.id, issue.windowStart, ctx.timeZone);
-  const last = formatDay(ctx.pack.id, issue.windowEnd - DAY, ctx.timeZone);
+  // The calendar day before the closing day, read at noon: a day of the week may be 23 or 25
+  // hours long, so subtracting 24 hours from the close can land on the wrong day.
+  const lastDay = zonedInstant(addDays(issue.period, -1), "12:00", ctx.timeZone);
+  const last = formatDay(ctx.pack.id, lastDay, ctx.timeZone);
   return ctx.pack.label("site.digest.range", { start, end: last });
 }
 

@@ -86,12 +86,17 @@ function written(period: string, overrides: Partial<Issue> = {}): Issue {
   });
 }
 
-function site(store: EngineStore, now: number, locale: "en" | "zh-CN" = "en") {
+function site(
+  store: EngineStore,
+  now: number,
+  locale: "en" | "zh-CN" = "en",
+  timeZone = "Asia/Tokyo",
+) {
   return createSite({
     store,
     locale: pack(locale),
     siteOrigin: ORIGIN,
-    timeZone: "Asia/Tokyo",
+    timeZone,
     clock: manualClock(now),
     digests: [DAILY, WEEKLY],
   });
@@ -161,6 +166,29 @@ test("a weekly issue is dated by the seven days it covers", async () => {
   const { status, body: page } = await get(site(store, NOW), "/d/weekly/2026-01-05");
   assert.equal(status, 200);
   assert.match(page, /<span class="issue-date">Mon, Dec 29 – Sun, Jan 4<\/span>/u);
+});
+
+test("a weekly issue over a 23-hour day still ends on the day before it closes", async () => {
+  const store = memoryStore();
+  // New York springs forward on Sunday 2026-03-08, so this week is an hour short.
+  const windowStart = Date.parse("2026-03-02T00:00:00-05:00");
+  const windowEnd = Date.parse("2026-03-09T00:00:00-04:00");
+  await store.insertIssue(
+    written("2026-03-09", {
+      id: "weekly:2026-03-09",
+      digest: "weekly",
+      windowStart,
+      windowEnd,
+      publishAt: windowEnd + 5 * HOUR,
+      staleAt: windowEnd + DAY,
+    }),
+  );
+  const now = windowEnd + 6 * HOUR;
+  const { body: page } = await get(
+    site(store, now, "en", "America/New_York"),
+    "/d/weekly/2026-03-09",
+  );
+  assert.match(page, /<span class="issue-date">Mon, Mar 2 – Sun, Mar 8<\/span>/u);
 });
 
 test("an issue not yet out, skipped, failed or unknown is a 404, as is a bad period or digest", async () => {

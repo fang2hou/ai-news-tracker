@@ -29,6 +29,11 @@ const WEEKLY: DigestSchedule = {
 };
 const at = (iso: string): number => Date.parse(iso);
 
+function hours(zone: string, key: string): number {
+  const period = digestPeriod(DAILY, zone, key);
+  return (period.windowEnd - period.windowStart) / 3_600_000;
+}
+
 describe("digest periods", () => {
   test("a daily window is the 24 hours before 07:30 in Tokyo, which is 22:30 UTC", () => {
     assert.deepStrictEqual(digestPeriod(DAILY, TOKYO, "2026-12-17"), {
@@ -97,6 +102,49 @@ describe("digest periods", () => {
     assert.equal(zonedInstant("2026-03-09", "07:30", york), at("2026-03-09T11:30:00Z"));
     const spring = digestPeriod(DAILY, york, "2026-03-08");
     assert.equal(spring.windowEnd - spring.windowStart, 23 * 3_600_000);
+  });
+
+  test("a repeated time is its first instant and a skipped one is read on the earlier clock", () => {
+    const york = "America/New_York";
+    const angeles = "America/Los_Angeles";
+    const berlin = "Europe/Berlin";
+    const sydney = "Australia/Sydney";
+    const cases: readonly (readonly [string, string, string, string])[] = [
+      // Falling back, behind UTC: after the change, and in the repeated hour.
+      ["2026-11-01", "07:30", angeles, "2026-11-01T15:30:00Z"],
+      ["2026-11-01", "02:30", york, "2026-11-01T07:30:00Z"],
+      ["2026-11-01", "01:30", york, "2026-11-01T05:30:00Z"],
+      ["2026-11-01", "00:30", york, "2026-11-01T04:30:00Z"],
+      // Falling back, ahead of UTC.
+      ["2026-10-25", "02:30", berlin, "2026-10-25T00:30:00Z"],
+      ["2026-10-25", "07:30", berlin, "2026-10-25T06:30:00Z"],
+      ["2026-04-05", "02:30", sydney, "2026-04-04T15:30:00Z"],
+      // Springing forward: the skipped 02:30 is 03:30 on the new clock.
+      ["2026-03-08", "02:30", york, "2026-03-08T07:30:00Z"],
+      ["2026-03-08", "07:30", angeles, "2026-03-08T14:30:00Z"],
+      ["2026-03-29", "02:30", berlin, "2026-03-29T01:30:00Z"],
+      ["2026-10-04", "02:30", sydney, "2026-10-03T16:30:00Z"],
+    ];
+    for (const [date, time, zone, expected] of cases) {
+      assert.equal(
+        new Date(zonedInstant(date, time, zone)).toISOString(),
+        new Date(expected).toISOString(),
+        `${date} ${time} ${zone}`,
+      );
+    }
+  });
+
+  test("a window closes at the same local time every day, so it spans 23 or 25 hours across a change", () => {
+    assert.equal(hours("America/Los_Angeles", "2026-03-08"), 23);
+    assert.equal(hours("America/Los_Angeles", "2026-11-01"), 25);
+    assert.equal(hours("America/Los_Angeles", "2026-11-02"), 24);
+    assert.equal(hours("Europe/Berlin", "2026-03-29"), 23);
+    assert.equal(hours("Europe/Berlin", "2026-10-25"), 25);
+    assert.equal(hours("Australia/Sydney", "2026-04-05"), 25);
+    assert.equal(hours("Australia/Sydney", "2026-10-04"), 23);
+    assert.equal(hours(TOKYO, "2026-11-01"), 24);
+    const week = digestPeriod(WEEKLY, "Europe/Berlin", "2026-10-26");
+    assert.equal((week.windowEnd - week.windowStart) / 3_600_000, 7 * 24 + 1);
   });
 
   test("the schedule schema holds the fields to one another", () => {

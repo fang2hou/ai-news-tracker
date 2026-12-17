@@ -120,3 +120,15 @@ test("an issue too long for one embed drops whole sections from the end", () => 
   assert.ok(!description.includes("第3节"));
   assert.ok(description.length <= DISCORD_LIMITS.description);
 });
+
+test("a lede as long as a description still fits beside the headline", () => {
+  const payload = renderIssue(
+    issue({ headline: "标".repeat(250), lede: "导".repeat(5000), sections: [] }),
+    pack("zh-CN"),
+  );
+  assert.deepEqual(limitViolations(payload), []);
+  const description = payload.embeds[0].description ?? "";
+  assert.ok(description.startsWith("**标"));
+  assert.ok(description.includes("导"));
+  assert.ok(description.length <= DISCORD_LIMITS.description);
+});

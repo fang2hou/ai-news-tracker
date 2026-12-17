@@ -278,7 +278,7 @@ export interface DigestSchedule {
   readonly closesAt: string;          // HH:MM in the deployment's time zone
   readonly writeAfterMinutes: number; // after the window closes
   readonly publishAfterMinutes: number;
-  readonly staleAfterHours: number;   // past this, an issue is neither written nor sent
+  readonly staleAfterHours: number;   // past this, a period not yet opened is never opened and an unsent issue is not sent
 }
 
 // Every entry listed in [windowStart, windowEnd) that has a document, newest first.

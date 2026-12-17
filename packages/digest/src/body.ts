@@ -22,11 +22,16 @@ export interface Answer {
 /**
  * The issue body from the model's answer over `numbered`, the items as the prompt numbered them
  * from 1. Prose is cleaned of links and markup but never cut. An item number the prompt did not
- * give is dropped. An answer with no section is a quiet window: null. A headline or every section
- * that cleans away is a model slip, so `invalid_response`, which is written again.
+ * give is dropped. An answer with nothing in it, no headline, lede or section, is the model
+ * finding a quiet window: null. A half answer, or a headline or every section that cleans away,
+ * is a model slip, so `invalid_response`, which is written again.
  */
 export function toBody(answer: Answer, numbered: readonly DigestItem[]): DigestBody | null {
-  if (answer.sections.length === 0) return null;
+  if (answer.sections.length === 0) {
+    const empty = answer.headline.trim() === "" && (answer.lede ?? "").trim() === "";
+    if (empty) return null;
+    throw new AppError("invalid_response", "The issue has a headline or lede but no section");
+  }
   const sections: DigestSection[] = answer.sections.flatMap((section) => {
     const heading = cleanModelText(section.heading);
     const paragraphs = section.paragraphs.flatMap((paragraph) => {

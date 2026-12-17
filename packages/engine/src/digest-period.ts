@@ -4,6 +4,7 @@ import type { DigestPeriod, DigestSchedule } from "./digest.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -90,15 +91,20 @@ export function isoWeekday(date: string): number {
 
 /**
  * The instant the wall clock in `timeZone` reads `time` (HH:MM) on `date`. A time a daylight
- * saving change repeats is its first instant; a time it skips lands within an hour of the change.
+ * saving change repeats is its first instant. A time the change skips is read on the clock from
+ * before the change, so it lands as far past the change as it was past the skipped hour's start:
+ * 02:30 on a day the clock jumps from 02:00 to 03:00 is 03:30.
  */
 export function zonedInstant(date: string, time: string, timeZone: string): number {
   const [year, month, day] = dateParts(date);
   const [hour = 0, minute = 0] = time.split(":").map(Number);
-  const guess = Date.UTC(year, month - 1, day, hour, minute);
-  const first = guess - offsetAt(guess, timeZone);
-  const second = guess - offsetAt(first, timeZone);
-  return Math.min(first, second);
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  // The zone's offsets a day either side: a change near this date lies between them.
+  const before = offsetAt(wall - DAY, timeZone);
+  const after = offsetAt(wall + DAY, timeZone);
+  const readsWall = (offset: number) => offsetAt(wall - offset, timeZone) === offset;
+  const instants = [before, after].filter(readsWall).map((offset) => wall - offset);
+  return instants.length === 0 ? wall - before : Math.min(...instants);
 }
 
 function stepDays(schedule: DigestSchedule): number {

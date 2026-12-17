@@ -140,10 +140,30 @@ describe("daily brief", () => {
     assert.equal(llm.requests.length, 0);
   });
 
-  test("an empty answer is a quiet day: nothing is published", async () => {
+  test("an empty answer on a day of minor items is a quiet day: nothing is published", async () => {
     const llm = scriptedLlm().answer("deep", { headline: "", sections: [] });
-    const outcome = await brief.write(context(llm), { window: WINDOW, items: [item("a", 1)] });
+    const outcome = await brief.write(context(llm), {
+      window: WINDOW,
+      items: [item("a", 1), item("b", null)],
+    });
     assert.deepStrictEqual(outcome, { kind: "nothing", reason: "quiet_window" });
+  });
+
+  test("an empty answer on a day with news is a model slip, written again", async () => {
+    for (const tier of [2, 3] as const) {
+      const llm = scriptedLlm().answer("deep", { headline: " ", sections: [] });
+      await assert.rejects(
+        brief.write(context(llm), { window: WINDOW, items: [item("a", 1), item("b", tier)] }),
+        { code: "invalid_response" },
+      );
+    }
+  });
+
+  test("a headline without a section is a model slip, written again, even on a quiet day", async () => {
+    const llm = scriptedLlm().answer("deep", { headline: "Claude Code 2.1 发布", sections: [] });
+    await assert.rejects(brief.write(context(llm), { window: WINDOW, items: [item("a", 1)] }), {
+      code: "invalid_response",
+    });
   });
 
   test("the answer becomes the body: cleaned prose and refs to the numbered items", async () => {

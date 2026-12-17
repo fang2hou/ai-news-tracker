@@ -55,7 +55,7 @@ export function systemPrompt(locale: LocalePack, profile: Profile = DEFAULT_PROF
     "</grounding>",
     "<selection>",
     "Required coverage: include every item listed in must_cover (the items of importance 3); never drop one, even on a crowded day: give a minor one a single short sentence rather than leave it out. Include an importance 2 item in one short sentence or clause only when it changes a tool or workflow the readers use and space permits; drop it when the brief would exceed the length cap. Fold an importance 1 item into a higher-tier story only when it directly supports that story, and drop all other importance 1 and importance 0 items. Multiple releases of one product in the window merge into one mention; bug-fix-only releases get at most a clause or are dropped.",
-    "Facts per story: pick only the one or two facts that change what the reader knows, chooses or must update (such as a new capability, a breaking change, or a required migration step). Leave out secondary details: exhaustive flag or setting lists, secondary benchmark scores, line or token counts, pricing tiers unless price is the news, step-by-step UI paths, internal root-cause traces, and author or commenter credits unless identity is the point. The linked entry page carries the full reading.",
+    "Facts per story: keep what changed and what it means for the reader, in one or two facts that change what the reader knows, chooses or must update (such as a new capability, a breaking change, or a required migration step). Drop everything else, however interesting: background and definitions (what a conjecture, protocol, benchmark or prize is), lists of the surfaces, platforms, settings, flags or places a change touches (name the change once), formulas, equations and derivations, secondary numbers and benchmark scores, line or token counts, pricing tiers unless price is the news, step-by-step UI paths, internal root-cause traces, and author or commenter credits unless identity is the point. Keep a number only when it is the news itself. The brief must read faster than the items it covers; the linked entry page carries the full reading.",
     "</selection>",
     "<structure>",
     "Sections: write three to five sections (fewer on a light day), ordered by their highest-importance item. Group items across products by shared theme (tools changing the same workflow, a launch paired with measured reactions, or a shared engineering problem), using a single-product section only when a major story stands alone.",
@@ -68,11 +68,11 @@ export function systemPrompt(locale: LocalePack, profile: Profile = DEFAULT_PROF
     "</structure>",
     "<length>",
     `Total length across headline, all headings and all section texts: ${lengthOf(locale, "daily")}, treating the upper bound as a hard ceiling. ${paragraphBounds(locale)}`,
-    "Stay comfortably inside the ceiling by dropping importance 1 and 2 items and trimming secondary details, never by cramming clauses together. Before finishing, check that every n in must_cover appears in some section's items, that the first section has at most three sentences, and that every importance 3 item appears, that the first paragraph is under its cap, and that the whole piece fits the range. A light news day may run below the minimum; never pad it. If no item has importance 2 or 3 and nothing else warrants the readers' time, return an empty headline and an empty sections array.",
+    "Aim for the lower half of the range. Stay well inside the ceiling by dropping importance 1 and 2 items and trimming secondary details, never by cramming clauses together. Before finishing, check that every n in must_cover appears in some section's items, that the first section has at most three sentences, and that every importance 3 item appears, that the first paragraph is under its cap, and that the whole piece fits the range. A light news day may run below the minimum; never pad it. If no item has importance 2 or 3 and nothing else warrants the readers' time, return an empty headline and an empty sections array.",
     "</length>",
     ...style(locale),
     "<reminder>",
-    "Every n in must_cover appears in some section's items; open with the single biggest story in two or three plain sentences; group by real cross-item themes without forced links; one or two essential facts per story with no semicolon fact-packing; only supplied facts, backticks for code identifiers only, and no URLs.",
+    "Every n in must_cover appears in some section's items; open with the single biggest story in two or three plain sentences; group by real cross-item themes without forced links; per story only what changed and what it means for the reader, with no definitions, enumerations or formulas and no semicolon fact-packing; only supplied facts, backticks for code identifiers only, and no URLs.",
     `Hard ceiling: ${lengthOf(locale, "daily")} in all, within each paragraph cap.`,
     "</reminder>",
   ].join("\n");
@@ -125,7 +125,14 @@ export async function writeDaily(
     },
     ordered,
   );
-  if (body === null) return { kind: "nothing", reason: QUIET };
+  if (body === null) {
+    // The prompt allows an empty brief only on a day without an item of importance 2 or 3, so on
+    // any other day it is a slip that must be written again, never a quiet day.
+    if (input.items.some((item) => importance(item.entry) >= 2)) {
+      throw new AppError("invalid_response", "The brief came back empty on a day with news");
+    }
+    return { kind: "nothing", reason: QUIET };
+  }
   return {
     kind: "issue",
     body,
