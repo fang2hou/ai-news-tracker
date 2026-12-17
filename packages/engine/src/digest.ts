@@ -5,7 +5,7 @@ import type { Document } from "./document.ts";
 import type { BlobStore, LocaleId, LocalePack } from "./ports.ts";
 import { hashSchema, reasonSchema, slugSchema, usageSchema } from "./records.ts";
 import type { Entry, Usage } from "./records.ts";
-import type { Llm, LlmDeps } from "./source.ts";
+import type { Llm, LlmDeps, Original } from "./source.ts";
 
 /**
  * When a digest's issues close and come out, in the deployment's time zone. A daily window ends
@@ -85,6 +85,8 @@ export interface DigestInput {
   readonly window: IssueWindow;
   // Every entry listed in the window that has a document, newest first.
   readonly items: readonly DigestItem[];
+  // What the writer's previous step returned as its draft, or null on the first step.
+  readonly draft: unknown;
 }
 
 export interface DigestContext {
@@ -98,6 +100,9 @@ export interface DigestContext {
   // The model client the digest asked for: the deployment's, or the digest's own. It rejects with
   // `ai_paused` while AI is paused, like a source's.
   readonly llm: Llm;
+  // The item's original, read by its source from the evidence its reading kept, or null when the
+  // source reads none or the evidence is gone.
+  original(item: DigestItem): Promise<Original | null>;
 }
 
 export type DigestOutcome =
@@ -112,12 +117,17 @@ export type DigestOutcome =
       readonly usage: Usage | null;
     }
   // Nothing in the window was worth an issue: nothing is published or sent.
-  | { readonly kind: "nothing"; readonly reason: string };
+  | { readonly kind: "nothing"; readonly reason: string }
+  // The writer has more to do than one lease holds: the engine keeps the draft, a JSON value, and
+  // calls the writer again in a new lease with it as the input's `draft`.
+  | { readonly kind: "draft"; readonly draft: unknown };
 
 /**
  * A periodic piece written across many entries, such as a daily brief or a weekly report. The
  * engine schedules its issues, gathers each window's entries, stores what `write` returns once
- * per period, publishes it on the site and sends it to the output `to` names, never twice.
+ * per period, publishes it on the site and sends it to the output `to` names, never twice. A
+ * writer with more work than one lease holds returns drafts, one step per lease, until it returns
+ * the issue.
  */
 export interface Digest {
   readonly id: string;
@@ -216,6 +226,8 @@ export interface Issue {
   readonly usage: Usage | null;
   readonly writtenAt: number | null;
   readonly lastErrorCode: string | null;
+  // The blob of the writer's last draft while the issue is being written in steps, otherwise null.
+  readonly draftRef: string | null;
   // Null when the digest has no output, or until the issue is written.
   readonly sendState: IssueSendState | null;
   readonly sendAttempts: number;
@@ -250,6 +262,7 @@ export const issueSchema = z
     usage: usageSchema.nullable(),
     writtenAt: epochMs.nullable(),
     lastErrorCode: text.nullable(),
+    draftRef: text.nullable(),
     sendState: z.enum(["pending", "sending", "sent", "failed", "unknown", "expired"]).nullable(),
     sendAttempts: count,
     providerMessageId: text.nullable(),
@@ -270,6 +283,10 @@ export const issueSchema = z
     error: "skippedReason is set exactly when the issue is skipped",
     path: ["skippedReason"],
   })
+  .refine(
+    (issue) => issue.draftRef === null || issue.state === "queued" || issue.state === "writing",
+    { error: "only an issue still being written keeps a draft", path: ["draftRef"] },
+  )
   .refine((issue) => issue.sendState === null || issue.state === "written", {
     error: "only a written issue is sent",
     path: ["sendState"],

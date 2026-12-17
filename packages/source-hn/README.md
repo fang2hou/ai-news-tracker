@@ -235,6 +235,8 @@ A story's facts record how hot it ran when it qualified, and `decide` reads them
 
 **Hashes.** The `inputHash` is the SHA-256 of the user prompt, which holds all of the evidence. The user prompt is also pinned as a blob, and that blob is the `evidenceRef`. Golden tests pin both prompt hashes.
 
+**The original.** `original` reads that blob back for a digest: the piece's title and text (the title of the story when there is no piece) and the comments read with it. The earlier reading a refresh carries is left out, so a digest never reads a summary as the source.
+
 Model errors, including `ai_paused`, pass through, and the engine puts the reading back. A retryable failure reading the story or its comments fails the reading so that it is retried. A permanent failure on one comment skips that comment.
 
 ## Deciding

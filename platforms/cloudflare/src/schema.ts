@@ -160,4 +160,8 @@ export const MIGRATIONS: readonly Migration[] = [
       "ALTER TABLE deliveries ADD COLUMN reread TEXT",
     ],
   },
+  {
+    id: "0006_issue_drafts",
+    statements: ["ALTER TABLE issues ADD COLUMN draft_ref TEXT"],
+  },
 ];

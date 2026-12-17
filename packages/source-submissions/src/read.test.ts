@@ -26,7 +26,7 @@ import { AppError, sha256Hex } from "@tracker/kernel";
 
 import { parseConfig } from "./config.ts";
 import type { Facts } from "./facts.ts";
-import { NOTHING_TO_READ, readSubmission } from "./read.ts";
+import { NOTHING_TO_READ, originalSubmission, readSubmission } from "./read.ts";
 import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
 const GOLDEN_DEEP_HASH = "abfa64a97550d1dd951a3445cd010c09fb7b5ff6e642ff3e88df1c003051aa3f";
@@ -139,10 +139,14 @@ test("a page and its note are read in one deep call that writes the document and
   assert.deepEqual(outcome.usage, { inputTokens: 900, outputTokens: 300 });
   assert.equal(outcome.inputHash, await sha256Hex(request?.prompt ?? ""));
   assert.equal(outcome.promptHash, await promptHash(request?.system ?? "", deepSchema));
-  assert.equal(
-    new TextDecoder().decode((await blobs.get(outcome.evidenceRef ?? "")) ?? new Uint8Array()),
-    request?.prompt,
-  );
+  const kept = (await blobs.get(outcome.evidenceRef ?? "")) ?? new Uint8Array();
+  assert.equal(new TextDecoder().decode(kept), request?.prompt);
+  const sent = JSON.parse(request?.prompt ?? "{}") as Record<string, string | null>;
+  assert.deepEqual(originalSubmission(kept), {
+    title: sent["title"],
+    text: sent["text"],
+    discussion: sent["note"] === null ? [] : [sent["note"]],
+  });
 });
 
 test("a GitHub PDF submission uses converted text and keeps the viewer link", async () => {

@@ -34,11 +34,54 @@ const dailyPrompt = z.object({
   ),
 });
 
+const planPrompt = z.object({
+  digest: z.literal("weekly"),
+  step: z.literal("plan"),
+  items: z.array(z.object({ n: z.number(), importance: z.number() })),
+});
+
+const sectionPrompt = z.object({
+  digest: z.literal("weekly"),
+  step: z.literal("section"),
+  lead: z.boolean(),
+  items: z.array(z.object({ n: z.number(), title: z.string(), text: z.string().optional() })),
+});
+
+// The weekly report's steps: a plan of one section on the weightiest item, then that section,
+// written from the item's original.
+function offlineWeekly(prompt: unknown, locale: LocaleId): unknown {
+  const plan = planPrompt.safeParse(prompt);
+  if (plan.success) {
+    const [first] = plan.data.items;
+    if (first === undefined || first.importance < 2) return { sections: [] };
+    return {
+      sections: [{ heading: "Offline sample", focus: "The weightiest item.", items: [first.n] }],
+    };
+  }
+  const section = sectionPrompt.safeParse(prompt);
+  if (!section.success) return null;
+  const [first] = section.data.items;
+  const paragraph = {
+    text: TEXT[locale]((first?.text ?? first?.title ?? "").slice(0, 200)),
+    items: first === undefined ? [] : [first.n],
+  };
+  const written = { heading: HEADING[locale], paragraphs: [paragraph] };
+  if (!section.data.lead) return written;
+  return {
+    headline: HEADLINE[locale]((first?.title ?? "").slice(0, 40)),
+    lede: TEXT[locale](first?.title ?? ""),
+    ...written,
+  };
+}
+
 /**
- * The offline answer to a digest prompt, or null when `prompt` is not a digest's: one section on
- * the weightiest item, citing it, or no section when no item has a tier.
+ * The offline answer to a digest prompt, or null when `prompt` is not a digest's. The daily brief
+ * gets one section on the weightiest item, citing it, or no section when no item has a tier; the
+ * weekly report's steps plan and write one section on the weightiest item.
  */
 export function offlineIssue(prompt: unknown, locale: LocaleId): unknown {
+  const weeklyAnswer = offlineWeekly(prompt, locale);
+  if (weeklyAnswer !== null) return weeklyAnswer;
   const daily = dailyPrompt.safeParse(prompt);
   if (!daily.success) return null;
   const [first] = daily.data.items;

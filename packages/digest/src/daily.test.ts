@@ -60,6 +60,7 @@ function context(llm: ScriptedLlm, locale = testLocale("zh-CN")): DigestContext 
     timeZone: "Asia/Tokyo",
     blobs: memoryBlobs(),
     llm,
+    original: async () => null,
   };
 }
 
@@ -87,7 +88,7 @@ describe("daily brief", () => {
       item("new-two", 2, { listedAt: TEST_EPOCH - 1_000 }),
       item("sent-two", 2, { delivered: true, listedAt: TEST_EPOCH - 9_500_000 }),
     ];
-    const { ordered, prompt } = dailyPrompt({ window: WINDOW, items });
+    const { ordered, prompt } = dailyPrompt({ window: WINDOW, draft: null, items });
     assert.deepStrictEqual(
       ordered.map((one) => one.entry.key),
       ["three", "sent-two", "new-two", "old-two", "listed"],
@@ -117,7 +118,7 @@ describe("daily brief", () => {
 
   test("past forty items the rest are given by headline alone", () => {
     const items = Array.from({ length: 45 }, (_, index) => item(`k${index}`, 1));
-    const parsed = JSON.parse(dailyPrompt({ window: WINDOW, items }).prompt) as {
+    const parsed = JSON.parse(dailyPrompt({ window: WINDOW, draft: null, items }).prompt) as {
       items: Record<string, unknown>[];
     };
     assert.ok("summary" in (parsed.items[39] ?? {}));
@@ -134,6 +135,7 @@ describe("daily brief", () => {
     const llm = scriptedLlm();
     const outcome = await brief.write(context(llm), {
       window: WINDOW,
+      draft: null,
       items: [item("a", null), item("b", null)],
     });
     assert.deepStrictEqual(outcome, { kind: "nothing", reason: "quiet_window" });
@@ -144,6 +146,7 @@ describe("daily brief", () => {
     const llm = scriptedLlm().answer("deep", { headline: "", sections: [] });
     const outcome = await brief.write(context(llm), {
       window: WINDOW,
+      draft: null,
       items: [item("a", 1), item("b", null)],
     });
     assert.deepStrictEqual(outcome, { kind: "nothing", reason: "quiet_window" });
@@ -153,7 +156,11 @@ describe("daily brief", () => {
     for (const tier of [2, 3] as const) {
       const llm = scriptedLlm().answer("deep", { headline: " ", sections: [] });
       await assert.rejects(
-        brief.write(context(llm), { window: WINDOW, items: [item("a", 1), item("b", tier)] }),
+        brief.write(context(llm), {
+          window: WINDOW,
+          draft: null,
+          items: [item("a", 1), item("b", tier)],
+        }),
         { code: "invalid_response" },
       );
     }
@@ -161,9 +168,12 @@ describe("daily brief", () => {
 
   test("a headline without a section is a model slip, written again, even on a quiet day", async () => {
     const llm = scriptedLlm().answer("deep", { headline: "Claude Code 2.1 发布", sections: [] });
-    await assert.rejects(brief.write(context(llm), { window: WINDOW, items: [item("a", 1)] }), {
-      code: "invalid_response",
-    });
+    await assert.rejects(
+      brief.write(context(llm), { window: WINDOW, draft: null, items: [item("a", 1)] }),
+      {
+        code: "invalid_response",
+      },
+    );
   });
 
   test("the answer becomes the body: cleaned prose and refs to the numbered items", async () => {
@@ -186,7 +196,7 @@ describe("daily brief", () => {
       },
       { model: "commandcode/test", usage: { inputTokens: 9, outputTokens: 3 } },
     );
-    const outcome = await brief.write(context(llm), { window: WINDOW, items });
+    const outcome = await brief.write(context(llm), { window: WINDOW, draft: null, items });
     assert.equal(outcome.kind, "issue");
     if (outcome.kind !== "issue") return;
     assert.equal(outcome.model, "commandcode/test");
@@ -220,9 +230,12 @@ describe("daily brief", () => {
       headline: "Headline",
       sections: [{ heading: "H", text: "[1]", items: [1] }],
     });
-    await assert.rejects(brief.write(context(llm), { window: WINDOW, items: [item("a", 2)] }), {
-      code: "invalid_response",
-    });
+    await assert.rejects(
+      brief.write(context(llm), { window: WINDOW, draft: null, items: [item("a", 2)] }),
+      {
+        code: "invalid_response",
+      },
+    );
   });
 
   test("the system prompt asks for the locale's length and carries its writing rules", () => {
@@ -265,7 +278,11 @@ describe("daily brief", () => {
   });
 
   test("the offline answer fits the schema and cites the weightiest item", () => {
-    const { prompt } = dailyPrompt({ window: WINDOW, items: [item("a", 1), item("b", 3)] });
+    const { prompt } = dailyPrompt({
+      window: WINDOW,
+      draft: null,
+      items: [item("a", 1), item("b", 3)],
+    });
     const answer = responseSchema.parse(offlineIssue(JSON.parse(prompt), "ja"));
     assert.deepStrictEqual(answer.sections[0]?.items, [1]);
     assert.match(answer.headline, /^オフライン例：Headline b/u);

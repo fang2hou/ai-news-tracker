@@ -142,6 +142,7 @@ export function issueRow(overrides: Partial<Issue> = {}): Issue {
     usage: null,
     writtenAt: null,
     lastErrorCode: null,
+    draftRef: null,
     sendState: null,
     sendAttempts: 0,
     providerMessageId: null,

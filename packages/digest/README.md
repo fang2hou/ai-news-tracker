@@ -17,18 +17,37 @@ daily({ ..., llm: models(DIGEST_MODELS), profile: { products: ["Codex", "Claude"
 - **The prompt** lists the tier-3 items as `must_cover`, which the brief must all cover, and asks for the day's biggest story first, the other stories grouped by theme across products, each paragraph linking the items it uses by their number, and a length read in two to three minutes on a phone. It is one `deep` call whose limit is the time left before the engine's deadline.
 - **The answer** is a headline and up to ten sections of one paragraph each. Prose is cleaned of URLs and markup (`cleanModelText`) but never cut. An item number the prompt did not give is dropped, and a link label is the item's headline, cut between words at 48 characters. A headline or every section that cleans away is `invalid_response`, which the engine retries.
 
+## The weekly report
+
+`weekly(options)` is the digest `weekly`, titled 周报 / 週報 / Weekly report, on the site only. Its window closes on `weekday` at `closesAt`; writing starts `writeAfterMinutes` later and the report comes out `publishAfterMinutes` after the close, or as soon as it is written. It takes the same `profile` and `llm` as the daily brief.
+
+It is written in steps, one per lease, because a week's original texts do not fit one model call in one queue consumer's run (the week of 2026-12-07 held 117 tiered items with about 1.9 million characters of originals). Every step that writes prose reads originals.
+
+1. **Plan.** One `deep` call over the week's tiered items whose reading kept an original, weightiest first: origin, version, date, importance, sent, and the reading's headline and summary. The readings serve only to choose and group. The answer is four to six sections, each an English working heading, an English focus for its writer, and up to eight items, the week's biggest development first. Every tier-3 item goes into a section unless a later item supersedes it, and every release of one product goes into one section. Nothing in the plan reaches the reader verbatim. A week without a tier-2 or tier-3 item with an original is `nothing` (`quiet_window`) without a call, and so is a plan with no usable section.
+2. **Sections.** One `deep` call per section over its items' originals (`Source.original`): the page, post or release notes and the comments read with them, never a reading. Each item gets up to 16,000, 8,000 or 4,000 characters by its tier, a quarter of it at most for comments, and a section's items share 60,000 at most. A cut ends at a paragraph or sentence when one lies in the last fifth and is marked `truncated`. The writer also gets the whole outline and the sections already written, so it neither repeats nor contradicts them. The first section written also writes the headline and a two-or-three-sentence lede. A section whose originals are all gone is passed over.
+3. **The issue.** After the last section the body is the headline, the lede and the sections, each paragraph linking its items. The model is every model the steps used.
+
+**What this design gives up:**
+
+- **The choice of stories rests on readings.** An item whose reading misjudged its weight is grouped or left out on that judgment.
+- **The tail of a long original is cut.** The start of an article or of release notes carries what matters most, and the cap keeps a section's call the size of a morning brief's.
+- **A section is written from its own originals.** It knows the other sections only by the outline and by their finished text, so a link across sections is only as good as the plan's focus.
+- **The lede rests on the lead section's originals.** It may name only that development, not the other sections' details.
+
+No step reads another step's summary of an original: the plan's focus is an editor's direction in English, which the prompt says is not a source.
+
 ## Lengths
 
 Asked for in the prompt, never enforced by cutting. Each range is the reading time over a reading speed: about 400 Chinese characters, 450 Japanese characters or 220 English words a minute. In Chinese and Japanese a Latin word, number or code identifier counts as two characters, the time it takes to read, so a day heavy with identifiers does not spend its budget on spelling. `readingLength(text, locale)` counts the same way.
 
 | Locale | Daily brief (2–3 min) | Weekly report (5–10 min) | Headline | Section heading |
 | --- | --- | --- | --- | --- |
-| `zh-CN` | 800–1,200 characters | 2,500–4,500 characters | 30 | 12 |
-| `ja` | 900–1,300 characters | 2,800–5,000 characters | 35 | 14 |
+| `zh-CN` | 800–1,200 characters | 2,000–4,000 characters | 30 | 12 |
+| `ja` | 900–1,300 characters | 2,250–4,500 characters | 35 | 14 |
 | `en` | 450–650 words | 1,100–2,200 words | 12 words | 5 words |
 
-The daily brief's first paragraph opens on the biggest story in two or three sentences, at most 15% of the upper bound; every other paragraph runs at most 20%.
+The daily brief's first paragraph opens on the biggest story in two or three sentences, at most 15% of the upper bound; every other paragraph runs at most 20%. The weekly report's lede runs at most 6% of its upper bound; the rest is shared among the sections, the lead taking one and a half shares and every other section one, and each section's writer is given its share.
 
 ## Offline
 
-`offlineIssue(prompt, locale)` answers a digest prompt without a network: one section on the weightiest item, citing it, in the deployment's locale, or no section when no item has a tier. It returns null for any other prompt, so a deployment's offline model can try it beside the sources' offline answers.
+`offlineIssue(prompt, locale)` answers a digest prompt without a network: one section on the weightiest item, citing it, in the deployment's locale, or no section when no item has a tier. For the weekly report it plans one section on the weightiest item and writes it from that item's original. It returns null for any other prompt, so a deployment's offline model can try it beside the sources' offline answers.

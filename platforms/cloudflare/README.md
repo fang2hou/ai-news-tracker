@@ -132,7 +132,7 @@ Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the 
 | `deliveries` | `id` | One column per field. `dry_run` is 0 or 1; `reread` is JSON. |
 | `schedule` | `source` | `next_poll_at`, `claimed_until`, `last_polled_at`, `consecutive_failures`. |
 | `incidents` | `(subject, stage)` | One row per open incident. The subject is a source id for `poll` and `read`, a digest id for `digest`, an output key for `deliver`. |
-| `issues` | `id` (`digest:period`) | One column per `Issue` field. `body` and `usage` are JSON. Added by `0002_digest_issues`. |
+| `issues` | `id` (`digest:period`) | One column per `Issue` field. `body` and `usage` are JSON. Added by `0002_digest_issues`; `draft_ref` by `0003_issue_drafts`. |
 | `source_state` | `(source, partition, key)` | `value` (JSON), `version`, `expires_at`. |
 | `tracker_migrations` | `id` | `applied_at`. |
 

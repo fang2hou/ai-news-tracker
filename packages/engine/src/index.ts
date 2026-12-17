@@ -160,6 +160,7 @@ export type {
   ExplainRow,
   Llm,
   LlmDeps,
+  Original,
   PollContext,
   ReadContext,
   ReadOutcome,

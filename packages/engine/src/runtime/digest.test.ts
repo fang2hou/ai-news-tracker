@@ -6,6 +6,7 @@ import { AppError } from "@tracker/kernel";
 import type { Digest, DigestInput, DigestOutcome, DigestSchedule } from "../digest.ts";
 import type { Output } from "../output.ts";
 import { fakeHash } from "../testing/rows.ts";
+import { DRAFT_STEPS } from "./digest.ts";
 import { HOUR, MINUTE, harness, hang, notify, testOutput, testSource } from "./harness.ts";
 import type { Harness, TestOutput, TestSource } from "./harness.ts";
 
@@ -24,7 +25,7 @@ const SCHEDULE: DigestSchedule = {
   staleAfterHours: 4,
 };
 
-type Answer = "issue" | "nothing" | "hang" | "stray" | AppError;
+type Answer = "issue" | "nothing" | "hang" | "stray" | "draft" | AppError;
 
 interface TestDigest extends Digest {
   readonly inputs: DigestInput[];
@@ -45,6 +46,14 @@ function testDigest(options: { readonly to?: string } = {}): TestDigest {
       if (answer === "hang") return hang();
       if (answer instanceof AppError) throw answer;
       if (answer === "nothing") return { kind: "nothing", reason: "quiet" };
+      if (answer === "draft") {
+        const steps = (input.draft as { steps: number } | null)?.steps ?? 0;
+        const originals = await Promise.all(input.items.map((item) => ctx.original(item)));
+        return {
+          kind: "draft",
+          draft: { steps: steps + 1, texts: originals.map((original) => original?.text ?? null) },
+        };
+      }
       const [first] = input.items;
       const entry = answer === "stray" ? fakeHash("elsewhere") : (first?.entry.id ?? "");
       return {
@@ -298,6 +307,53 @@ describe("digests", () => {
     const expired = await issue(h);
     assert.equal(expired.state, "written");
     assert.equal(expired.sendState, "expired");
+  });
+
+  test("a writer that returns drafts is called again in a new lease with each draft", async () => {
+    const { h, digest, news } = await run();
+    digest.answers = ["draft", "draft", "issue"];
+    await h.minutes(1);
+    assert.deepStrictEqual(
+      digest.inputs.map((input) => input.draft),
+      [
+        null,
+        { steps: 1, texts: ["Title small", "Title big"] },
+        { steps: 2, texts: ["Title small", "Title big"] },
+      ],
+    );
+    const written = await issue(h);
+    assert.equal(written.state, "written");
+    assert.equal(written.draftRef, null);
+    assert.equal(written.attempts, 0);
+    await h.minutes(30);
+    assert.equal(news.issues.length, 1);
+  });
+
+  test("a failing step is retried with the draft it was given and keeps the steps before it", async () => {
+    const { h, digest } = await run();
+    digest.answers = ["draft", new AppError("timeout", "slow"), "issue"];
+    await h.minutes(1);
+    const held = await issue(h);
+    assert.equal(held.state, "queued");
+    assert.notEqual(held.draftRef, null);
+    assert.equal(held.lastErrorCode, "timeout");
+    await h.minutes(3);
+    assert.deepStrictEqual(
+      digest.inputs.map((input) => (input.draft as { steps: number } | null)?.steps ?? 0),
+      [0, 1, 1],
+    );
+    assert.equal((await issue(h)).state, "written");
+  });
+
+  test("a writer that never finishes is stopped after the step limit", async () => {
+    const { h, digest } = await run();
+    digest.answers = ["draft"];
+    await h.minutes(1);
+    const failed = await issue(h);
+    assert.equal(failed.state, "failed");
+    assert.equal(failed.draftRef, null);
+    assert.equal(digest.inputs.length, DRAFT_STEPS);
+    assert.ok((await h.store.listOpenIncidents()).some((incident) => incident.stage === "digest"));
   });
 
   test("a digest without an output is written for the site only", async () => {

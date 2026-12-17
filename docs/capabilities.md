@@ -11,7 +11,7 @@ This page tracks what is built, what is planned, and what is deliberately left o
 | Hacker News | `source-hn` | Built, with its trend board at `/s/hn/trend`, a title screen on the `fast` role, and revisions when a published story runs hotter or its discussion grows. |
 | Reader submissions | `source-submissions` | Built: a passphrase form and an MCP endpoint behind a bearer token. Publishing anyway (`force`) needs a platform that identifies readers. |
 | Linked pages | `kernel`, `engine`, `platforms/cloudflare` | Built: Hacker News and submissions stop on walls and denials, keep readable prefixes of oversized text, read a complete shell's `noscript` article, and recover text from complete PDFs and verified GitHub PDF viewers when a converter is bound. Both log one `linked_page.read` line per attempt. Planned: rendering a shell in a browser. |
-| Digests | `digest`, `engine`, `site` | Built: the daily brief, written each morning from the day's listed entries, published on the site and sent to the news channel. Planned: the weekly report, on the site only. |
+| Digests | `digest`, `engine`, `site` | Built: the daily brief, written each morning from the day's listed entries, published on the site and sent to the news channel; the weekly report, written each Monday in steps from the week's original texts, on the site only. |
 | Discord output | `output-discord` | Built; the `personal` deployment's news and maintainer channels. |
 | Slack output | `output-slack` | Built, with an injectable transport; no deployment uses it yet. |
 | Reader site | `site`, `ui` | Built: timeline, entry, digest and status pages, source pages and panels, mounting under a path prefix, the write boundary for actions. |

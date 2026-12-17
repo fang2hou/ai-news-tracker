@@ -32,7 +32,13 @@ export interface Source<Facts, Judgment> {
   // Pure, over the stored verdict alone: the source's reasons in the locale's words.
   // A score on a short scale also comes as `meter`, which the site draws as segments.
   explain?(input: { verdict: Verdict; locale: LocalePack }): readonly ExplainRow[];
+
+  // Pure, over the evidence blob its reading kept: the original it holds (the page, post or
+  // notes and their comments, never an earlier reading), or null. Digests read originals here.
+  original?(evidence: Uint8Array): Original | null;
 }
+
+interface Original { title: string | null; text: string | null; discussion: readonly string[] }
 
 type ReadOutcome<Judgment> =
   | { kind: "document"; document: Document; judgment: Judgment; inputHash: string; promptHash: string;
@@ -187,7 +193,7 @@ Two stores handle structured state, alongside content-addressed blobs.
 | `deliveries` | `hash(entry, output key)` | route, state, attempts, notBefore, expiresAt, dry run, provider message id, and for a delivery a re-read planned again, the reading, the mode and whether it is a new post marked as an update |
 | `schedule` | source id | next poll, poll slot claim, consecutive failures |
 | `incidents` | subject and stage | open failures for the status page; the subject is the source for polling and reading, the output for delivery, the digest for writing an issue |
-| `issues` | `digest:period` | window, publish and stale times, writing state and attempts, body or the reason there is none, model, prompt and input hashes, usage, send state and attempts, provider message id |
+| `issues` | `digest:period` | window, publish and stale times, writing state and attempts, the draft of a writer that works in steps, body or the reason there is none, model, prompt and input hashes, usage, send state and attempts, provider message id |
 
 **Source state.** One generic partitioned key-value store that sources use for private state:
 
@@ -284,10 +290,16 @@ export interface DigestSchedule {
 // Every entry listed in [windowStart, windowEnd) that has a document, newest first.
 export interface DigestItem { entry: Entry; document: Document; evidenceRef: string | null; delivered: boolean }
 
+// draft: what the writer's previous step returned, or null on the first step.
+export interface DigestInput { window: IssueWindow; items: readonly DigestItem[]; draft: unknown }
+
+// The context also reads an item's original through its source: ctx.original(item).
+
 type DigestOutcome =
   | { kind: "issue"; body: DigestBody; inputHash: string; promptHash: string; model: string;
       evidenceRef: string | null; usage: Usage | null }
-  | { kind: "nothing"; reason: string };   // a quiet period: nothing is published or sent
+  | { kind: "nothing"; reason: string }    // a quiet period: nothing is published or sent
+  | { kind: "draft"; draft: unknown };     // more to do: kept, and written again in a new lease
 
 // Sections of paragraphs; each paragraph links the entries it covers by id.
 interface DigestBody { headline: string; lede: string | null; sections: readonly DigestSection[] }

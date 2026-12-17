@@ -27,14 +27,14 @@ export const LENGTHS: Readonly<Record<LocaleId, Lengths>> = {
   "zh-CN": {
     unit: "Chinese characters (count each Latin word, number or code identifier as two)",
     daily: [800, 1200],
-    weekly: [2500, 4500],
+    weekly: [2000, 4000],
     headline: 30,
     heading: 12,
   },
   ja: {
     unit: "characters (count each Latin word, number or code identifier as two)",
     daily: [900, 1300],
-    weekly: [2800, 5000],
+    weekly: [2250, 4500],
     headline: 35,
     heading: 14,
   },

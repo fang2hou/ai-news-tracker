@@ -300,6 +300,72 @@ test("the digest lease holds the whole digest chain, a minute to gather the wind
   assert.ok(clock.now() - started + SETTLE_MS <= ENGINE.issueLeaseMs);
 });
 
+test("each step of the weekly report reads originals and fits a lease of its own, however slow the chain", async () => {
+  // Monday 2026-12-14, 07:30 in Tokyo: the week closes, and writing begins half an hour later.
+  const closes = Date.UTC(2026, 11, 13, 22, 30);
+  const clock = manualClock(closes - 24 * 60 * 60_000);
+  const platform = memoryPlatform({ clock });
+  const notes = "## v1.4.311\n\nWorktrees open in a new window.";
+  const evidenceRef = await platform.blobs.put(new TextEncoder().encode(notes));
+  const entry = entryRow({
+    source: "changelog",
+    key: "github/stablyai/orca/v1.4.311",
+    status: "listed",
+    outcome: "notify",
+    tier: 3,
+    readingId: fakeHash("reading"),
+    listedAt: clock.now(),
+  });
+  await platform.store.insertEntry(entry);
+  await platform.store.putReading(
+    readingRow({
+      id: fakeHash("reading"),
+      entryId: entry.id,
+      document: documentRow(),
+      evidenceRef,
+    }),
+  );
+  const prompts: string[] = [];
+  const llm: Llm = {
+    object(request) {
+      prompts.push(request.prompt);
+      clock.advance(chainMs(DIGEST_MODELS.deep));
+      const step = (JSON.parse(request.prompt) as { step?: string }).step;
+      const answer =
+        step === "plan"
+          ? { sections: [{ heading: "Orca", focus: "The release.", items: [1] }] }
+          : {
+              headline: "Orca",
+              lede: "Orca.",
+              heading: "Orca",
+              paragraphs: [{ text: "Orca.", items: [1] }],
+            };
+      return Promise.resolve({
+        value: request.schema.parse(answer),
+        model: "test/chain",
+        usage: null,
+      });
+    },
+  };
+  const engine = createEngine(
+    composition(() => llm),
+    platform,
+    { ...ENGINE, log: recordingLogger() },
+  );
+  clock.set(closes + 30 * 60_000);
+  await engine.tick();
+  for (const step of ["plan", "section"]) {
+    const started = clock.now();
+    await engine.handle({ kind: "digest", digest: "weekly", period: "2026-12-14" });
+    assert.ok(clock.now() - started + SETTLE_MS <= ENGINE.issueLeaseMs, step);
+  }
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts[1]?.includes("Worktrees open in a new window."));
+  const issue = await platform.store.getIssue("weekly:2026-12-14");
+  assert.equal(issue?.state, "written");
+  assert.equal(issue?.sendState, null);
+});
+
 test("the Worker serves the assembled static assets, built first", () => {
   const raw = z
     .object({ build: z.strictObject({ command: z.string() }) })

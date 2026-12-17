@@ -129,6 +129,19 @@ export interface ExplainRow {
   readonly meter?: { readonly value: number; readonly max: number };
 }
 
+/**
+ * The original material a reading was written from, as a digest reads it: the source's own text,
+ * never a reading of it.
+ */
+export interface Original {
+  readonly title: string | null;
+  // The piece itself: an article, a post or a release's notes. Null when there was none, as for a
+  // discussion whose linked page could not be read.
+  readonly text: string | null;
+  // What people said about it, one comment each, in the order the source kept them.
+  readonly discussion: readonly string[];
+}
+
 export interface Source<Facts, Judgment> {
   readonly id: string;
   // Null: entries arrive by action, not by poll.
@@ -151,6 +164,9 @@ export interface Source<Facts, Judgment> {
     readonly verdict: Verdict;
     readonly locale: LocalePack;
   }): readonly ExplainRow[];
+  // Pure, over the evidence blob a reading of this source kept: the original it holds, or null
+  // when it holds none. A digest that reads originals reads them through this.
+  original?(evidence: Uint8Array): Original | null;
   // Pages this source mounts on the reader site, by name: served at /s/<id>/<name>, and the page
   // named "" at /s/<id>/.
   readonly pages?: Readonly<Record<string, SourcePage>>;

@@ -1,4 +1,4 @@
-import { daily } from "@tracker/digest";
+import { daily, weekly } from "@tracker/digest";
 import type { Deployment, Route } from "@tracker/engine";
 import { DEFAULT_TARGET_TIMEOUT_MS, models } from "@tracker/llm";
 import type { LlmTarget, RoleTargets } from "@tracker/llm";
@@ -65,6 +65,17 @@ export const ENGINE = { readLeaseMs: 13 * 60_000, issueLeaseMs: 14 * 60_000 } as
 // The morning brief covers the day up to 07:30 in Tokyo and comes out at 08:00. Past noon it is
 // old news, and is not sent.
 export const DAILY = { closesAt: "07:30", publishAfterMinutes: 30, staleAfterHours: 4 } as const;
+
+// The weekly report covers Monday 07:30 to Monday 07:30 in Tokyo. It is written from 08:00, once
+// the morning brief is out, one step per lease, and comes out at 09:00 or as soon as it is
+// written. It lives on the site only. A week the deployment missed until Tuesday morning is left.
+export const WEEKLY = {
+  weekday: 1,
+  closesAt: "07:30",
+  writeAfterMinutes: 30,
+  publishAfterMinutes: 90,
+  staleAfterHours: 24,
+} as const;
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
@@ -156,7 +167,10 @@ export function composition(llm?: Deployment["llm"]): Deployment {
       }),
     ],
     outputs: { news: discord({ webhookSecret: SECRETS.news }) },
-    digests: [daily({ to: "news", ...DAILY, llm: llm ?? models(DIGEST_MODELS) })],
+    digests: [
+      daily({ to: "news", ...DAILY, llm: llm ?? models(DIGEST_MODELS) }),
+      weekly({ ...WEEKLY, llm: llm ?? models(DIGEST_MODELS) }),
+    ],
     routes: [
       {
         from: "changelog",

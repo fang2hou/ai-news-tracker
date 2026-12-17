@@ -4,6 +4,7 @@ import type {
   Document,
   Entry,
   LocalePack,
+  Original,
   ReadContext,
   ReadOutcome,
   Usage,
@@ -182,4 +183,9 @@ export async function readRelease(
     evidenceRef: facts.notesRef,
     usage,
   };
+}
+
+/** A release's original: its notes, as the poll stored them and the reading read them. */
+export function originalRelease(evidence: Uint8Array): Original {
+  return { title: null, text: decoder.decode(evidence), discussion: [] };
 }

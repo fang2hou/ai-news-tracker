@@ -29,6 +29,16 @@ export function issueContract(it: StoreTest): void {
       assert.equal(await store.getIssue("daily:2026-01-02"), null);
     });
 
+    it("round-trips an issue being written with its draft", async (store) => {
+      const issue = issueRow({ state: "writing", attempts: 1, draftRef: "d".repeat(64) });
+      await store.insertIssue(issue);
+      assert.deepStrictEqual(await store.getIssue(issue.id), issue);
+      await assert.rejects(
+        store.insertIssue(written({ period: "2026-01-09", draftRef: "d".repeat(64) })),
+        { code: "invalid_data" },
+      );
+    });
+
     it("round-trips a written and sent issue with every field set", async (store) => {
       const issue = written({
         model: "provider/model",

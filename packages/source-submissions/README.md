@@ -101,6 +101,8 @@ The `mcp` action is a Model Context Protocol endpoint at `/s/submissions/mcp`, m
 
 **Hashes.** The `inputHash` is the SHA-256 of the user prompt, which holds all of the evidence. The user prompt is also pinned as a blob, and that blob is the `evidenceRef`. A golden test pins the prompt hash.
 
+**The original.** `original` reads that blob back for a digest: the page's title and text, and the submitter's note as the one comment.
+
 Model errors, including `ai_paused`, pass through, and the engine puts the reading back.
 
 ## Deciding

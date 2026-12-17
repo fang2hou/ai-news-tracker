@@ -709,3 +709,30 @@ test("the morning brief covers the day's listed entries, comes out at eight, is 
   assert.equal(calls(run, WEBHOOKS.news).length, sentBefore + 1);
   assert.equal((await run.page("/d/daily/2026-12-03")).status, 404);
 });
+
+test("the weekly report is written on Monday morning from the week's originals, comes out on the site at nine and is never sent", async () => {
+  const run = offlineRun({ sources: ["changelog"] });
+  const store = run.platform.store;
+  await run.minutes(90);
+  const listed = (await store.listTimeline({ limit: 50 })).entries;
+  assert.ok(listed.some((entry) => (entry.tier ?? 0) >= 2));
+
+  // The week closes on Monday at 07:30 in Tokyo; writing begins at 08:00 and it is out at 09:00.
+  const writes = Date.parse("2026-12-07T08:00:00+09:00");
+  await run.minutes(Math.ceil((writes - run.platform.clock.now()) / 60_000) + 5);
+  const issue = await store.getIssue("weekly:2026-12-07");
+  assert.equal(issue?.state, "written");
+  assert.equal(issue?.sendState, null);
+  assert.equal(issue?.draftRef, null);
+  assert.match(issue?.body?.headline ?? "", /^离线示例：/u);
+  assert.equal((await run.page("/d/weekly/2026-12-07")).status, 404);
+  const sent = calls(run, WEBHOOKS.news).length;
+
+  await run.minutes(60);
+  const page = await run.page("/d/weekly/2026-12-07");
+  assert.equal(page.status, 200);
+  assert.match(page.html, /<span class="issue-kind">周报<\/span\s*>/u);
+  assert.match(page.html, /<a class="issue-ref" href="\/e\/[0-9a-f]{64}">/u);
+  assert.match((await run.page("/")).html, /<a href="\/d\/weekly"/u);
+  assert.equal(calls(run, WEBHOOKS.news).length, sent);
+});

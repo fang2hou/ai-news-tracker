@@ -208,11 +208,16 @@ export function testSource(
         kind: "document",
         document: testDocument(entry),
         judgment: judged.value,
-        evidenceRef: null,
+        // The evidence is the entry's title, which `original` reads back as its text.
+        evidenceRef: await ctx.blobs.put(new TextEncoder().encode(entry.title)),
         model: judged.model,
         usage: judged.usage,
         ...hashes,
       };
+    },
+
+    original(evidence) {
+      return { title: null, text: new TextDecoder().decode(evidence), discussion: [] };
     },
 
     decide({ judgment }) {

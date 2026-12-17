@@ -1,5 +1,6 @@
-import { AppError } from "@tracker/kernel";
+import { AppError, parse } from "@tracker/kernel";
 import type { Logger } from "@tracker/kernel";
+import { z } from "zod";
 
 import { issueId } from "../digest.ts";
 import type {
@@ -12,7 +13,7 @@ import type {
 } from "../digest.ts";
 import { digestItems, issueBody, issueMessage } from "../digest-items.ts";
 import { currentPeriod } from "../digest-period.ts";
-import type { Llm } from "../source.ts";
+import type { Llm, Original } from "../source.ts";
 import { recordFailure, recordSuccess } from "./incidents.ts";
 import { asAppError, now, outputContext, retryDelay } from "./runtime.ts";
 import type { Runtime } from "./runtime.ts";
@@ -21,6 +22,18 @@ const AI_PAUSE_MS = 10 * 60_000;
 // The writer stops starting work this long before its lease ends, to settle the issue in time.
 const SETTLE_MARGIN_MS = 60_000;
 const DUE_ISSUES_PER_TICK = 10;
+// A writer that keeps returning drafts is stopped here, well past any writer's planned steps.
+export const DRAFT_STEPS = 16;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+// What the engine keeps of a writer's draft: the draft and how many steps made it.
+const draftBlobSchema = z.strictObject({
+  step: z.number().int().positive(),
+  draft: z.json(),
+});
+type DraftBlob = z.infer<typeof draftBlobSchema>;
 
 /** A digest as the engine runs it: with the model client it writes with. */
 export interface EngineDigest {
@@ -69,6 +82,7 @@ export async function openIssue(rt: Runtime, digest: Digest, at: number): Promis
     usage: null,
     writtenAt: null,
     lastErrorCode: null,
+    draftRef: null,
     sendState: null,
     sendAttempts: 0,
     providerMessageId: null,
@@ -124,9 +138,91 @@ async function failWriting(job: Writing, claimed: Issue, error: unknown): Promis
           state: "queued",
           wakeAt: at + retryDelay(rt.timing.issueBackoffMs, claimed.attempts, failure),
         }
-      : { ...claimed, ...base, state: "failed", wakeAt: null },
+      : { ...claimed, ...base, state: "failed", wakeAt: null, draftRef: null },
   );
   await recordFailure(rt, { subject: digest.digest.id, stage: "digest" }, failure);
+}
+
+// The draft the writer's last step left. A draft whose blob is gone starts the writing over.
+async function loadDraft(job: Writing, issue: Issue): Promise<DraftBlob | null> {
+  if (issue.draftRef === null) return null;
+  const bytes = await job.rt.platform.blobs.get(issue.draftRef);
+  if (bytes === null) {
+    job.log.warn("engine.digest.draft_missing", { draftRef: issue.draftRef });
+    return null;
+  }
+  return parse(draftBlobSchema, JSON.parse(decoder.decode(bytes)), "digest draft");
+}
+
+function originalReader(job: Writing): (item: DigestItem) => Promise<Original | null> {
+  const { rt, log } = job;
+  return async (item) => {
+    const source = rt.sources.get(item.entry.source);
+    if (source?.original === undefined || item.evidenceRef === null) return null;
+    const bytes = await rt.platform.blobs.get(item.evidenceRef);
+    if (bytes === null) return null;
+    try {
+      return source.original(bytes);
+    } catch (error) {
+      log.warn("engine.digest.original_unreadable", {
+        entry: item.entry.id,
+        code: asAppError(error).code,
+      });
+      return null;
+    }
+  };
+}
+
+// Keeps a writer's draft and queues its next step at once, in a lease of its own.
+async function step(
+  job: Writing,
+  claimed: Issue,
+  items: readonly DigestItem[],
+  previous: DraftBlob | null,
+  draft: unknown,
+): Promise<null> {
+  const { rt, digest, log } = job;
+  const number = (previous?.step ?? 0) + 1;
+  if (number >= DRAFT_STEPS) {
+    await failWriting(
+      job,
+      claimed,
+      new AppError(
+        "internal",
+        `The writer of ${claimed.id} did not finish in ${DRAFT_STEPS} steps`,
+      ),
+    );
+    return null;
+  }
+  let draftRef: string;
+  try {
+    const blob: DraftBlob = { step: number, draft: parse(z.json(), draft, "digest draft") };
+    draftRef = await rt.platform.blobs.put(new Uint8Array(encoder.encode(JSON.stringify(blob))));
+  } catch (error) {
+    await failWriting(job, claimed, error);
+    return null;
+  }
+  const settledAt = now(rt);
+  const next: Issue = {
+    ...claimed,
+    state: "queued",
+    attempts: 0,
+    wakeAt: settledAt,
+    draftRef,
+    itemCount: items.length,
+    lastErrorCode: null,
+    updatedAt: settledAt,
+    version: claimed.version + 1,
+  };
+  if (!(await save(job, next))) return null;
+  log.info("engine.digest.step", { step: number, items: items.length });
+  await recordSuccess(rt, { subject: digest.digest.id, stage: "digest" });
+  await rt.platform.queue.send({
+    kind: "digest",
+    digest: digest.digest.id,
+    period: claimed.period,
+  });
+  return null;
 }
 
 // Writes a claimable issue. Returns the issue as it then stands, or null when this handler did
@@ -167,7 +263,9 @@ async function write(job: Writing, issue: Issue): Promise<Issue | null> {
 
   let items: DigestItem[];
   let outcome: DigestOutcome;
+  let previous: DraftBlob | null;
   try {
+    previous = await loadDraft(job, claimed);
     items = await digestItems(rt.platform.store, windowOf(claimed), log);
     if (items.length === 0) {
       outcome = { kind: "nothing", reason: "empty_window" };
@@ -180,19 +278,26 @@ async function write(job: Writing, issue: Issue): Promise<Issue | null> {
         timeZone: rt.deployment.timeZone,
         blobs: rt.platform.blobs,
         llm: digest.llm,
+        original: originalReader(job),
       };
-      outcome = await digest.digest.write(ctx, { window: windowOf(claimed), items });
+      outcome = await digest.digest.write(ctx, {
+        window: windowOf(claimed),
+        items,
+        draft: previous?.draft ?? null,
+      });
     }
   } catch (error) {
     await failWriting(job, claimed, error);
     return null;
   }
+  if (outcome.kind === "draft") return step(job, claimed, items, previous, outcome.draft);
 
   const settledAt = now(rt);
   const common = {
     attempts: 0,
     itemCount: items.length,
     lastErrorCode: null,
+    draftRef: null,
     updatedAt: settledAt,
     version: claimed.version + 1,
   };

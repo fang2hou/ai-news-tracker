@@ -13,7 +13,7 @@ import { judgmentSchema } from "./judgment.ts";
 import type { Judgment } from "./judgment.ts";
 import { SOURCE_TITLES } from "./labels.ts";
 import { submitPage } from "./pages/submit.ts";
-import { readSubmission } from "./read.ts";
+import { originalSubmission, readSubmission } from "./read.ts";
 
 /**
  * Reader submissions: a link and a note arrive through the `submit` action, the engine reads the
@@ -33,6 +33,7 @@ export function submissions(options: SubmissionsOptions): Source<Facts, Judgment
     read: (ctx, entry) => readSubmission(ctx, config, entry),
     decide: (input) => decideSubmission(config, input),
     explain: explainSubmission,
+    original: originalSubmission,
     pages: { "": submitPage(config) },
     actions: {
       submit: submitAction(config),

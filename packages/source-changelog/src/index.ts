@@ -11,7 +11,7 @@ import type { Judgment } from "./judgment.ts";
 import { SOURCE_TITLES } from "./labels.ts";
 import { latestPanel } from "./panel.ts";
 import { pollChangelog } from "./poll.ts";
-import { readRelease } from "./read.ts";
+import { originalRelease, readRelease } from "./read.ts";
 
 /**
  * The changelog source: watches product changelog pages and GitHub repositories and turns each
@@ -32,6 +32,7 @@ export function changelog(options: ChangelogOptions): Source<Facts, Judgment> {
     read: (ctx, entry) => readRelease(ctx, config, entry),
     decide: (input) => decideRelease(thresholds, input),
     explain: explainRelease,
+    original: originalRelease,
     panels: { timeline: latestPanel(config) },
   };
 }

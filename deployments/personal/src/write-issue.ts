@@ -20,6 +20,7 @@ import type {
   DigestOutcome,
   DigestPeriod,
   Issue,
+  Original,
   Secrets,
 } from "@tracker/engine";
 import { guardedFetch } from "@tracker/engine/egress";
@@ -179,19 +180,56 @@ const transport = (input: string | URL | Request, init?: RequestInit) => fetch(i
 const fetchGuarded = guardedFetch({ transport, resolve: dohResolver(transport) });
 const llmDeps = { secrets, fetch: fetchGuarded, clock: systemClock, log };
 const llm = digest.llm === undefined ? deployment.llm(llmDeps) : digest.llm(llmDeps);
+// Every step of a digest that writes in steps runs here one after another, each with the deadline
+// of a lease of its own, as the engine runs them.
+const read: { readonly step: number; readonly line: string }[] = [];
+let current = 0;
+async function original(item: DigestItem): Promise<Original | null> {
+  const source = deployment.sources.find((one) => one.id === item.entry.source);
+  if (source?.original === undefined || item.evidenceRef === null) return null;
+  const bytes = await blobs.get(item.evidenceRef);
+  const found = bytes === null ? null : source.original(bytes);
+  const size = (found?.text?.length ?? 0) + (found?.discussion.join("").length ?? 0);
+  read.push({
+    step: current,
+    line: `${item.entry.origin.name}: ${item.entry.title} (${entryUrl(deployment.siteOrigin, item.entry.id)}, ${size} characters of original)`,
+  });
+  return found;
+}
+
+const DRAFT_STEPS = 16;
 const started = Date.now();
-const outcome: DigestOutcome = await digest.write(
-  {
-    now: () => Date.now(),
-    deadline: started + ENGINE.issueLeaseMs - SETTLE_MARGIN_MS,
-    log,
-    locale: deployment.locale,
-    timeZone: deployment.timeZone,
-    blobs,
-    llm,
-  },
-  { window: period, items },
-);
+const steps: { readonly step: number; readonly elapsedMs: number; readonly kind: string }[] = [];
+let draft: unknown = null;
+let outcome: DigestOutcome | null = null;
+for (let step = 1; step <= DRAFT_STEPS && outcome === null; step += 1) {
+  const stepStarted = Date.now();
+  current = step;
+  const result: DigestOutcome = await digest.write(
+    {
+      now: () => Date.now(),
+      deadline: stepStarted + ENGINE.issueLeaseMs - SETTLE_MARGIN_MS,
+      log: log.child({ step }),
+      locale: deployment.locale,
+      timeZone: deployment.timeZone,
+      blobs,
+      llm,
+      original,
+    },
+    { window: period, items, draft },
+  );
+  steps.push({ step, elapsedMs: Date.now() - stepStarted, kind: result.kind });
+  log.info("write_issue.step", { step, kind: result.kind, elapsedMs: Date.now() - stepStarted });
+  if (result.kind === "draft") {
+    ({ draft } = result);
+    writeFileSync(join(out, `${name}.draft-${step}.json`), JSON.stringify(draft, null, 2));
+  } else {
+    outcome = result;
+  }
+}
+if (outcome === null) {
+  throw new AppError("internal", `The writer did not finish in ${DRAFT_STEPS} steps`);
+}
 const elapsedMs = Date.now() - started;
 
 function inputLine(item: DigestItem, index: number): string {
@@ -209,6 +247,7 @@ const report: Record<string, unknown> = {
   },
   items: items.length,
   elapsedMs,
+  steps,
 };
 const lines: string[] = [];
 if (outcome.kind === "nothing") {
@@ -236,6 +275,7 @@ if (outcome.kind === "nothing") {
     usage: outcome.usage,
     writtenAt: Date.now(),
     lastErrorCode: null,
+    draftRef: null,
     sendState: null,
     sendAttempts: 0,
     providerMessageId: null,
@@ -289,6 +329,14 @@ lines.push(
   "",
   JSON.stringify({ ...report, body: undefined }),
   "",
+  ...(read.length === 0
+    ? []
+    : [
+        "Originals read, by step:",
+        "",
+        ...read.map((one) => `- step ${one.step}: ${one.line}`),
+        "",
+      ]),
   "Input, newest first:",
   "",
   ...items.map(inputLine),
