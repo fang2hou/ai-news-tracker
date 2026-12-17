@@ -247,7 +247,7 @@ test("an archive with nothing published says so", async () => {
   assert.equal(status, 200);
   assert.match(page, /<p class="empty">Nothing has been published yet\.<\/p>/u);
   assert.match(page, /<div class="edge-title on-gold">[\s\S]*?<span>Weekly report<\/span>/u);
-  assert.match(page, /<p>Closes every Monday at 00:00\. Sums up the past week in AI\.<\/p>/u);
+  assert.match(page, /<p>Closes every Monday at 00:00<\/p>/u);
   assert.doesNotMatch(page, /page-head/u);
 });
 
@@ -282,9 +282,9 @@ test("the digest pages speak the site's locale", async () => {
   assert.match(issue.body, /aria-label="本段涉及的消息"/u);
   const archive = await get(handler, "/d/weekly");
   assert.match(archive.body, /<p class="empty">还没有发布过。<\/p>/u);
-  assert.match(archive.body, /<p>每周一 \d\d:\d\d 截稿，汇总过去一周的 AI 动态。<\/p>/u);
+  assert.match(archive.body, /<p>每周一 \d\d:\d\d 截稿<\/p>/u);
   const ja = await get(site(store, NOW, "ja"), "/d/daily");
-  assert.match(ja.body, /<p>毎日\d\d:\d\dに締め切り、/u);
+  assert.match(ja.body, /<p>毎日 \d\d:\d\d 締切<\/p>/u);
 });
 
 test("a failing digest shows on the status page as writing", async () => {
