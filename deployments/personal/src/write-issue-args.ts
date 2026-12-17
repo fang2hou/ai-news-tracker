@@ -11,6 +11,7 @@ export interface WriteIssueArgs {
   readonly out: string | undefined;
   readonly export: string | undefined;
   readonly post: boolean;
+  readonly draft: string | undefined;
 }
 
 /**
@@ -29,6 +30,7 @@ export function writeIssueArgs(
       out: { type: "string" },
       export: { type: "string" },
       post: { type: "boolean", default: false },
+      draft: { type: "string" },
     },
   });
   const [digestId, periodArg] = positionals;
@@ -51,5 +53,6 @@ export function writeIssueArgs(
     out: values.out,
     export: values.export,
     post: values.post,
+    draft: values.draft,
   };
 }

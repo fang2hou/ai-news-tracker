@@ -24,7 +24,7 @@ import type {
 } from "@tracker/engine";
 import { guardedFetch } from "@tracker/engine/egress";
 import { AppError, consoleLogger, parse, systemClock } from "@tracker/kernel";
-import { readingLength } from "@tracker/digest";
+import { proseFindings, readingLength } from "@tracker/digest";
 import { renderIssue } from "@tracker/output-discord";
 import { d1EngineStore, dohResolver, migrate } from "@tracker/platform-cloudflare";
 import { nodeSqliteDriver } from "@tracker/platform-cloudflare/node-sqlite";
@@ -42,6 +42,10 @@ import { writeIssueArgs } from "./write-issue-args.ts";
 //
 //   node --env-file=<file with COMMAND_CODE_API_KEY> deployments/personal/src/write-issue.ts \
 //     daily 2026-12-16 [--out <dir>] [--export <saved export.json>] [--post]
+//     [--draft <saved name.draft-N.json>]
+//
+// Every model answer is saved as it came, before any cleaning, as name.answer-<step>-<attempt>-<call>.json.
+// `--draft` continues from a saved draft at step N + 1.
 
 const DATABASE = "ai-news-tracker";
 const BUCKET = "ai-news-tracker-blobs";
@@ -171,7 +175,20 @@ const titles = new Map(
 const transport = (input: string | URL | Request, init?: RequestInit) => fetch(input, init);
 const fetchGuarded = guardedFetch({ transport, resolve: dohResolver(transport) });
 const llmDeps = { secrets, fetch: fetchGuarded, clock: systemClock, log };
-const llm = digest.llm === undefined ? deployment.llm(llmDeps) : digest.llm(llmDeps);
+const model = digest.llm === undefined ? deployment.llm(llmDeps) : digest.llm(llmDeps);
+let answers = 0;
+let attemptNumber = 1;
+const llm: typeof model = {
+  async object(request) {
+    const result = await model.object(request);
+    answers += 1;
+    writeFileSync(
+      join(out, `${name}.answer-${current}-${attemptNumber}-${answers}.json`),
+      JSON.stringify(result, null, 2),
+    );
+    return result;
+  },
+};
 // Every step of a digest that writes in steps runs here one after another, each with the deadline
 // of a lease of its own and a retryable failure tried again from the same draft, as the engine
 // runs them.
@@ -196,10 +213,14 @@ const DRAFT_STEPS = 16;
 const writer = digest;
 const started = Date.now();
 const steps: { readonly step: number; readonly elapsedMs: number; readonly kind: string }[] = [];
-let draft: unknown = null;
+const resumed = options.draft === undefined ? null : /draft-(\d+)\.json$/u.exec(options.draft);
+let draft: unknown =
+  options.draft === undefined ? null : JSON.parse(readFileSync(options.draft, "utf8"));
 let outcome: DigestOutcome | null = null;
 async function attempt(step: number, number: number): Promise<DigestOutcome> {
   const stepStarted = Date.now();
+  attemptNumber = number;
+  answers = 0;
   try {
     const result = await writer.write(
       {
@@ -234,7 +255,11 @@ async function attempt(step: number, number: number): Promise<DigestOutcome> {
     return attempt(step, number + 1);
   }
 }
-for (let step = 1; step <= DRAFT_STEPS && outcome === null; step += 1) {
+for (
+  let step = resumed === null ? 1 : Number(resumed[1]) + 1;
+  step <= DRAFT_STEPS && outcome === null;
+  step += 1
+) {
   current = step;
   const result = await attempt(step, 1);
   if (result.kind === "draft") {
@@ -316,6 +341,9 @@ if (outcome.kind === "nothing") {
   report["characters"] = texts.join("").replace(/\s/gu, "").length;
   report["discordDescription"] = payload.embeds?.[0]?.description?.length ?? 0;
   report["body"] = body;
+  const findings = proseFindings(body);
+  report["findings"] = findings;
+  for (const finding of findings) log.warn("write_issue.prose_finding", { ...finding });
   lines.push(`# ${body.headline}`, "");
   if (body.lede !== null) lines.push(body.lede, "");
   for (const section of body.sections) {

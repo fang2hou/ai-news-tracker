@@ -734,6 +734,8 @@ node --env-file=<file with COMMAND_CODE_API_KEY> deployments/personal/src/write-
 
 The report lives on the site only, so `--post` is refused for it before anything is read.
 
+Every model answer is saved as it came, before any cleaning, as `<name>.answer-<step>-<attempt>-<call>.json`, and `--draft <name>.draft-N.json` continues a run from a saved draft at step N + 1. After the issue is written, `write_issue.prose_finding` is logged and listed under `findings` for every paragraph that stops mid-sentence, holds a run of item numbers, leaves a code span open or links nothing; a heading that does not fit its items is left to reading.
+
 ### Turning the report off
 
 **☁ OWNER CONFIRMS** at the merge, which deploys. Remove `weekly(…)` from `digests` in `src/composition.ts`, with its tests, through a pull request. A step already queued logs `engine.digest.unknown_digest` and does nothing; `/d/weekly` answers 404 and 周报 leaves the navigation. The rows stay in `issues`.
