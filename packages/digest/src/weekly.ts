@@ -207,14 +207,14 @@ export function sectionSystem(
     "What to drop: background and definitions, lists of surfaces, platforms or places a change touches, formulas, step-by-step UI paths, internal root-cause traces, and author or commenter names unless identity is the point. The report must read faster than the originals; each item's entry page carries its full reading.",
     "</selection>",
     "<structure>",
-    `- heading: at most ${lengths.heading} ${unit}, naming the section's concrete subject plainly in the target language, not a sentence and never a word-for-word translation of the working heading. Use no wordplay, metaphor or label that only makes sense after reading the section.`,
+    `- heading: at most ${lengths.heading} ${unit}, naming the section's concrete subject plainly in the target language, not a sentence and never a word-for-word translation of the working heading. Use no wordplay, metaphor or label that only makes sense after reading the section, and never a catch-all such as other news, more stories or also this week: when the items share no subject, name the most important one or two.`,
     "- paragraphs: one to three paragraphs of two to four short sentences each, ordered by weight. Each paragraph carries one development (or one tight group of related items) together with its practical consequence; never leave a one-sentence paragraph hanging on its own: fold a single-sentence item into the paragraph it relates to, or develop its consequence in a second sentence if it stands alone. Never pack distinct facts or stories into one sentence with semicolons (； or ;) or long comma chains.",
     "- connections: within the section, link genuinely related items with a brief phrase; across the article, add one short phrase tying a point to a section in earlier only where a real relation exists (such as a client adopting a plan or model covered earlier). Never force a transition or invent a connection between unrelated items or sections.",
     "- items: in each paragraph, the n of every item its text uses, most important first, at least one and none unused. Never write an item number in any prose field, in brackets, parentheses or otherwise.",
     ...(lead
       ? [
-          `- headline: at most ${lengths.headline} ${unit}, naming the week's single most important development concretely, never a multi-topic roundup.`,
-          `- lede: two or three plain sentences, at most ${ledeCap(locale)} ${unit}, stating the week's biggest developments directly as news and stopping there: use no closing takeaway, synthesis or editorial wrap-up sentence. The lead section's paragraphs then go straight into the substance without repeating the lede.`,
+          `- headline: at most ${lengths.headline} ${unit}, naming this section's most important development concretely (the outline puts the week's biggest development first), never a multi-topic roundup.`,
+          `- lede: two or three plain sentences, at most ${ledeCap(locale)} ${unit}, stating this section's most important development directly as news, from this section's items only, and stopping there: never preview or sum up the other sections, and use no closing takeaway, synthesis or editorial wrap-up sentence. The lead section's paragraphs then go straight into the substance without repeating the lede.`,
         ]
       : []),
     "</structure>",
@@ -223,7 +223,7 @@ export function sectionSystem(
     "</length>",
     ...style(locale),
     "<reminder>",
-    `Only what this section's originals state, with claims attributed and nothing past a truncated cut; plain subject heading with no wordplay; in release sections state the week's direction and required user or admin actions, keeping breaking changes and naming a setting or flag only when the reader must type it; at most one or two figures per comparison; two to four short sentences per paragraph, each development with its consequence and no hanging one-sentence paragraph;${lead ? " lede states the biggest developments in two or three sentences and stops, with no summary tail;" : ""} brief back-reference to earlier only for a real link, never forced; no semicolon fact-packing or item numbers in prose; hard ceiling ${high} ${unit}.`,
+    `Only what this section's originals state, with claims attributed and nothing past a truncated cut; plain subject heading with no wordplay; in release sections state the week's direction and required user or admin actions, keeping breaking changes and naming a setting or flag only when the reader must type it; at most one or two figures per comparison; two to four short sentences per paragraph, each development with its consequence and no hanging one-sentence paragraph;${lead ? " headline and lede come from this section's items alone, the lede in two or three sentences that stop with no summary tail or preview of other sections;" : ""} brief back-reference to earlier only for a real link, never forced; no semicolon fact-packing or item numbers in prose; hard ceiling ${high} ${unit}.`,
     "</reminder>",
   ].join("\n");
 }
@@ -278,6 +278,13 @@ function clipDiscussion(comments: readonly string[], cap: number): string[] {
   return kept;
 }
 
+function origins(entries: readonly string[], ordered: readonly DigestItem[]): string {
+  const names = entries.map(
+    (id) => ordered.find((one) => one.entry.id === id)?.entry.origin.name ?? "",
+  );
+  return [...new Set(names.filter((name) => name !== ""))].join(", ");
+}
+
 // The plan must cover every top-tier item. One it left out joins a section that already holds
 // its product, or else a closing section of such items, so a model's oversight never drops it.
 function withTopItems(sections: Draft["plan"], ordered: readonly DigestItem[]): Draft["plan"] {
@@ -299,9 +306,9 @@ function withTopItems(sections: Draft["plan"], ordered: readonly DigestItem[]): 
   }
   for (let start = 0; start < left.length; start += SECTION_ITEMS) {
     outline.push({
-      heading: "More of the week's top stories",
+      heading: origins(left.slice(start, start + SECTION_ITEMS), ordered),
       focus:
-        "Top-tier items the plan did not place. Group them by product where they share one, and give each what changed and what it means for the readers in one or two sentences.",
+        "Separate top-tier developments, each standing on its own. Group items by product where they share one, and give each what changed and what it means for the readers.",
       entries: left.slice(start, start + SECTION_ITEMS),
     });
   }

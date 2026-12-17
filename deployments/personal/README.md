@@ -707,7 +707,7 @@ The `weekly` digest (`@tracker/digest`) is part of the deployment: `weekly({ wee
 
 ### Production effects of the change that adds it
 
-- **Migration `0003_issue_drafts`** (**☁ OWNER CONFIRMS** at the merge): `ALTER TABLE issues ADD COLUMN draft_ref TEXT`, the reference of a step's draft while an issue is written in steps. It only adds; existing rows read it as null. It never rolls back.
+- **Migration `0006_issue_drafts`** (**☁ OWNER CONFIRMS** at the merge): `ALTER TABLE issues ADD COLUMN draft_ref TEXT`, the reference of a step's draft while an issue is written in steps. It only adds; existing rows read it as null. It never rolls back.
 - **No new cron, queue, binding, variable or secret.**
 - **Load.** A week is up to seven `deep` calls (a plan and one per section), more on retries, each on GLM and on DeepSeek on fallback, plus one R2 read per original a section reads.
 - **The first report.** A deploy before Monday 08:00 writes the first report that Monday from 08:00. A deploy between Monday 08:00 and Tuesday 07:30 writes that week's report within minutes. A deploy at any other time waits for the next Monday.

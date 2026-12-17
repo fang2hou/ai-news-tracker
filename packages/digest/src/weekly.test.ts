@@ -197,7 +197,7 @@ describe("weekly report", () => {
       [
         ["Story", [id("story")]],
         ["Orca", [id("orca-1"), id("orca-2")]],
-        ["More of the week's top stories", [id("pi")]],
+        ["pi", [id("pi")]],
       ],
     );
   });
@@ -437,6 +437,8 @@ describe("weekly report", () => {
     );
     assert.match(system, /count each Latin word, number or code identifier as two/u);
     assert.match(system, /2000 to 4000/u);
+    assert.match(system, /lede: [^\n]*from this section's items only/u);
+    assert.match(system, /never a catch-all/u);
   });
 
   test("the offline answers fit every step's schema and cite the weightiest item", () => {

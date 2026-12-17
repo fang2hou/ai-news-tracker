@@ -49,7 +49,7 @@ async function columns(db: ReturnType<typeof nodeSqliteDriver>, table: string): 
 
 test("migrations are numbered in the order they apply, past the numbers folded into the baseline", () => {
   const numbers = MIGRATIONS.map((migration) => Number(migration.id.slice(0, 4)));
-  assert.ok(numbers.every((number, index) => index === 0 || number > numbers[index - 1]!));
+  assert.ok(numbers.slice(1).every((number, index) => number > (numbers[index] ?? number)));
   assert.ok(numbers.slice(2).every((number) => number > 4));
 });
 

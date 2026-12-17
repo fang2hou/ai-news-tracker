@@ -120,6 +120,8 @@ The one exception was a reset: on 2026-12-02 the four migrations deployed until 
 
 `0005_reread` adds a nullable `reread` column to `entries` and to `deliveries`, after `0002_digest_issues`, numbered past the folded ids so it is never mistaken for one of them. Rows written before it read back with no request. Once it is applied, code older than it refuses the database, so a rollback past it needs a new deploy of code that knows it.
 
+`0006_issue_drafts` adds a nullable `draft_ref` column to `issues`, after `0005_reread`. Migrations apply in the order of `MIGRATIONS`, and their numbers rise in that order, which a test checks. Rows written before it read back with no draft. A rollback past it needs a new deploy of code that knows it, as for `0005_reread`.
+
 ### Schema
 
 Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the default `BINARY` collation, so `source_state` keys sort by UTF-8 bytes, which is code point order.
@@ -132,7 +134,7 @@ Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the 
 | `deliveries` | `id` | One column per field. `dry_run` is 0 or 1; `reread` is JSON. |
 | `schedule` | `source` | `next_poll_at`, `claimed_until`, `last_polled_at`, `consecutive_failures`. |
 | `incidents` | `(subject, stage)` | One row per open incident. The subject is a source id for `poll` and `read`, a digest id for `digest`, an output key for `deliver`. |
-| `issues` | `id` (`digest:period`) | One column per `Issue` field. `body` and `usage` are JSON. Added by `0002_digest_issues`; `draft_ref` by `0003_issue_drafts`. |
+| `issues` | `id` (`digest:period`) | One column per `Issue` field. `body` and `usage` are JSON. Added by `0002_digest_issues`; `draft_ref` by `0006_issue_drafts`. |
 | `source_state` | `(source, partition, key)` | `value` (JSON), `version`, `expires_at`. |
 | `tracker_migrations` | `id` | `applied_at`. |
 
