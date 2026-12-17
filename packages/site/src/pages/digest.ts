@@ -65,7 +65,7 @@ function dateOf(ctx: PageContext, digest: Digest, issue: Issue): string {
   return ctx.pack.label("site.digest.range", { start, end: last });
 }
 
-// What the archive is: when the digest's window closes, on its schedule.
+// When the digest's window closes, on its schedule.
 function cadenceLine(ctx: PageContext, digest: Digest): string {
   const { every, weekday, closesAt } = digest.schedule;
   return every === "day"
