@@ -171,6 +171,39 @@ test("a weekly issue is dated by the seven days it covers", async () => {
   assert.match(page, /<p>Mon, Dec 29 – Sun, Jan 4<\/p>/u);
 });
 
+test("a weekly archive row names the week without weekdays, and its issue with them", async () => {
+  const store = memoryStore();
+  const windowEnd = Date.parse("2026-12-14T07:30:00+09:00");
+  await store.insertIssue(
+    written("2026-12-14", {
+      id: "weekly:2026-12-14",
+      digest: "weekly",
+      windowStart: windowEnd - 7 * DAY,
+      windowEnd,
+      publishAt: windowEnd + 90 * 60_000,
+      staleAt: windowEnd + DAY,
+    }),
+  );
+  const now = windowEnd + DAY;
+  const expected = [
+    ["zh-CN", "12月7日 至 12月13日", "12月7日 周一 至 12月13日 周日"],
+    ["ja", "12月7日〜12月13日", "12月7日（月）〜12月13日（日）"],
+    ["en", "Dec 7 – Dec 13", "Mon, Dec 7 – Sun, Dec 13"],
+  ] as const;
+  for (const [locale, row, banner] of expected) {
+    const handler = site(store, now, locale);
+    const archive = await get(handler, "/d/weekly");
+    const dates = [...archive.body.matchAll(/<time class="row-time"[^>]*>([^<]*)<\/time/gu)];
+    assert.deepEqual(
+      dates.map((m) => m[1]),
+      [row],
+      locale,
+    );
+    const issue = await get(handler, "/d/weekly/2026-12-14");
+    assert.ok(issue.body.includes(`<p>${banner}</p>`), locale);
+  }
+});
+
 test("a weekly issue over a 23-hour day still ends on the day before it closes", async () => {
   const store = memoryStore();
   // New York springs forward on Sunday 2026-03-08, so this week is an hour short.

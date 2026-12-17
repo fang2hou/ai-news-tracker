@@ -103,6 +103,16 @@ export function formatDay(id: LocaleId, time: Instant, timeZone: string): string
     : `${month ?? ""}月${day ?? ""}日 ${weekday ?? ""}`;
 }
 
+/** A calendar day in the named time zone, without its weekday: 12月1日, Dec 1. */
+export function formatMonthDay(id: LocaleId, time: Instant, timeZone: string): string {
+  if (id === "en") {
+    const { month, day } = parts(id, time, timeZone, { month: "short", day: "numeric" });
+    return `${month ?? ""} ${day ?? ""}`;
+  }
+  const { month, day } = parts(id, time, timeZone, { month: "numeric", day: "numeric" });
+  return `${month ?? ""}月${day ?? ""}日`;
+}
+
 /** The name of a weekday, 1 (Monday) to 7 (Sunday): 周一, 月曜日, Monday. */
 export function formatWeekday(id: LocaleId, weekday: number): string {
   if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) {

@@ -9,6 +9,7 @@ import {
   formatCount,
   formatDateTime,
   formatDay,
+  formatMonthDay,
   formatMoment,
   formatRelativeTime,
   formatWeekday,
@@ -110,6 +111,10 @@ test("a day reads in each locale's own form, in the named time zone", () => {
   assert.equal(formatDay("zh-CN", at, "Asia/Tokyo"), "12月1日 周二");
   assert.equal(formatDay("en", at, "Asia/Tokyo"), "Tue, Dec 1");
   assert.equal(formatDay("en", at, "UTC"), "Mon, Nov 30");
+  assert.equal(formatMonthDay("ja", at, "Asia/Tokyo"), "12月1日");
+  assert.equal(formatMonthDay("zh-CN", at, "Asia/Tokyo"), "12月1日");
+  assert.equal(formatMonthDay("en", at, "Asia/Tokyo"), "Dec 1");
+  assert.equal(formatMonthDay("en", at, "UTC"), "Nov 30");
   assert.equal(formatClock("ja", at, "Asia/Tokyo"), "00:15");
   assert.equal(formatClock("en", Date.UTC(2026, 0, 1, 13, 5), "UTC"), "13:05");
   assert.throws(() => formatDay("en", at, "Not/AZone"), { code: "invalid_data" });

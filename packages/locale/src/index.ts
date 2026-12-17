@@ -5,6 +5,7 @@ export {
   formatDateTime,
   formatDay,
   formatMoment,
+  formatMonthDay,
   formatRelativeTime,
   formatWeekday,
 } from "./format.ts";

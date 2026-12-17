@@ -1,6 +1,6 @@
 import { addDays, entryPath, issueId, issuePath, zonedInstant } from "@tracker/engine";
 import type { Digest, DigestParagraph, EngineStore, Issue } from "@tracker/engine";
-import { formatDay, formatWeekday } from "@tracker/locale";
+import { formatDay, formatMonthDay, formatWeekday } from "@tracker/locale";
 import {
   edgeTitle,
   html,
@@ -53,15 +53,17 @@ export async function findIssue(
   return issue;
 }
 
-// A day's issue is named by the day its window closes; a week's by the days it covers.
-function dateOf(ctx: PageContext, digest: Digest, issue: Issue): string {
-  const end = formatDay(ctx.pack.id, issue.windowEnd, ctx.timeZone);
+// A day's issue is named by the day its window closes; a week's by the days it covers. An archive
+// row drops the weekdays, which a week always starts and ends on alike, to fit the date column.
+function dateOf(ctx: PageContext, digest: Digest, issue: Issue, compact = false): string {
+  const day = compact && digest.schedule.every === "week" ? formatMonthDay : formatDay;
+  const end = day(ctx.pack.id, issue.windowEnd, ctx.timeZone);
   if (digest.schedule.every === "day") return end;
-  const start = formatDay(ctx.pack.id, issue.windowStart, ctx.timeZone);
+  const start = day(ctx.pack.id, issue.windowStart, ctx.timeZone);
   // The calendar day before the closing day, read at noon: a day of the week may be 23 or 25
   // hours long, so subtracting 24 hours from the close can land on the wrong day.
   const lastDay = zonedInstant(addDays(issue.period, -1), "12:00", ctx.timeZone);
-  const last = formatDay(ctx.pack.id, lastDay, ctx.timeZone);
+  const last = day(ctx.pack.id, lastDay, ctx.timeZone);
   return ctx.pack.label("site.digest.range", { start, end: last });
 }
 
@@ -202,7 +204,7 @@ export async function archivePage(
               );
               return html`<li class="row issue-row">
                 <time class="row-time" datetime="${new Date(issue.windowEnd).toISOString()}"
-                  >${dateOf(ctx, digest, issue)}</time
+                  >${dateOf(ctx, digest, issue, true)}</time
                 >
                 <div class="row-text">
                   <h2 class="row-title">
