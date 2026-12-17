@@ -60,6 +60,7 @@ Never use eslint, prettier or biome. Pin third-party versions once under `catalo
 | `packages/` | The shared code: `kernel`, `editorial`, `engine`, `llm`, `locale`, `ui`, `site`, and one package per source (`source-<id>`) and per output (`output-<id>`). |
 | `platforms/` | Infrastructure adapters: `memory` (in-process, for tests and local runs) and `cloudflare`. |
 | `deployments/` | Composition files: `personal`, the Cloudflare deployment. |
+| `design/` | The site's FigCraft design file (`site.figcraft`) and its usage guide ([design/README.md](design/README.md)). |
 | `tooling/` | The scripts behind `mise run boundaries`, `mise run secrets`, `mise run test` and `mise run test-changed`, and the boundary fixtures. |
 
 The dependency rule in [ARCHITECTURE.md](ARCHITECTURE.md#dependency-rule) defines which packages may import each other, and lint enforces it.
