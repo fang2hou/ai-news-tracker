@@ -11,6 +11,7 @@ import {
   formatDay,
   formatMoment,
   formatRelativeTime,
+  formatWeekday,
 } from "./format.ts";
 
 const now = Date.UTC(2026, 2, 5, 6, 4, 0);
@@ -122,4 +123,25 @@ test("a moment reads as the date and time, with the year only when it is not thi
   const later = Date.UTC(2027, 1, 1);
   assert.equal(formatMoment("ja", at, "Asia/Tokyo", later), "2026年12月1日 10:42");
   assert.equal(formatMoment("en", at, "Asia/Tokyo", later), "Dec 1, 2026, 10:42");
+});
+
+test("a weekday is named in the form each locale writes it", () => {
+  assert.deepEqual(
+    [1, 7].map((day) => formatWeekday("zh-CN", day)),
+    ["周一", "周日"],
+  );
+  assert.deepEqual(
+    [1, 7].map((day) => formatWeekday("ja", day)),
+    ["月曜日", "日曜日"],
+  );
+  assert.deepEqual(
+    [1, 7].map((day) => formatWeekday("en", day)),
+    ["Monday", "Sunday"],
+  );
+});
+
+test("a weekday outside 1 to 7, or not a whole number, throws an AppError", () => {
+  for (const weekday of [0, 8, 1.5, Number.NaN]) {
+    assert.throws(() => formatWeekday("en", weekday), AppError);
+  }
 });

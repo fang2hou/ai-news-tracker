@@ -76,13 +76,14 @@ function cadenceLine(ctx: PageContext, digest: Digest): string {
       });
 }
 
-// What the issue is: the day or days it is named by, then the span of time it covers.
-function issueLine(ctx: PageContext, digest: Digest, issue: Issue): string {
+// What the issue is: the day or days it is named by, then the span of time it covers, which stays
+// on one line so a narrow screen breaks between the two, not inside the span.
+function issueLine(ctx: PageContext, digest: Digest, issue: Issue): Html {
   const window = ctx.pack.label("site.digest.window", {
     start: formatMoment(ctx.pack.id, issue.windowStart, ctx.timeZone, ctx.now),
     end: formatMoment(ctx.pack.id, issue.windowEnd, ctx.timeZone, ctx.now),
   });
-  return `${dateOf(ctx, digest, issue)} · ${window}`;
+  return html`${dateOf(ctx, digest, issue)} · <span class="issue-window">${window}</span>`;
 }
 
 function refs(ctx: PageContext, paragraph: DigestParagraph): Html {

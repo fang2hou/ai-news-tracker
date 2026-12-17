@@ -103,13 +103,18 @@ export function formatDay(id: LocaleId, time: Instant, timeZone: string): string
     : `${month ?? ""}月${day ?? ""}日 ${weekday ?? ""}`;
 }
 
-/** The full name of a weekday, 1 (Monday) to 7 (Sunday): 星期一, 月曜日, Monday. */
+/** The name of a weekday, 1 (Monday) to 7 (Sunday): 周一, 月曜日, Monday. */
 export function formatWeekday(id: LocaleId, weekday: number): string {
+  if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) {
+    throw invalid("a weekday", weekday);
+  }
   // 2024-01-01 was a Monday; the zone is fixed so the name never shifts with the host's.
   const time = Date.UTC(2024, 0, weekday);
-  return new Intl.DateTimeFormat(INTL_LOCALES[id], { weekday: "long", timeZone: "UTC" }).format(
-    time,
-  );
+  // Chinese writes the weekday as 周一, the form formatDay uses; the others read best in full.
+  return new Intl.DateTimeFormat(INTL_LOCALES[id], {
+    weekday: id === "zh-CN" ? "short" : "long",
+    timeZone: "UTC",
+  }).format(time);
 }
 
 /** The time of day on a 24-hour clock in the named time zone: 09:15. */

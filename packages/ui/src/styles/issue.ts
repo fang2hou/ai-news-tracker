@@ -1,5 +1,6 @@
 // A digest's issue page and its archive of past issues.
-export const issue = `.issue-head, .issue-body { max-width: 46rem; }
+export const issue = `.issue-window { white-space: nowrap; }
+.issue-head, .issue-body { max-width: 46rem; }
 .issue-head { margin-top: 2.5rem; }
 .issue-title { font-size: 2.5rem; font-weight: 800; line-height: 3.5rem; }
 .issue-lede { margin-top: 1.25rem; font-size: 1.25rem; line-height: 2.25rem; }
@@ -11,9 +12,11 @@ export const issue = `.issue-head, .issue-body { max-width: 46rem; }
 .issue-ref:hover { background: var(--wash); color: var(--ink); }
 .issue .pager { max-width: 46rem; margin-top: 3.5rem; }
 
+.edge-title + .issue-list { margin-top: 2.25rem; }
 .issue-row { grid-template-columns: 11rem minmax(0, 1fr); align-items: baseline; }
 
 @media (max-width: 720px) {
+  .edge-title + .issue-list { margin-top: 2rem; }
   .issue-head { margin-top: 1.75rem; }
   .issue-title { font-size: 1.75rem; line-height: 2.5rem; }
   .issue-lede { font-size: 1.0625rem; line-height: 1.875rem; }
