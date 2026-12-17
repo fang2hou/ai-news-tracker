@@ -1,7 +1,7 @@
 import { cloudflare } from "@tracker/platform-cloudflare";
 import { createSite } from "@tracker/site";
 
-import { composition } from "./composition.ts";
+import { ENGINE, composition } from "./composition.ts";
 
 // The bindings in wrangler.jsonc, with the official Workers types: `cloudflare<Env>` requires
 // each of them to fit the platform's structural slice of it.
@@ -16,7 +16,10 @@ interface Env {
   readonly PAUSE_NOTIFICATIONS?: string;
 }
 
-const worker = cloudflare<Env>(composition(), { site: createSite }) satisfies ExportedHandler<Env>;
+const worker = cloudflare<Env>(composition(), {
+  site: createSite,
+  engine: ENGINE,
+}) satisfies ExportedHandler<Env>;
 
 // oxlint-disable-next-line import/no-default-export -- Workers run the module's default export.
 export default worker;

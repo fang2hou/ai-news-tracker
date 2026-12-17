@@ -30,8 +30,8 @@ export const SECRETS = {
   submissionsMcpToken: "SUBMISSIONS_MCP_TOKEN",
 } as const;
 
-// Each target has its own time limit, so the whole chain takes at most 240 s + 120 s, inside the
-// 10-minute read lease. DeepSeek's reasoning is slow and its limit is the longer one.
+// Each target has its own time limit, so the whole chain takes at most 120 s + 240 s. DeepSeek's
+// reasoning is slow and its limit is the longer one.
 const DEEPSEEK_TIMEOUT_MS = 240_000;
 
 // DeepSeek misbehaves with reasoning off, so its target always sends an effort and never "off".
@@ -46,6 +46,11 @@ const CHAIN = [
 ] as const;
 
 export const MODELS: RoleTargets = { deep: CHAIN, fast: CHAIN };
+
+// A read may run the whole chain twice: the changelog source asks again when the first answer
+// finds nothing to report. The read lease holds two chains (12 minutes) and a minute to settle,
+// inside the 15 minutes a queue consumer may run.
+export const ENGINE = { readLeaseMs: 13 * 60_000 } as const;
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {

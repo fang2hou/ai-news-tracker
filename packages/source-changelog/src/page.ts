@@ -1,13 +1,13 @@
 import type { PollContext } from "@tracker/engine";
-import { AppError, parse, sha256Hex } from "@tracker/kernel";
+import { AppError, isAppError, parse, sha256Hex } from "@tracker/kernel";
 import { z } from "zod";
 
 import { watchOrigin } from "./config.ts";
 import type { ChangelogConfig, PageWatch } from "./config.ts";
 import { proposeRelease, releaseFigure, reviseRelease } from "./entries.ts";
 import type { Facts } from "./facts.ts";
-import { LATEST, latestSchema } from "./latest.ts";
-import { diffSurface, markSchema } from "./marks.ts";
+import { LATEST, healLatest, lacksEarlier, latestSchema } from "./latest.ts";
+import { diffSurface, identifiedReleases, markSchema } from "./marks.ts";
 import type { Mark } from "./marks.ts";
 import { PARSERS } from "./parsers/index.ts";
 import type { Release } from "./parsers/index.ts";
@@ -109,7 +109,13 @@ async function reconcileRexLatest(
   const written = await ctx.state.put(
     LATEST,
     watch.id,
-    { figure, key, publishedAt: newest.publishedAt, seenAt: entry?.firstSeenAt ?? ctx.now() },
+    {
+      figure,
+      key,
+      publishedAt: newest.publishedAt,
+      seenAt: entry?.firstSeenAt ?? ctx.now(),
+      ...(latest.earlier === undefined ? {} : { earlier: latest.earlier }),
+    },
     { ifVersion: row.version },
   );
   if (!written) {
@@ -182,18 +188,45 @@ export async function pollPage(
     row === null ? null : parse(pageStateSchema, row.value, "changelog page state");
   const body = await fetchPage(ctx, watch);
   const reconciled = await reconcileRexLatest(ctx, watch, body);
+  const parser = PARSERS[watch.parser];
+  let groups = reconciled;
+  const parsed = (): Map<string, Release[]> => (groups ??= bySurface(watch, parser.parse(body)));
+  // A row written before `earlier` was kept gets it from this page once, even when the page is
+  // unchanged, so its panel row can fall back without waiting for the next release.
+  // An unchanged page was never parsed before, so a page this parse rejects only skips the
+  // filling in; a changed one fails below as it always has.
+  if (await lacksEarlier(ctx.state, watch.id)) {
+    let releases: Release[] | null = null;
+    try {
+      releases = [...parsed().values()].flatMap((surface) =>
+        identifiedReleases(parser.ordering, surface),
+      );
+    } catch (error) {
+      ctx.log.warn("changelog.latest_heal_skipped", {
+        product: watch.id,
+        code: isAppError(error) ? error.code : "internal",
+      });
+    }
+    if (releases !== null) {
+      const recent = releases
+        .filter((release) => releaseFigure(release.version) !== null)
+        .toSorted((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+      const keys = recent.map((release) => releaseKey(watch.id, release.surface, release.marker));
+      const healed = await healLatest(ctx, watch.id, keys);
+      if (healed !== null) ctx.log.info("changelog.latest_healed", { product: watch.id, healed });
+    }
+  }
   const pageHash = await sha256Hex(JSON.stringify([watch.parser, watch.surfaces, body]));
   if (state?.pageHash === pageHash) {
     ctx.log.debug("changelog.unchanged", { product: watch.id });
     return;
   }
 
-  const parser = PARSERS[watch.parser];
   const marks: Record<string, Mark> = {};
   const fresh: Release[] = [];
   const candidates: Release[] = [];
   const isFresh = (at: number): boolean => ctx.now() - at <= config.freshHours * HOUR_MS;
-  for (const [surface, releases] of reconciled ?? bySurface(watch, parser.parse(body))) {
+  for (const [surface, releases] of parsed()) {
     const diff = diffSurface(parser.ordering, releases, state?.marks[surface] ?? null, {
       now: ctx.now(),
       windowDays: config.dateWindowDays,

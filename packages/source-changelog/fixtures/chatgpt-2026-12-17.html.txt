@@ -1,0 +1,76 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title data-default-meta-title="ChatGPT &amp; Codex changelog | OpenAI Developers" data-site-variant-meta-titles="{&quot;chatgpt-docs&quot;:&quot;ChatGPT &amp; Codex changelog | ChatGPT Learn&quot;}">
+  ChatGPT &amp; Codex changelog | ChatGPT Learn
+</title></head><body><main><ul>
+<li id="codex-2026-12-14-chat-and-work" class="scroll-mt-28" data-product="codex" data-products="codex" data-codex-topics="general" aria-hidden="false"> <div class="flex flex-wrap flex-col items-baseline gap-2"> <div class="flex flex-wrap items-center gap-2">  <time class="text-sm text-secondary">2026-12-14</time> </div> <h3 class="group flex items-center gap-2 heading-xl mb-4"> <span> Chat and Work are now in one place  </span> <button type="button" class="shrink-0 inline-flex items-center justify-center rounded-md p-1 opacity-0 transition text-secondary hover:text-secondary focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-300 dark:text-secondary dark:hover:text-secondary dark:focus-visible:outline-gray-600" data-anchor-id="codex-2026-12-14-chat-and-work" aria-label="Copy link to Chat and Work are now in one place" title="Copy link to Chat and Work are now in one place">  </button> </h3> </div> <article class="prose-content prose dark:prose-invert max-w-none pt-2 pb-6 prose-img:w-full break-words [&amp;_pre]:rounded-2xl [&amp;_pre]:my-0 [&amp;_img]:rounded-2xl [&amp;_img]:my-0 [&amp;_img]:p-0 [&amp;_picture]:my-0 [&amp;_figure]:my-0 [&amp;_picture_img]:rounded-2xl [&amp;_picture_img]:p-0 [&amp;_picture_img]:my-0"> <p>You can now ask a question, create a file, and take action on the web in the same ChatGPT conversation. Start on <strong>Instant</strong> and let ChatGPT switch to higher reasoning for complex tasks, or select the model name in the message box to choose a level yourself.</p>
+<p>The update is rolling out on the web, desktop, and mobile for Plus, Pro, and Business users. On these plans, ChatGPT and Codex now share a usage allowance. Text replies on Instant don’t count toward it.</p>
+<p><a href="/codex/whats-new/chat-and-work">See what’s changing in ChatGPT</a>.</p>  </article> </li>
+<li id="github-release-477730322" class="scroll-mt-28" data-product="codex" data-products="codex" data-codex-topics="codex-cli" data-changelog-source="release" data-release-source="openai/codex" data-release-entry-id="github-release-477730322" data-release-url="https://github.com/openai/codex/releases/tag/rust-v0.177.1" aria-hidden="false"> <div class="flex flex-col gap-2"> <div class="flex flex-wrap items-center gap-2">  <time class="text-sm text-secondary">2026-12-11</time> </div> <h3 class="group flex items-center gap-2 heading-xl mb-4"> <span> Codex CLI <span data-release-title class="text-tertiary">0.177.1</span> </span> <button type="button" class="shrink-0 inline-flex items-center justify-center rounded-md p-1 opacity-0 transition text-secondary hover:text-secondary focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-default dark:text-secondary dark:hover:text-secondary" data-anchor-id="github-release-477730322" aria-label="Copy link to Codex CLI Release: 0.177.1" title="Copy link to Codex CLI Release: 0.177.1">  </button> </h3> </div> <article class="prose-content prose max-w-none pb-6 prose-img:max-h-[500px] prose-h2:!text-lg prose-h3:!text-lg break-words [&amp;_pre]:rounded-2xl [&amp;_pre]:my-0 [&amp;_img]:rounded-2xl [&amp;_img]:my-0 [&amp;_img]:p-0 [&amp;_picture]:my-0 [&amp;_figure]:my-0 [&amp;_picture_img]:rounded-2xl [&amp;_picture_img]:p-0 [&amp;_picture_img]:my-0" id="changelog-content" style="--copy-btn-margin: 0.85rem"> <div class="w-full [&amp;&gt;pre]:w-full [&amp;&gt;pre]:max-w-full [&amp;&gt;pre]:mb-0 pt-4"><pre class="astro-code astro-code-themes min-light github-dark" style="background-color:#ffffff;--shiki-dark-bg:#24292e;color:#24292eff;--shiki-dark:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">$</span><span style="color:#2B5581;--shiki-dark:#9ECBFF"> npm</span><span style="color:#2B5581;--shiki-dark:#9ECBFF"> install</span><span style="color:#2B5581;--shiki-dark:#79B8FF"> -g</span><span style="color:#2B5581;--shiki-dark:#9ECBFF"> @openai/codex@0.177.1</span></span></code></pre>
+</div> <details data-release-details class="group mt-4 overflow-hidden"> <summary class="flex cursor-pointer items-center gap-2 rounded-lg text-lg font-medium list-none outline-hidden transition-colors hover:text-slate-900 hover:dark:text-white focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 ring-offset-slate-50 group-open:rounded-b-none group-open:text-gray-900 dark:ring-offset-slate-900 dark:group-open:text-gray-200 dark:!text-white"> <span>View details</span>  </summary> <div data-release-body class="prose-content prose dark:prose-invert prose-sm py-3 text-sm pb-0"><h2>Changelog</h2>
+<p>Full Changelog: <a class="commit-link" href="https://github.com/openai/codex/compare/rust-v0.177.0...rust-v0.177.1"><tt>rust-v0.177.0...rust-v0.177.1</tt></a></p></div> <p class="mt-2 text-sm text-gray-500 dark:text-gray-400"> <a data-release-link class="font-medium text-secondary hover:text-default" href="https://github.com/openai/codex/releases/tag/rust-v0.177.1" target="_blank" rel="noreferrer"> Full release on Github </a> </p> </details> </article> </li>
+<li id="codex-2026-12-10-app" class="scroll-mt-28" data-product="codex" data-products="codex" data-codex-topics="codex-app" aria-hidden="false"> <div class="flex flex-wrap flex-col items-baseline gap-2"> <div class="flex flex-wrap items-center gap-2">  <time class="text-sm text-secondary">2026-12-10</time> </div> <h3 class="group flex items-center gap-2 heading-xl mb-4"> <span> Codex app <span class="text-tertiary"> 26.1209</span> </span> <button type="button" class="shrink-0 inline-flex items-center justify-center rounded-md p-1 opacity-0 transition text-secondary hover:text-secondary focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-300 dark:text-secondary dark:hover:text-secondary dark:focus-visible:outline-gray-600" data-anchor-id="codex-2026-12-10-app" aria-label="Copy link to Codex app" title="Copy link to Codex app">  </button> </h3> </div> <article class="prose-content prose dark:prose-invert max-w-none pt-2 pb-6 prose-img:w-full break-words [&amp;_pre]:rounded-2xl [&amp;_pre]:my-0 [&amp;_img]:rounded-2xl [&amp;_img]:my-0 [&amp;_img]:p-0 [&amp;_picture]:my-0 [&amp;_figure]:my-0 [&amp;_picture_img]:rounded-2xl [&amp;_picture_img]:p-0 [&amp;_picture_img]:my-0"> <h3 id="new-features">New features</h3>
+<ul>
+<li>Choose <strong>Collapse all projects</strong> from the <strong>Projects</strong> menu in the sidebar
+to hide the chats under each project and keep the project names visible.</li>
+<li>In <strong>Code Review</strong>, open <strong>Sidebar display options</strong> and turn on
+<strong>Recents</strong> to revisit pull requests you’ve opened.</li>
+<li>To see test file changes without expanding each diff, turn off <strong>Collapse
+test files by default</strong> in the pull request’s diff options or in
+<strong>Settings &gt; Code Review</strong>.</li>
+<li>In a ChatGPT draft, select text and paste a URL to turn the selection into
+a link.</li>
+</ul>
+<h3 id="performance-improvements-and-bug-fixes">Performance improvements and bug fixes</h3>
+<ul>
+<li>If you leave a new comment unfinished under <strong>Summary &gt; Activity</strong>, your
+draft reappears when you return to that pull request with the same account.</li>
+<li>When you browse a site in the app and the site reports unsaved changes,
+the browser asks whether you want to leave the page.</li>
+<li>Fixed copy and paste shortcuts in the integrated terminal on Windows
+and Linux with Cyrillic keyboard layouts.</li>
+<li>If a steering message fails to send or stalls, it reappears in the message
+queue.</li>
+<li>Codex warns you if a worktree checkout may be incomplete and keeps the
+last good snapshot.</li>
+<li>On Windows, the app waits for Codex to restart before reporting that
+sandbox setup is complete.</li>
+</ul>  </article> </li>
+<li id="codex-2026-12-10-mobile" class="scroll-mt-28" data-product="codex" data-products="codex" data-codex-topics="codex-mobile" aria-hidden="false"> <div class="flex flex-wrap flex-col items-baseline gap-2"> <div class="flex flex-wrap items-center gap-2">  <time class="text-sm text-secondary">2026-12-10</time> </div> <h3 class="group flex items-center gap-2 heading-xl mb-4"> <span> ChatGPT for iOS <span class="text-tertiary"> 1.2026.336</span> </span> <button type="button" class="shrink-0 inline-flex items-center justify-center rounded-md p-1 opacity-0 transition text-secondary hover:text-secondary focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-300 dark:text-secondary dark:hover:text-secondary dark:focus-visible:outline-gray-600" data-anchor-id="codex-2026-12-10-mobile" aria-label="Copy link to ChatGPT for iOS" title="Copy link to ChatGPT for iOS">  </button> </h3> </div> <article class="prose-content prose dark:prose-invert max-w-none pt-2 pb-6 prose-img:w-full break-words [&amp;_pre]:rounded-2xl [&amp;_pre]:my-0 [&amp;_img]:rounded-2xl [&amp;_img]:my-0 [&amp;_img]:p-0 [&amp;_picture]:my-0 [&amp;_figure]:my-0 [&amp;_picture_img]:rounded-2xl [&amp;_picture_img]:p-0 [&amp;_picture_img]:my-0"> <h3 id="new-features">New features</h3>
+<ul>
+<li>Use <strong>Read Aloud</strong> on completed replies in Cloud tasks and on paired computers signed in with ChatGPT.</li>
+<li>Share files directly from the file viewer.</li>
+<li>Search for Cloud computers and saved environments in the environment picker.</li>
+</ul>
+<h3 id="improvements-and-bug-fixes">Improvements and bug fixes</h3>
+<ul>
+<li>Saved chats open sooner, and Cloud transcripts recover missing messages in order after reconnecting.</li>
+<li>Remote chats stay visible while the app reconnects to your computer.</li>
+<li>Retrying a prompt that didn’t send keeps your unsent draft.</li>
+<li>Attach photos to Cloud tasks without a saved environment.</li>
+<li>Change badges on paired hosts count staged, unstaged, and untracked changes in the selected worktree.</li>
+</ul>  </article> </li>
+<li id="codex-2026-12-08-app" class="scroll-mt-28" data-product="codex" data-products="codex" data-codex-topics="codex-app" aria-hidden="false"> <div class="flex flex-wrap flex-col items-baseline gap-2"> <div class="flex flex-wrap items-center gap-2">  <time class="text-sm text-secondary">2026-12-08</time> </div> <h3 class="group flex items-center gap-2 heading-xl mb-4"> <span> Codex app <span class="text-tertiary"> 26.1204</span> </span> <button type="button" class="shrink-0 inline-flex items-center justify-center rounded-md p-1 opacity-0 transition text-secondary hover:text-secondary focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-300 dark:text-secondary dark:hover:text-secondary dark:focus-visible:outline-gray-600" data-anchor-id="codex-2026-12-08-app" aria-label="Copy link to Codex app" title="Copy link to Codex app">  </button> </h3> </div> <article class="prose-content prose dark:prose-invert max-w-none pt-2 pb-6 prose-img:w-full break-words [&amp;_pre]:rounded-2xl [&amp;_pre]:my-0 [&amp;_img]:rounded-2xl [&amp;_img]:my-0 [&amp;_img]:p-0 [&amp;_picture]:my-0 [&amp;_figure]:my-0 [&amp;_picture_img]:rounded-2xl [&amp;_picture_img]:p-0 [&amp;_picture_img]:my-0"> <p>This update shipped on December 8 for macOS and Linux. Windows followed in a
+separate Microsoft Store rollout.</p>
+<h3 id="new-features">New features</h3>
+<ul>
+<li>In pull request comments, see which lines a reviewer suggests replacing or
+deleting. You can copy the suggested replacement.</li>
+<li>For a file from an SSH project, choose <strong>Download a copy</strong> in the <strong>Open</strong>
+menu to save it to your computer’s Downloads folder.</li>
+<li>When automatic review ends a turn after repeated denials, Codex shows the
+last blocked action and its reason when available, along with ways to continue.</li>
+<li>Admins can <a href="/codex/enterprise/managed-configuration#disable-local-codex-sessions">block local Codex sessions</a>
+on a managed device. They can also <a href="/codex/enterprise/managed-configuration#disable-codex-feature-surfaces">disable desktop pets or just pet creation</a>.</li>
+</ul>
+<h3 id="performance-improvements-and-bug-fixes">Performance improvements and bug fixes</h3>
+<ul>
+<li>Using <strong>Find</strong> in a PDF preview keeps your chat search intact.</li>
+<li>Pressing the close shortcut twice in quick succession no longer closes the
+app window after you close a browser tab.</li>
+<li>If you switch checkouts while confirming <strong>Revert</strong> or <strong>Delete</strong>, the app
+asks you to cancel and try again in the new checkout.</li>
+<li>When downloads from the same site start at once, the browser applies your
+saved decision without asking again for each file.</li>
+<li>On Windows, <strong>Save As</strong> defaults to the original file type when you
+download a document or image.</li>
+</ul>  </article> </li>
+</ul></main></body></html>

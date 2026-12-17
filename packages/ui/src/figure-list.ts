@@ -12,13 +12,21 @@ export interface FigureListItem {
   readonly time: TimeText | null;
   // A path on the site the whole row opens, or null when there is nothing to open.
   readonly href: string | null;
+  // A short line under the row, such as what the link opens when it is not the figure's own page.
+  readonly note?: string;
+}
+
+function noteLine(note: string | undefined): Html {
+  return note === undefined || note === ""
+    ? nothing
+    : html`<span class="figure-note">${note}</span>`;
 }
 
 function row(item: FigureListItem): Html {
   const content = html`${originTile(item.icon)}
     <span class="figure-label">${item.label}</span>
     <span class="figure">${item.figure}</span>
-    ${item.time === null ? nothing : timeDisplay(item.time)}`;
+    ${item.time === null ? nothing : timeDisplay(item.time)}${noteLine(item.note)}`;
   return item.href === null
     ? html`<li><span class="figure-row">${content}</span></li>`
     : html`<li>

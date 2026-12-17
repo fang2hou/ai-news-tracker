@@ -53,3 +53,27 @@ test("a row with somewhere to go links its icon, label and full version together
   assert.doesNotMatch(markup, /figure-arrow/u);
   assert.equal(markup.match(/<a /gu)?.length, 1);
 });
+
+test("a row's note sits inside the row, escaped, and only when given", async () => {
+  const markup = await renderToString(
+    figureList(
+      [
+        {
+          figure: "1.4.312",
+          label: "Orca",
+          icon: null,
+          time: null,
+          href: "/e/abc",
+          note: "<b>opens 1.4.311</b>",
+        },
+        { figure: "1.0", label: "Tool", icon: null, time: null, href: null },
+      ],
+      "2",
+    ),
+  );
+  assert.match(
+    markup,
+    /<a class="figure-row" href="\/e\/abc">[^]*?<span class="figure-note">&lt;b&gt;opens 1\.4\.311&lt;\/b&gt;<\/span><\/a>/u,
+  );
+  assert.equal(markup.match(/figure-note/gu)?.length, 1);
+});

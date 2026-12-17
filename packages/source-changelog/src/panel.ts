@@ -6,24 +6,45 @@ import type { FigureListItem } from "@tracker/ui";
 
 import { watchName } from "./config.ts";
 import type { ChangelogConfig } from "./config.ts";
-import { PANEL_COUNTS, PANEL_TITLES } from "./labels.ts";
+import { PANEL_COUNTS, PANEL_FALLBACK_NOTES, PANEL_TITLES } from "./labels.ts";
 import { LATEST, latestSchema } from "./latest.ts";
-import type { Latest } from "./latest.ts";
+import type { Latest, LatestRelease } from "./latest.ts";
 
-// The entry page of the release a row names, when the timeline lists it with a document: the
-// site serves no page for any other entry.
-async function releasePage(ctx: PageContext, latest: Latest): Promise<string | null> {
-  if (latest.key === undefined) return null;
-  const entry = await ctx.entries.get(latest.key);
+// The entry page of a release, when the timeline lists it with a document: the site serves no
+// page for any other entry.
+async function releasePage(ctx: PageContext, release: LatestRelease): Promise<string | null> {
+  if (release.key === undefined) return null;
+  const entry = await ctx.entries.get(release.key);
   if (entry === null || entry.listedAt === null) return null;
-  const reading = await ctx.entries.reading(latest.key);
+  const reading = await ctx.entries.reading(release.key);
   return reading === null || reading.document === null ? null : ctx.sitePath(entryPath(entry.id));
+}
+
+// Where a row goes: the latest release's page, or while that release is unread, or read with
+// nothing to report, the page of the newest earlier release that has one, with a note naming it.
+async function rowLink(
+  ctx: PageContext,
+  latest: Latest,
+): Promise<{ readonly href: string | null; readonly note?: string }> {
+  const own = await releasePage(ctx, latest);
+  if (own !== null) return { href: own };
+  for (const release of latest.earlier ?? []) {
+    const href = await releasePage(ctx, release);
+    if (href !== null) {
+      return {
+        href,
+        note: PANEL_FALLBACK_NOTES[ctx.locale.id].replace("{figure}", release.figure),
+      };
+    }
+  }
+  return { href: null };
 }
 
 /**
  * The timeline panel: the watched tools with the latest version seen for each, newest first,
- * each opening that version's entry when the timeline lists it. Only watches still in the
- * configuration are shown, under their current label.
+ * each opening that version's entry when the timeline lists it, or else the newest earlier
+ * version's entry with a note saying so. Only watches still in the configuration are shown,
+ * under their current label.
  */
 export function latestPanel(config: ChangelogConfig): SourcePanel {
   const watches = new Map(config.watch.map((watch) => [watchName(watch), watch]));
@@ -66,7 +87,7 @@ export function latestPanel(config: ChangelogConfig): SourcePanel {
             text: formatRelativeTime(ctx.locale.id, latest.seenAt, now),
             title: formatDateTime(ctx.locale.id, latest.seenAt, ctx.timeZone),
           },
-          href: await releasePage(ctx, latest),
+          ...(await rowLink(ctx, latest)),
         })),
       );
       const count = PANEL_COUNTS[ctx.locale.id].replace("{count}", String(items.length));

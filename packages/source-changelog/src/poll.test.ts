@@ -2,17 +2,26 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import type { BlobStore, EntrySeed, PollContext, SourceState } from "@tracker/engine";
+import type { BlobStore, EntrySeed, PageContext, PollContext, SourceState } from "@tracker/engine";
 import { manualClock, memoryBlobs, memorySourceState } from "@tracker/engine/memory";
 import type { ManualClock } from "@tracker/engine/memory";
-import { fakeFetch, pollContext, recordingEntries, recordingLogger } from "@tracker/engine/testing";
+import {
+  entryRow,
+  fakeFetch,
+  pollContext,
+  readingRow,
+  recordingEntries,
+  recordingLogger,
+  testLocale,
+} from "@tracker/engine/testing";
 import type { FakeFetch, RecordingEntries, RecordingLogger } from "@tracker/engine/testing";
 import { AppError, isAppError, sha256Hex } from "@tracker/kernel";
 
-import { page, parseConfig } from "./config.ts";
+import { page, parseConfig, watchName } from "./config.ts";
 import type { ChangelogOptions, Watch } from "./config.ts";
 import type { Facts } from "./facts.ts";
 import { latestSchema } from "./latest.ts";
+import { latestPanel } from "./panel.ts";
 import { pollChangelog } from "./poll.ts";
 
 const fixture = (name: string): string =>
@@ -348,6 +357,7 @@ test("a release shows its product and version, and becomes the product's latest"
     key: "page/claude-code/2.1.332",
     publishedAt: day(11, 25),
     seenAt: NOW,
+    earlier: [],
   });
 
   h.clock.advance(HOUR);
@@ -358,7 +368,274 @@ test("a release shows its product and version, and becomes the product's latest"
     key: "page/claude-code/2.1.333",
     publishedAt: day(11, 30),
     seenAt: NOW + HOUR,
+    earlier: [
+      {
+        figure: "2.1.332",
+        key: "page/claude-code/2.1.332",
+        publishedAt: day(11, 25),
+        seenAt: NOW,
+      },
+    ],
   });
+});
+
+test("a run of releases keeps the ones before the newest on its latest row", async () => {
+  // The real page of 2026-12-17: 2.1.349 with notes, then two builds of only "bug fixes".
+  const h = harness({ watch: [claude] });
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.348", 15)));
+  await h.poll();
+  h.clock.advance(HOUR);
+  h.serve(CLAUDE_MD, fixture("claude-code-bug-fixes-only.md"));
+  await h.poll();
+  assert.deepEqual(h.created().slice(1), [
+    "page/claude-code/2.1.349",
+    "page/claude-code/2.1.350",
+    "page/claude-code/2.1.351",
+  ]);
+  const latest = latestSchema.parse((await h.state.get("latest", "claude-code"))?.value);
+  assert.equal(latest.key, "page/claude-code/2.1.351");
+  assert.deepEqual(
+    latest.earlier?.map((release) => release.key),
+    ["page/claude-code/2.1.350", "page/claude-code/2.1.349", "page/claude-code/2.1.348"],
+  );
+});
+
+// An entry as an earlier poll proposed it, with the figure and date its release had.
+async function seedEntry(
+  h: Harness,
+  key: string,
+  figure: string | null,
+  publishedAt: number | null,
+): Promise<void> {
+  await h.entries.propose({
+    key,
+    url: OPENAI_PAGE,
+    title: key,
+    publishedAt,
+    tags: ["chatgpt"],
+    facts: {} as Facts,
+    origin: { name: "Codex", icon: null },
+    figure,
+  });
+}
+
+test("Codex: a row written before earlier releases were kept is filled in on an unchanged page", async () => {
+  // The production row and page of 2026-12-17: the row names CLI 0.177.1, which the desktop-only
+  // watch no longer collects, and the app's 26.1209 is listed with a document.
+  const codex = page("chatgpt", { label: "Codex", pageUrl: OPENAI_PAGE, parser: "openai-desktop" });
+  const h = harness({ watch: [codex] });
+  const body = fixture("chatgpt-2026-12-17.html.txt");
+  await h.state.put("page", "chatgpt", {
+    pageHash: await sha256Hex(JSON.stringify(["openai-desktop", [], body])),
+    marks: {},
+  });
+  const legacy = {
+    figure: "0.177.1",
+    publishedAt: 1796947200000,
+    seenAt: 1796969506401,
+    key: "page/chatgpt/github-release-477730322",
+  };
+  await h.state.put("latest", "chatgpt", legacy);
+  await seedEntry(h, legacy.key, "0.177.1", legacy.publishedAt);
+  await seedEntry(h, "page/chatgpt/codex-2026-12-10-app", "26.1209", day(12, 10));
+  await seedEntry(h, "page/chatgpt/codex-2026-12-08-app", "26.1204", day(12, 8));
+  h.serve(OPENAI_PAGE, body);
+  await h.poll();
+  assert.equal(h.entries.proposals.length, 3);
+  const healed = latestSchema.parse((await h.state.get("latest", "chatgpt"))?.value);
+  assert.deepEqual(healed, {
+    ...legacy,
+    earlier: [
+      {
+        figure: "26.1209",
+        key: "page/chatgpt/codex-2026-12-10-app",
+        publishedAt: day(12, 10),
+        seenAt: NOW,
+      },
+      {
+        figure: "26.1204",
+        key: "page/chatgpt/codex-2026-12-08-app",
+        publishedAt: day(12, 8),
+        seenAt: NOW,
+      },
+    ],
+  });
+  assert.deepEqual(events(h.log), ["changelog.latest_healed", "changelog.unchanged"]);
+
+  const app = entryRow({
+    source: "changelog",
+    key: "page/chatgpt/codex-2026-12-10-app",
+    listedAt: NOW,
+  });
+  const ctx: PageContext = {
+    now: () => NOW,
+    locale: testLocale("zh-CN"),
+    timeZone: "Asia/Tokyo",
+    log: recordingLogger(),
+    sitePath: (path) => path,
+    state: h.state,
+    identity: null,
+    entries: {
+      get: async (key) => (key === app.key ? app : h.entries.get(key)),
+      reading: (key) =>
+        Promise.resolve(
+          key === app.key
+            ? readingRow({ entryId: app.id })
+            : readingRow({ document: null, nothingReason: "no_engineer_facing_change" }),
+        ),
+      deliveries: () => Promise.resolve([]),
+    },
+  };
+  const panel = await latestPanel(parseConfig({ watch: [codex] })).render(ctx);
+  assert.match(panel?.html ?? "", new RegExp(`<a class="figure-row" href="/e/${app.id}">`, "u"));
+  assert.ok(panel?.html.includes(`<span class="figure-note">暂无要点 · 查看 26.1209</span>`));
+
+  const version = (await h.state.get("latest", "chatgpt"))?.version;
+  await h.poll();
+  assert.equal((await h.state.get("latest", "chatgpt"))?.version, version);
+  assert.deepEqual(events(h.log), ["changelog.unchanged"]);
+});
+
+test("Claude Code: a legacy row gets the releases before it from the page", async () => {
+  const h = harness({ watch: [claude] });
+  const body = fixture("claude-code-bug-fixes-only.md");
+  await h.state.put("page", "claude-code", {
+    pageHash: await sha256Hex(JSON.stringify(["markdown", [], body])),
+    marks: {},
+  });
+  await h.state.put("latest", "claude-code", {
+    figure: "2.1.351",
+    publishedAt: 1797379200000,
+    seenAt: 1797467931078,
+    key: "page/claude-code/2.1.351",
+  });
+  for (const version of ["2.1.349", "2.1.350"]) {
+    await seedEntry(h, `page/claude-code/${version}`, version, 1797379200000);
+  }
+  h.serve(CLAUDE_MD, body);
+  await h.poll();
+  const healed = latestSchema.parse((await h.state.get("latest", "claude-code"))?.value);
+  assert.deepEqual(
+    healed.earlier?.map((release) => release.key),
+    ["page/claude-code/2.1.350", "page/claude-code/2.1.349"],
+  );
+});
+
+const antigravityApp = (version: string): string => `page/antigravity/Antigravity%20App/${version}`;
+
+test("Antigravity: a legacy row looks up earlier releases by version, as their entries are keyed", async () => {
+  // The poll keys a version-ordered page's entries by version, not by the heading it parsed
+  // ("Antigravity App v2.36.0").
+  const h = harness({ watch: [antigravity(["Antigravity App", "Antigravity CLI"])] });
+  const body = fixture("antigravity.md");
+  await h.state.put("page", "antigravity", {
+    pageHash: await sha256Hex(
+      JSON.stringify(["markdown", ["Antigravity App", "Antigravity CLI"], body]),
+    ),
+    marks: {},
+  });
+  const legacy = {
+    figure: "2.37.0",
+    publishedAt: day(11, 30),
+    seenAt: NOW,
+    key: antigravityApp("2.37.0"),
+  };
+  await h.state.put("latest", "antigravity", legacy);
+  await seedEntry(h, antigravityApp("2.37.0"), "2.37.0", day(11, 30));
+  await seedEntry(h, antigravityApp("2.36.0"), "2.36.0", day(11, 27));
+  h.serve(GRAVITY_MD, body);
+  await h.poll();
+  const healed = latestSchema.parse((await h.state.get("latest", "antigravity"))?.value);
+  assert.deepEqual(
+    healed.earlier?.map((release) => release.key),
+    [antigravityApp("2.36.0")],
+  );
+});
+
+test("on every page parser the deployment uses, the backfill finds the entry a poll created", async () => {
+  const rexUrl = "https://example.com/rex/changelog";
+  const cases: readonly { readonly watch: Watch; readonly url: string; readonly body: string }[] = [
+    { watch: claude, url: CLAUDE_MD, body: fixture("claude-code.md") },
+    {
+      watch: antigravity(["Antigravity App", "Antigravity CLI"]),
+      url: GRAVITY_MD,
+      body: fixture("antigravity.md"),
+    },
+    {
+      watch: page("chatgpt", { label: "Codex", pageUrl: OPENAI_PAGE, parser: "openai-desktop" }),
+      url: OPENAI_PAGE,
+      body: fixture("chatgpt-2026-12-17.html.txt"),
+    },
+    { watch: openai, url: OPENAI_PAGE, body: fixture("chatgpt.html.txt") },
+    {
+      watch: page("rex", { label: "Rex", pageUrl: rexUrl, parser: "rex" }),
+      url: rexUrl,
+      body: rexRelease("mac", "1.0.1", "2026-12-01T08:30:00Z"),
+    },
+  ];
+  for (const { watch, url, body } of cases) {
+    const h = harness({ watch: [watch] });
+    h.serve(url, body);
+    await h.poll();
+    const proposed = h.entries.list().filter((entry) => entry.figure !== null);
+    assert.ok(proposed.length > 0, `${watchName(watch)} proposes a release with a version`);
+    await h.state.put("latest", watchName(watch), {
+      figure: "99.0",
+      publishedAt: NOW + HOUR,
+      seenAt: NOW,
+      key: "unread",
+    });
+    await h.poll();
+    const healed = latestSchema.parse((await h.state.get("latest", watchName(watch)))?.value);
+    assert.deepEqual(
+      healed.earlier?.map((release) => release.key).toSorted(),
+      proposed.map((entry) => entry.key).toSorted(),
+      watchName(watch),
+    );
+  }
+});
+
+test("a backfill that finds no entry leaves the row for a later poll, which fills it in", async () => {
+  const h = harness({ watch: [claude] });
+  const body = fixture("claude-code-bug-fixes-only.md");
+  await h.state.put("page", "claude-code", {
+    pageHash: await sha256Hex(JSON.stringify(["markdown", [], body])),
+    marks: {},
+  });
+  const legacy = {
+    figure: "2.1.351",
+    publishedAt: 1797379200000,
+    seenAt: 1797467931078,
+    key: "page/claude-code/2.1.351",
+  };
+  await h.state.put("latest", "claude-code", legacy);
+  h.serve(CLAUDE_MD, body);
+  await h.poll();
+  assert.deepEqual((await h.state.get("latest", "claude-code"))?.value, legacy);
+  await seedEntry(h, "page/claude-code/2.1.349", "2.1.349", 1797379200000);
+  await h.poll();
+  assert.deepEqual(
+    latestSchema
+      .parse((await h.state.get("latest", "claude-code"))?.value)
+      .earlier?.map((release) => release.key),
+    ["page/claude-code/2.1.349"],
+  );
+});
+
+test("a legacy row on a page the parser now rejects is left alone, and the unchanged poll passes", async () => {
+  const rexUrl = "https://example.com/rex/changelog";
+  const h = harness({ watch: [page("rex", { label: "Rex", pageUrl: rexUrl, parser: "rex" })] });
+  const body = rexRelease("windows", "1.0.1", "2026-12-01T08:30:00Z");
+  await h.state.put("page", "rex", {
+    pageHash: await sha256Hex(JSON.stringify(["rex", [], body])),
+    marks: {},
+  });
+  const legacy = { figure: "1.0.0", key: "page/rex/mac-1.0.0", publishedAt: NOW, seenAt: NOW };
+  await h.state.put("latest", "rex", legacy);
+  h.serve(rexUrl, body);
+  await h.poll();
+  assert.deepEqual((await h.state.get("latest", "rex"))?.value, legacy);
+  assert.deepEqual(events(h.log), ["changelog.latest_heal_skipped", "changelog.unchanged"]);
 });
 
 test("an unchanged page is not parsed again", async () => {

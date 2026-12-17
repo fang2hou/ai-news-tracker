@@ -65,14 +65,33 @@ function coldStart(newest: Release | undefined): readonly Release[] {
   return newest !== undefined && newest.publishedAt !== null ? [newest] : [];
 }
 
-function byVersion(releases: readonly Release[], previous: Mark | null): SurfaceDiff {
-  const unique = new Map<string, Release & { readonly version: string }>();
+type Versioned = Release & { readonly version: string };
+
+// A version-ordered page knows a release by its stable version: one per version, the first
+// listed, with the version as its marker.
+function byStableVersion(releases: readonly Release[]): Versioned[] {
+  const unique = new Map<string, Versioned>();
   for (const release of releases) {
     const { version } = release;
     if (version === null || !STABLE_VERSION.test(version) || unique.has(version)) continue;
     unique.set(version, { ...release, version, marker: version });
   }
-  const ordered = [...unique.values()].toSorted((a, b) => compareVersions(b.version, a.version));
+  return [...unique.values()];
+}
+
+/**
+ * One surface's releases as the poll identifies them, and so as their entries are keyed: by
+ * stable version on a version-ordered page, and by the parser's marker otherwise. Anything that
+ * looks up a page's entries goes through this, never the raw markers.
+ */
+export function identifiedReleases(ordering: Ordering, releases: readonly Release[]): Release[] {
+  return ordering === "version" ? byStableVersion(releases) : [...releases];
+}
+
+function byVersion(releases: readonly Release[], previous: Mark | null): SurfaceDiff {
+  const ordered = byStableVersion(releases).toSorted((a, b) =>
+    compareVersions(b.version, a.version),
+  );
   const newest = ordered[0];
   if (newest === undefined) {
     throw new AppError("invalid_response", "The page lists no release with a stable version");

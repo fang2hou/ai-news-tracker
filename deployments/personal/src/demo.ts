@@ -968,13 +968,23 @@ export async function demoRun(
     ["chatgpt", "0.52", "chatgpt:codex-0.52", tokyo(1, 8, 30)],
     ["antigravity", "1.9", "antigravity:1.9", tokyo(0, 21, 40)],
     ["can1357/oh-my-pi", "3.1", "can1357/oh-my-pi:3.1", tokyo(0, 16, 20)],
-    ["stablyai/orca", "1.40", "stablyai/orca:1.40", tokyo(-2, 20, 10)],
     ["earendil-works/pi", "0.29", "earendil-works/pi:0.29", tokyo(-2, 17, 10)],
   ];
   const changelog = platform.state("changelog");
   for (const [watch, figure, key, seenAt] of latest) {
     await changelog.put("latest", watch, { figure, key, publishedAt: seenAt, seenAt });
   }
+  // Orca's newest version has no reading yet, so its row opens the version before it.
+  const orcaSeenAt = tokyo(-2, 20, 10);
+  await changelog.put("latest", "stablyai/orca", {
+    figure: "1.41",
+    key: "stablyai/orca:1.41",
+    publishedAt: orcaSeenAt,
+    seenAt: orcaSeenAt,
+    earlier: [
+      { figure: "1.40", key: "stablyai/orca:1.40", publishedAt: orcaSeenAt, seenAt: orcaSeenAt },
+    ],
+  });
   const site = createSite(siteParts(deployment, platform, engine, log));
   return { deployment, platform, site };
 }

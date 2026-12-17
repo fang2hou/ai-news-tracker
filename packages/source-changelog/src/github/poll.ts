@@ -6,6 +6,7 @@ import { watchOrigin } from "../config.ts";
 import type { ChangelogConfig, GitHubWatch } from "../config.ts";
 import { proposeRelease, reviseRelease } from "../entries.ts";
 import type { Facts } from "../facts.ts";
+import { healLatest, lacksEarlier } from "../latest.ts";
 import { GitHubPause, MAX_ETAG_LENGTH, createGitHubApi, requestsPerRun } from "./api.ts";
 import type { GitHubApi } from "./api.ts";
 import { collect } from "./collect.ts";
@@ -78,6 +79,12 @@ async function pollRepo(
   const row = await ctx.state.get(PARTITION, watch.repo);
   const state: RepoState | null =
     row === null ? null : parse(repoStateSchema, row.value, "GitHub repository state");
+  // A row written before `earlier` was kept gets it from the known tags once, with no request.
+  if (state !== null && (await lacksEarlier(ctx.state, watch.repo))) {
+    const keys = state.known.map((tag) => githubKey(watch.repo, tag));
+    const healed = await healLatest(ctx, watch.repo, keys);
+    if (healed !== null) ctx.log.info("changelog.latest_healed", { repo: watch.repo, healed });
+  }
   const collected = await collect(api, watch, state);
   if (collected.kind === "unchanged") {
     ctx.log.debug("github.unchanged", { repo: watch.repo });
