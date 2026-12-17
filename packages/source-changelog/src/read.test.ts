@@ -9,7 +9,7 @@ import {
   hardLimit,
   outputLanguage,
 } from "@tracker/editorial";
-import { promptHash } from "@tracker/engine";
+import { documentSchema, promptHash } from "@tracker/engine";
 import type { Entry, LocaleId } from "@tracker/engine";
 import { manualClock, memoryBlobs } from "@tracker/engine/memory";
 import {
@@ -38,7 +38,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "4eeccdbdd01173ae11b0c44e6e7a0b05c86d5e11c0c32cfc96d8da10dd4fd265";
+const GOLDEN_PROMPT_HASH = "b4813e9237740dd9805e695d6ca34532eea974327f834077bd45f0d44853b429";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -215,6 +215,9 @@ test("a required action under another category survives the cap beside six break
     categoryLabel("en", "fix"),
     "a protected point keeps its own category",
   );
+  // The flag only steers the cap: stored documents keep the shape they had, with no new field.
+  assert.ok(points.items.every((item) => !Object.hasOwn(item, "protected")));
+  assert.ok(documentSchema.safeParse(result.document).success);
 });
 
 test("the points title and category labels follow the deployment locale", async () => {
@@ -428,8 +431,9 @@ test("the prompt asks for a brief sized by impact and names the limits the readi
     ),
   );
   assert.ok(system.includes("Protected points come on top of the ceiling"));
-  assert.ok(system.includes("keep up to two more"));
-  assert.ok(system.includes("Never raise impact to make room"));
+  assert.ok(system.includes("keep one more ordinary point"));
+  assert.ok(system.includes("at most four ordinary points"));
+  assert.ok(system.includes("never raise impact to make room"));
   const closing = system.slice(system.indexOf("<final_constraints>"));
   assert.ok(closing.includes("Decide protected apart from the category"));
   assert.ok(closing.includes("never merged, dropped or counted against the ceiling"));
@@ -487,8 +491,9 @@ test("the prompt states one classification order and scopes facts to the kept po
   const system = systemPrompt(testLocale("en"));
   const order = [
     "1. Separate first.",
-    "2. A specific section heading decides the category as it stands",
-    "3. With no specific heading",
+    "2. Breaking first.",
+    "3. A specific section heading decides the rest",
+    "4. With no specific heading",
   ].map((step) => system.indexOf(step));
   assert.ok(order.every((at) => at >= 0));
   assert.deepEqual(
@@ -496,8 +501,9 @@ test("the prompt states one classification order and scopes facts to the kept po
     order.toSorted((a, b) => a - b),
   );
   const closing = system.slice(system.indexOf("<final_constraints>"));
-  assert.ok(closing.includes("Classify by the notes' own sorting"));
-  assert.ok(!system.includes("Breaking first"));
+  assert.ok(closing.includes("Classify in this order"));
+  assert.ok(closing.includes("whatever its heading"));
+  assert.ok(system.includes("every breaking point is protected"));
   assert.ok(system.includes('is "fix", never "change", whatever its leading verb'));
   const kept = "the facts the notes state that you keep after condensing";
   assert.ok(system.slice(system.indexOf("<fields>"), system.indexOf("</fields>")).includes(kept));
