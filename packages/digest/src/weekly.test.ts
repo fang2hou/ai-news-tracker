@@ -151,11 +151,15 @@ describe("weekly report", () => {
     });
   });
 
-  test("the plan reads every tiered item with a kept original in the order listed", () => {
-    const { ordered, prompt } = planPrompt(input(ITEMS), "Asia/Tokyo");
+  test("the plan reads every release and every weightier story with a kept original, in the order listed", () => {
+    const minorRelease = {
+      ...item("minor-release", 1),
+      entry: { ...item("minor-release", 1).entry, figure: "v0.1.1" },
+    };
+    const { ordered, prompt } = planPrompt(input([...ITEMS, minorRelease]), "Asia/Tokyo");
     assert.deepStrictEqual(
       ordered.map((one) => one.entry.key),
-      ["release-1", "release-2", "story", "minor"],
+      ["release-1", "release-2", "story", "minor-release"],
     );
     const parsed = JSON.parse(prompt) as {
       digest: string;
@@ -172,7 +176,7 @@ describe("weekly report", () => {
         [1, "2025-12-26 09:00", "Headline release-1"],
         [2, "2025-12-30 09:00", "Headline release-2"],
         [3, "2025-12-31 09:00", "Headline story"],
-        [4, "2025-12-31 09:00", "Headline minor"],
+        [4, "2025-12-31 09:00", "Headline minor-release"],
       ],
     );
     assert.equal(parsed.items[2]?.summary, "Reading summary of story.");
