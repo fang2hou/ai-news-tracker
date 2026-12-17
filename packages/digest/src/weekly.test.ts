@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { digestBodySchema } from "@tracker/engine";
 import type { DigestContext, DigestInput, DigestItem, Original, Tier } from "@tracker/engine";
 import { AppError } from "@tracker/kernel";
 import { memoryBlobs } from "@tracker/engine/memory";
@@ -17,6 +18,7 @@ import type { ScriptedLlm } from "@tracker/engine/testing";
 
 import { offlineIssue } from "./offline.ts";
 import { clip } from "./original.ts";
+import { spacedHan } from "./prose.ts";
 import {
   firstSentence,
   keptOf,
@@ -587,13 +589,13 @@ describe("weekly report", () => {
         ],
       );
       assert.deepStrictEqual(repairs, [
-        { n: 1, by: 2, repair: "drop_wins" },
-        { n: 3, by: 4, repair: "drop_wins" },
+        { n: 1, by: 2, final: 2, repair: "drop_wins", replacement: "placed" },
+        { n: 3, by: 4, final: 4, repair: "drop_wins", replacement: "placed" },
         { section: "Alone", repair: "emptied" },
       ]);
     });
 
-    test("a supersession with no placed replacement keeps a placed item and leaves an unplaced one below the bar", () => {
+    test("a supersession to no item, to itself, or through one that leaves the week keeps a placed item and leaves an unplaced one below the bar", () => {
       const { outline, superseded, repairs } = settle(
         plan(
           [{ heading: "Kept", focus: "F.", items: [1, 2, 3] }],
@@ -601,19 +603,25 @@ describe("weekly report", () => {
             { n: 1, by: 0, note: "No replacement." },
             { n: 2, by: 2, note: "Itself." },
             { n: 3, by: 99, note: "No such item." },
-            { n: 4, by: 5, note: "Replacement not placed." },
-            { n: 5, by: 1, note: "Placed replacement." },
+            { n: 4, by: 5, note: "Through 5, 1 and out of the week." },
+            { n: 5, by: 1, note: "Through 1 and out of the week." },
           ],
         ),
       );
       assert.deepStrictEqual(outline[0]?.entries, [id(1), id(2), id(3)]);
+      assert.deepStrictEqual(superseded, []);
       assert.deepStrictEqual(
-        superseded.map((one) => [one.entry, one.by]),
-        [[id(5), id(1)]],
-      );
-      assert.deepStrictEqual(
-        repairs.map((one) => (one as { repair: string }).repair),
-        ["kept_placed", "kept_placed", "kept_placed", "below_bar"],
+        repairs.map((one) => {
+          const { repair, chain } = one as { repair: string; chain: string };
+          return [repair, chain];
+        }),
+        [
+          ["kept_placed", "outside"],
+          ["kept_placed", "self"],
+          ["kept_placed", "outside"],
+          ["below_bar", "outside"],
+          ["below_bar", "outside"],
+        ],
       );
     });
 
@@ -675,9 +683,11 @@ describe("weekly report", () => {
           paragraphs: 2,
           uncited: 1,
           cut: 0,
+          stray: 0,
           ledeCut: false,
           suspect: false,
           headline: true,
+          lede: true,
         });
         return true;
       });
@@ -729,9 +739,11 @@ describe("weekly report", () => {
           paragraphs: 1,
           uncited: 1,
           cut: 0,
+          stray: 0,
           ledeCut: false,
           suspect: false,
           headline: true,
+          lede: true,
         },
       ]);
       const done = await report.write(
@@ -828,7 +840,7 @@ describe("weekly report", () => {
         ["沙箱命令默认不读取凭据。", "第三段完整。"],
       );
       assert.deepStrictEqual(events(ctx, "digest.weekly.cut_back"), [
-        { section: 1, cut: 2, dropped: 1, lede: false, suspect: true },
+        { section: 1, cut: 2, dropped: 1, suspect: true },
       ]);
     });
 
@@ -1013,5 +1025,343 @@ describe("weekly report", () => {
     );
     const lead = leadSchema.parse(offlineIssue({ ...section, lead: true }, "ja"));
     assert.match(lead.headline, /^オフライン例：/u);
+  });
+});
+
+// Pairs of a Chinese character and a letter, each pair different so the text reads as text,
+// grow by two spaces each when spaced: n pairs become 4n - 1 characters.
+const pairs = (n: number) =>
+  Array.from(
+    { length: n },
+    (_, at) => `${String.fromCodePoint(0x4e00 + at)}${"abcdefghijklmnopqrstuvwxyz"[at % 26]}`,
+  ).join("");
+
+describe("review round 2", () => {
+  describe("a supersession is followed to the end of its chain", () => {
+    // Five releases, n 1 to 5 in the order listed.
+    const week = ["a", "b", "c", "d", "e"].map((key, index) =>
+      item(key, 3, { listedAt: TEST_EPOCH - (5 - index) * DAY, release: true }),
+    );
+    const id = (n: number, items = week) => items[n - 1]?.entry.id ?? "";
+
+    function settle(answer: unknown, items: readonly DigestItem[] = week) {
+      const ctx = context(scriptedLlm());
+      const { ordered } = planPrompt(input(items), "UTC");
+      const settled = settlePlan(planSchema.parse(answer), ordered, ctx.log);
+      return { ...settled, repairs: events(ctx, "digest.weekly.plan_repaired") };
+    }
+
+    test("three releases each replacing the one before: the first is dropped though the plan placed it", () => {
+      const { outline, superseded, repairs } = settle(
+        plan(
+          [{ heading: "Sync", focus: "F.", items: [1, 3] }],
+          [
+            { n: 1, by: 2, note: "Rolled back." },
+            { n: 2, by: 3, note: "Flag removed." },
+          ],
+        ),
+      );
+      assert.deepStrictEqual(
+        outline.map((section) => [section.heading, section.entries]),
+        [["Sync", [id(3)]]],
+      );
+      assert.deepStrictEqual(
+        superseded.map((one) => [one.entry, one.by]),
+        [
+          [id(1), id(3)],
+          [id(2), id(3)],
+        ],
+      );
+      assert.deepStrictEqual(repairs, [
+        { n: 1, by: 2, final: 3, repair: "drop_wins", replacement: "placed" },
+      ]);
+    });
+
+    test("a replacement the plan left unplaced still drops the placed item, and is not placed by the code", () => {
+      const { outline, repairs } = settle(
+        plan([{ heading: "Tool", focus: "F.", items: [1, 2] }], [{ n: 1, by: 4, note: "" }]),
+      );
+      assert.deepStrictEqual(outline[0]?.entries, [id(2)]);
+      assert.deepStrictEqual(repairs, [
+        { n: 1, by: 4, final: 4, repair: "drop_wins", replacement: "unplaced" },
+      ]);
+    });
+
+    test("a correction with no original drops the story it corrects, and settles the facts unplaced", async () => {
+      const items = [
+        item("launch", 3, { listedAt: TEST_EPOCH - 4 * DAY }),
+        item("correction", 1, { listedAt: TEST_EPOCH - 3 * DAY, evidence: false }),
+        item("other", 3, { listedAt: TEST_EPOCH - 2 * DAY }),
+      ];
+      const answer = plan(
+        [{ heading: "Launch", focus: "F.", items: [1, 3] }],
+        [{ n: 1, by: 2, note: "Corrected." }],
+      );
+      const { outline, superseded, repairs } = settle(answer, items);
+      assert.deepStrictEqual(outline[0]?.entries, [id(3, items)]);
+      assert.deepStrictEqual(
+        superseded.map((one) => [one.entry, one.by]),
+        [[id(1, items), id(2, items)]],
+      );
+      assert.deepStrictEqual(repairs, [
+        { n: 1, by: 2, final: 2, repair: "drop_wins", replacement: "no_original" },
+      ]);
+      const llm = scriptedLlm()
+        .answer("deep", answer)
+        .answer("deep", leadAnswer([{ text: "另一件事。", items: [3] }]));
+      const ctx = context(llm);
+      const { outcome } = await writeAll(ctx, items);
+      assert.equal(outcome.kind, "issue");
+      assert.deepStrictEqual(promptOf(llm, 1)["superseded"], [
+        { title: items[0]?.entry.title, by: items[1]?.entry.title },
+      ]);
+      assert.deepStrictEqual(ctx.asked, ["other"]);
+    });
+
+    test("a loop, a self reference or a chain that ends outside the window is no supersession", () => {
+      const { outline, superseded, repairs } = settle(
+        plan(
+          [{ heading: "All", focus: "F.", items: [1, 2, 3, 4, 5] }],
+          [
+            { n: 1, by: 2, note: "" },
+            { n: 2, by: 1, note: "" },
+            { n: 3, by: 4, note: "" },
+            { n: 4, by: 99, note: "" },
+            { n: 5, by: 5, note: "" },
+          ],
+        ),
+      );
+      assert.deepStrictEqual(
+        outline[0]?.entries,
+        [1, 2, 3, 4, 5].map((n) => id(n)),
+      );
+      assert.deepStrictEqual(superseded, []);
+      assert.deepStrictEqual(repairs, [
+        { n: 1, by: 2, repair: "kept_placed", chain: "loop" },
+        { n: 2, by: 1, repair: "kept_placed", chain: "loop" },
+        { n: 3, by: 4, repair: "kept_placed", chain: "outside" },
+        { n: 4, by: 99, repair: "kept_placed", chain: "outside" },
+        { n: 5, by: 5, repair: "kept_placed", chain: "self" },
+      ]);
+    });
+
+    test("an item named by a section that is left out stays free for a later section", () => {
+      const { outline, repairs } = settle(
+        plan([
+          { heading: "**", focus: "F.", items: [1] },
+          { heading: "Usable", focus: "F.", items: [1, 2] },
+        ]),
+      );
+      assert.deepStrictEqual(
+        outline.map((section) => [section.heading, section.entries]),
+        [["Usable", [id(1), id(2)]]],
+      );
+      assert.deepStrictEqual(repairs, [{ section: "**", repair: "no_heading" }]);
+    });
+  });
+
+  describe("every text a step accepts fits the stored body", () => {
+    test("a plan heading that spacing takes past the stored limit is written again", async () => {
+      const llm = scriptedLlm().answer(
+        "deep",
+        plan([{ heading: pairs(40), focus: "F.", items: [3] }]),
+      );
+      await assert.rejects(report.write(context(llm), input(ITEMS)), (error: AppError) => {
+        assert.equal(error.code, "invalid_response");
+        assert.equal(error.kind, "retryable");
+        return true;
+      });
+    });
+
+    test("on the last attempt the heading is cut to fit, and the draft holds the text readers see", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: pairs(40), focus: "F.", items: [3] }]))
+        .answer("deep", leadAnswer([{ text: "正文。", items: [3] }]));
+      const ctx = context(llm, { lastAttempt: true });
+      const first = await report.write(ctx, input(ITEMS));
+      assert.equal(first.kind, "draft");
+      const draft = (first.kind === "draft" ? first.draft : null) as {
+        plan: { heading: string }[];
+      };
+      const heading = draft.plan[0]?.heading ?? "";
+      assert.ok(heading.length <= 100 && heading.length >= 98, String(heading.length));
+      assert.ok(spacedHan(pairs(40)).startsWith(heading));
+      assert.deepStrictEqual(events(ctx, "digest.weekly.plan_repaired"), [
+        { section: 1, repair: "heading_shortened" },
+      ]);
+      const done = await report.write(
+        context(llm),
+        input([], first.kind === "draft" ? first.draft : null),
+      );
+      assert.equal(done.kind === "issue" ? done.body.sections[0]?.heading : null, heading);
+    });
+
+    test("a headline that spacing takes past the stored limit is written again, and on the last attempt the plan heading stands in", async () => {
+      const answer = {
+        paragraphs: [{ text: "正文。", items: [3] }],
+        headline: pairs(60),
+        lede: "开篇。",
+      };
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+        .answer("deep", answer)
+        .answer("deep", answer);
+      const draft = await planned(llm);
+      await assert.rejects(report.write(context(llm), input([], draft)), {
+        code: "invalid_response",
+      });
+      const outcome = await report.write(context(llm, { lastAttempt: true }), input([], draft));
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.equal(outcome.body.headline, "Lead");
+      assert.equal(outcome.body.lede, null);
+    });
+
+    test("the longest heading, headline, lede and paragraphs every step accepts make a body the engine accepts", async () => {
+      const paragraph = `${pairs(999)}中。`;
+      const lede = `${pairs(499)}中。`;
+      assert.equal(paragraph.length, 2000);
+      assert.equal(lede.length, 1000);
+      const heading = pairs(25);
+      const headline = pairs(50);
+      assert.throws(() =>
+        planSchema.parse(plan([{ heading: "中".repeat(101), focus: "F.", items: [1] }])),
+      );
+      assert.throws(() =>
+        sectionSchema.parse({ paragraphs: [{ text: `${paragraph}。`, items: [1] }] }),
+      );
+      assert.throws(() =>
+        leadSchema.parse({
+          paragraphs: [{ text: "正文。", items: [1] }],
+          headline,
+          lede: `${lede}。`,
+        }),
+      );
+      const paragraphs = [3, 3, 3].map((n) => ({ text: paragraph, items: [n] }));
+      const llm = scriptedLlm()
+        .answer(
+          "deep",
+          plan([
+            { heading, focus: "F.", items: [3] },
+            { heading: "第二节", focus: "F.", items: [2] },
+          ]),
+        )
+        .answer("deep", { paragraphs, headline, lede })
+        .answer("deep", { paragraphs: paragraphs.map((one) => ({ ...one, items: [2] })) });
+      const { outcome } = await writeAll(context(llm), ITEMS);
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      digestBodySchema.parse(outcome.body);
+    });
+  });
+
+  describe("the lead's headline and lede stand on the paragraphs it keeps", () => {
+    test("a lede that is blank or cleans away is a slip, written again", async () => {
+      for (const lede of ["", "**"]) {
+        const llm = scriptedLlm()
+          .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+          .answer("deep", { paragraphs: [{ text: "正文。", items: [3] }], headline: "头条", lede });
+        const draft = await planned(llm);
+        await assert.rejects(report.write(context(llm), input([], draft)), {
+          code: "invalid_response",
+        });
+      }
+    });
+
+    test("on the last attempt a lead that lost its main paragraph keeps the rest under the plan heading, with no lede", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
+        .answer("deep", {
+          paragraphs: [
+            { text: "本周起必须开启同步。", items: [42] },
+            { text: "菜单移到了右上角。", items: [2] },
+          ],
+          headline: "同步成为必需",
+          lede: "本周起必须开启同步。",
+        });
+      const draft = await planned(llm);
+      const ctx = context(llm, { lastAttempt: true });
+      const outcome = await report.write(ctx, input([], draft));
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.equal(outcome.body.headline, "Lead");
+      assert.equal(outcome.body.lede, null);
+      assert.deepStrictEqual(
+        outcome.body.sections[0]?.paragraphs.map((one) => one.text),
+        ["菜单移到了右上角。"],
+      );
+      assert.equal(events(ctx, "digest.weekly.lead_fallback").length, 1);
+    });
+
+    test("on the last attempt a lead whose lede was cut keeps its paragraphs under the plan heading", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+        .answer("deep", {
+          paragraphs: [{ text: "正文完整。", items: [3] }],
+          headline: "头条",
+          lede: "开篇完整。后半句被截",
+        });
+      const draft = await planned(llm);
+      const outcome = await report.write(context(llm, { lastAttempt: true }), input([], draft));
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.deepStrictEqual(
+        [outcome.body.headline, outcome.body.lede, outcome.body.sections[0]?.paragraphs.length],
+        ["Lead", null, 1],
+      );
+    });
+
+    test("on the last attempt an intact lead keeps its own headline and lede", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+        .answer("deep", leadAnswer([{ text: "正文完整。", items: [3] }]));
+      const draft = await planned(llm);
+      const ctx = context(llm, { lastAttempt: true });
+      const outcome = await report.write(ctx, input([], draft));
+      assert.equal(outcome.kind === "issue" ? outcome.body.headline : null, "头条");
+      assert.equal(outcome.kind === "issue" ? outcome.body.lede : null, "开篇。");
+      assert.deepStrictEqual(events(ctx, "digest.weekly.lead_fallback"), []);
+    });
+  });
+
+  describe("a value in brackets is never taken for a citation", () => {
+    test("a bracketed value made of the section's item numbers reaches the reader intact", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
+        .answer("deep", leadAnswer([{ text: "请把重试间隔设置为 [2, 3] 秒。", items: [3] }]));
+      const { outcome } = await writeAll(context(llm), ITEMS);
+      assert.equal(
+        outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
+        "请把重试间隔设置为 [2, 3] 秒。",
+      );
+    });
+
+    test("item numbers before a clause break are written again, and left as written on the last attempt", async () => {
+      const text = "默认打开（3），随后关闭。";
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+        .answer("deep", leadAnswer([{ text, items: [3] }]))
+        .answer("deep", leadAnswer([{ text, items: [3] }]));
+      const draft = await planned(llm);
+      await assert.rejects(report.write(context(llm), input([], draft)), {
+        code: "invalid_response",
+      });
+      const outcome = await report.write(context(llm, { lastAttempt: true }), input([], draft));
+      assert.equal(
+        outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
+        text,
+      );
+    });
+  });
+
+  test("curly quotes inside code spans are made straight when the section is kept", async () => {
+    const llm = scriptedLlm()
+      .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+      .answer("deep", leadAnswer([{ text: "把预设设为 `“none”`，他说“好”。", items: [3] }]));
+    const { outcome } = await writeAll(context(llm), ITEMS);
+    assert.equal(
+      outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
+      '把预设设为 `"none"`，他说“好”。',
+    );
   });
 });

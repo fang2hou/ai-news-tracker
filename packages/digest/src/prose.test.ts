@@ -3,8 +3,11 @@ import { test } from "node:test";
 
 import {
   endsWhole,
+  fitted,
   proseFindings,
   spacedHan,
+  straightCode,
+  strayItemNumbers,
   wholeSentences,
   withoutItemNumbers,
 } from "./prose.ts";
@@ -25,10 +28,33 @@ test("item numbers the model wrote into a paragraph are taken out, closed or not
     ["默认打开。 [19, 97]", "默认打开。"],
     ["默认打开。[19][97]", "默认打开。"],
     ["默认打开（82、44）。随后", "默认打开。随后"],
+    ["正文二 (82)(44)[19]。", "正文二。"],
     ["默认打开。 95 111", "默认打开。"],
     ["默认打开。 [95, 111,", "默认打开。"],
   ];
   for (const [text, expected] of cases) assert.equal(withoutItemNumbers(text, SECTION), expected);
+});
+
+test("a bracketed run of item numbers that is not where a citation goes stays, as a value would", () => {
+  const items = new Set([2, 5]);
+  for (const text of [
+    "请把重试间隔设置为 [2, 5] 秒。",
+    "重试间隔为（2、5）秒。",
+    "默认打开（2、5），随后关闭。",
+    "可选 [2] 或 [5] 两档。",
+  ]) {
+    assert.equal(withoutItemNumbers(text, items), text);
+  }
+});
+
+test("a run of item numbers before a clause break is a stray citation; one a unit follows is a value", () => {
+  const items = new Set([2, 5]);
+  assert.ok(strayItemNumbers("默认打开（2、5），随后关闭。", items));
+  assert.ok(strayItemNumbers("默认打开 [2]; 随后关闭。", items));
+  assert.ok(!strayItemNumbers("请把重试间隔设置为 [2, 5] 秒。", items));
+  assert.ok(!strayItemNumbers("可选 [2] 或 [5] 两档。", items));
+  assert.ok(!strayItemNumbers("默认打开（3），随后关闭。", items));
+  assert.ok(!strayItemNumbers("数组 `a[2],` 即可。", items));
 });
 
 test("versions, indexes, code and numbers that are not items stay", () => {
@@ -124,4 +150,24 @@ test("code spans and URLs keep their own spacing", () => {
   assert.equal(spacedHan("运行 `echo 中文abc` 即可。"), "运行 `echo 中文abc` 即可。");
   assert.equal(spacedHan("运行 `a中` 和`b`。"), "运行 `a中` 和 `b`。");
   assert.equal(spacedHan("见 https://example.com/a中文"), "见 https://example.com/a中文");
+});
+
+test("curly quotes inside code spans become straight, and prose keeps its own", () => {
+  assert.equal(
+    straightCode(
+      "把 `sandbox.credentials.preset` 设为 `“none”`，并写 `parentSettingsBehavior: “merge”`。",
+    ),
+    '把 `sandbox.credentials.preset` 设为 `"none"`，并写 `parentSettingsBehavior: "merge"`。',
+  );
+  assert.equal(straightCode("运行 `echo ‘a’` 后，他说“好”。"), "运行 `echo 'a'` 后，他说“好”。");
+  assert.equal(straightCode("他说“好”，`未闭合"), "他说“好”，`未闭合");
+});
+
+test("a text cut to fit ends at a character inside the limit, never inside a code span or a character pair", () => {
+  assert.equal(fitted("短标题", 10), "短标题");
+  assert.equal(fitted("一二三四五六", 4), "一二三四");
+  assert.equal(fitted("一二 `abcdef` 三", 8), "一二");
+  assert.equal(fitted("一二😀三", 3), "一二");
+  assert.equal(fitted("一二 三", 3), "一二");
+  assert.equal(fitted("`abcdef`", 4), "");
 });

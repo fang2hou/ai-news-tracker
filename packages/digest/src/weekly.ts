@@ -10,7 +10,7 @@ import type {
   Original,
   Usage,
 } from "@tracker/engine";
-import { hashSchema, localDate, promptHash } from "@tracker/engine";
+import { DIGEST_LIMITS, hashSchema, localDate, promptHash } from "@tracker/engine";
 import { profileSchema } from "@tracker/editorial";
 import type { Profile } from "@tracker/editorial";
 import { AppError, cleanModelText, sha256Hex } from "@tracker/kernel";
@@ -18,7 +18,15 @@ import { z } from "zod";
 
 import { byWeight, importance, itemLabel } from "./items.ts";
 import { clip } from "./original.ts";
-import { endsWhole, spacedHan, wholeSentences, withoutItemNumbers } from "./prose.ts";
+import {
+  endsWhole,
+  fitted,
+  spacedHan,
+  straightCode,
+  strayItemNumbers,
+  wholeSentences,
+  withoutItemNumbers,
+} from "./prose.ts";
 import { lengthOf, readers, style } from "./prompt.ts";
 import { LENGTHS, TITLES } from "./terms.ts";
 
@@ -48,13 +56,18 @@ const HEADROOM = 0.15;
 const SENTENCE_SHARE = 0.015;
 
 const QUIET = "quiet_window";
+// Spacing at most doubles a text, so a paragraph or lede the model gives within these bounds always
+// fits the stored body once spaced; a heading and the headline are checked once spaced instead.
+const PARAGRAPH_CHARS = DIGEST_LIMITS.paragraph / 2;
+const LEDE_CHARS = DIGEST_LIMITS.lede / 2;
+const TRAILING = /[\s。．.！!？?：:；;，,、]+$/u;
 
 export const planSchema = z.strictObject({
   line: z.string().max(600),
   sections: z
     .array(
       z.strictObject({
-        heading: z.string().min(1).max(200),
+        heading: z.string().min(1).max(DIGEST_LIMITS.heading),
         focus: z.string().min(1).max(600),
         items: z.array(z.int()).max(20),
       }),
@@ -66,7 +79,12 @@ export const planSchema = z.strictObject({
 });
 
 const paragraphsSchema = z
-  .array(z.strictObject({ items: z.array(z.int()).max(20), text: z.string().min(1).max(2500) }))
+  .array(
+    z.strictObject({
+      items: z.array(z.int()).max(20),
+      text: z.string().min(1).max(PARAGRAPH_CHARS),
+    }),
+  )
   .min(1)
   .max(3);
 
@@ -75,8 +93,8 @@ export const sectionSchema = z.strictObject({ paragraphs: paragraphsSchema });
 // The paragraphs come first, so the headline and the lede are written from them.
 export const leadSchema = z.strictObject({
   paragraphs: paragraphsSchema,
-  headline: z.string().max(200),
-  lede: z.string().max(1000),
+  headline: z.string().max(DIGEST_LIMITS.headline),
+  lede: z.string().max(LEDE_CHARS),
 });
 
 // What the plan read of an item, kept so every later step writes from the reading the plan saw,
@@ -364,63 +382,116 @@ function clipDiscussion(comments: readonly string[], cap: number): string[] {
 type PlanAnswer = z.infer<typeof planSchema>;
 type Outline = Draft["plan"];
 
+// The text as readers see it: curly quotes in code made straight and, in Chinese, spaced. Every
+// step stores its text this way, so the text it checks is the text the report shows.
+export function shownText(locale: LocalePack): (text: string) => string {
+  return locale.id === "zh-CN"
+    ? (text) => spacedHan(straightCode(text))
+    : (text) => straightCode(text);
+}
+
+interface Settling {
+  readonly shown: (text: string) => string;
+  readonly lastAttempt: boolean;
+}
+
+type Chain = { readonly final: number } | { readonly invalid: "self" | "loop" | "outside" };
+
 /**
- * The plan as the writers follow it, made consistent where the model's answer is not. Placement
- * keeps each item in its first section only, and only items with an original. A superseded item
- * whose replacement is placed leaves its section, since only the final state is told. A
- * supersession with no placed replacement other than the item itself is not one: a placed item
- * stays placed, and an unplaced one is below the bar like every item the plan does not mention.
- * A section left empty is removed.
+ * The plan as the writers follow it, made consistent where the model's answer is not. A section
+ * takes at most its share of items, each in the first kept section that names it and only with
+ * an original; a section without a usable heading takes none. A heading too long once shown is
+ * written again, or cut to fit on the last attempt. A supersession is followed to the end of its
+ * chain: a placed item whose chain ends at another item of the week leaves its section, since
+ * only the final state is told, whether or not that item is placed or has an original. A chain
+ * that loops, names its own item or leaves the week is no supersession: a placed item stays and an
+ * unplaced one is below the bar like every item the plan does not mention. A section left empty
+ * is removed.
  */
 export function settlePlan(
   value: PlanAnswer,
   ordered: readonly DigestItem[],
   log: DigestContext["log"],
+  settling: Settling = { shown: (text) => text, lastAttempt: false },
 ): { readonly outline: Outline; readonly superseded: Draft["superseded"] } {
   const at = (n: number) => (Number.isInteger(n) && n >= 1 ? ordered[n - 1] : undefined);
   const taken = new Set<string>();
-  const sections = value.sections.flatMap((section) => {
-    const entries = [...new Set(section.items)].flatMap((n) => {
-      const item = at(n);
-      if (item === undefined || taken.has(item.entry.id)) return [];
-      if (item.evidenceRef === null) {
-        log.warn("digest.weekly.plan_repaired", { n, repair: "no_original" });
-        return [];
-      }
-      taken.add(item.entry.id);
-      return [item.entry.id];
-    });
-    const kept = entries.slice(0, SECTION_ITEMS);
-    const heading = cleanModelText(section.heading)?.replace(/[\s。．.！!？?：:；;，,、]+$/u, "");
-    if (kept.length > 0 && (heading === undefined || heading === "")) {
+  const outline: Outline[number][] = [];
+  for (const [index, section] of value.sections.entries()) {
+    if (outline.length >= SECTIONS[1]) break;
+    const entries = [...new Set(section.items)]
+      .flatMap((n) => {
+        const item = at(n);
+        if (item === undefined || taken.has(item.entry.id)) return [];
+        if (item.evidenceRef === null) {
+          log.warn("digest.weekly.plan_repaired", { n, repair: "no_original" });
+          return [];
+        }
+        return [item.entry.id];
+      })
+      .slice(0, SECTION_ITEMS);
+    if (entries.length === 0) continue;
+    const heading = headingOf(section.heading, index + 1, settling, log);
+    if (heading === "") {
       log.warn("digest.weekly.plan_repaired", { section: section.heading, repair: "no_heading" });
+      continue;
+    }
+    for (const entry of entries) taken.add(entry);
+    outline.push({ heading, focus: section.focus, entries });
+  }
+  const placed = new Set(outline.flatMap((section) => section.entries));
+  const links = new Map<number, number>();
+  const records = value.superseded.filter((one) => {
+    if (at(one.n) === undefined || links.has(one.n)) return false;
+    links.set(one.n, one.by);
+    return true;
+  });
+  const chain = (n: number): Chain => {
+    const path = [n];
+    for (let current = n; ;) {
+      const by = links.get(current);
+      if (by === undefined) return { final: current };
+      if (by === current) return { invalid: "self" };
+      if (at(by) === undefined) return { invalid: "outside" };
+      if (path.includes(by)) return { invalid: "loop" };
+      path.push(by);
+      current = by;
+    }
+  };
+  const leaving = new Set<string>();
+  const superseded = records.flatMap((one): Draft["superseded"] => {
+    const entry = at(one.n)?.entry.id;
+    const resolved = chain(one.n);
+    if (entry === undefined) return [];
+    const isPlaced = placed.has(entry);
+    if ("invalid" in resolved) {
+      const repair = isPlaced ? "kept_placed" : "below_bar";
+      log.warn("digest.weekly.plan_repaired", {
+        n: one.n,
+        by: one.by,
+        repair,
+        chain: resolved.invalid,
+      });
       return [];
     }
-    return kept.length === 0 || heading === undefined
-      ? []
-      : [{ heading, focus: section.focus, entries: kept }];
-  });
-  const outline = sections.slice(0, SECTIONS[1]);
-  const placed = new Set(outline.flatMap((section) => section.entries));
-  const leaving = new Set<string>();
-  const seen = new Set<string>();
-  const superseded = value.superseded.flatMap((one): Draft["superseded"] => {
-    const item = at(one.n);
-    if (item === undefined || seen.has(item.entry.id)) return [];
-    seen.add(item.entry.id);
-    const entry = item.entry.id;
-    const isPlaced = placed.has(entry);
-    const by = at(one.by)?.entry.id;
-    if (by !== undefined && by !== entry && placed.has(by)) {
-      if (isPlaced) {
-        leaving.add(entry);
-        log.warn("digest.weekly.plan_repaired", { n: one.n, by: one.by, repair: "drop_wins" });
-      }
-      return [{ entry, by, note: one.note }];
+    const final = at(resolved.final);
+    if (final === undefined) return [];
+    if (isPlaced) {
+      leaving.add(entry);
+      const replacement = placed.has(final.entry.id)
+        ? "placed"
+        : final.evidenceRef === null
+          ? "no_original"
+          : "unplaced";
+      log.warn("digest.weekly.plan_repaired", {
+        n: one.n,
+        by: one.by,
+        final: resolved.final,
+        repair: "drop_wins",
+        replacement,
+      });
     }
-    const repair = isPlaced ? "kept_placed" : "below_bar";
-    log.warn("digest.weekly.plan_repaired", { n: one.n, by: one.by, repair });
-    return [];
+    return [{ entry, by: final.entry.id, note: one.note }];
   });
   const settled = outline.flatMap((section) => {
     const entries = section.entries.filter((entry) => !leaving.has(entry));
@@ -431,6 +502,30 @@ export function settlePlan(
     return [{ ...section, entries }];
   });
   return { outline: settled, superseded };
+}
+
+// A section's heading as readers will see it, or "" when it has none.
+function headingOf(
+  raw: string,
+  section: number,
+  settling: Settling,
+  log: DigestContext["log"],
+): string {
+  const bare = cleanModelText(raw)?.replace(TRAILING, "") ?? "";
+  if (bare === "") return "";
+  const shown = settling.shown(bare);
+  if (shown.length <= DIGEST_LIMITS.heading) return shown;
+  if (!settling.lastAttempt) {
+    throw new AppError(
+      "invalid_response",
+      "A weekly plan heading is longer than a heading may be",
+      {
+        details: { section, length: shown.length },
+      },
+    );
+  }
+  log.warn("digest.weekly.plan_repaired", { section, repair: "heading_shortened" });
+  return fitted(shown, DIGEST_LIMITS.heading).replace(TRAILING, "");
 }
 
 export function keptOf(item: DigestItem, n: number, timeZone: string, windowEnd: number): Kept {
@@ -468,7 +563,10 @@ async function planStep(
   if (suspect === true && !ctx.lastAttempt) {
     throw new AppError("incomplete_response", "The weekly plan looks cut short");
   }
-  const { outline, superseded } = settlePlan(value, ordered, ctx.log);
+  const { outline, superseded } = settlePlan(value, ordered, ctx.log, {
+    shown: shownText(ctx.locale),
+    lastAttempt: ctx.lastAttempt,
+  });
   if (outline.length === 0) return { kind: "nothing", reason: QUIET };
   const needed = new Set([
     ...outline.flatMap((section) => section.entries),
@@ -632,31 +730,40 @@ async function sectionStep(
     throw error;
   }
   const { heading } = part;
+  const shown = shownText(ctx.locale);
+  const numbers = new Set(numbered.map((item) => item.n));
   const all = cleaned(answer.paragraphs, numbered);
   const cited = all.filter((paragraph) => paragraph.entries.length > 0);
   const uncited = all.length - cited.length;
   const cut = cited.filter((paragraph) => !endsWhole(paragraph.text)).length;
-  const headline = lead ? cleanModelText(answer.headline) : draft.headline;
-  const ledeText = lead ? cleanModelText(answer.lede) : draft.lede;
-  const ledeCut = lead && ledeText !== null && !endsWhole(ledeText);
+  const stray = cited.filter((paragraph) => strayItemNumbers(paragraph.text, numbers)).length;
+  const written = lead ? cleanModelText(answer.headline) : null;
+  const headline = written === null ? null : shown(written);
+  const headlineFits = headline !== null && headline.length <= DIGEST_LIMITS.headline;
+  const ledeText = lead ? cleanModelText(answer.lede) : null;
+  const ledeCut = ledeText !== null && !endsWhole(ledeText);
   const details = {
     paragraphs: all.length,
     uncited,
     cut,
+    stray,
     ledeCut,
     suspect,
-    headline: headline !== null,
+    headline: !lead || headlineFits,
+    lede: !lead || ledeText !== null,
   };
-  const unreadable = cited.length === 0 || headline === null;
   if (!ctx.lastAttempt && (suspect || cut > 0 || ledeCut)) {
     throw new AppError("incomplete_response", "The weekly section's text looks cut short", {
       details,
     });
   }
-  if (!ctx.lastAttempt && (unreadable || uncited > 0)) {
+  if (
+    !ctx.lastAttempt &&
+    (cited.length === 0 || uncited > 0 || stray > 0 || !details.headline || !details.lede)
+  ) {
     throw new AppError(
       "invalid_response",
-      "The weekly section has no readable text or headline, or a paragraph cites none of its items",
+      "The weekly section has no readable text, headline or lede, a paragraph cites none of its items, or item numbers sit inside its text",
       { details },
     );
   }
@@ -664,23 +771,23 @@ async function sectionStep(
     ctx.log.warn("digest.weekly.uncited_paragraphs", { section: index + 1, dropped: uncited });
   }
   const paragraphs = cited.flatMap((paragraph) => {
-    if (endsWhole(paragraph.text)) return [paragraph];
-    const text = wholeSentences(paragraph.text);
-    return text === null ? [] : [{ ...paragraph, text }];
+    const text = endsWhole(paragraph.text) ? paragraph.text : wholeSentences(paragraph.text);
+    return text === null ? [] : [{ ...paragraph, text: shown(text) }];
   });
-  const lede = ledeCut && ledeText !== null ? wholeSentences(ledeText) : ledeText;
-  if (cut > 0 || ledeCut) {
+  if (cut > 0) {
     ctx.log.warn("digest.weekly.cut_back", {
       section: index + 1,
       cut,
       dropped: cited.length - paragraphs.length,
-      lede: ledeCut,
       suspect,
     });
   }
-  if (unreadable || paragraphs.length === 0) {
-    return skip(ctx, profile, draft, index, "invalid", details);
-  }
+  if (paragraphs.length === 0) return skip(ctx, profile, draft, index, "invalid", details);
+  // A lead the last attempt had to cut keeps what is left under its plan heading, with no lede:
+  // the model wrote its headline and lede from paragraphs that are no longer all there.
+  const salvaged = uncited > 0 || cut > 0 || ledeCut || !details.headline || !details.lede;
+  const fallback = lead && salvaged;
+  if (fallback) ctx.log.warn("digest.weekly.lead_fallback", { section: index + 1, ...details });
   const covered = new Set(paragraphs.flatMap((paragraph) => paragraph.entries));
   const missing = numbered
     .filter((item) => item.importance === 3 && !covered.has(item.entry))
@@ -691,8 +798,8 @@ async function sectionStep(
   return onward(ctx, profile, {
     ...draft,
     next: index + 1,
-    headline,
-    lede,
+    headline: !lead ? draft.headline : fallback ? heading : headline,
+    lede: !lead ? draft.lede : fallback || ledeText === null ? null : shown(ledeText),
     written: [...draft.written, { heading, paragraphs }],
     models: [...draft.models, model],
     inputs: [...draft.inputs, await sha256Hex(prompt)],
@@ -702,12 +809,10 @@ async function sectionStep(
 
 async function finish(ctx: DigestContext, profile: Profile, draft: Draft): Promise<DigestOutcome> {
   const kept = new Map(draft.items.map((item) => [item.entry, item]));
-  // Sections come from separate calls, so the spacing they agree on is set here, not asked for.
-  const spaced = ctx.locale.id === "zh-CN" ? spacedHan : (text: string) => text;
   const sections: DigestSection[] = draft.written.map((one) => ({
-    heading: spaced(one.heading),
+    heading: one.heading,
     paragraphs: one.paragraphs.map((paragraph) => ({
-      text: spaced(paragraph.text),
+      text: paragraph.text,
       refs: paragraph.entries.flatMap((id) => {
         const item = kept.get(id);
         return item === undefined ? [] : [{ entry: id, label: item.label }];
@@ -717,11 +822,7 @@ async function finish(ctx: DigestContext, profile: Profile, draft: Draft): Promi
   if (draft.headline === null || sections.length === 0) {
     throw new AppError("invalid_response", "The weekly report has no headline or section");
   }
-  const body: DigestBody = {
-    headline: spaced(draft.headline),
-    lede: draft.lede === null ? null : spaced(draft.lede),
-    sections,
-  };
+  const body: DigestBody = { headline: draft.headline, lede: draft.lede, sections };
   const hashes = await Promise.all([
     promptHash(planSystem(ctx.locale, profile), planSchema),
     promptHash(

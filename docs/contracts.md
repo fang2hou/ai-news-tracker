@@ -302,7 +302,10 @@ export interface DigestInput { window: IssueWindow; items: readonly DigestItem[]
 // The context also reads an original through its source, by the evidence blob a reading kept:
 // ctx.original(source, evidenceRef); reads the window again when a writer must start over:
 // ctx.window(); and tells the step's last attempt: ctx.lastAttempt, on which a writer keeps what
-// it can rather than fail the issue.
+// it can rather than fail the issue. ctx.llm.object returns { value, model, usage } and, optionally,
+// suspect: true when the answer looked cut short and was kept because no later target of the chain
+// gave one that did not (each later target also looked cut, failed in any way, or the call's cap
+// left it no time); a writer may keep it or treat it as a failure.
 
 type DigestOutcome =
   | { kind: "issue"; body: DigestBody; inputHash: string; promptHash: string; model: string;
@@ -314,7 +317,7 @@ type DigestOutcome =
 interface DigestBody { headline: string; lede: string | null; sections: readonly DigestSection[] }
 ```
 
-A period is named by the local date its window closes on. The engine checks a body against `digestBodySchema` and refuses one that links an entry outside the window. It reads a window in three store calls per page of 100 entries (the entries, `getReadings` and `listDeliveriesOf`), and only on a writer's first step; a later step reads nothing of the window, and its issue's links are checked with one `getEntries`. An output that sends issues implements `digest(message: IssueMessage, ctx)`: the message carries the text, the entry links and the issue's URL, all absolute on the site.
+A period is named by the local date its window closes on. The engine checks a body against `digestBodySchema`, whose text limits are `DIGEST_LIMITS` (headline 200, lede 2,000, heading 100 and paragraph 4,000 UTF-16 code units), and refuses one that links an entry outside the window. A writer that works in steps checks each text it keeps against these limits as readers will see it, so a body it assembles never fails the check. Every text in a body is what readers see: the weekly report's section headings are written by its plan in the deployment's language and kept as given, while the plan's English focus and line stay internal. It reads a window in three store calls per page of 100 entries (the entries, `getReadings` and `listDeliveriesOf`), and only on a writer's first step; a later step reads nothing of the window, and its issue's links are checked with one `getEntries`. An output that sends issues implements `digest(message: IssueMessage, ctx)`: the message carries the text, the entry links and the issue's URL, all absolute on the site.
 
 ## Platforms and deployments
 

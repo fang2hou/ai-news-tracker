@@ -33,7 +33,8 @@ import { Agent, fetch as undiciFetch } from "undici";
 import { z } from "zod";
 
 import { ENGINE, composition } from "./composition.ts";
-import { writeIssueArgs } from "./write-issue-args.ts";
+import { savedDraft, writeIssueArgs } from "./write-issue-args.ts";
+import type { SavedDraft } from "./write-issue-args.ts";
 
 // Writes one digest issue on this machine, as the Worker would, from production data read with
 // SELECT statements only. Nothing is written to production: the window's rows are copied into a
@@ -46,7 +47,8 @@ import { writeIssueArgs } from "./write-issue-args.ts";
 //     [--draft <saved name.draft-N.json>] [--steps <n>]
 //
 // Every model answer is saved as it came, before any cleaning, as name.answer-<step>-<attempt>-<call>.json.
-// `--draft` continues from a saved draft at step N + 1, and `--steps` stops after that many steps.
+// `--draft` continues from a saved draft of the same digest and period at the step after the one
+// that saved it, and `--steps` stops after that many steps.
 
 const DATABASE = "ai-news-tracker";
 const BUCKET = "ai-news-tracker-blobs";
@@ -58,6 +60,7 @@ const run = promisify(execFile);
 const deployment = composition();
 const options = writeIssueArgs(process.argv.slice(2), deployment);
 const { digest, periodKey, period } = options;
+const resumed = options.draft === undefined ? null : savedDraft(options.draft, digest, periodKey);
 const out = options.out ?? join(tmpdir(), "ai-news-tracker-issues");
 mkdirSync(join(out, "blobs"), { recursive: true });
 const name = `${digest.id}-${periodKey}`;
@@ -238,10 +241,8 @@ const DRAFT_STEPS = 16;
 const writer = digest;
 const started = Date.now();
 const steps: { readonly step: number; readonly elapsedMs: number; readonly kind: string }[] = [];
-const resumed = options.draft === undefined ? null : /draft-(\d+)\.json$/u.exec(options.draft);
-const firstStep = resumed === null ? 1 : Number(resumed[1]) + 1;
-let draft: unknown =
-  options.draft === undefined ? null : JSON.parse(readFileSync(options.draft, "utf8"));
+const firstStep = resumed === null ? 1 : resumed.step + 1;
+let draft: unknown = resumed === null ? null : resumed.draft;
 let outcome: DigestOutcome | null = null;
 async function attempt(step: number, number: number): Promise<DigestOutcome> {
   const stepStarted = Date.now();
@@ -290,7 +291,8 @@ for (
   const result = await attempt(step, 1);
   if (result.kind === "draft") {
     ({ draft } = result);
-    writeFileSync(join(out, `${name}.draft-${step}.json`), JSON.stringify(draft, null, 2));
+    const kept: SavedDraft = { digest: digest.id, period: periodKey, step, draft };
+    writeFileSync(join(out, `${name}.draft-${step}.json`), JSON.stringify(kept, null, 2));
   } else {
     outcome = result;
   }

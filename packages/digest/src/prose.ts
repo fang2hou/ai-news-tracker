@@ -8,12 +8,18 @@ const RUN = String.raw`\d{1,3}(?:\s*[,，、;；]?\s*\d{1,3})*`;
 const OPEN = "[（(［[【]";
 const CLOSE = "[）)］\\]】]";
 // A bracket right after an ASCII word is an index, as in a[0], never a citation.
-const CLOSED = new RegExp(String.raw`\s*(?<![A-Za-z0-9_])${OPEN}\s*(${RUN})\s*${CLOSE}`, "gu");
+const CITE = String.raw`(?<![A-Za-z0-9_])${OPEN}\s*${RUN}\s*${CLOSE}`;
+// Where only a citation goes: right before a sentence's end mark, or at the end of the text.
+const BEFORE_END = new RegExp(String.raw`(?:\s*${CITE})+(?=\s*(?:[。！？!?]|\.(?!\d)))`, "gu");
+const AT_END = new RegExp(String.raw`(?:\s*${CITE})+\s*$`, "u");
 const UNCLOSED_TAIL = new RegExp(
   String.raw`\s*(?<![A-Za-z0-9_])${OPEN}\s*(${RUN})\s*[,，、;；]?\s*$`,
   "u",
 );
 const BARE_TAIL = new RegExp(String.raw`(?<=[。！？!?]|(?<!\d)\.)\s*(${RUN})\s*$`, "u");
+// A run before a clause break is where a citation slipped into the middle of a sentence; a run
+// followed by anything else, such as a unit, may be a value.
+const BEFORE_BREAK = new RegExp(String.raw`${CITE}(?=\s*[，,；;])`, "gu");
 
 function known(run: string, numbers: ReadonlySet<number>): boolean {
   return (run.match(/\d+/gu) ?? []).every((n) => numbers.has(Number(n)));
@@ -31,16 +37,29 @@ function outsideCode(text: string, change: (prose: string, last: boolean) => str
 }
 
 /**
- * The text without the report's item numbers written into it: a bracketed run of them anywhere,
- * an unclosed one at the end, or a bare one after the last sentence. Only runs whose every number
- * is one of `numbers` go; code spans, versions such as 2.1.346 and indexes such as a[0] stay.
+ * The text without the report's item numbers written where a citation goes: a bracketed run of
+ * them right before a sentence's end mark or at the end of the text, an unclosed one at the end,
+ * or a bare one after the last sentence. Only runs whose every number is one of `numbers` go; a
+ * run anywhere else may be a value and stays, as do code spans, versions and indexes such as a[0].
  */
 export function withoutItemNumbers(text: string, numbers: ReadonlySet<number>): string {
-  const drop = (match: string, run: string) => (known(run, numbers) ? "" : match);
+  const drop = (match: string) => (known(match, numbers) ? "" : match);
   return outsideCode(text, (prose, last) => {
-    const inner = prose.replace(CLOSED, drop);
-    return last ? inner.replace(UNCLOSED_TAIL, drop).replace(BARE_TAIL, drop) : inner;
+    const inner = prose.replace(BEFORE_END, drop);
+    return last
+      ? inner.replace(AT_END, drop).replace(UNCLOSED_TAIL, drop).replace(BARE_TAIL, drop)
+      : inner;
   });
+}
+
+/** Whether a bracketed run of the report's item numbers sits before a clause break, outside code. */
+export function strayItemNumbers(text: string, numbers: ReadonlySet<number>): boolean {
+  let found = false;
+  outsideCode(text, (prose) => {
+    for (const run of prose.matchAll(BEFORE_BREAK)) found ||= known(run[0], numbers);
+    return prose;
+  });
+  return found;
 }
 
 const CLOSERS = String.raw`[”’"'」』》〉）)\]】]`;
@@ -87,7 +106,10 @@ export function proseFindings(body: DigestBody): readonly ProseFinding[] {
       const where = { section: at + 1, paragraph: index + 1 };
       const checks: ProseFinding["check"][] = [];
       if (!endsWhole(paragraph.text)) checks.push("unended");
-      if (withoutItemNumbers(paragraph.text, ANY_ITEM) !== paragraph.text) {
+      if (
+        withoutItemNumbers(paragraph.text, ANY_ITEM) !== paragraph.text ||
+        strayItemNumbers(paragraph.text, ANY_ITEM)
+      ) {
         checks.push("item_numbers");
       }
       if ((paragraph.text.match(/`/gu) ?? []).length % 2 === 1) checks.push("open_code");
@@ -122,4 +144,28 @@ export function spacedHan(text: string): string {
 
 function spaceProse(prose: string): string {
   return prose.replace(HAN_THEN_LATIN, "$1 ").replace(LATIN_THEN_HAN, "$1 ");
+}
+
+const CURLY = /[“”„‟]|[‘’‚‛]/gu;
+
+/** The text with curly quotes inside its code spans made straight, as a reader would type them. */
+export function straightCode(text: string): string {
+  return text.replace(CODE, (span) =>
+    span.replace(CURLY, (quote) => ("“”„‟".includes(quote) ? '"' : "'")),
+  );
+}
+
+/**
+ * The text cut to at most `max` UTF-16 code units at the last character boundary inside it,
+ * never inside a code span or a surrogate pair, with no trailing space.
+ */
+export function fitted(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let end = max;
+  const unit = text.charCodeAt(end - 1);
+  if (unit >= 0xd800 && unit <= 0xdbff) end -= 1;
+  for (const span of text.matchAll(CODE)) {
+    if (span.index < end && end < span.index + span[0].length) end = span.index;
+  }
+  return text.slice(0, end).trimEnd();
 }

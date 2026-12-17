@@ -160,15 +160,23 @@ export const digestRefSchema = z.strictObject({
   label: text.max(200),
 }) satisfies z.ZodType<DigestRef>;
 
+// The most UTF-16 code units each text of a stored body may hold.
+export const DIGEST_LIMITS = { headline: 200, lede: 2000, heading: 100, paragraph: 4000 } as const;
+
 export const digestBodySchema = z.strictObject({
-  headline: text.max(200),
-  lede: text.max(2000).nullable(),
+  headline: text.max(DIGEST_LIMITS.headline),
+  lede: text.max(DIGEST_LIMITS.lede).nullable(),
   sections: z
     .array(
       z.strictObject({
-        heading: text.max(100),
+        heading: text.max(DIGEST_LIMITS.heading),
         paragraphs: z
-          .array(z.strictObject({ text: text.max(4000), refs: z.array(digestRefSchema).max(20) }))
+          .array(
+            z.strictObject({
+              text: text.max(DIGEST_LIMITS.paragraph),
+              refs: z.array(digestRefSchema).max(20),
+            }),
+          )
           .min(1)
           .max(10),
       }),

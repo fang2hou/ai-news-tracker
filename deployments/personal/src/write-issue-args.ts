@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { digestPeriod, periodKeySchema } from "@tracker/engine";
@@ -61,4 +62,28 @@ export function writeIssueArgs(
     draft: values.draft,
     steps: values.steps === undefined ? undefined : parse(stepsSchema, values.steps, "--steps"),
   };
+}
+
+// A draft as the local writer saves it: the digest, the period and the step that left it.
+export const savedDraftSchema = z.strictObject({
+  digest: z.string(),
+  period: z.string(),
+  step: z.int().positive(),
+  draft: z.unknown(),
+});
+export type SavedDraft = z.infer<typeof savedDraftSchema>;
+
+/**
+ * The saved draft `--draft` names, checked against the command's digest and period before
+ * anything is exported or asked of a model.
+ */
+export function savedDraft(path: string, digest: Digest, periodKey: string): SavedDraft {
+  const saved = parse(savedDraftSchema, JSON.parse(readFileSync(path, "utf8")), "saved draft");
+  if (saved.digest !== digest.id || saved.period !== periodKey) {
+    throw new AppError(
+      "invalid_config",
+      `The draft is of ${saved.digest} ${saved.period}, not ${digest.id} ${periodKey}`,
+    );
+  }
+  return saved;
 }

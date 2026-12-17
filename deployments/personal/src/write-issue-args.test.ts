@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { composition } from "./composition.ts";
-import { writeIssueArgs } from "./write-issue-args.ts";
+import { savedDraft, writeIssueArgs } from "./write-issue-args.ts";
 
 const deployment = composition();
 
@@ -43,4 +46,29 @@ test("the local writer may resume from a saved draft and stop after a number of 
   assert.throws(() => writeIssueArgs(["weekly", "2026-12-14", "--steps", "0"], deployment), {
     code: "invalid_data",
   });
+});
+
+test("a saved draft resumes only the digest and period it was written for", () => {
+  const dir = mkdtempSync(join(tmpdir(), "write-issue-"));
+  const path = join(dir, "weekly-2026-12-07.draft-2.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ digest: "weekly", period: "2026-12-07", step: 2, draft: { next: 1 } }),
+  );
+  const weekly = writeIssueArgs(["weekly", "2026-12-07"], deployment).digest;
+  assert.deepStrictEqual(savedDraft(path, weekly, "2026-12-07"), {
+    digest: "weekly",
+    period: "2026-12-07",
+    step: 2,
+    draft: { next: 1 },
+  });
+  assert.throws(() => savedDraft(path, weekly, "2026-12-14"), {
+    code: "invalid_config",
+    message: /of weekly 2026-12-07, not weekly 2026-12-14/u,
+  });
+  const daily = writeIssueArgs(["daily", "2026-12-07"], deployment).digest;
+  assert.throws(() => savedDraft(path, daily, "2026-12-07"), { code: "invalid_config" });
+  const bare = join(dir, "bare.json");
+  writeFileSync(bare, JSON.stringify({ next: 1 }));
+  assert.throws(() => savedDraft(bare, weekly, "2026-12-07"), { code: "invalid_data" });
 });

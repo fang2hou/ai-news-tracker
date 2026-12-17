@@ -1,6 +1,7 @@
 export type { ActionContext, SourceAction } from "./action.ts";
 export {
   clockTimeSchema,
+  DIGEST_LIMITS,
   digestBodySchema,
   digestRefSchema,
   digestScheduleSchema,

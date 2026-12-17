@@ -39,7 +39,9 @@ export interface Llm {
     readonly value: T;
     readonly model: string;
     readonly usage: Usage | null;
-    // Set when every target's answer looked cut short and the first of them was kept anyway.
+    // Set when the answer looked cut short and was kept because no later target gave one that did
+    // not: each later target also looked cut, failed in any way, or the call's cap left it no time.
+    // The first answer that looked cut is the one returned, and a pinned target returns it the same way.
     readonly suspect?: true;
   }>;
 }
