@@ -336,7 +336,7 @@ test("each step of the weekly report reads originals and fits a lease of its own
           ? {
               line: "Orca's week.",
               sections: [{ heading: "Orca", focus: "The release.", items: [1] }],
-              dropped: [],
+              superseded: [],
             }
           : {
               headline: "Orca",

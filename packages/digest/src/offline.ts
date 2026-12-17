@@ -67,11 +67,12 @@ function offlineWeekly(prompt: unknown, locale: LocaleId): unknown {
         (best, one) => (best === undefined || one.importance > best.importance ? one : best),
         undefined,
       );
-    if (first === undefined || first.importance < 2) return { line: "", sections: [], dropped: [] };
+    if (first === undefined || first.importance < 2)
+      return { line: "", sections: [], superseded: [] };
     return {
       line: "Offline sample.",
       sections: [{ heading: "Offline sample", focus: "The weightiest item.", items: [first.n] }],
-      dropped: [],
+      superseded: [],
     };
   }
   const section = sectionPrompt.safeParse(prompt);

@@ -96,3 +96,30 @@ export function proseFindings(body: DigestBody): readonly ProseFinding[] {
     }),
   );
 }
+
+const PROTECTED = /`[^`\n]*`|https?:\/\/\S+/gu;
+const HAN_THEN_LATIN = /(\p{Script=Han})(?=[A-Za-z0-9])/gu;
+const LATIN_THEN_HAN = /([A-Za-z0-9%])(?=\p{Script=Han})/gu;
+const HAN_END = /\p{Script=Han}$/u;
+const HAN_START = /^\p{Script=Han}/u;
+
+/**
+ * The text with one space between a Chinese character and a Latin letter, a digit or a code span,
+ * as the site's readings and daily briefs write it. Code spans and URLs are left as they are.
+ */
+export function spacedHan(text: string): string {
+  let out = "";
+  let at = 0;
+  for (const kept of text.matchAll(PROTECTED)) {
+    const prose = spaceProse(text.slice(at, kept.index));
+    const code = kept[0].startsWith("`");
+    out += prose + (code && HAN_END.test(out + prose) ? " " : "") + kept[0];
+    at = kept.index + kept[0].length;
+    if (code && HAN_START.test(text.slice(at))) out += " ";
+  }
+  return out + spaceProse(text.slice(at));
+}
+
+function spaceProse(prose: string): string {
+  return prose.replace(HAN_THEN_LATIN, "$1 ").replace(LATIN_THEN_HAN, "$1 ");
+}

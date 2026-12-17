@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { endsWhole, proseFindings, wholeSentences, withoutItemNumbers } from "./prose.ts";
+import {
+  endsWhole,
+  proseFindings,
+  spacedHan,
+  wholeSentences,
+  withoutItemNumbers,
+} from "./prose.ts";
 
 const SECTION = new Set([19, 97, 82, 44, 20, 95, 111]);
 
@@ -99,4 +105,23 @@ test("the findings name every paragraph a reader would see as broken", () => {
     { section: 2, paragraph: 1, check: "open_code" },
     { section: 2, paragraph: 2, check: "uncited" },
   ]);
+});
+
+test("Chinese text gets one space next to Latin words, digits and code, as the readings write it", () => {
+  const cases: readonly (readonly [string, string])[] = [
+    ["禁止用Claude开发或改进", "禁止用 Claude 开发或改进"],
+    ["Chrome将在2027年3月15日停止", "Chrome 将在 2027 年 3 月 15 日停止"],
+    ["可用Claude Code里的`/feedback`报告误报。", "可用 Claude Code 里的 `/feedback` 报告误报。"],
+    ["约76%的用户", "约 76% 的用户"],
+    ["已保存的 SSH 和云登录", "已保存的 SSH 和云登录"],
+    ["GPT‑6.3 Astra压低代理成本", "GPT‑6.3 Astra 压低代理成本"],
+    ["（NSA）上周", "（NSA）上周"],
+  ];
+  for (const [text, expected] of cases) assert.equal(spacedHan(text), expected);
+});
+
+test("code spans and URLs keep their own spacing", () => {
+  assert.equal(spacedHan("运行 `echo 中文abc` 即可。"), "运行 `echo 中文abc` 即可。");
+  assert.equal(spacedHan("运行 `a中` 和`b`。"), "运行 `a中` 和 `b`。");
+  assert.equal(spacedHan("见 https://example.com/a中文"), "见 https://example.com/a中文");
 });

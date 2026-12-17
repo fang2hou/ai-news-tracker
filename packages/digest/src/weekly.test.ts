@@ -147,9 +147,9 @@ const ITEMS = [
   item("unkept", 3, { evidence: false }),
 ];
 
-// A plan answer with these sections, the week's line and nothing dropped unless given.
-function plan(sections: readonly unknown[], dropped: readonly unknown[] = []) {
-  return { line: "The week's line.", sections, dropped };
+// A plan answer with these sections, the week's line and nothing superseded unless given.
+function plan(sections: readonly unknown[], superseded: readonly unknown[] = []) {
+  return { line: "The week's line.", sections, superseded };
 }
 
 function promptOf(llm: ScriptedLlm, index: number): Record<string, unknown> {
@@ -262,7 +262,7 @@ describe("weekly report", () => {
       "deep",
       plan(
         [{ heading: "Launch", focus: "As corrected.", items: [2] }],
-        [{ n: 1, reason: "superseded", by: 2, why: "Corrected later." }],
+        [{ n: 1, by: 2, note: "Corrected later." }],
       ),
     );
     const ctx = context(llm);
@@ -275,16 +275,16 @@ describe("weekly report", () => {
     assert.equal(first.kind, "draft");
     const draft = (first.kind === "draft" ? first.draft : null) as {
       plan: { entries: string[] }[];
-      dropped: { entry: string; by: string }[];
+      superseded: { entry: string; by: string }[];
     };
     assert.deepStrictEqual(draft.plan[0]?.entries, [correction.entry.id]);
     assert.deepStrictEqual(
-      draft.dropped.map((one) => [one.entry, one.by]),
+      draft.superseded.map((one) => [one.entry, one.by]),
       [[launch.entry.id, correction.entry.id]],
     );
   });
 
-  test("a later item supersedes an earlier one, and the sections know what was dropped", async () => {
+  test("a later item supersedes an earlier one, and the sections know what was superseded", async () => {
     const items = [
       {
         ...product("tool-1", "tool", 3),
@@ -310,11 +310,7 @@ describe("weekly report", () => {
         "deep",
         plan(
           [{ heading: "Tool", focus: "Where the tool ended the week.", items: [3] }],
-          [
-            { n: 1, reason: "superseded", by: 3, why: "The rollback undid it." },
-            { n: 2, reason: "below_bar", by: null, why: "An opinion with no action." },
-            { n: 3, reason: "below_bar", by: null, why: "Placed, so ignored." },
-          ],
+          [{ n: 1, by: 3, note: "The rollback undid it." }],
         ),
       )
       .answer("deep", {
@@ -327,26 +323,18 @@ describe("weekly report", () => {
     const first = await report.write(ctx, input(items));
     assert.equal(first.kind, "draft");
     if (first.kind !== "draft") return;
-    const draft = first.draft as { line: string; dropped: unknown[] };
+    const draft = first.draft as { line: string; superseded: unknown[] };
     assert.equal(draft.line, "The week's line.");
-    assert.deepStrictEqual(draft.dropped, [
-      {
-        entry: id("tool-1"),
-        reason: "superseded",
-        by: id("tool-2"),
-        why: "The rollback undid it.",
-      },
-      { entry: id("essay"), reason: "below_bar", by: null, why: "An opinion with no action." },
+    assert.deepStrictEqual(draft.superseded, [
+      { entry: id("tool-1"), by: id("tool-2"), note: "The rollback undid it." },
     ]);
-    assert.deepStrictEqual(events(ctx, "digest.weekly.unjudged"), [{ entries: [id("other")] }]);
 
     const done = await report.write(ctx, input([], first.draft));
     assert.equal(done.kind, "issue");
     const section = promptOf(llm, 1);
     assert.equal(section["line"], "The week's line.");
-    assert.deepStrictEqual(section["dropped"], [
-      { title: title("tool-1"), reason: "superseded", by: title("tool-2") },
-      { title: title("essay"), reason: "below_bar" },
+    assert.deepStrictEqual(section["superseded"], [
+      { title: title("tool-1"), by: title("tool-2") },
     ]);
     assert.deepStrictEqual(
       (section["items"] as { title: string }[]).map((one) => one.title),
@@ -572,7 +560,7 @@ describe("weekly report", () => {
     }
 
     test("an item placed and superseded by another placed item leaves its section", () => {
-      const { outline, dropped, repairs } = settle(
+      const { outline, superseded, repairs } = settle(
         plan(
           [
             { heading: "Rollout", focus: "F.", items: [1, 2] },
@@ -580,8 +568,8 @@ describe("weekly report", () => {
             { heading: "Fix", focus: "F.", items: [4] },
           ],
           [
-            { n: 1, reason: "superseded", by: 2, why: "Rolled back." },
-            { n: 3, reason: "superseded", by: 4, why: "Fixed later." },
+            { n: 1, by: 2, note: "Rolled back." },
+            { n: 3, by: 4, note: "Fixed later." },
           ],
         ),
       );
@@ -593,10 +581,10 @@ describe("weekly report", () => {
         ],
       );
       assert.deepStrictEqual(
-        dropped.map((one) => [one.entry, one.reason, one.by]),
+        superseded.map((one) => [one.entry, one.by]),
         [
-          [id(1), "superseded", id(2)],
-          [id(3), "superseded", id(4)],
+          [id(1), id(2)],
+          [id(3), id(4)],
         ],
       );
       assert.deepStrictEqual(repairs, [
@@ -606,26 +594,23 @@ describe("weekly report", () => {
       ]);
     });
 
-    test("a supersession with no placed replacement keeps a placed item and counts an unplaced one below the bar", () => {
-      const { outline, dropped, repairs } = settle(
+    test("a supersession with no placed replacement keeps a placed item and leaves an unplaced one below the bar", () => {
+      const { outline, superseded, repairs } = settle(
         plan(
           [{ heading: "Kept", focus: "F.", items: [1, 2, 3] }],
           [
-            { n: 1, reason: "superseded", by: null, why: "No replacement." },
-            { n: 2, reason: "superseded", by: 2, why: "Itself." },
-            { n: 3, reason: "superseded", by: 99, why: "No such item." },
-            { n: 4, reason: "superseded", by: 5, why: "Replacement not placed." },
-            { n: 5, reason: "superseded", by: 1, why: "Placed replacement." },
+            { n: 1, by: 0, note: "No replacement." },
+            { n: 2, by: 2, note: "Itself." },
+            { n: 3, by: 99, note: "No such item." },
+            { n: 4, by: 5, note: "Replacement not placed." },
+            { n: 5, by: 1, note: "Placed replacement." },
           ],
         ),
       );
       assert.deepStrictEqual(outline[0]?.entries, [id(1), id(2), id(3)]);
       assert.deepStrictEqual(
-        dropped.map((one) => [one.entry, one.reason, one.by]),
-        [
-          [id(4), "below_bar", null],
-          [id(5), "superseded", id(1)],
-        ],
+        superseded.map((one) => [one.entry, one.by]),
+        [[id(5), id(1)]],
       );
       assert.deepStrictEqual(
         repairs.map((one) => (one as { repair: string }).repair),
@@ -634,30 +619,27 @@ describe("weekly report", () => {
     });
 
     test("an earlier state readers may have acted on stays beside the later one with no drop record", () => {
-      const { outline, dropped, repairs } = settle(
+      const { outline, superseded, repairs } = settle(
         plan([{ heading: "Both", focus: "Readers may have upgraded.", items: [1, 2] }]),
       );
       assert.deepStrictEqual(outline[0]?.entries, [id(1), id(2)]);
-      assert.deepStrictEqual(dropped, []);
+      assert.deepStrictEqual(superseded, []);
       assert.deepStrictEqual(repairs, []);
     });
 
     test("an item marked superseded by itself is written, not lost", async () => {
       const llm = scriptedLlm().answer(
         "deep",
-        plan(
-          [{ heading: "Only", focus: "F.", items: [1] }],
-          [{ n: 1, reason: "superseded", by: 1, why: "Itself." }],
-        ),
+        plan([{ heading: "Only", focus: "F.", items: [1] }], [{ n: 1, by: 1, note: "Itself." }]),
       );
       const outcome = await report.write(context(llm), input(week.slice(0, 1)));
       assert.equal(outcome.kind, "draft");
       const draft = (outcome.kind === "draft" ? outcome.draft : null) as {
         plan: { entries: string[] }[];
-        dropped: unknown[];
+        superseded: unknown[];
       };
       assert.deepStrictEqual(draft.plan[0]?.entries, [id(1)]);
-      assert.deepStrictEqual(draft.dropped, []);
+      assert.deepStrictEqual(draft.superseded, []);
     });
   });
 
@@ -978,7 +960,9 @@ describe("weekly report", () => {
     );
     assert.match(system, /count each Latin word, number or code identifier as two/u);
     assert.match(system, /2000 to 4000/u);
-    assert.match(system, /lede: [^\n]*from this section's items only/u);
+    assert.match(system, /lede: [^\n]*Every fact in it comes from this section's items/u);
+    assert.match(system, /never restate a sentence or a fact the lede gave/u);
+    assert.match(system, /the heading is true of every paragraph/u);
     assert.match(system, /never a catch-all/u);
     assert.match(system, /runs at most about 60 Chinese characters/u);
     assert.match(system, /never as two numbers/u);
