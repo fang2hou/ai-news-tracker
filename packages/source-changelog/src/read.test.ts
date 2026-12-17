@@ -38,7 +38,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "b4813e9237740dd9805e695d6ca34532eea974327f834077bd45f0d44853b429";
+const GOLDEN_PROMPT_HASH = "a1934143a5bbd072c2fb067fab6ebccbef254d975ee28f4117cf9be9c7eaa3eb";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -433,6 +433,12 @@ test("the prompt asks for a brief sized by impact and names the limits the readi
   assert.ok(system.includes("Protected points come on top of the ceiling"));
   assert.ok(system.includes("keep one more ordinary point"));
   assert.ok(system.includes("at most four ordinary points"));
+  const constraints = system.slice(system.indexOf("<final_constraints>"));
+  assert.ok(constraints.includes("at most four at impact 2 and six at impact 3"));
+  assert.ok(constraints.includes("is never the ordinary point the ceiling removes"));
+  assert.ok(system.includes("two protected changes that can fail independently are two points"));
+  assert.ok(system.includes("does not qualify"));
+  assert.ok(!system.includes("Every item under a Breaking or Removed heading is protected"));
   assert.ok(system.includes("never raise impact to make room"));
   const closing = system.slice(system.indexOf("<final_constraints>"));
   assert.ok(closing.includes("Decide protected apart from the category"));
@@ -440,7 +446,7 @@ test("the prompt asks for a brief sized by impact and names the limits the readi
   assert.ok(system.includes("never dropped as setup-specific or as an edge case"));
   assert.ok(system.includes("never put it in a second sentence"));
   assert.ok(system.includes("where the switch lives"));
-  assert.ok(system.includes("explicitly marks a breaking change"));
+  assert.ok(system.includes("read the raw list only to catch a protected change"));
 });
 
 test("the prompt names the deployment's language, and asks for translation only outside English", () => {
