@@ -1,5 +1,7 @@
 import {
+  BRIEF,
   PLAIN_PROSE,
+  BRIEF_LENGTHS,
   READER_PROFILE,
   RELEVANCE,
   RUBRIC_INSTRUCTIONS,
@@ -14,10 +16,11 @@ import type { HeatLevel } from "./config.ts";
 import { judgmentSchema } from "./judgment.ts";
 import { STANCES } from "./labels.ts";
 
-// The lengths each prose field is asked to keep. The schema allows twice as much because a
-// provider that decodes against it closes a string at its maxLength, mid-word; the reading holds
-// a field to its length by dropping whole sentences instead. The schema bound still stops an
-// essay in one bullet.
+// The most each prose field may run: the reading holds a field to it by dropping whole sentences.
+// The prompt asks for far less (BRIEF_LENGTHS) and never names these, because a model given a
+// ceiling writes up to it. The schema allows twice as much because a provider that decodes
+// against it closes a string at its maxLength, mid-word; the schema bound still stops an essay in
+// one bullet.
 export const PROSE_LIMITS = {
   summary: 180,
   point: 180,
@@ -103,23 +106,24 @@ const COMMON = [
 // A discussion: there is no release to sort and no upgrade to decide. The reader wants to know
 // what was claimed and what the room made of it.
 const BRIEFING = [
-  "Write a short briefing for a curious reader who has not opened the link and is not a specialist in this subject.",
-  `summary is one or two sentences, ${PROSE_LIMITS.summary} characters at the most. Its first sentence is shown alone in lists and opens the card, so it must carry the news by itself: the most consequential thing the piece reports or argues, with the name, number or condition that makes it concrete, and something the headline does not already say. For an argument, lead with the thesis and attribute it to its author. For a release or a finding, lead with what changed or what was measured. Do not open with what kind of piece it is. Keep it short enough to read at a glance: a second sentence, when there is one, adds the next most important fact in a few words. The points give the details, so the summary does not list them. Do not say that it is interesting.`,
-  `points reports the linked piece and nothing else: the claims, findings and numbers a reader most needs from it, one point for each, ${PROSE_LIMITS.point} characters at the most, standing on its own. Two different findings mean two points, while the details and numbers of one finding or change stay together in one point, and several changes to one feature or several results of one measurement make one point led by the main one. Keep a point only when leaving it out would cost the reader something they need to know: drop background, asides, examples that only illustrate another point, and minor details. A piece full of measurements keeps the results that carry its claims, not every benchmark it reports. The piece sets the count, with no number to reach or to stay under: a short piece gives few points, and a long piece with many substantial findings keeps every one of them, but being in the piece is not by itself a reason to keep a point. The summary is printed above the points, so no point restates it, but the numbers, conditions and details behind its news belong in the points.`,
-  // Length comes from condensing, not from a cut: the reading drops whole sentences only past the
-  // limits above, as a guard.
-  "Condense every point to one sentence, adding a second only for a number, condition, caveat, warning or required step the point rests on, or to say what an unfamiliar tool or term is. Drop the words that do not change what the reader knows, and never shorten by dropping a name, number, condition, caveat, warning or required step the point rests on.",
+  "Write the briefing for an engineer who has not opened the link.",
+  ...BRIEF,
+  `summary is one sentence of ${BRIEF_LENGTHS.summary}; add a second only when it carries a fact the reader needs, such as a short note that the page could not be read in full. Its first sentence is shown alone in lists and opens the card, so it carries the single most important thing by itself: what changed or was measured, or for an argument the thesis attributed to its author, with the name, number or condition that makes it concrete, and something the headline does not already say. Do not open with what kind of piece it is, do not list the points, and do not say that it is interesting.`,
+  `points gives what the reader needs beyond the summary, from the linked piece and nothing else: one concrete change, finding or result per point, stated once in one sentence of ${BRIEF_LENGTHS.point}, standing on its own. The details and numbers of one finding stay together in one point, and several changes to one feature or several results of one measurement make one point led by the main one. Keep a point only when leaving it out would cost the reader something: a change they would use or be affected by, a result that carries the piece's claim, or a limit or caveat that changes what they would do. Drop background, asides, examples that only illustrate another point, method details the reader will not reuse, and secondary benchmarks. Let the news set the count: a minor piece or a narrow finding gets two or three points, a typical piece three or four, and only a major release or a study with several significant findings five or six, never more. The summary is printed above the points, so no point restates it.`,
+  // Length comes from condensing, not from a cut: the reading drops whole sentences only past
+  // PROSE_LIMITS, as a guard.
+  "Never join two facts in one point with a semicolon or a second clause: a second fact that matters is its own point, and one that does not is dropped. Add a second sentence to a point only for a caveat, warning or required step the point rests on, or to say in a few words what an unfamiliar tool or term is. Keep the name, number or condition the point rests on, and leave secondary figures and conditions to the original.",
   // Importance decides what is kept and which point opens, not the order of the rest.
   "Order the points for reading, not by rank: open with the most consequential thing the summary leaves out; then keep the points on one subject together, the main one first and those that support it after it, rather than ranking each one; and end with the kept points that matter least.",
   "What the Hacker News comments (the comments field) say goes in discussion only, never in a point or its implication, even a commenter's first-hand correction of the piece. Replies on the linked page itself, such as a maintainer's answer on an issue or the replies under a linked post, are part of the piece, but a reply that only agrees, objects or jokes, with no fact, number or first-hand account, is not a point, and neither is a quote whose content the page does not show. When piece is null, there is no piece to report: write the points from the claims, findings and numbers in the comments, one each, and when url is set, say in summary that the linked page could not be read, in a short second sentence when the first is full.",
   "When piece.truncated is true, only an excerpt from the start of the linked page was read: say in summary that only the start of the linked page could be read, in a short second sentence when the first is full, and never state or imply that the whole page was read.",
-  "Explain before you judge: when a point names a tool, project or term a reader may not know, say what it is before saying what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
-  insightInstructions(PROSE_LIMITS.implication),
+  "When a point names a tool, project or term a reader may not know, say in a few words what it is before what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
+  insightInstructions(),
   "In discussion, leave out vote counts, karma, rankings, commenters' names and how many commenters said something. Describe the balance of opinion in words.",
   "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
 ];
 
-const DISCUSSION = `Set discussion from the comments: summary is the overall mood and where the discussion lands, in at most ${PROSE_LIMITS.discussion} characters, and stances holds up to four of the strongest positions, each with its side (for, against, or context for first-hand knowledge or a correction that takes no side) and one sentence. Describe the balance in words; never report percentages or vote counts. Use null for discussion when the evidence contains no comments.`;
+const DISCUSSION = `Set discussion from the comments: summary is the overall mood and where the discussion lands, in one sentence, two at most, and stances holds up to three positions, usually two, that tell the reader something the piece does not, such as first-hand experience, a correction or a substantive objection, each with its side (for, against, or context for first-hand knowledge or a correction that takes no side) and one sentence of ${BRIEF_LENGTHS.point}. Leave out jokes, restatements of the piece and agreement with no reason. When piece is null and the points already come from the comments, a stance never repeats a point: keep only the overall mood and any position the points leave out. Describe the balance in words; never report percentages or vote counts. Use null for discussion when the evidence contains no comments.`;
 
 // A refresh sees the prior points next to the same piece, and left alone it keeps all of them and
 // adds what it finds again, so the list grows with every refresh.

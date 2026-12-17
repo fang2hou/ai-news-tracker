@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { BRIEF, BRIEF_LENGTHS } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry, LocaleId } from "@tracker/engine";
 import { manualClock, memoryBlobs } from "@tracker/engine/memory";
@@ -30,7 +31,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "4e100075b6ebb9bb3321f9fa1455a49397054577cb175afd6f7e85c62336ec64";
+const GOLDEN_PROMPT_HASH = "d6af2d74da866be2f8e4e863a92454fb23c983163db01e16b6d3e2ddacd25b92";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -344,6 +345,20 @@ test("the prompt hash is pinned", async () => {
     GOLDEN_PROMPT_HASH,
   );
   assert.ok(!systemPrompt(locale).includes("2.1.333"), "the system text holds no release data");
+});
+
+test("the prompt asks for a brief sized by impact and never names the guard limits", () => {
+  const system = systemPrompt(testLocale("en"));
+  for (const line of BRIEF) assert.ok(system.includes(line));
+  assert.ok(system.includes(BRIEF_LENGTHS.point));
+  for (const limit of Object.values(PROSE_LIMITS)) {
+    assert.ok(
+      !system.includes(`${limit} characters`),
+      `the prompt names the ${limit}-character guard`,
+    );
+  }
+  assert.deepEqual(Object.keys(responseSchema.shape)[0], "impact");
+  assert.ok(system.includes("one or two at impact 1, four at impact 2, and six at impact 3"));
 });
 
 test("the system prompt keeps its sections in order and ends with the hard constraints", () => {

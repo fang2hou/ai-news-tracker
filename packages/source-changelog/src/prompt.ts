@@ -1,14 +1,15 @@
-import { PLAIN_PROSE } from "@tracker/editorial";
+import { BRIEF, BRIEF_LENGTHS, PLAIN_PROSE } from "@tracker/editorial";
 import type { LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
 export const CATEGORIES = ["breaking", "new", "change", "fix"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-// The lengths each prose field is asked to keep. The schema allows twice as much because a
-// provider that decodes against it closes a string at its maxLength, mid-word; the reading holds
-// a field to its length by dropping whole sentences instead. The schema bound still stops an
-// essay in one bullet.
+// The most each prose field may run: the reading holds a field to it by dropping whole sentences.
+// The prompt asks for far less (BRIEF_LENGTHS) and never names these, because a model given a
+// ceiling writes up to it. The schema allows twice as much because a provider that decodes
+// against it closes a string at its maxLength, mid-word; the schema bound still stops an essay in
+// one bullet.
 export const PROSE_LIMITS = { summary: 160, point: 180, implication: 120 } as const;
 
 // How many points a reading keeps. A bound on a runaway answer, not a target, so the prompt never
@@ -24,6 +25,8 @@ const prose = (limit: number) =>
 
 // The answer's shape and bounds are enforced here rather than asked for in prose.
 export const responseSchema = z.strictObject({
+  // First, so the count of points the prompt ties to it follows it.
+  impact: z.int().min(0).max(3),
   summary: prose(PROSE_LIMITS.summary),
   points: z
     .array(
@@ -35,7 +38,6 @@ export const responseSchema = z.strictObject({
       }),
     )
     .max(MAX_POINTS * 2),
-  impact: z.int().min(0).max(3),
 });
 
 export type Response = z.infer<typeof responseSchema>;
@@ -46,7 +48,8 @@ export type Response = z.infer<typeof responseSchema>;
 // holds best.
 const role = [
   "<role>",
-  "Write a briefing on one release for an engineer who uses this tool every day. Their organization runs it on an enterprise plan, where administrators manage settings and policies for everyone. Report only the changes they would use, set or be affected by, each stated once in plain words.",
+  "The briefing covers one release of a tool its reader uses every day. Their organization runs it on an enterprise plan, where administrators manage settings and policies for everyone. Report only the changes they would use, set or be affected by, each stated once in plain words.",
+  ...BRIEF,
   "</role>",
 ];
 
@@ -69,7 +72,7 @@ const selection = [
   "Also consider a change that only an enterprise plan or an administrator can turn on or enforce (a managed setting or policy, required plugin or server, permission or sign-in option, or organization-wide switch) when it changes what people in the organization can do, must do or cannot do. Always keep any step an administrator must take before users update. State clearly who sets it, as the notes do, with no label in front, and never invent a purpose the notes do not state.",
   // Production readings kept ten to fifteen points a release when the bar was only relative to
   // the release, so the prompt names the scale it expects as well as the tests.
-  "Review all candidate changes together and keep only those a reader would regret missing. Always keep breaking changes, steps an administrator must take, new capabilities a reader would adopt, changed defaults or workflows, and fixes for bugs that lost work, data or money. Keep any other change only if readers will clearly notice it in daily use. Drop small refinements, narrow options, occasional annoyances, and fixes limited to one platform, editor, terminal, keyboard layout or uncommon setup, unless the release has little else. A routine release usually yields three to five points, and even a large release rarely needs more than eight; if your list runs longer, your bar is too low: drop the weakest points. Never pad a short release with weaker changes.",
+  'Review all candidate changes together and keep only those a reader would regret missing. Always keep breaking changes, steps an administrator must take, new capabilities a reader would adopt, changed defaults or workflows, and fixes for bugs that lost work, data or money. Keep any other change only if readers will clearly notice it in daily use. Drop small refinements, narrow options, occasional annoyances, and fixes limited to one platform, editor, terminal, keyboard layout or uncommon setup, unless the release has little else. The impact you set caps the count (see fields); if your list runs longer, your bar is too low: drop the weakest points. In a very large release, every breaking change, major new capability and clear improvement to daily use still gets its point, and weaker changes give way to them. Drop routine fixes rather than listing them, and never pad a short release with weaker changes. Several fixes that each clear the bar only narrowly may share one "fix" point that names each in a few words; that is the only point that may join different features.',
   "Drop what the reader would not act on: renamed labels and menu items, reworded messages, output fields, changes limited to one cloud provider, one Git host or an unusual setup, internal refactors, tests, build and release tooling, dependency bumps, tracing and telemetry plumbing, retries and performance work with no stated effect, rendering details, cosmetic glitches, rare edge cases, and changes that matter only to people building on the product's SDK or API.",
   "Before answering, check every point and drop any for which you cannot name what the reader or their administrator would newly use or set, or no longer run into.",
   "</selection>",
@@ -91,18 +94,21 @@ const grouping = [
   'Why: the vendor has already sorted its items, and readers expect that sorting preserved. A fix often states the corrected behavior in the present tense ("X now keeps Y instead of falling back to Z"); that wording does not make it a "change".',
   `4. With no specific heading (no heading, or a generic or mixed one such as Improvements, Highlights, What's new, New in this release or Other changes), read the item's own leading verb: Fixed or Resolved is "fix", Added or Enabled is "new", Changed or Updated is "change". When the verb does not settle it, or the item is a present-tense statement, judge by what the item does: a correction of broken, unintended or regressed behavior is "fix"; a capability, command or setting that did not exist before is "new"; a deliberate adjustment to an existing default, behavior or workflow is "change".`,
   `One point covers either a single change, or several changes to the same feature, command or setting that share the same resulting category: lead with the main change and name the related ones briefly after it so the point stays short. Never merge items of different categories into one point, even for the same feature: a change and a fix to one feature are two points, and so are a new item and a change. A fix is never folded into a "change" or "new" point, a new item is never folded into a "change" point, and a breaking change is always its own point, never a detail of another.`,
-  "Keep changes to different features in separate points: never join them with a semicolon (； or ;) or chain them with commas. Use a semicolon only to attach a caveat, step or setting for that same change. Keep each unrelated change that clears the bar as its own point and drop the rest.",
-  "Keep changes to different features in separate points: never join them with a semicolon (； or ;) or chain them with commas. Use a semicolon only to attach a caveat, step or setting for that same change. Keep each unrelated change that clears the bar as its own point and drop the rest.",
+  'Keep changes to different features in separate points: never join them with a semicolon (； or ;) or chain them with commas. Use a semicolon only to attach a caveat, step or setting for that same change. Keep each unrelated change that clears the bar as its own point and drop the rest. The one exception is the shared "fix" point for minor fixes described under selection.',
   "</grouping_and_classification>",
 ];
 
 const fields = [
   "<fields>",
-  `summary: one or two sentences, at most ${PROSE_LIMITS.summary} characters, readable at a glance. Its first sentence appears alone in lists and opens the card. Name the two most important changes for this reader (or three if each fits in a few words), giving each one short clause that names the feature, command or setting and what changed. Use no ranking words, and leave conditions, steps, option lists and mechanics to the points. The headline already names the product and version, so start directly with the change and never argue that it matters.`,
-  `points: the body of the reading. Each point's text field is at most ${PROSE_LIMITS.point} characters, stands on its own, and states the change as the notes give it, with no reasoning of your own.`,
-  // Length comes from condensing, not from a cut: the reading drops whole sentences only past the
-  // limits above, as a guard.
-  "Condense each point to one sentence; add a second sentence only when needed to use, set or safely adopt the change (a caveat, warning or required step). Keep actionable specifics and cut what readers will see on first use: UI locations, menu paths and clicks, exhaustive lists of minor options, progress indicators and banners. Never cut a name, command, setting, default, number, caveat, warning or required step the reader needs.",
+  "impact comes first: an integer from 0 (no meaningful change) to 3 (breaking change or major workflow shift), for the release as a whole. When nothing in the release changes how an engineer or administrator uses the product, set impact to 0 and return an empty points array.",
+  // Production readings ran to ten points and more whatever the release; tying the count to the
+  // impact the model has just set keeps a minor release short.
+  "The impact sets the most points the reading may have: one or two at impact 1, four at impact 2, and six at impact 3. These are ceilings, not targets: write fewer whenever fewer changes clear the bar. When the ceiling forces a choice, keep breaking changes and steps an administrator must take, then changes to what a daily user sees or does (a default, a command, a workflow, how the tool treats their files or instructions), then new capabilities, and fixes last: a fix takes a place only when no change or new capability that clears the bar is left out, and changes to the same feature in the same category share one point.",
+  `summary: one sentence of ${BRIEF_LENGTHS.summary}, readable at a glance. It appears alone in lists and opens the card. Name the single most important change for this reader in one short clause that names the feature, command or setting and what changed; add a second clause only for a change of similar weight, and never list more. Use no ranking words, and leave conditions, steps, option lists and mechanics to the points. The headline already names the product and version, so start directly with the change and never argue that it matters.`,
+  `points: the body of the reading. Each point's text states what is different now, as the notes give it, with no reasoning of your own: one sentence of ${BRIEF_LENGTHS.point}, standing on its own.`,
+  // Length comes from condensing, not from a cut: the reading drops whole sentences only past
+  // PROSE_LIMITS, as a guard.
+  "Add a second sentence only when needed to use, set or safely adopt the change (a caveat, warning or required step). Keep actionable specifics and cut what readers will see on first use or never need: UI locations, menu paths and clicks, exhaustive lists of minor options, progress indicators and banners, the vendor's reasons for the change, and how it was built. Keep the name, command, setting or default the reader needs to find or use the change, and leave lists of secondary flags, options and conditions to the original notes, which the card links. Never drop a caveat, warning or required step the reader needs, but state it in a few words.",
   // A point that names only a category is unreadable: the reader cannot tell whether it touches
   // anything they use.
   'Name the exact specifics from the notes: model names, version numbers, commands, settings, keys and defaults. "Added GPT-6.2 Sol and Astra to the model catalog, with Sol as the default" is a point; "expanded model discovery" is not.',
@@ -114,13 +120,14 @@ const fields = [
   // with mostly counter-examples, it was left null on nearly every point in production; worded as
   // the norm for every new capability, many were the point turned around ("no longer needs to
   // switch windows").
-  `For each kept point, the facts the notes state that you keep after condensing (including a required caveat, warning or step) belong in text, never in implication. A point's implication field is printed below the point as the AI's reading: one sentence, at most ${PROSE_LIMITS.implication} characters, stating a concrete consequence a daily user would not see from the point alone: a workaround or extra tool it replaces, work or data it prevents losing, a trade-off or operational risk it introduces, what to verify before upgrading or changing a setting, or how it changes team configuration or review workflows. It is the only place for your own inference; the style rules below govern how to word it, not whether to write it. Write one for a breaking change or a changed default that has a consequence beyond its text, such as what else it breaks or what has to migrate, and for a new capability or fix whose practical effect reaches beyond its text. When the point already states the full effect and any action to take, null takes precedence, even for a breaking change or a changed default. Set implication to null when a change speaks for itself (adding a convenience, moving a control, merging steps or showing information in a new place) and for routine fixes whose text tells the whole story. Most releases carry one to three; if nearly every point has one, most are restatements. Infer strictly from the supplied notes without inventing facts or claiming how the tool worked before unless the notes say so. Set implication to null if it would paraphrase the point, invert it into what the reader no longer has to do (such as "no longer needs to leave the conversation" under a point that something now works in place), open with empty framing ("This means", "This allows", "这意味着", "これにより"), or add generic filler ("improves the experience", "saves time"); any of these is worse than null. State the consequence directly, with no label of your own in front.`,
-  "impact: an integer from 0 (no meaningful change) to 3 (breaking change or major workflow shift). When nothing in the release changes how an engineer or administrator uses the product, set impact to 0 and return an empty points array.",
+  `For each kept point, the facts the notes state that you keep after condensing (including a required caveat, warning or step) belong in text, never in implication. A point's implication field is printed below the point as the AI's reading: one sentence of ${BRIEF_LENGTHS.insight}, stating a concrete consequence a daily user would not see from the point alone: a workaround or extra tool it replaces, work or data it prevents losing, a trade-off or operational risk it introduces, what to verify before upgrading or changing a setting, or how it changes team configuration or review workflows. It is the only place for your own inference; the style rules below govern how to word it, not whether to write it. Write one for a breaking change or a changed default that has a consequence beyond its text, such as what else it breaks or what has to migrate, and for a new capability or fix whose practical effect reaches beyond its text. When the point already states the full effect and any action to take, null takes precedence, even for a breaking change or a changed default. Set implication to null when a change speaks for itself (adding a convenience, moving a control, merging steps or showing information in a new place) and for routine fixes whose text tells the whole story. A reading keeps at most two, on no more than a third of its points, and a minor release usually none; if nearly every point has one, most are restatements, so keep only the strongest and set the rest to null. Infer strictly from the supplied notes without inventing facts or claiming how the tool worked before unless the notes say so. Set implication to null if it would paraphrase the point, invert it into what the reader no longer has to do (such as "no longer needs to leave the conversation" under a point that something now works in place), open with empty framing ("This means", "This allows", "这意味着", "これにより"), or add generic filler ("improves the experience", "saves time"); any of these is worse than null. State the consequence directly, with no label of your own in front.`,
   "</fields>",
 ];
 
 const examples = [
   "<examples>",
+  "Summary:",
+  '- A release changes what `/review` reports by default, adds a setting for memory files and fixes three crashes -> Summary: "`/review` now reports only likely bugs by default, and `--all` restores every finding." It names the one change that matters most, never all three.',
   "Condensing:",
   '- Notes: "Conversations can now be forked: choose Fork on any completed turn, the conversation header or the sidebar menu, then Fork in Current Folder or Fork in New Git Worktree; a Forked from banner links back to the original." -> Point: "Conversations can be forked from any completed turn into the current folder or a new Git worktree."',
   "Implication:",
@@ -159,9 +166,10 @@ const style = (locale: LocalePack) => [
 
 const finalConstraints = [
   "<final_constraints>",
+  "Write a brief, not a complete account: what changed and what it means for the reader, with the count and length of points following the release's importance.",
   'Classify in this order: split independent changes in a bullet first; breaking if it stops working, removes a capability or needs migration; then a specific section heading (Added, Changed, Fixed, Breaking); with no specific heading, the item\'s own leading verb, then what it does. A fix is never "change", a new item is never "change", and a breaking change always stands alone.',
-  "Merge items into one point only when they touch the same feature and share the same resulting category. Never join different features with a semicolon or a comma chain.",
-  "Facts the notes state that you keep after condensing (including required caveats, warnings and steps) belong in text, never in implication; implication holds only an unstated consequence a daily user would not see from the point alone, stated directly without meta-framing; set implication to null when a point speaks for itself, when it already states the full effect and any action to take (even for a breaking change or a changed default), or when you have nothing genuine to add.",
+  'Merge items into one point only when they touch the same feature and share the same resulting category. Never join different features with a semicolon or a comma chain, except minor fixes sharing one "fix" point.',
+  "Facts the notes state that you keep after condensing (including required caveats, warnings and steps) belong in text, never in implication; implication holds only an unstated consequence a daily user would not see from the point alone, stated directly without meta-framing; set implication to null when a point speaks for itself, when it already states the full effect and any action to take (even for a breaking change or a changed default), or when you have nothing genuine to add; at most two per reading.",
   "Use only the supplied notes, preserve exact technical specifics, write no URLs or markup other than single backticks, and write idiomatic prose in the target language under the style rules above.",
   "</final_constraints>",
 ];
