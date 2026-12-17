@@ -372,12 +372,12 @@ describe("weekly report", () => {
       .answer("deep", {
         headline: "头条",
         lede: "开篇。",
-        paragraphs: [{ text: "正文一（3）。正文二 (3)(2)[3]。第 (1) 版。", items: [3] }],
+        paragraphs: [{ text: "正文一。第 (1) 版。 [3 2", items: [3] }],
       });
     const { outcome } = await writeAll(context(llm), ITEMS);
     assert.equal(
       outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
-      "正文一。正文二。第 (1) 版。",
+      "正文一。第 (1) 版。",
     );
   });
 
@@ -424,10 +424,7 @@ describe("weekly report", () => {
       .answer(
         "deep",
         {
-          paragraphs: [
-            { text: "两次发布。", items: [2, 1] },
-            { text: "[1]", items: [1] },
-          ],
+          paragraphs: [{ text: "两次发布。", items: [2, 1] }],
         },
         { model: "other/model", usage: { inputTokens: 5, outputTokens: 2 } },
       );
@@ -619,8 +616,8 @@ describe("weekly report", () => {
           ["kept_placed", "outside"],
           ["kept_placed", "self"],
           ["kept_placed", "outside"],
-          ["below_bar", "outside"],
-          ["below_bar", "outside"],
+          ["below_bar", "reversed"],
+          ["below_bar", "reversed"],
         ],
       );
     });
@@ -688,6 +685,7 @@ describe("weekly report", () => {
           suspect: false,
           headline: true,
           lede: true,
+          unreadable: 0,
         });
         return true;
       });
@@ -744,6 +742,7 @@ describe("weekly report", () => {
           suspect: false,
           headline: true,
           lede: true,
+          unreadable: 0,
         },
       ]);
       const done = await report.write(
@@ -761,7 +760,7 @@ describe("weekly report", () => {
           "deep",
           leadAnswer([
             { text: "远程主机会自动升级到一致的版本。 [3 2", items: [3, 2] },
-            { text: "订阅到限时后不再自动续写。 [2, 3]", items: [2] },
+            { text: "订阅到限时后不再自动续写。 [2, 3,", items: [2] },
             { text: "改动写法以 `@@:` 开头。 3", items: [3] },
           ]),
         );
@@ -1137,8 +1136,8 @@ describe("review round 2", () => {
       );
       assert.deepStrictEqual(superseded, []);
       assert.deepStrictEqual(repairs, [
-        { n: 1, by: 2, repair: "kept_placed", chain: "loop" },
-        { n: 2, by: 1, repair: "kept_placed", chain: "loop" },
+        { n: 1, by: 2, repair: "kept_placed", chain: "reversed" },
+        { n: 2, by: 1, repair: "kept_placed", chain: "reversed" },
         { n: 3, by: 4, repair: "kept_placed", chain: "outside" },
         { n: 4, by: 99, repair: "kept_placed", chain: "outside" },
         { n: 5, by: 5, repair: "kept_placed", chain: "self" },
@@ -1196,7 +1195,7 @@ describe("review round 2", () => {
       assert.equal(done.kind === "issue" ? done.body.sections[0]?.heading : null, heading);
     });
 
-    test("a headline that spacing takes past the stored limit is written again, and on the last attempt the plan heading stands in", async () => {
+    test("a headline that spacing takes past the stored limit is written again, and on the last attempt the neutral headline stands in", async () => {
       const answer = {
         paragraphs: [{ text: "正文。", items: [3] }],
         headline: pairs(60),
@@ -1213,7 +1212,7 @@ describe("review round 2", () => {
       const outcome = await report.write(context(llm, { lastAttempt: true }), input([], draft));
       assert.equal(outcome.kind, "issue");
       if (outcome.kind !== "issue") return;
-      assert.equal(outcome.body.headline, "Lead");
+      assert.equal(outcome.body.headline, "本周回顾");
       assert.equal(outcome.body.lede, null);
     });
 
@@ -1268,7 +1267,7 @@ describe("review round 2", () => {
       }
     });
 
-    test("on the last attempt a lead that lost its main paragraph keeps the rest under the plan heading, with no lede", async () => {
+    test("on the last attempt a lead that lost its main paragraph keeps the rest under the neutral headline, with no lede", async () => {
       const llm = scriptedLlm()
         .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
         .answer("deep", {
@@ -1284,7 +1283,7 @@ describe("review round 2", () => {
       const outcome = await report.write(ctx, input([], draft));
       assert.equal(outcome.kind, "issue");
       if (outcome.kind !== "issue") return;
-      assert.equal(outcome.body.headline, "Lead");
+      assert.equal(outcome.body.headline, "本周回顾");
       assert.equal(outcome.body.lede, null);
       assert.deepStrictEqual(
         outcome.body.sections[0]?.paragraphs.map((one) => one.text),
@@ -1293,7 +1292,7 @@ describe("review round 2", () => {
       assert.equal(events(ctx, "digest.weekly.lead_fallback").length, 1);
     });
 
-    test("on the last attempt a lead whose lede was cut keeps its paragraphs under the plan heading", async () => {
+    test("on the last attempt a lead whose lede was cut keeps its paragraphs under the neutral headline", async () => {
       const llm = scriptedLlm()
         .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
         .answer("deep", {
@@ -1307,7 +1306,7 @@ describe("review round 2", () => {
       if (outcome.kind !== "issue") return;
       assert.deepStrictEqual(
         [outcome.body.headline, outcome.body.lede, outcome.body.sections[0]?.paragraphs.length],
-        ["Lead", null, 1],
+        ["本周回顾", null, 1],
       );
     });
 
@@ -1363,5 +1362,170 @@ describe("review round 2", () => {
       outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
       '把预设设为 `"none"`，他说“好”。',
     );
+  });
+});
+
+// Items listed at the same time, with no publication time.
+const same = (key: string) => item(key, 3, { listedAt: TEST_EPOCH - DAY });
+
+describe("review round 3", () => {
+  describe("a supersession never points back in time", () => {
+    // An installer that enabled automatic sync, and its later rollback.
+    const rollout = item("rollout", 3, {
+      listedAt: TEST_EPOCH - 3 * DAY,
+      publishedAt: TEST_EPOCH - 4 * DAY,
+      release: true,
+    });
+    const rollback = item("rollback", 3, {
+      listedAt: TEST_EPOCH - 2 * DAY,
+      publishedAt: TEST_EPOCH - 3 * DAY,
+      release: true,
+    });
+
+    function settle(answer: unknown, items: readonly DigestItem[] = [rollout, rollback]) {
+      const ctx = context(scriptedLlm());
+      const { ordered } = planPrompt(input(items), "UTC");
+      const settled = settlePlan(planSchema.parse(answer), ordered, ctx.log);
+      return { ...settled, repairs: events(ctx, "digest.weekly.plan_repaired") };
+    }
+
+    test("a later release marked superseded by an earlier one keeps its place", () => {
+      for (const placed of [[2], [1, 2]]) {
+        const { outline, superseded, repairs } = settle(
+          plan([{ heading: "Installer", focus: "F.", items: placed }], [{ n: 2, by: 1, note: "" }]),
+        );
+        assert.ok(outline[0]?.entries.includes(rollback.entry.id), String(placed));
+        assert.deepStrictEqual(superseded, []);
+        assert.deepStrictEqual(repairs, [
+          { n: 2, by: 1, repair: "kept_placed", chain: "reversed" },
+        ]);
+      }
+    });
+
+    test("publication times decide over listing times, and a chain through a reversed record is none", () => {
+      const early = item("early", 3, {
+        listedAt: TEST_EPOCH - 3 * DAY,
+        publishedAt: TEST_EPOCH - DAY,
+      });
+      const late = item("late", 3, {
+        listedAt: TEST_EPOCH - 2 * DAY,
+        publishedAt: TEST_EPOCH - 5 * DAY,
+      });
+      const last = item("last", 3, { listedAt: TEST_EPOCH - DAY });
+      const { outline, repairs } = settle(
+        plan(
+          [{ heading: "All", focus: "F.", items: [1, 2, 3] }],
+          [
+            { n: 1, by: 2, note: "" },
+            { n: 3, by: 1, note: "" },
+          ],
+        ),
+        [early, late, last],
+      );
+      assert.equal(outline[0]?.entries.length, 3);
+      assert.deepStrictEqual(
+        repairs.map((one) => (one as { chain: string }).chain),
+        ["reversed", "reversed"],
+      );
+    });
+
+    test("a loop between items of the same time is no supersession", () => {
+      const { outline, repairs } = settle(
+        plan(
+          [{ heading: "Both", focus: "F.", items: [1, 2] }],
+          [
+            { n: 1, by: 2, note: "" },
+            { n: 2, by: 1, note: "" },
+          ],
+        ),
+        [same("one"), same("two")],
+      );
+      assert.equal(outline[0]?.entries.length, 2);
+      assert.deepStrictEqual(
+        repairs.map((one) => (one as { chain: string }).chain),
+        ["loop", "loop"],
+      );
+    });
+
+    test("a record between items of the same time is taken as written", () => {
+      const items = [same("one"), same("two")];
+      const { outline } = settle(
+        plan([{ heading: "Both", focus: "F.", items: [1, 2] }], [{ n: 2, by: 1, note: "" }]),
+        items,
+      );
+      assert.deepStrictEqual(outline[0]?.entries, [items[0]?.entry.id]);
+    });
+  });
+
+  describe("a lead that lost a paragraph claims nothing in its headline", () => {
+    const degenerate = "本周起必须开启自动同步。".repeat(16);
+
+    test("a paragraph the text cleaner throws away is a slip, written again", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
+        .answer("deep", {
+          paragraphs: [
+            { text: degenerate, items: [3] },
+            { text: "菜单移到了右上角。", items: [2] },
+          ],
+          headline: "同步成为必需",
+          lede: "本周起必须开启同步。",
+        });
+      const draft = await planned(llm);
+      await assert.rejects(report.write(context(llm), input([], draft)), (error: AppError) => {
+        assert.equal(error.code, "invalid_response");
+        assert.equal((error.details as { unreadable: number }).unreadable, 1);
+        return true;
+      });
+    });
+
+    test("on the last attempt a lead that lost a paragraph is published under the neutral headline, with no lede", async () => {
+      for (const lost of [
+        { text: "本周起必须开启同步。", items: [42] },
+        { text: degenerate, items: [3] },
+      ]) {
+        const llm = scriptedLlm()
+          .answer("deep", plan([{ heading: "强制自动同步", focus: "F.", items: [3, 2] }]))
+          .answer("deep", {
+            paragraphs: [lost, { text: "菜单移到了右上角。", items: [2] }],
+            headline: "同步成为必需",
+            lede: "本周起必须开启同步。",
+          });
+        const draft = await planned(llm);
+        const ctx = context(llm, { lastAttempt: true });
+        const outcome = await report.write(ctx, input([], draft));
+        assert.equal(outcome.kind, "issue");
+        if (outcome.kind !== "issue") return;
+        assert.equal(outcome.body.headline, "本周回顾");
+        assert.equal(outcome.body.lede, null);
+        assert.deepStrictEqual(
+          outcome.body.sections.map((section) => [
+            section.heading,
+            section.paragraphs.map((one) => one.text),
+          ]),
+          [["强制自动同步", ["菜单移到了右上角。"]]],
+        );
+        assert.equal(events(ctx, "digest.weekly.lead_fallback").length, 1);
+      }
+    });
+  });
+
+  describe("a closed bracketed run is never deleted", () => {
+    test("a closed run of item numbers where a citation goes is written again, and kept as written on the last attempt", async () => {
+      const text = "请把重试间隔设置为 [2, 3]。";
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
+        .answer("deep", leadAnswer([{ text, items: [3] }]))
+        .answer("deep", leadAnswer([{ text, items: [3] }]));
+      const draft = await planned(llm);
+      await assert.rejects(report.write(context(llm), input([], draft)), {
+        code: "invalid_response",
+      });
+      const outcome = await report.write(context(llm, { lastAttempt: true }), input([], draft));
+      assert.equal(
+        outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
+        text,
+      );
+    });
   });
 });

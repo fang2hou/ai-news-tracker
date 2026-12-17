@@ -9,17 +9,15 @@ const OPEN = "[（(［[【]";
 const CLOSE = "[）)］\\]】]";
 // A bracket right after an ASCII word is an index, as in a[0], never a citation.
 const CITE = String.raw`(?<![A-Za-z0-9_])${OPEN}\s*${RUN}\s*${CLOSE}`;
-// Where only a citation goes: right before a sentence's end mark, or at the end of the text.
-const BEFORE_END = new RegExp(String.raw`(?:\s*${CITE})+(?=\s*(?:[。！？!?]|\.(?!\d)))`, "gu");
-const AT_END = new RegExp(String.raw`(?:\s*${CITE})+\s*$`, "u");
-const UNCLOSED_TAIL = new RegExp(
-  String.raw`\s*(?<![A-Za-z0-9_])${OPEN}\s*(${RUN})\s*[,，、;；]?\s*$`,
-  "u",
-);
+const UNCLOSED = String.raw`\s*(?<![A-Za-z0-9_])${OPEN}\s*(${RUN})\s*[,，、;；]?\s*`;
+const END_MARK = String.raw`(?:[。！？!?]|\.(?!\d))`;
+// An unclosed run is never a value, so it goes where a citation goes: before an end mark or at the end.
+const UNCLOSED_BEFORE_END = new RegExp(`${UNCLOSED}(?=${END_MARK})`, "gu");
+const UNCLOSED_TAIL = new RegExp(`${UNCLOSED}$`, "u");
 const BARE_TAIL = new RegExp(String.raw`(?<=[。！？!?]|(?<!\d)\.)\s*(${RUN})\s*$`, "u");
-// A run before a clause break is where a citation slipped into the middle of a sentence; a run
-// followed by anything else, such as a unit, may be a value.
-const BEFORE_BREAK = new RegExp(String.raw`${CITE}(?=\s*[，,；;])`, "gu");
+// A closed run where a citation goes may still be a value, such as [2, 5] at the end of a sentence.
+const CLOSED_BEFORE_MARK = new RegExp(String.raw`${CITE}(?=\s*(?:[，,；;]|${END_MARK}))`, "gu");
+const CLOSED_TAIL = new RegExp(String.raw`${CITE}\s*$`, "u");
 
 function known(run: string, numbers: ReadonlySet<number>): boolean {
   return (run.match(/\d+/gu) ?? []).every((n) => numbers.has(Number(n)));
@@ -37,26 +35,29 @@ function outsideCode(text: string, change: (prose: string, last: boolean) => str
 }
 
 /**
- * The text without the report's item numbers written where a citation goes: a bracketed run of
- * them right before a sentence's end mark or at the end of the text, an unclosed one at the end,
- * or a bare one after the last sentence. Only runs whose every number is one of `numbers` go; a
- * run anywhere else may be a value and stays, as do code spans, versions and indexes such as a[0].
+ * The text without the report's item numbers left unclosed where a citation goes, before a
+ * sentence's end mark or at the end of the text, or bare after its last sentence. Unbalanced
+ * brackets are never a value. Only runs whose every number is one of `numbers` go; a closed run
+ * always stays, as do code spans, versions and indexes such as a[0].
  */
 export function withoutItemNumbers(text: string, numbers: ReadonlySet<number>): string {
   const drop = (match: string) => (known(match, numbers) ? "" : match);
   return outsideCode(text, (prose, last) => {
-    const inner = prose.replace(BEFORE_END, drop);
-    return last
-      ? inner.replace(AT_END, drop).replace(UNCLOSED_TAIL, drop).replace(BARE_TAIL, drop)
-      : inner;
+    const inner = prose.replace(UNCLOSED_BEFORE_END, drop);
+    return last ? inner.replace(UNCLOSED_TAIL, drop).replace(BARE_TAIL, drop) : inner;
   });
 }
 
-/** Whether a bracketed run of the report's item numbers sits before a clause break, outside code. */
+/**
+ * Whether a closed bracketed run of the report's item numbers sits where a citation goes, outside
+ * code: before a sentence's end mark or a clause break, or at the end of the text.
+ */
 export function strayItemNumbers(text: string, numbers: ReadonlySet<number>): boolean {
   let found = false;
-  outsideCode(text, (prose) => {
-    for (const run of prose.matchAll(BEFORE_BREAK)) found ||= known(run[0], numbers);
+  outsideCode(text, (prose, last) => {
+    for (const run of prose.matchAll(CLOSED_BEFORE_MARK)) found ||= known(run[0], numbers);
+    const tail = last ? CLOSED_TAIL.exec(prose) : null;
+    if (tail !== null) found ||= known(tail[0], numbers);
     return prose;
   });
   return found;

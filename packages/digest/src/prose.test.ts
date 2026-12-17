@@ -14,7 +14,7 @@ import {
 
 const SECTION = new Set([19, 97, 82, 44, 20, 95, 111]);
 
-test("item numbers the model wrote into a paragraph are taken out, closed or not", () => {
+test("item numbers the model left unclosed or bare where a citation goes are taken out", () => {
   const cases: readonly (readonly [string, string])[] = [
     [
       "远程 SSH 主机连上旧服务端时会自动升级到与桌面端一致的版本。 [19 97",
@@ -25,11 +25,8 @@ test("item numbers the model wrote into a paragraph are taken out, closed or not
       "Anthropic 订阅在服务端暂停或到限时后不再自动续写。",
     ],
     ["改动写法以 `@@:` 开头。 [95 111", "改动写法以 `@@:` 开头。"],
-    ["默认打开。 [19, 97]", "默认打开。"],
-    ["默认打开。[19][97]", "默认打开。"],
-    ["默认打开（82、44）。随后", "默认打开。随后"],
-    ["正文二 (82)(44)[19]。", "正文二。"],
     ["默认打开。 95 111", "默认打开。"],
+    ["默认打开 [19, 97。随后", "默认打开。随后"],
     ["默认打开。 [95, 111,", "默认打开。"],
   ];
   for (const [text, expected] of cases) assert.equal(withoutItemNumbers(text, SECTION), expected);
@@ -45,6 +42,20 @@ test("a bracketed run of item numbers that is not where a citation goes stays, a
   ]) {
     assert.equal(withoutItemNumbers(text, items), text);
   }
+});
+
+test("a closed run of item numbers is never removed, and where a citation goes it is a slip to write again", () => {
+  const items = new Set([2, 5, 19, 97]);
+  for (const text of [
+    "请把重试间隔设置为 [2, 5]。",
+    "默认打开。 [19, 97]",
+    "默认打开。[19][97]",
+    "默认打开（2、5）。随后",
+  ]) {
+    assert.equal(withoutItemNumbers(text, items), text);
+    assert.ok(strayItemNumbers(text, items), text);
+  }
+  assert.equal(withoutItemNumbers("设置为 [19 97。", items), "设置为。");
 });
 
 test("a run of item numbers before a clause break is a stray citation; one a unit follows is a value", () => {

@@ -28,7 +28,7 @@ import {
   withoutItemNumbers,
 } from "./prose.ts";
 import { lengthOf, readers, style } from "./prompt.ts";
-import { LENGTHS, TITLES } from "./terms.ts";
+import { LENGTHS, NEUTRAL_HEADLINE, TITLES } from "./terms.ts";
 
 // The weekly report is written in steps, one per lease, each from originals. The first step reads
 // the whole week in the order it was listed and plans the report from the week's readings, which
@@ -395,7 +395,19 @@ interface Settling {
   readonly lastAttempt: boolean;
 }
 
-type Chain = { readonly final: number } | { readonly invalid: "self" | "loop" | "outside" };
+type Chain =
+  | { readonly final: number }
+  | { readonly invalid: "self" | "loop" | "outside" | "reversed" };
+
+// Whether `later` is strictly earlier than `earlier`: by publication when both items have one,
+// else by listing. Items of the same time, or without one, are taken in the order given.
+function before(later: DigestItem, earlier: DigestItem): boolean {
+  const [a, b] =
+    later.entry.publishedAt !== null && earlier.entry.publishedAt !== null
+      ? [later.entry.publishedAt, earlier.entry.publishedAt]
+      : [later.entry.listedAt, earlier.entry.listedAt];
+  return a !== null && b !== null && a < b;
+}
 
 /**
  * The plan as the writers follow it, made consistent where the model's answer is not. A section
@@ -404,8 +416,9 @@ type Chain = { readonly final: number } | { readonly invalid: "self" | "loop" | 
  * written again, or cut to fit on the last attempt. A supersession is followed to the end of its
  * chain: a placed item whose chain ends at another item of the week leaves its section, since
  * only the final state is told, whether or not that item is placed or has an original. A chain
- * that loops, names its own item or leaves the week is no supersession: a placed item stays and an
- * unplaced one is below the bar like every item the plan does not mention. A section left empty
+ * that loops, names its own item, leaves the week or passes through an item replaced by an earlier
+ * one is no supersession: a placed item stays and an unplaced one is below the bar like every item
+ * the plan does not mention. A section left empty
  * is removed.
  */
 export function settlePlan(
@@ -452,7 +465,10 @@ export function settlePlan(
       const by = links.get(current);
       if (by === undefined) return { final: current };
       if (by === current) return { invalid: "self" };
-      if (at(by) === undefined) return { invalid: "outside" };
+      const replacement = at(by);
+      const replaced = at(current);
+      if (replacement === undefined || replaced === undefined) return { invalid: "outside" };
+      if (before(replacement, replaced)) return { invalid: "reversed" };
       if (path.includes(by)) return { invalid: "loop" };
       path.push(by);
       current = by;
@@ -596,20 +612,21 @@ async function planStep(
 }
 
 // Each paragraph's text and the entries it cites, by the plan's numbers of the section's items.
+// A paragraph the text cleaner throws away is null, so the step knows it was lost.
 function cleaned(
   paragraphs: z.infer<typeof paragraphsSchema>,
   numbered: readonly Kept[],
-): Draft["written"][number]["paragraphs"] {
+): (Draft["written"][number]["paragraphs"][number] | null)[] {
   const byN = new Map(numbered.map((item) => [item.n, item]));
   const numbers = new Set(byN.keys());
-  return paragraphs.flatMap((paragraph) => {
+  return paragraphs.map((paragraph) => {
     const text = cleanModelText(withoutItemNumbers(paragraph.text, numbers));
-    if (text === null) return [];
+    if (text === null) return null;
     const entries = [...new Set(paragraph.items)].flatMap((n) => {
       const item = byN.get(n);
       return item === undefined ? [] : [item.entry];
     });
-    return [{ text, entries }];
+    return { text, entries };
   });
 }
 
@@ -733,8 +750,10 @@ async function sectionStep(
   const shown = shownText(ctx.locale);
   const numbers = new Set(numbered.map((item) => item.n));
   const all = cleaned(answer.paragraphs, numbered);
-  const cited = all.filter((paragraph) => paragraph.entries.length > 0);
-  const uncited = all.length - cited.length;
+  const legible = all.filter((paragraph) => paragraph !== null);
+  const unreadable = all.length - legible.length;
+  const cited = legible.filter((paragraph) => paragraph.entries.length > 0);
+  const uncited = legible.length - cited.length;
   const cut = cited.filter((paragraph) => !endsWhole(paragraph.text)).length;
   const stray = cited.filter((paragraph) => strayItemNumbers(paragraph.text, numbers)).length;
   const written = lead ? cleanModelText(answer.headline) : null;
@@ -744,6 +763,7 @@ async function sectionStep(
   const ledeCut = ledeText !== null && !endsWhole(ledeText);
   const details = {
     paragraphs: all.length,
+    unreadable,
     uncited,
     cut,
     stray,
@@ -759,11 +779,16 @@ async function sectionStep(
   }
   if (
     !ctx.lastAttempt &&
-    (cited.length === 0 || uncited > 0 || stray > 0 || !details.headline || !details.lede)
+    (cited.length === 0 ||
+      unreadable > 0 ||
+      uncited > 0 ||
+      stray > 0 ||
+      !details.headline ||
+      !details.lede)
   ) {
     throw new AppError(
       "invalid_response",
-      "The weekly section has no readable text, headline or lede, a paragraph cites none of its items, or item numbers sit inside its text",
+      "The weekly section has no readable text, headline or lede, a paragraph is unreadable or cites none of its items, or item numbers sit inside its text",
       { details },
     );
   }
@@ -783,9 +808,10 @@ async function sectionStep(
     });
   }
   if (paragraphs.length === 0) return skip(ctx, profile, draft, index, "invalid", details);
-  // A lead the last attempt had to cut keeps what is left under its plan heading, with no lede:
-  // the model wrote its headline and lede from paragraphs that are no longer all there.
-  const salvaged = uncited > 0 || cut > 0 || ledeCut || !details.headline || !details.lede;
+  // A lead the last attempt had to cut keeps what is left under a headline that claims nothing,
+  // with no lede: the model wrote its own from paragraphs that are no longer all there.
+  const salvaged =
+    unreadable > 0 || uncited > 0 || cut > 0 || ledeCut || !details.headline || !details.lede;
   const fallback = lead && salvaged;
   if (fallback) ctx.log.warn("digest.weekly.lead_fallback", { section: index + 1, ...details });
   const covered = new Set(paragraphs.flatMap((paragraph) => paragraph.entries));
@@ -798,7 +824,7 @@ async function sectionStep(
   return onward(ctx, profile, {
     ...draft,
     next: index + 1,
-    headline: !lead ? draft.headline : fallback ? heading : headline,
+    headline: !lead ? draft.headline : fallback ? NEUTRAL_HEADLINE[ctx.locale.id] : headline,
     lede: !lead ? draft.lede : fallback || ledeText === null ? null : shown(ledeText),
     written: [...draft.written, { heading, paragraphs }],
     models: [...draft.models, model],
