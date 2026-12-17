@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { BRIEF, RUBRIC_INSTRUCTIONS, insightInstructions } from "@tracker/editorial";
+import {
+  BRIEF,
+  RUBRIC_INSTRUCTIONS,
+  hardLimit,
+  insightInstructions,
+  outputLanguage,
+} from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry } from "@tracker/engine";
 import { guardedFetch } from "@tracker/engine/egress";
@@ -22,7 +28,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "93abd16a1836631913a437b8986dd1592b069c4b8459b737bfcc3479be369235";
+const GOLDEN_DEEP_HASH = "13c0509c1c8eff94f483d3e7a55645df589fb1e9e495822b56cfe1d49cb48d40";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";
@@ -452,13 +458,11 @@ test("model errors pass through for the engine to retry", async () => {
 test("golden: the reading prompt's hash", async () => {
   const system = deepSystem(config.profile, testLocale("en"));
   for (const line of RUBRIC_INSTRUCTIONS) assert.ok(system.includes(line));
-  assert.ok(system.includes(insightInstructions()));
+  assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication)));
   for (const line of BRIEF) assert.ok(system.includes(line));
+  assert.ok(system.includes(outputLanguage("English")));
   for (const limit of [PROSE_LIMITS.summary, PROSE_LIMITS.point, PROSE_LIMITS.implication]) {
-    assert.ok(
-      !system.includes(`${limit} characters`),
-      `the prompt names the ${limit}-character guard`,
-    );
+    assert.ok(system.includes(hardLimit(limit)), `the prompt hides the ${limit}-character limit`);
   }
   assert.equal(await promptHash(system, deepSchema), GOLDEN_DEEP_HASH);
 });

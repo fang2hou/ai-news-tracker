@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BRIEF, READER_PROFILE, insightInstructions } from "@tracker/editorial";
+import {
+  BRIEF,
+  READER_PROFILE,
+  hardLimit,
+  insightInstructions,
+  outputLanguage,
+} from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry, GuardedFetch, LocaleId, PdfText, SourceState } from "@tracker/engine";
 import { guardedFetch } from "@tracker/engine/egress";
@@ -44,7 +50,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "fe0e8dba422668a926a30e0fe94c8c2ec6a347bec8fdaaa0028b600060466732";
+const GOLDEN_DEEP_HASH = "408aa1d8ff24c25fdf6c040fa98ad3a9d79a70bdfa2b09294423485be2d20b17";
 const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -709,13 +715,15 @@ test("a reading keeps every point the model gives, and the schema refuses only a
 test("golden: the reading prompt's and the title screen's hashes", async () => {
   const config = parseConfig({});
   const system = deepSystem(config.profile, testLocale("en"));
-  assert.ok(system.includes(insightInstructions()));
+  assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication)));
   for (const line of BRIEF) assert.ok(system.includes(line));
+  assert.ok(system.includes(outputLanguage("English")));
+  // A title-only post has no linked page, so it must never be said to be unreadable.
+  assert.ok(
+    system.includes("and when url is set, note in summary that the linked page could not be read"),
+  );
   for (const limit of Object.values(PROSE_LIMITS)) {
-    assert.ok(
-      !system.includes(`${limit} characters`),
-      `the prompt names the ${limit}-character guard`,
-    );
+    assert.ok(system.includes(hardLimit(limit)), `the prompt hides the ${limit}-character limit`);
   }
   assert.equal(
     await promptHash(deepSystem(config.profile, testLocale("en")), deepSchema),

@@ -1,4 +1,4 @@
-export { BRIEF, BRIEF_LENGTHS } from "./brief.ts";
+export { BRIEF, BRIEF_LENGTHS, hardLimit, outputLanguage } from "./brief.ts";
 export { insightInstructions } from "./insight.ts";
 export { READER_PROFILE, profileLines, profileSchema } from "./profile.ts";
 export { PLAIN_PROSE } from "./prose.ts";

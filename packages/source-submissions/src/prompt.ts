@@ -2,24 +2,25 @@ import {
   BRIEF,
   PLAIN_PROSE,
   BRIEF_LENGTHS,
+  hardLimit,
   READER_PROFILE,
   RUBRIC_INSTRUCTIONS,
   insightInstructions,
+  outputLanguage,
   profileLines,
 } from "@tracker/editorial";
 import type { Profile } from "@tracker/editorial";
 import type { LocaleId, LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
-// The most each prose field may run: the reading holds a field to it by dropping whole sentences.
-// The prompt asks for far less (BRIEF_LENGTHS) and never names these, because a model given a
-// ceiling writes up to it. The schema allows twice as much because a provider that decodes
-// against it closes a string at its maxLength, mid-word; the schema bound still stops an essay in
-// one bullet.
+// The most each prose field may run: the reading holds a field to it by dropping whole sentences,
+// so the prompt names each limit beside the far shorter target (BRIEF_LENGTHS). The schema allows
+// twice as much because a provider that decodes against it closes a string at its maxLength,
+// mid-word; the schema bound still stops an essay in one bullet.
 export const PROSE_LIMITS = { summary: 180, point: 180, implication: 120 } as const;
 
-// A technical budget that refuses a runaway answer, not an editorial count: the prompt names no
-// number of points, and a reading keeps every point the model gives within it.
+// A technical budget that refuses a runaway answer, not an editorial count: the prompt sets the
+// count by importance, and a reading keeps every point the model gives within this budget.
 export const POINTS_BUDGET = 24;
 
 const prose = (limit: number) =>
@@ -46,14 +47,12 @@ const STYLE = [
 
 const BRIEFING = [
   ...BRIEF,
-  `summary is one sentence of ${BRIEF_LENGTHS.summary}, shown alone in lists and opening the card; add a short second sentence only when needed to note that the page could not be read in full. State the single most consequential finding, change or author-attributed thesis with the concrete name, number or condition it rests on, adding something the headline does not already say. Never name what kind of piece it is, list the points, or call it interesting.`,
-  `points reports what the reader needs beyond summary: one concrete change, finding, technique or result per point in one sentence of ${BRIEF_LENGTHS.point}, standing on its own, naming the tool, model, command or setting involved, and never restating summary. Keep the numbers and conditions of one finding together, and group changes to one feature or results of one measurement into a single point led by the main one. Keep a point only when dropping it would hide an actionable change, a reusable technique, a core result behind the claim, or a limit that alters a decision; cut background, asides, illustrative examples, non-reusable method details and secondary benchmarks. Let importance set the count: two or three points for a minor piece or narrow finding, three or four for a typical piece, and five or six (never more) only for a major release or multi-finding study.`,
-  // Length comes from condensing, not from a cut: the reading drops whole sentences only past
-  // PROSE_LIMITS, as a guard.
+  `summary is one sentence of ${BRIEF_LENGTHS.summary}, ${hardLimit(PROSE_LIMITS.summary)} with any second sentence included, shown alone in lists and opening the card; add a short second sentence only when needed to note that the page could not be read in full. State the single most consequential finding, change or author-attributed thesis with the concrete name, number or condition it rests on, adding something the headline does not already say. Never name what kind of piece it is, list the points, or call it interesting.`,
+  `points reports what the reader needs beyond summary: one concrete change, finding, technique or result per point in one sentence of ${BRIEF_LENGTHS.point} (with any second sentence, ${hardLimit(PROSE_LIMITS.point)}), standing on its own, naming the tool, model, command or setting involved, and never restating summary. Keep the numbers and conditions of one finding together, and group changes to one feature or results of one measurement into a single point led by the main one. Keep a point only when dropping it would hide an actionable change, a reusable technique, a core result behind the claim, or a limit that alters a decision; cut background, asides, illustrative examples, non-reusable method details and secondary benchmarks. Let importance set the count: two or three points for a minor piece or narrow finding, three or four for a typical piece, and five or six (never more) only for a major release or multi-finding study.`,
   "Never join two separate facts in one point with a semicolon or extra clause: make a second fact its own point if it clears the bar, or drop it. Add a second short sentence only for a required step, warning or critical caveat, or to define an unfamiliar tool or term in a few words (spelling out an acronym on first use and preferring plain words to jargon).",
   // Importance decides what is kept and which point opens, not the order of the rest.
   "Order points for readability rather than strict rank: open with the most consequential point outside summary, group points on the same subject together with the main one first, and finish with the least important kept points.",
-  insightInstructions(),
+  insightInstructions(PROSE_LIMITS.implication),
   "Give no advice of your own, and do not predict company or market events.",
 ];
 
@@ -103,6 +102,7 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
     ...BRIEFING,
     ...PLAIN_PROSE,
     locale.writingRules,
+    outputLanguage(language),
     ...READER_PROFILE,
     ...profileLines(profile),
     ...(profile.products.length === 0

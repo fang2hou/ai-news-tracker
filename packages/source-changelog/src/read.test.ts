@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { BRIEF, BRIEF_LENGTHS } from "@tracker/editorial";
+import { BRIEF, BRIEF_LENGTHS, hardLimit, outputLanguage } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry, LocaleId } from "@tracker/engine";
 import { manualClock, memoryBlobs } from "@tracker/engine/memory";
@@ -31,7 +31,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "359b7e23421ede4d3a349af4a772c3ae7b523e0d05c17baf37af1c9112cab9a8";
+const GOLDEN_PROMPT_HASH = "e17e914d8dd15d0f0eec5bf5ff53712615d758e0a763e7af4b8561eb014ff94d";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -347,18 +347,25 @@ test("the prompt hash is pinned", async () => {
   assert.ok(!systemPrompt(locale).includes("2.1.333"), "the system text holds no release data");
 });
 
-test("the prompt asks for a brief sized by impact and never names the guard limits", () => {
+test("the prompt asks for a brief sized by impact and names the limits the reading enforces", () => {
   const system = systemPrompt(testLocale("en"));
   for (const line of BRIEF) assert.ok(system.includes(line));
   assert.ok(system.includes(BRIEF_LENGTHS.point));
   for (const limit of Object.values(PROSE_LIMITS)) {
-    assert.ok(
-      !system.includes(`${limit} characters`),
-      `the prompt names the ${limit}-character guard`,
-    );
+    assert.ok(system.includes(hardLimit(limit)), `the prompt hides the ${limit}-character limit`);
   }
   assert.deepEqual(Object.keys(responseSchema.shape)[0], "impact");
-  assert.ok(system.includes("one or two at impact 1, four at impact 2, and six at impact 3"));
+  assert.ok(system.includes("one or two at impact 1, three at impact 2, and five at impact 3"));
+  assert.ok(system.includes("never merged together or dropped to meet the ceiling"));
+});
+
+test("the prompt names the deployment's language, and asks for translation only outside English", () => {
+  const en = systemPrompt(testLocale("en"));
+  assert.ok(en.includes(outputLanguage("English")));
+  assert.ok(!en.includes("rewrite any other English phrase"));
+  const zh = systemPrompt(testLocale("zh-CN"));
+  assert.ok(zh.includes(outputLanguage("Simplified Chinese")));
+  assert.ok(systemPrompt(testLocale("ja")).includes(outputLanguage("Japanese")));
 });
 
 test("the system prompt keeps its sections in order and ends with the hard constraints", () => {
