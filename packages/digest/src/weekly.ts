@@ -175,7 +175,7 @@ export function planSystem(profile: Profile = DEFAULT_PROFILE): string {
     "- A story and its later developments (a launch, measurements of it, a reply, a fix) are one topic in one section.",
     "</resolve>",
     "<selection>",
-    "Rank what is left by how much it changes what a working engineer does or decides this week: first a breaking change, removed command, required migration or security step in a tool they use; then a model, tool or service that clearly changes a choice; then a change to how they work. Choose only what clears that bar: engineers have little attention, and covering every notable item is not a goal. Importance is a hint, not a quota: an importance 3 item may fall below the bar, and a discussion piece belongs only when it carries evidence an engineer acts on. Never drop a breaking change, removed command or required step of a product in the readers' profile; a product whose releases carry several of them gets a section of its own.",
+    "Rank what is left by how much it changes what a working engineer does or decides this week: first a breaking change, removed command, required migration or security step in a tool they use; then a model, tool or service that clearly changes a choice; then a change to how they work. Choose only what clears that bar: engineers have little attention, and covering every notable item is not a goal. Importance is a hint, not a quota: an importance 3 item may fall below the bar, and a discussion piece belongs only when it carries evidence an engineer acts on. An item with a version is a release of a tool the readers chose to follow: never drop its breaking changes, removed commands or required steps, however small the tool, while its other changes clear the bar only on their own merit. A product whose releases carry several such changes gets a section of its own.",
     "</selection>",
     "<structure>",
     `- line: one or two English sentences for the writers stating the week's overall direction, which the sections share; an editor's direction, not a fact to print.`,
@@ -186,7 +186,7 @@ export function planSystem(profile: Profile = DEFAULT_PROFILE): string {
     "- dropped: every item dropped as superseded, with by set to the n that replaces it, and every importance 3 item left out, as below_bar with by null; each with why, a short English reason.",
     "Quiet week: if nothing clears the bar, return an empty sections array.",
     "</structure>",
-    `<reminder>Read in time order and let later items replace earlier ones; choose by impact on engineers with a high bar, not by coverage; every release of one product in one section, telling where it ended the week; never drop a breaking change or required step of the readers' products; at most ${many} sections, at most ${SECTION_ITEMS} items each; list superseded and left-out importance 3 items in dropped; plain English line, heading and focus with no unstated facts.</reminder>`,
+    `<reminder>Read in time order and let later items replace earlier ones; choose by impact on engineers with a high bar, not by coverage; every release of one product in one section, telling where it ended the week; never drop a release's breaking change or required step; at most ${many} sections, at most ${SECTION_ITEMS} items each; list superseded and left-out importance 3 items in dropped; plain English line, heading and focus with no unstated facts.</reminder>`,
   ].join("\n");
 }
 
