@@ -333,7 +333,11 @@ test("each step of the weekly report reads originals and fits a lease of its own
       const step = (JSON.parse(request.prompt) as { step?: string }).step;
       const answer =
         step === "plan"
-          ? { sections: [{ heading: "Orca", focus: "The release.", items: [1] }] }
+          ? {
+              line: "Orca's week.",
+              sections: [{ heading: "Orca", focus: "The release.", items: [1] }],
+              dropped: [],
+            }
           : {
               headline: "Orca",
               lede: "Orca.",

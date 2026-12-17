@@ -52,10 +52,15 @@ const sectionPrompt = z.object({
 function offlineWeekly(prompt: unknown, locale: LocaleId): unknown {
   const plan = planPrompt.safeParse(prompt);
   if (plan.success) {
-    const [first] = plan.data.items;
-    if (first === undefined || first.importance < 2) return { sections: [] };
+    const first = plan.data.items.reduce<(typeof plan.data.items)[number] | undefined>(
+      (best, one) => (best === undefined || one.importance > best.importance ? one : best),
+      undefined,
+    );
+    if (first === undefined || first.importance < 2) return { line: "", sections: [], dropped: [] };
     return {
+      line: "Offline sample.",
       sections: [{ heading: "Offline sample", focus: "The weightiest item.", items: [first.n] }],
+      dropped: [],
     };
   }
   const section = sectionPrompt.safeParse(prompt);
