@@ -216,8 +216,7 @@ test("the personal composition, from a new release to a live send, an edit, and 
   // planned on the route, paced ten minutes apart, and posted to the news webhook.
   await run.minutes(90);
   const cold = await run.platform.store.listTimeline({ limit: 50 });
-  assert.equal(cold.entries.length, 12);
-  assert.ok(cold.entries.some((entry) => entry.origin.icon === ICONS.herdr));
+  assert.equal(cold.entries.length, 11);
   assert.deepEqual(
     cold.entries
       .filter((entry) => entry.origin.icon === ICONS.openCode || entry.origin.icon === ICONS.cursor)

@@ -37,7 +37,6 @@ const REPOS = [
   "can1357/oh-my-pi",
   "stablyai/orca",
   "earendil-works/pi",
-  "herdrdev/herdr",
   "anomalyco/opencode",
 ] as const;
 
