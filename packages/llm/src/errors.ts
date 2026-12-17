@@ -21,6 +21,15 @@ function statusCode(status: number): ErrorCode {
 }
 
 function sdkCode(error: unknown): ErrorCode {
+  // The SDK parses an answer cut by a length bound or a filter too, and its parse failure keeps
+  // the finish reason: the answer was not whole rather than malformed.
+  if (
+    NoObjectGeneratedError.isInstance(error) &&
+    error.finishReason !== undefined &&
+    error.finishReason !== "stop"
+  ) {
+    return "incomplete_response";
+  }
   if (
     NoObjectGeneratedError.isInstance(error) ||
     NoOutputGeneratedError.isInstance(error) ||
@@ -56,5 +65,9 @@ export function classify(error: unknown, target: string): AppError {
     });
   }
   const code = sdkCode(error);
-  return new AppError(code, `${target} failed: ${code}`, { details: { target } });
+  const details =
+    code === "incomplete_response" && NoObjectGeneratedError.isInstance(error)
+      ? { target, finishReason: error.finishReason ?? null }
+      : { target };
+  return new AppError(code, `${target} failed: ${code}`, { details });
 }
