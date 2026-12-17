@@ -7,7 +7,7 @@ import type { ChangelogConfig, PageWatch } from "./config.ts";
 import { proposeRelease, releaseFigure, reviseRelease } from "./entries.ts";
 import type { Facts } from "./facts.ts";
 import { LATEST, healLatest, lacksEarlier, latestSchema } from "./latest.ts";
-import { diffSurface, markSchema } from "./marks.ts";
+import { diffSurface, identifiedReleases, markSchema } from "./marks.ts";
 import type { Mark } from "./marks.ts";
 import { PARSERS } from "./parsers/index.ts";
 import type { Release } from "./parsers/index.ts";
@@ -198,7 +198,9 @@ export async function pollPage(
   if (await lacksEarlier(ctx.state, watch.id)) {
     let releases: Release[] | null = null;
     try {
-      releases = [...parsed().values()].flat();
+      releases = [...parsed().values()].flatMap((surface) =>
+        identifiedReleases(parser.ordering, surface),
+      );
     } catch (error) {
       ctx.log.warn("changelog.latest_heal_skipped", {
         product: watch.id,

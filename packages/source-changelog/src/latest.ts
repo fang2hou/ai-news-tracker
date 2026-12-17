@@ -79,7 +79,9 @@ export async function lacksEarlier(state: SourceState, watch: string): Promise<b
  * Fills in `earlier` on a row written before it was kept, from the entries of the watch's
  * releases the poll sees (`keys`, most recent first), so the panel can fall back on them without
  * waiting for the next release. A row that already has it is left alone, even when it is empty.
- * Returns how many earlier releases it recorded, or null when the row needed nothing.
+ * When none of the keys has an entry the row is not written, so a later poll tries again rather
+ * than marking it done with nothing: an empty `earlier` must mean there was nothing to find.
+ * Returns how many earlier releases it recorded, or null when it wrote nothing.
  */
 export async function healLatest(
   ctx: {
@@ -104,6 +106,7 @@ export async function healLatest(
     });
   }
   const earlier = earlierList(found);
+  if (earlier.length === 0) return null;
   const written = await ctx.state.put(LATEST, watch, rowValue(current, earlier), {
     ifVersion: row.version,
   });
