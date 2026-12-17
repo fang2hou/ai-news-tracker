@@ -29,6 +29,7 @@ import { renderIssue } from "@tracker/output-discord";
 import { d1EngineStore, dohResolver, migrate } from "@tracker/platform-cloudflare";
 import { nodeSqliteDriver } from "@tracker/platform-cloudflare/node-sqlite";
 
+import { Agent, fetch as undiciFetch } from "undici";
 import { z } from "zod";
 
 import { ENGINE, composition } from "./composition.ts";
@@ -172,7 +173,31 @@ const titles = new Map(
   items.flatMap((item) => (item.evidenceRef === null ? [] : [[item.evidenceRef, item] as const])),
 );
 
-const transport = (input: string | URL | Request, init?: RequestInit) => fetch(input, init);
+// Node's own fetch stops waiting for response headers after 300 s, while the engine lets one model
+// call wait as long as its target's limit, so model calls here go through a dispatcher without it.
+const dispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+const transport: typeof fetch = async (input, init) => {
+  const body = init?.body ?? undefined;
+  if (body !== undefined && typeof body !== "string") {
+    throw new AppError("internal", "The local transport only sends text bodies");
+  }
+  const response = await undiciFetch(
+    typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    {
+      headers: [...new Headers(init?.headers).entries()],
+      dispatcher,
+      ...(init?.method === undefined ? {} : { method: init.method }),
+      ...(body === undefined ? {} : { body }),
+      ...(init?.redirect === undefined ? {} : { redirect: init.redirect }),
+      ...(init?.signal === undefined ? {} : { signal: init.signal }),
+    },
+  );
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: [...response.headers.entries()],
+  });
+};
 const fetchGuarded = guardedFetch({ transport, resolve: dohResolver(transport) });
 const llmDeps = { secrets, fetch: fetchGuarded, clock: systemClock, log };
 const model = digest.llm === undefined ? deployment.llm(llmDeps) : digest.llm(llmDeps);

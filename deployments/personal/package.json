@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "undici": "catalog:",
     "wrangler": "catalog:"
   }
 }

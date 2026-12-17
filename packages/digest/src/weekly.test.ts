@@ -170,7 +170,7 @@ async function writeAll(ctx: DigestContext, items: readonly DigestItem[]) {
 
 // A lead section's answer with these paragraphs.
 function leadAnswer(paragraphs: { text: string; items: number[] }[]) {
-  return { headline: "头条", lede: "开篇。", heading: "头条", paragraphs };
+  return { paragraphs, headline: "头条", lede: "开篇。" };
 }
 
 // The draft the plan step leaves for ITEMS with the plan `llm` answers first.
@@ -244,9 +244,15 @@ describe("weekly report", () => {
     assert.equal(parsed.items[3]?.["original"], false);
     assert.equal(parsed.items[2]?.["original"], undefined);
     assert.ok(!prompt.includes("must_cover"));
-    assert.match(planSystem(), /only to judge what an item is about/u);
-    assert.match(planSystem(), /covering every notable item is not a goal/u);
-    assert.match(planSystem(), /original false has no original text/u);
+    assert.match(planSystem(testLocale("zh-CN")), /only to judge what an item is about/u);
+    assert.match(planSystem(testLocale("zh-CN")), /covering every notable item is not a goal/u);
+    assert.match(planSystem(testLocale("zh-CN")), /original false has no original text/u);
+    assert.match(
+      planSystem(testLocale("zh-CN")),
+      /heading: [^\n]*in Simplified Chinese, at most 12/u,
+    );
+    assert.match(planSystem(testLocale("zh-CN")), /never a catch-all/u);
+    assert.match(planSystem(testLocale("en")), /heading: [^\n]*in English, at most 5 words/u);
   });
 
   test("a summary is cut to its first sentence for the index", () => {
@@ -316,7 +322,6 @@ describe("weekly report", () => {
       .answer("deep", {
         headline: "工具回滚",
         lede: "开篇。",
-        heading: "工具",
         paragraphs: [{ text: "回滚后的现状。", items: [3] }],
       });
     const ctx = context(llm);
@@ -349,7 +354,6 @@ describe("weekly report", () => {
       .answer("deep", {
         headline: "头条",
         lede: "开篇。",
-        heading: "头条",
         paragraphs: [{ text: "只写了一件事。", items: [3] }],
       });
     const ctx = context(llm);
@@ -366,7 +370,6 @@ describe("weekly report", () => {
       .answer("deep", {
         headline: "头条",
         lede: "开篇。",
-        heading: "头条",
         paragraphs: [{ text: "正文一（3）。正文二 (3)(2)[3]。第 (1) 版。", items: [3] }],
       });
     const { outcome } = await writeAll(context(llm), ITEMS);
@@ -414,13 +417,11 @@ describe("weekly report", () => {
       .answer("deep", {
         headline: "本周最大的事",
         lede: "开篇两句话。",
-        heading: "头条",
         paragraphs: [{ text: "头条正文 https://example.com 。", items: [3, 7] }],
       })
       .answer(
         "deep",
         {
-          heading: "发布",
           paragraphs: [
             { text: "两次发布。", items: [2, 1] },
             { text: "[1]", items: [1] },
@@ -454,7 +455,7 @@ describe("weekly report", () => {
     ]);
     const second = promptOf(llm, 2);
     assert.equal(second["lead"], false);
-    assert.deepStrictEqual(second["earlier"], [{ heading: "头条", text: "头条正文。" }]);
+    assert.deepStrictEqual(second["earlier"], [{ heading: "Lead", text: "头条正文。" }]);
     for (const index of [1, 2]) {
       const prompt = llm.requests[index]?.prompt ?? "";
       assert.ok(!prompt.includes("Reading summary"), "a section never reads a summary");
@@ -473,13 +474,13 @@ describe("weekly report", () => {
       lede: "开篇两句话。",
       sections: [
         {
-          heading: "头条",
+          heading: "Lead",
           paragraphs: [
             { text: "头条正文。", refs: [{ entry: story ?? "", label: "Headline story" }] },
           ],
         },
         {
-          heading: "发布",
+          heading: "Releases",
           paragraphs: [
             {
               text: "两次发布。",
@@ -508,7 +509,6 @@ describe("weekly report", () => {
       .answer("deep", {
         headline: "头条",
         lede: "开篇。",
-        heading: "保留",
         paragraphs: [{ text: "正文。", items: [2] }],
       });
     const ctx = context(llm, { originals: (key) => (key === "story" ? null : originalOf(key)) });
@@ -524,7 +524,6 @@ describe("weekly report", () => {
       .answer("deep", {
         headline: "",
         lede: "",
-        heading: "头条",
         paragraphs: [{ text: "正文。", items: [1] }],
       });
     const ctx = context(llm);
@@ -618,6 +617,20 @@ describe("weekly report", () => {
       );
     });
 
+    test("the plan's heading is the report's, without trailing punctuation, and a section with none is left out", () => {
+      const { outline, repairs } = settle(
+        plan([
+          { heading: "密码学与 P-256。", focus: "F.", items: [1] },
+          { heading: "**", focus: "F.", items: [2] },
+        ]),
+      );
+      assert.deepStrictEqual(
+        outline.map((section) => [section.heading, section.entries]),
+        [["密码学与 P-256", [id(1)]]],
+      );
+      assert.deepStrictEqual(repairs, [{ section: "**", repair: "no_heading" }]);
+    });
+
     test("an earlier state readers may have acted on stays beside the later one with no drop record", () => {
       const { outline, superseded, repairs } = settle(
         plan([{ heading: "Both", focus: "Readers may have upgraded.", items: [1, 2] }]),
@@ -659,7 +672,6 @@ describe("weekly report", () => {
       await assert.rejects(report.write(ctx, input([], draft)), (error: AppError) => {
         assert.equal(error.code, "invalid_response");
         assert.deepStrictEqual(error.details, {
-          heading: true,
           paragraphs: 2,
           uncited: 1,
           cut: 0,
@@ -714,7 +726,6 @@ describe("weekly report", () => {
         {
           section: 1,
           reason: "invalid",
-          heading: true,
           paragraphs: 1,
           uncited: 1,
           cut: 0,
@@ -871,7 +882,6 @@ describe("weekly report", () => {
       .answer("deep", {
         headline: "头条",
         lede: "开篇。",
-        heading: "头条",
         paragraphs: [{ text: "正文。", items: [3] }],
       });
     const ctx = context(llm);
@@ -960,10 +970,11 @@ describe("weekly report", () => {
     );
     assert.match(system, /count each Latin word, number or code identifier as two/u);
     assert.match(system, /2000 to 4000/u);
-    assert.match(system, /lede: [^\n]*Every fact in it comes from this section's items/u);
-    assert.match(system, /never restate a sentence or a fact the lede gave/u);
-    assert.match(system, /the heading is true of every paragraph/u);
-    assert.match(system, /never a catch-all/u);
+    assert.match(system, /lede: [^\n]*from this section's items only/u);
+    assert.match(system, /names no other section's subject/u);
+    assert.match(system, /does not open by repeating the lede's opening sentence/u);
+    assert.match(system, /heading is fixed/u);
+    assert.doesNotMatch(system, /- heading: at most/u);
     assert.match(system, /runs at most about 60 Chinese characters/u);
     assert.match(system, /never as two numbers/u);
     assert.match(
@@ -974,11 +985,12 @@ describe("weekly report", () => {
 
   test("a section answer holds one to three paragraphs", () => {
     const paragraph = { text: "段落。", items: [1] };
-    assert.ok(sectionSchema.safeParse({ heading: "标题", paragraphs: [paragraph] }).success);
-    assert.ok(!sectionSchema.safeParse({ heading: "标题", paragraphs: [] }).success);
+    assert.ok(sectionSchema.safeParse({ paragraphs: [paragraph] }).success);
+    assert.ok(!sectionSchema.safeParse({ paragraphs: [] }).success);
+    assert.ok(!sectionSchema.safeParse({ heading: "标题", paragraphs: [paragraph] }).success);
+    assert.deepStrictEqual(Object.keys(leadSchema.shape), ["paragraphs", "headline", "lede"]);
     assert.ok(
       !sectionSchema.safeParse({
-        heading: "标题",
         paragraphs: Array.from({ length: 4 }, () => paragraph),
       }).success,
     );

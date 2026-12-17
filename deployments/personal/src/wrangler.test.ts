@@ -18,7 +18,14 @@ import { queueStage } from "@tracker/platform-cloudflare";
 import { memoryPlatform } from "@tracker/platform-memory";
 import { z } from "zod";
 
-import { DIGEST_MODELS, ENGINE, MODELS, SITE_ORIGIN, composition } from "./composition.ts";
+import {
+  DIGEST_MODELS,
+  ENGINE,
+  MODELS,
+  SITE_ORIGIN,
+  WEEKLY_MODELS,
+  composition,
+} from "./composition.ts";
 import { ASSETS_OUT } from "./static.ts";
 import { D1_DATABASE } from "./wrangler-d1.ts";
 
@@ -247,6 +254,27 @@ test("the digests try the same chain, each target with twice its time", () => {
   }
 });
 
+test("the weekly's primary waits 360 s and its fallback keeps 480 s, cut to what the step's deadline leaves", () => {
+  for (const targets of [WEEKLY_MODELS.deep, WEEKLY_MODELS.fast]) {
+    assert.deepEqual(
+      targets.map((target) => ({ ...target, timeoutMs: 0 })),
+      DIGEST_MODELS.deep.map((target) => ({ ...target, timeoutMs: 0 })),
+    );
+    assert.deepEqual(
+      targets.map((target) => target.timeoutMs),
+      [360_000, 480_000],
+    );
+  }
+  const deadline = ENGINE.issueLeaseMs - SETTLE_MS;
+  assert.equal(deadline, 780_000);
+  assert.ok(chainMs(WEEKLY_MODELS.deep) > deadline);
+  assert.equal(deadline - (WEEKLY_MODELS.deep[0]?.timeoutMs ?? 0), 420_000);
+  assert.deepEqual(
+    DIGEST_MODELS.deep.map((target) => target.timeoutMs),
+    [240_000, 480_000],
+  );
+});
+
 test("the digest lease holds the whole digest chain, a minute to gather the window, a minute to settle, and ends inside a queue consumer's run", async () => {
   assert.ok(chainMs(DIGEST_MODELS.deep) + 2 * SETTLE_MS <= ENGINE.issueLeaseMs);
   assert.ok(ENGINE.issueLeaseMs + SETTLE_MS <= QUEUE_CONSUMER_WALL_MS);
@@ -329,20 +357,20 @@ test("each step of the weekly report reads originals and fits a lease of its own
   const llm: Llm = {
     object(request) {
       prompts.push(request.prompt);
-      clock.advance(chainMs(DIGEST_MODELS.deep));
+      // The answer arrives as late as the weekly chain allows inside the step's deadline.
+      clock.advance(Math.min(chainMs(WEEKLY_MODELS.deep), request.timeoutMs ?? Infinity));
       const step = (JSON.parse(request.prompt) as { step?: string }).step;
       const answer =
         step === "plan"
           ? {
               line: "Orca's week.",
-              sections: [{ heading: "Orca", focus: "The release.", items: [1] }],
+              sections: [{ heading: "Orca 发布", focus: "The release.", items: [1] }],
               superseded: [],
             }
           : {
+              paragraphs: [{ text: "Orca.", items: [1] }],
               headline: "Orca",
               lede: "Orca.",
-              heading: "Orca",
-              paragraphs: [{ text: "Orca.", items: [1] }],
             };
       return Promise.resolve({
         value: request.schema.parse(answer),

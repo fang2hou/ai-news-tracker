@@ -71,7 +71,7 @@ function offlineWeekly(prompt: unknown, locale: LocaleId): unknown {
       return { line: "", sections: [], superseded: [] };
     return {
       line: "Offline sample.",
-      sections: [{ heading: "Offline sample", focus: "The weightiest item.", items: [first.n] }],
+      sections: [{ heading: HEADING[locale], focus: "The weightiest item.", items: [first.n] }],
       superseded: [],
     };
   }
@@ -82,12 +82,12 @@ function offlineWeekly(prompt: unknown, locale: LocaleId): unknown {
     text: QUOTED[locale]((first?.text ?? first?.title ?? "").slice(0, 200)),
     items: first === undefined ? [] : [first.n],
   };
-  const written = { heading: HEADING[locale], paragraphs: [paragraph] };
+  const written = { paragraphs: [paragraph] };
   if (!section.data.lead) return written;
   return {
+    ...written,
     headline: HEADLINE[locale]((first?.title ?? "").slice(0, 40)),
     lede: QUOTED[locale](first?.title ?? ""),
-    ...written,
   };
 }
 

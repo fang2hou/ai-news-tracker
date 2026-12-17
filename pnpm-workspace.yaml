@@ -19,6 +19,7 @@ catalog:
   ai: 7.0.173
   hono: 4.13.20
   typescript: 7.0.2
+  undici: 7.30.1
   wrangler: 4.164.0
   zod: 4.6.7
 
