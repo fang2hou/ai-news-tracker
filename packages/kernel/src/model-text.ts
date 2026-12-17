@@ -50,6 +50,8 @@ const MARKER =
 // A string field that ends in the JSON punctuation which should have closed it, or that holds
 // only the name of the next schema field, is a structured-output slip rather than prose.
 const JSON_TAIL = /\s*["']?\s*[{}[\]]+[\s,.;:{}[\]"']*$/u;
+// A bracketed number that ends the text, as in 上限 [30] or a[0], closes its own bracket.
+const NUMBER_TAIL = /\[\s*\d{1,3}(?:\s*[,，、;；]?\s*\d{1,3})*\s*\][\s.。!?！？]*$/u;
 const SCHEMA_TOKEN = /^[a-z][a-z\d]*(?:_[a-z\d]+)*$/u;
 const HAS_WORD = /[\p{L}\p{N}]/u;
 
@@ -134,7 +136,7 @@ function cleanProse(prose: string, keepFootnotes: boolean): string {
  * when the text is only a schema field name, or when it is a degenerate repetition. Given `fit`,
  * the text is then held to its length as `fitSentences` does. A caller that judges bracketed
  * numbers itself, as the weekly report does with its item numbers, sets `keepFootnotes` so that
- * [1] or 【1】 reaches it as written.
+ * [1] or 【1】 reaches it as written, at the end of the text too.
  */
 export function cleanModelText(
   input: string,
@@ -151,9 +153,12 @@ export function cleanModelText(
       spans.push(span);
       return `\ue000${spans.length - 1}\ue001`;
     });
-  const text = cleanProse(protectedText, options.keepFootnotes === true)
+  const keepFootnotes = options.keepFootnotes === true;
+  const text = cleanProse(protectedText, keepFootnotes)
     .replace(/`/gu, "")
-    .replace(JSON_TAIL, "")
+    .replace(JSON_TAIL, (tail: string, _at: number, whole: string) =>
+      keepFootnotes && NUMBER_TAIL.test(whole) ? tail : "",
+    )
     .replace(CITATION_TAIL, "")
     .replace(/\s+/gu, " ")
     .replace(SPACE_BEFORE_PUNCTUATION, "")

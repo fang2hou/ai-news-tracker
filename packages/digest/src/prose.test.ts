@@ -25,7 +25,6 @@ test("item numbers the model left unclosed or bare where a citation goes are tak
       "Anthropic 订阅在服务端暂停或到限时后不再自动续写。",
     ],
     ["改动写法以 `@@:` 开头。 [95 111", "改动写法以 `@@:` 开头。"],
-    ["默认打开。 95 111", "默认打开。"],
     ["默认打开 [19, 97。随后", "默认打开。随后"],
     ["默认打开。 [95, 111,", "默认打开。"],
   ];
@@ -183,11 +182,22 @@ test("a text cut to fit ends at a character inside the limit, never inside a cod
   assert.equal(fitted("`abcdef`", 4), "");
 });
 
-test("a single bare number after an ASCII period stays, as in a figure number", () => {
-  const items = new Set([2, 3, 4]);
-  assert.equal(withoutItemNumbers("安装步骤见图 Fig. 2", items), "安装步骤见图 Fig. 2");
-  assert.equal(withoutItemNumbers("See Fig. 2", items), "See Fig. 2");
-  assert.equal(withoutItemNumbers("Done. 3 4", items), "Done.");
-  assert.equal(withoutItemNumbers("已修复。」 2", items), "已修复。」");
-  assert.equal(withoutItemNumbers("已修复！ 2", items), "已修复！");
+test("nothing bare after the last sentence is taken for an item number", () => {
+  const items = new Set([2, 3, 4, 12, 95, 111]);
+  for (const text of [
+    "安装步骤见图 Fig. 2",
+    "迁移前请更新至 Ver. 12",
+    "Done. 3 4",
+    "已修复。」 2",
+    "默认打开。 95 111",
+  ]) {
+    assert.equal(withoutItemNumbers(text, items), text);
+  }
+});
+
+test("a period before a number is no sentence end, so cutting back never stops at Ver. or Fig.", () => {
+  assert.equal(wholeSentences("迁移前请更新至 Ver. 12"), null);
+  assert.equal(wholeSentences("第一句。见 Fig. 2 和 No. 3"), "第一句。");
+  assert.equal(wholeSentences("It works. Then"), "It works.");
+  assert.ok(!endsWhole("迁移前请更新至 Ver. 12"));
 });

@@ -75,6 +75,12 @@ test("a caller that judges bracketed numbers itself may keep footnote markers, a
   const text = "请把重试间隔设置为 [2]。会话在崩溃后恢复 [1]。【3】";
   assert.equal(cleanModelText(text), "请把重试间隔设置为。会话在崩溃后恢复。");
   assert.equal(cleanModelText(text, undefined, { keepFootnotes: true }), text);
+  for (const end of ["超时上限 [30]", "设置为 [7, 9].", "改为 [30, 60]。", "Uses a[0]"]) {
+    assert.equal(cleanModelText(end, undefined, { keepFootnotes: true }), end);
+  }
+  assert.equal(cleanModelText("超时上限 [30]"), "超时上限");
+  assert.equal(cleanModelText("Uses a[0]"), "Uses a[0");
+  assert.equal(cleanModelText('正文完整。"]}', undefined, { keepFootnotes: true }), "正文完整。");
   assert.equal(
     cleanModelText("Sessions resume after a crash [1].", { limit: 200, locale: "en" }),
     "Sessions resume after a crash.",

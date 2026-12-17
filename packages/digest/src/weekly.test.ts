@@ -761,7 +761,7 @@ describe("weekly report", () => {
           leadAnswer([
             { text: "远程主机会自动升级到一致的版本。 [3 2", items: [3, 2] },
             { text: "订阅到限时后不再自动续写。 [2, 3,", items: [2] },
-            { text: "改动写法以 `@@:` 开头。 3", items: [3] },
+            { text: "改动写法以 `@@:` 开头。 [3", items: [3] },
           ]),
         );
       const draft = await planned(llm);
@@ -1560,5 +1560,153 @@ describe("review round 4", () => {
       spacedHan(text),
     );
     assert.match(spacedHan(text), /适用于 2\.1\.346 及以后版本/u);
+  });
+});
+
+describe("review round 5", () => {
+  // Twelve items, n 1 to 12 in the order listed, so item 12 exists.
+  const dozen = Array.from({ length: 12 }, (_, at) =>
+    item(`d${at + 1}`, 3, { listedAt: TEST_EPOCH - (13 - at) * 3_600_000 }),
+  );
+
+  async function lead(answer: unknown, lastAttempt: boolean) {
+    const llm = scriptedLlm()
+      .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [12, 11] }]))
+      .answer("deep", answer);
+    const first = await report.write(context(llm), input(dozen));
+    assert.equal(first.kind, "draft");
+    const draft = first.kind === "draft" ? first.draft : null;
+    return report.write(context(llm, { lastAttempt }), input([], draft));
+  }
+
+  for (const value of ["Ver. 12", "Fig. 12"]) {
+    const ending = `迁移前请更新至 ${value}`;
+
+    test(`a lede ending in ${value} is written again, and the last attempt never publishes it without its number`, async () => {
+      const answer = {
+        paragraphs: [{ text: "正文完整。", items: [12] }],
+        headline: "头条",
+        lede: ending,
+      };
+      await assert.rejects(lead(answer, false), { code: "incomplete_response" });
+      const outcome = await lead(answer, true);
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.equal(outcome.body.lede, null);
+      assert.equal(outcome.body.headline, "本周回顾");
+    });
+
+    test(`a paragraph ending in ${value} is written again, and the last attempt cuts it back to a whole sentence`, async () => {
+      const answer = {
+        paragraphs: [
+          { text: `第一句完整。${ending}`, items: [12] },
+          { text: ending, items: [11] },
+        ],
+        headline: "头条",
+        lede: "开篇。",
+      };
+      await assert.rejects(lead(answer, false), { code: "incomplete_response" });
+      const outcome = await lead(answer, true);
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.deepStrictEqual(
+        outcome.body.sections[0]?.paragraphs.map((one) => one.text),
+        ["第一句完整。"],
+      );
+    });
+  }
+
+  test("the lede's citation check reads the cleaned text, as the paragraphs' does", async () => {
+    await assert.rejects(
+      lead(
+        {
+          paragraphs: [{ text: "正文完整。", items: [12] }],
+          headline: "头条",
+          lede: "请把重试间隔设置为 **[11]**。",
+        },
+        false,
+      ),
+      { code: "invalid_response" },
+    );
+  });
+
+  test("a bracketed number in the headline or a heading is kept, and one where a citation goes is written again", async () => {
+    const llm = scriptedLlm()
+      .answer("deep", plan([{ heading: "重试间隔 [2] 秒", focus: "F.", items: [12] }]))
+      .answer("deep", {
+        paragraphs: [{ text: "正文完整。", items: [12] }],
+        headline: "重试间隔改为 [2] 秒",
+        lede: "开篇。",
+      });
+    const { outcome } = await writeAll(context(llm), dozen);
+    assert.equal(outcome.kind, "issue");
+    if (outcome.kind !== "issue") return;
+    assert.equal(outcome.body.headline, "重试间隔改为 [2] 秒");
+    assert.equal(outcome.body.sections[0]?.heading, "重试间隔 [2] 秒");
+    const ending = scriptedLlm()
+      .answer("deep", plan([{ heading: "超时上限 [30]", focus: "F.", items: [12] }]))
+      .answer("deep", {
+        paragraphs: [{ text: "正文完整。", items: [12] }],
+        headline: "超时上限改为 [30, 60]",
+        lede: "开篇。",
+      });
+    const last = await writeAll(context(ending), dozen);
+    assert.equal(last.outcome.kind, "issue");
+    if (last.outcome.kind !== "issue") return;
+    assert.equal(last.outcome.body.headline, "超时上限改为 [30, 60]");
+    assert.equal(last.outcome.body.sections[0]?.heading, "超时上限 [30]");
+    const stray = scriptedLlm().answer(
+      "deep",
+      plan([{ heading: "Codex 更新 [12]", focus: "F.", items: [12] }]),
+    );
+    await assert.rejects(report.write(context(stray), input(dozen)), {
+      code: "invalid_response",
+    });
+    await assert.rejects(
+      lead(
+        {
+          paragraphs: [{ text: "正文完整。", items: [12] }],
+          headline: "Codex 更新 [12]",
+          lede: "开篇。",
+        },
+        false,
+      ),
+      { code: "invalid_response" },
+    );
+  });
+
+  test("text the shared cleaner removes as a citation is either whole sentences or leaves the paragraph unended", async () => {
+    const tail = await lead(
+      {
+        paragraphs: [{ text: "设置为 2 秒。来源：发布说明", items: [12] }],
+        headline: "头条",
+        lede: "开篇。",
+      },
+      false,
+    );
+    assert.equal(
+      tail.kind === "issue" ? tail.body.sections[0]?.paragraphs[0]?.text : null,
+      "设置为 2 秒。",
+    );
+    for (const text of ["把 source: 设为 2。", '设置为 2 秒"]']) {
+      const answer = { paragraphs: [{ text, items: [12] }], headline: "头条", lede: "开篇。" };
+      await assert.rejects(lead(answer, false), { code: "incomplete_response" });
+      // The only section has no whole sentence left, so it is skipped and nothing is published.
+      await assert.rejects(lead(answer, true), { message: /no headline or section/u });
+    }
+  });
+
+  test("a closed bracketed run that ends the text loses no bracket: it is written again when it cites, and kept as written on the last attempt", async () => {
+    const text = (outcome: Awaited<ReturnType<typeof lead>>) =>
+      outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null;
+    const value = {
+      paragraphs: [{ text: "设置为 [7, 9].", items: [12] }],
+      headline: "头条",
+      lede: "开篇。",
+    };
+    assert.equal(text(await lead(value, false)), "设置为 [7, 9].");
+    const cites = { ...value, paragraphs: [{ text: "设置为 [11, 12].", items: [12] }] };
+    await assert.rejects(lead(cites, false), { code: "invalid_response" });
+    assert.equal(text(await lead(cites, true)), "设置为 [11, 12].");
   });
 });

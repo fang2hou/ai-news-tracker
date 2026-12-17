@@ -446,7 +446,7 @@ export function settlePlan(
       })
       .slice(0, SECTION_ITEMS);
     if (entries.length === 0) continue;
-    const heading = headingOf(section.heading, index + 1, settling, log);
+    const heading = headingOf(section.heading, index + 1, ordered.length, settling, log);
     if (heading === "") {
       log.warn("digest.weekly.plan_repaired", { section: section.heading, repair: "no_heading" });
       continue;
@@ -526,11 +526,18 @@ export function settlePlan(
 function headingOf(
   raw: string,
   section: number,
+  items: number,
   settling: Settling,
   log: DigestContext["log"],
 ): string {
-  const bare = cleanModelText(raw)?.replace(TRAILING, "") ?? "";
+  const bare = cleanModelText(raw, undefined, KEEP_NUMBERS)?.replace(TRAILING, "") ?? "";
   if (bare === "") return "";
+  const numbers = new Set(Array.from({ length: items }, (_, at) => at + 1));
+  if (!settling.lastAttempt && strayItemNumbers(bare, numbers)) {
+    throw new AppError("invalid_response", "A weekly plan heading cites item numbers", {
+      details: { section },
+    });
+  }
   const shown = settling.shown(bare);
   if (shown.length <= DIGEST_LIMITS.heading) return shown;
   if (!settling.lastAttempt) {
@@ -761,16 +768,15 @@ async function sectionStep(
   const cited = legible.filter((paragraph) => paragraph.entries.length > 0);
   const uncited = legible.length - cited.length;
   const cut = cited.filter((paragraph) => !endsWhole(paragraph.text)).length;
-  const stray = [
-    ...cited.map((paragraph) => paragraph.text),
-    ...(lead ? [answer.lede] : []),
-  ].filter((text) => strayItemNumbers(text, numbers)).length;
-  const written = lead ? cleanModelText(answer.headline) : null;
+  const written = lead ? cleanModelText(answer.headline, undefined, KEEP_NUMBERS) : null;
   const headline = written === null ? null : shown(written);
   const headlineFits = headline !== null && headline.length <= DIGEST_LIMITS.headline;
   const ledeText = lead
     ? cleanModelText(withoutItemNumbers(answer.lede, numbers), undefined, KEEP_NUMBERS)
     : null;
+  const stray = [...cited.map((paragraph) => paragraph.text), written, ledeText].filter(
+    (text) => text !== null && strayItemNumbers(text, numbers),
+  ).length;
   const ledeCut = ledeText !== null && !endsWhole(ledeText);
   const details = {
     paragraphs: all.length,

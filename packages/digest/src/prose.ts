@@ -10,17 +10,10 @@ const CLOSE = "[）)］\\]】]";
 // A bracket right after an ASCII word is an index, as in a[0], never a citation.
 const CITE = String.raw`(?<![A-Za-z0-9_])${OPEN}\s*${RUN}\s*${CLOSE}`;
 const UNCLOSED = String.raw`\s*(?<![A-Za-z0-9_])${OPEN}\s*(${RUN})\s*[,，、;；]?\s*`;
-const CLOSE_QUOTES = "[”’\"'」』）)]";
 const END_MARK = String.raw`(?:[。！？!?]|\.(?!\d))`;
 // An unclosed run is never a value, so it goes where a citation goes: before an end mark or at the end.
 const UNCLOSED_BEFORE_END = new RegExp(`${UNCLOSED}(?=${END_MARK})`, "gu");
 const UNCLOSED_TAIL = new RegExp(`${UNCLOSED}$`, "u");
-// A bare run after the last sentence goes when nothing else can be meant: after a full-width end
-// mark, or two or more numbers after any; one number after a period may be a figure, as in Fig. 2.
-const BARE_TAIL = new RegExp(
-  String.raw`(?<=[。！？]${CLOSE_QUOTES}*)\s*${RUN}\s*$|(?<=(?:[!?]|(?<!\d)\.)${CLOSE_QUOTES}*)\s*\d{1,3}(?:\s*[,，、;；]?\s*\d{1,3})+\s*$`,
-  "u",
-);
 // A closed run where a citation goes may still be a value, such as [2, 5] at the end of a sentence.
 const CLOSED_BEFORE_MARK = new RegExp(String.raw`${CITE}(?=\s*(?:[，,；;]|${END_MARK}))`, "gu");
 const CLOSED_TAIL = new RegExp(String.raw`${CITE}\s*$`, "u");
@@ -42,15 +35,15 @@ function outsideCode(text: string, change: (prose: string, last: boolean) => str
 
 /**
  * The text without the report's item numbers left unclosed where a citation goes, before a
- * sentence's end mark or at the end of the text, or bare after its last sentence. Unbalanced
- * brackets are never a value. Only runs whose every number is one of `numbers` go; a closed run
- * always stays, as do code spans, versions and indexes such as a[0].
+ * sentence's end mark or at the end of the text: unbalanced brackets are never a value. Only runs
+ * whose every number is one of `numbers` go; nothing else is removed for looking like an item
+ * number, so a closed run, a bare number, a code span, a version or an index such as a[0] stays.
  */
 export function withoutItemNumbers(text: string, numbers: ReadonlySet<number>): string {
   const drop = (match: string) => (known(match, numbers) ? "" : match);
   return outsideCode(text, (prose, last) => {
     const inner = prose.replace(UNCLOSED_BEFORE_END, drop);
-    return last ? inner.replace(UNCLOSED_TAIL, drop).replace(BARE_TAIL, drop) : inner;
+    return last ? inner.replace(UNCLOSED_TAIL, drop) : inner;
   });
 }
 
@@ -72,9 +65,9 @@ export function strayItemNumbers(text: string, numbers: ReadonlySet<number>): bo
 const CLOSERS = String.raw`[”’"'」』》〉）)\]】]`;
 const WHOLE = new RegExp(`[。！？!?.…](?:${CLOSERS}|\\s*\`[^\`]*\`)*\\s*$`, "u");
 // A sentence end: a CJK mark anywhere, an ASCII one only before a space, a closer or the end, so
-// the point in 2.1 is not one.
+// the point in 2.1 is not one, and never a period before a number, as in Ver. 12 or Fig. 2.
 const SENTENCE_END = new RegExp(
-  String.raw`(?:[。！？…]|[.!?](?=\s|${CLOSERS}|$))(?:${CLOSERS})*`,
+  String.raw`(?:[。！？…]|[!?](?=\s|${CLOSERS}|$)|\.(?!\s*\d)(?=\s|${CLOSERS}|$))(?:${CLOSERS})*`,
   "gu",
 );
 
