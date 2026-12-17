@@ -37,13 +37,17 @@ interface Call {
 
 type Reply = Response | ((call: Call) => Response);
 
-function chat(content: string, usage = { prompt_tokens: 120, completion_tokens: 30 }): Response {
+function chat(
+  content: string,
+  usage = { prompt_tokens: 120, completion_tokens: 30 },
+  finishReason: string | null = "stop",
+): Response {
   return Response.json({
     id: "chatcmpl-1",
     object: "chat.completion",
     created: 1,
     model: "m",
-    choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+    choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: finishReason }],
     usage: { ...usage, total_tokens: usage.prompt_tokens + usage.completion_tokens },
   });
 }
@@ -392,6 +396,74 @@ test("an answer that fails the schema falls through to the next target", async (
       code: "invalid_response",
     },
   ]);
+});
+
+test("an answer cut short by any stop but a normal one falls through to the next target", async () => {
+  const usage = { prompt_tokens: 120, completion_tokens: 30 };
+  for (const reason of ["length", "content_filter", null]) {
+    const { llm, calls, lines } = harness(
+      [chat('{"title":"Rel","tier":2}', usage, reason), chat('{"title":"Release","tier":2}')],
+      { deep, fast },
+    );
+    const result = await llm.object(ask);
+    assert.equal(result.model, "hyper/deep-2");
+    assert.deepEqual(result.value, { title: "Release", tier: 2 });
+    assert.equal(calls.length, 2);
+    assert.deepEqual(events(lines), [
+      {
+        level: "warn",
+        event: "llm.target_failed",
+        target: "openrouter/vendor/deep-1",
+        code: "incomplete_response",
+      },
+    ]);
+  }
+});
+
+// DeepSeek's answer on pi v1.8.0: a normal stop and valid JSON, but the point ends where the model
+// wrote the quote that opens `"protocol"` inside a code span, and the object was closed after it.
+test("a string cut inside a code span is an incomplete answer, even after a normal stop", async () => {
+  const nested = z.object({
+    summary: z.string(),
+    points: z.array(z.object({ text: z.string(), implication: z.string().nullable() })),
+  });
+  const cut = JSON.stringify({
+    summary: "新增 MCP `2026-07-28` 无状态协议支持。",
+    points: [{ text: "服务器同时支持两个版本时，可在 `mcp.json` 设置 `", implication: null }],
+  });
+  const whole = JSON.stringify({
+    summary: "新增 MCP `2026-07-28` 无状态协议支持。",
+    points: [{ text: '可在 `mcp.json` 设置 `"protocol": "2026-07-28"`。', implication: null }],
+  });
+  const { llm, calls, lines } = harness([chat(cut), chat(whole)], { deep, fast });
+  const result = await llm.object({ ...ask, schema: nested });
+  assert.equal(result.model, "hyper/deep-2");
+  assert.equal(result.value.points[0]?.text, '可在 `mcp.json` 设置 `"protocol": "2026-07-28"`。');
+  assert.equal(calls.length, 2);
+  assert.deepEqual(events(lines), [
+    {
+      level: "warn",
+      event: "llm.target_failed",
+      target: "openrouter/vendor/deep-1",
+      code: "incomplete_response",
+    },
+  ]);
+});
+
+test("when every target cuts its answer short, the read fails as a retryable incomplete answer", async () => {
+  const usage = { prompt_tokens: 120, completion_tokens: 30 };
+  const { llm } = harness(
+    [
+      chat('{"title":"a","tier":1}', usage, "length"),
+      chat('{"title":"`a","tier":1}'),
+      chat('{"title":"a","tier":1}', usage, "length"),
+    ],
+    { deep, fast },
+  );
+  const error = await rejection(llm.object(ask));
+  assert.equal(error.code, "incomplete_response");
+  assert.equal(error.kind, "retryable");
+  assert.deepEqual(error.details, { target: "gateway/deep-3", finishReason: "length" });
 });
 
 test("a 429 and a 500 fall through to the next target", async () => {

@@ -26,6 +26,33 @@ function within<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
   });
 }
 
+// Walks arrays and plain objects only: a schema's transform may have made class instances, which
+// hold no model text.
+function* strings(value: unknown): Generator<string> {
+  if (typeof value === "string") {
+    yield value;
+  } else if (Array.isArray(value)) {
+    for (const item of value) yield* strings(item);
+  } else if (
+    typeof value === "object" &&
+    value !== null &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    for (const item of Object.values(value)) yield* strings(item);
+  }
+}
+
+// Constrained decoding can end a string at a quote the model meant as text: DeepSeek, quoting a
+// value inside a code span, gave `"`, the grammar closed the string there, and the rest of the
+// object was completed for it. The provider still reports a normal stop and the JSON parses, so
+// the cut shows only as a code span left open.
+function cutInCodeSpan(output: unknown): boolean {
+  for (const text of strings(output)) {
+    if ((text.match(/`/gu)?.length ?? 0) % 2 === 1) return true;
+  }
+  return false;
+}
+
 function usage(reported: LanguageModelUsage): Usage | null {
   const { inputTokens, outputTokens } = reported;
   if (inputTokens === undefined && outputTokens === undefined) return null;
@@ -73,6 +100,18 @@ export function createLlm(options: LlmOptions): Llm {
       log.warn("llm.warnings", {
         target: target.name,
         warnings: warnings.map((warning) => warning.type),
+      });
+    }
+    // The SDK parses an answer whatever the finish reason; one cut by a length bound or a content
+    // filter can still be valid JSON, and is not the whole answer.
+    if (result.finishReason !== "stop") {
+      throw new AppError("incomplete_response", `${target.name} stopped: ${result.finishReason}`, {
+        details: { target: target.name, finishReason: result.finishReason },
+      });
+    }
+    if (cutInCodeSpan(result.output)) {
+      throw new AppError("incomplete_response", `${target.name} left a code span open`, {
+        details: { target: target.name, reason: "open_code_span" },
       });
     }
     return { value: result.output, model: target.name, usage: usage(result.usage) };

@@ -75,6 +75,7 @@ llm: models(
 - The request's `timeoutMs` is optional and caps the whole call, as a caller with a lease or deadline passes it (`ctx.deadline - ctx.now()`): it shortens a target's limit to what is left, and no target starts once it is spent. Without it only the per-target limits apply, so the worst case is the sum of the targets' limits, which a deployment keeps inside its read lease.
 - A request may name one `target` by its `provider/model` name; the engine does for an operator's re-read that pins a model. That target alone is tried, with its own `body` and time limit, and its failure is the call's failure: there is no fallback. A name the role's chain does not have is `invalid_config` before any request. `pinnableTargets(models)` lists the names every role has, which is what a re-read may pin.
 - There is no abort signal: a caller bounds the call with `timeoutMs`.
+- An answer is only taken whole. One whose finish reason is anything but a normal stop (`length`, `content-filter`, `error`, `other`) is `incomplete_response`, even when it parses: a length bound or a filter can cut it at a point that is still valid JSON. So is one with a string holding an odd number of backticks, after a normal stop: constrained decoding can close a string at a quote the model meant as text (DeepSeek, quoting `"protocol"` inside a code span on the pi v1.8.0 notes), complete the object for it, and report a normal stop, and the code span left open is the only trace. Like any failed attempt, it moves on to the next target.
 - `value` is what the SDK parsed with the zod schema, transforms applied. `model` is `provider/model` of the target that answered. `usage` is that target's token counts, or `null` when the provider reported none.
 - SDK retries are off; retries come from the next target and from queue redelivery.
 - Every request goes through the injected guarded fetch. Keys come from `secrets` only when a target is tried.
@@ -88,4 +89,5 @@ llm: models(
 | HTTP 5xx, or no response                                 | `upstream_unavailable` | retryable |
 | Other HTTP status                                        | `upstream_rejected`    | permanent |
 | Output that is not JSON or does not match the schema     | `invalid_response`     | retryable |
+| A finish other than a normal stop, or an open code span  | `incomplete_response`  | retryable |
 | Missing secret, or an error from the guarded fetch       | kept as thrown         |           |
