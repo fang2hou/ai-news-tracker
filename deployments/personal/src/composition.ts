@@ -48,18 +48,19 @@ const CHAIN = [
 
 export const MODELS: RoleTargets = { deep: CHAIN, fast: CHAIN };
 
-// A read may run the whole chain twice: the changelog source asks again when the first answer
-// finds nothing to report. The read lease holds two chains (12 minutes) and a minute to settle,
-// inside the 15 minutes a queue consumer may run.
-export const ENGINE = { readLeaseMs: 13 * 60_000 } as const;
-
 // A digest is one long answer over a whole window's readings, so each target of the same chain
-// gets twice its reading limit: at most 480 s + 240 s, inside the 15-minute digest lease.
+// gets twice its reading limit: at most 240 s + 480 s.
 const DIGEST_CHAIN = CHAIN.map((target: LlmTarget): LlmTarget => ({
   ...target,
   timeoutMs: 2 * (target.timeoutMs ?? DEFAULT_TARGET_TIMEOUT_MS),
 }));
 export const DIGEST_MODELS: RoleTargets = { deep: DIGEST_CHAIN, fast: DIGEST_CHAIN };
+
+// A queue consumer may run 15 minutes. A read may run the whole chain twice: the changelog source
+// asks again when the first answer finds nothing to report, so the read lease holds two chains
+// (12 minutes) and a minute to settle. A digest runs its chain once (12 minutes); its lease adds
+// a minute for gathering the window and a minute to settle, and ends a minute before the limit.
+export const ENGINE = { readLeaseMs: 13 * 60_000, issueLeaseMs: 14 * 60_000 } as const;
 
 // The morning brief covers the day up to 07:30 in Tokyo and comes out at 08:00. Past noon it is
 // old news, and is not sent.

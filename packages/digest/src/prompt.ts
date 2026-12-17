@@ -1,16 +1,26 @@
-import { PLAIN_PROSE, READER_PROFILE, profileSchema } from "@tracker/editorial";
+import { PLAIN_PROSE, READER_PROFILE } from "@tracker/editorial";
+import type { Profile } from "@tracker/editorial";
 import type { LocalePack } from "@tracker/engine";
 
 import { LENGTHS } from "./terms.ts";
-
-const READERS = profileSchema.parse({}).readers;
 
 // Prompt text both digests share. Each part sits in its own tag, as in the sources' prompts, so a
 // rule is read inside its section; the hardest rules come again at the end, where a long prompt
 // is held best.
 
-export function readers(): string[] {
-  return ["<readers>", `The readers are ${READERS}.`, ...READER_PROFILE, "</readers>"];
+export function readers(profile: Profile): string[] {
+  return [
+    "<readers>",
+    `The readers are ${profile.readers}.`,
+    `They follow ${profile.topics.join("; ")}.`,
+    ...(profile.products.length === 0
+      ? []
+      : [
+          `They use ${profile.products.join(", ")} every day, so news that changes one of these matters more to them than news of a tool they do not use.`,
+        ]),
+    ...READER_PROFILE,
+    "</readers>",
+  ];
 }
 
 export function lengthOf(locale: LocalePack, piece: "daily" | "weekly"): string {
@@ -37,11 +47,12 @@ export function fieldBounds(locale: LocalePack): string {
   return `headline: at most ${lengths.headline} ${lengths.unit}. heading: at most ${lengths.heading} ${lengths.unit}, naming the product or theme, not a sentence.`;
 }
 
-// The first paragraph carries the biggest story and may take more of the length than the rest.
+// The first paragraph opens on the biggest story in two or three sentences; the others carry
+// the rest of the length.
 export function paragraphBounds(locale: LocalePack): string {
   const lengths = LENGTHS[locale.id];
   const [, max] = lengths.daily;
-  const first = Math.round((max * 0.3) / 10) * 10;
+  const first = Math.round((max * 0.15) / 10) * 10;
   const other = Math.round((max * 0.2) / 10) * 10;
-  return `The first paragraph runs at most ${first} ${lengths.unit} and every other at most ${other}.`;
+  return `The first paragraph is two or three sentences and at most ${first} ${lengths.unit}; every other paragraph runs at most ${other}.`;
 }

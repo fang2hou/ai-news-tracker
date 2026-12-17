@@ -32,12 +32,20 @@ export function itemLabel(item: DigestItem): string {
   return ellipsis ? `${kept}${ELLIPSIS}` : kept;
 }
 
-/** What a writer is told about an item besides its original: the reading's own words. */
+/**
+ * What a writer is told about an item besides its original: the reading's own words. A point's
+ * note is the earlier reading's inference of what the point means for the readers, so it travels
+ * beside the point, never inside it, and the prompt says it is not the source's.
+ */
 export function reading(item: DigestItem, pointLimit: number) {
   const points = item.document.blocks
     .flatMap((block) => (block.kind === "points" ? block.items : []))
     .slice(0, pointLimit)
-    .map((point) => (point.note === undefined ? point.text : `${point.text} (${point.note})`));
+    .map((point) =>
+      point.note === undefined
+        ? { point: point.text }
+        : { point: point.text, inference: point.note },
+    );
   const discussion = item.document.blocks.find((block) => block.kind === "discussion");
   return {
     origin: item.entry.origin.name,

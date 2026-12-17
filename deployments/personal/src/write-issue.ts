@@ -24,6 +24,7 @@ import type {
 } from "@tracker/engine";
 import { guardedFetch } from "@tracker/engine/egress";
 import { AppError, consoleLogger, parse, systemClock } from "@tracker/kernel";
+import { readingLength } from "@tracker/digest";
 import { renderIssue } from "@tracker/output-discord";
 import { d1EngineStore, dohResolver, migrate } from "@tracker/platform-cloudflare";
 import { nodeSqliteDriver } from "@tracker/platform-cloudflare/node-sqlite";
@@ -200,13 +201,6 @@ function inputLine(item: DigestItem, index: number): string {
   return `${index + 1}. [${tier}${sent}] ${item.entry.origin.name}: ${item.document.headline}`;
 }
 
-// Characters without white space for Chinese and Japanese, words for English.
-function length(text: string): number {
-  return deployment.locale.id === "en"
-    ? text.split(/\s+/u).filter(Boolean).length
-    : text.replace(/\s/gu, "").length;
-}
-
 const report: Record<string, unknown> = {
   digest: digest.id,
   period: periodKey,
@@ -262,7 +256,8 @@ if (outcome.kind === "nothing") {
     ]),
   ];
   report["outcome"] = { kind: "issue", model: outcome.model, usage: outcome.usage };
-  report["length"] = length(texts.join("\n"));
+  report["length"] = readingLength(texts.join("\n"), deployment.locale.id);
+  report["characters"] = texts.join("").replace(/\s/gu, "").length;
   report["discordDescription"] = payload.embeds?.[0]?.description?.length ?? 0;
   report["body"] = body;
   lines.push(`# ${body.headline}`, "");
