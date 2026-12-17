@@ -1,5 +1,5 @@
 import { BRIEF, BRIEF_LENGTHS, PLAIN_PROSE } from "@tracker/editorial";
-import type { LocalePack } from "@tracker/engine";
+import type { LocaleId, LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
 export const CATEGORIES = ["breaking", "new", "change", "fix"] as const;
@@ -69,7 +69,7 @@ const selection = [
   "1. Unprompted default-behavior changes a daily user will notice without changing any setting (what a command, mode, review, model or instruction file now does by default), breaking changes, and required migration or administrator steps.",
   "2. Major new user-facing capabilities or clear daily-workflow improvements, and enterprise or administrator-managed policies, permissions or required settings that change what people in the organization can, must or cannot do (state clearly who sets it, as the notes do, with no prefix label, and never invent a purpose).",
   "3. Severe bug fixes that prevented data loss, corrupted files or settings, or unblocked a broken daily workflow.",
-  "4. Narrow fixes, platform- or setup-specific fixes, and minor options—drop these first, and keep them only when a small release has nothing higher.",
+  "4. Narrow fixes, platform- or setup-specific fixes, and minor options: drop these first, and keep them only when a small release has nothing higher.",
   'Review all candidates together and keep only what a reader would regret missing. In a very large release, every breaking change, default-behavior shift, major new capability and clear UX improvement must survive ahead of lesser fixes. Drop routine fixes rather than listing them, and never pad a short release. Several narrow fixes that barely clear the bar may share one "fix" point naming each in a few words; that is the only point that may join different features. If a kept change applies to one platform or editor integration, name it in the point.',
   "Drop everything the reader cannot act on or will see on first use without help: renamed labels or menus, reworded messages, output fields, single-cloud or single-Git-host edge cases, internal refactors, tests, build and release tooling, dependency bumps, telemetry plumbing, unmeasured performance or retry tweaks, rendering and cosmetic glitches, rare edge cases, and SDK- or API-only changes.",
   "Before answering, drop any point where you cannot name what the reader or administrator now does differently, sets, or stops running into.",
@@ -101,8 +101,8 @@ const fields = [
   "impact comes first: an integer from 0 (no meaningful change) to 3 (breaking change or major workflow shift) for the release as a whole. When nothing changes how an engineer or administrator uses the product, set impact to 0 and return an empty points array.",
   // Production readings ran to ten points and more whatever the release; tying the count to the
   // impact the model has just set keeps a minor release short.
-  "The impact sets the ceiling on points: one or two at impact 1, four at impact 2, and six at impact 3. These are ceilings, not targets—write fewer whenever fewer changes clear the bar; a typical release needs two or three points, and a large release four or five. When the ceiling forces a choice, follow <selection>'s survival priority strictly: unprompted default-behavior changes, breaking changes and required admin or user actions come before new capabilities, and fixes come last.",
-  `summary: one sentence of ${BRIEF_LENGTHS.summary}, shown alone in lists and at the top of the card. State the single most important change in the release—name the feature, command or setting and what changed—and stop. Add a second clause only when a second change is truly co-equal in impact (such as two breaking changes); never list three changes, and never append a trailing clause like "and fixes several bugs". Leave conditions, steps, flags and mechanics to the points, and do not repeat the product name or version from the headline.`,
+  "The impact sets the ceiling on points: one or two at impact 1, four at impact 2, and six at impact 3. These are ceilings, not targets: write fewer whenever fewer changes clear the bar; a typical release needs two or three points, and a large release four or five. When the ceiling forces a choice, follow <selection>'s survival priority strictly: unprompted default-behavior changes, breaking changes and required admin or user actions come before new capabilities, and fixes come last.",
+  `summary: one sentence of ${BRIEF_LENGTHS.summary}, shown alone in lists and at the top of the card. State the single most important change in the release, naming the feature, command or setting and what changed, and stop. Add a second clause only when a second change is truly co-equal in impact (such as two breaking changes); never list three changes, and never append a trailing clause like "and fixes several bugs". Leave conditions, steps, flags and mechanics to the points, and do not repeat the product name or version from the headline.`,
   `points: each point's text states the change and any action the user or administrator must take, as the notes give it, with no reasoning of your own: one sentence of ${BRIEF_LENGTHS.point}, standing on its own.`,
   // Length comes from condensing, not from a cut: the reading drops whole sentences only past
   // PROSE_LIMITS, as a guard.
@@ -111,24 +111,25 @@ const fields = [
   "Order points for readability rather than strict rank: open with the most important change for a daily user, group points on related features together, and end with the least important kept changes.",
   // The page and the card print the implication under its point, labelled as the AI's reading,
   // so it must not repeat the fact above it or carry a fact of the notes.
-  `Split text and implication strictly: for each kept point, the facts the notes state that you keep after condensing—including every required step, command, flag, wrapper or config requirement, warning and caveat—belong in text, never in implication. A point's implication field is printed below the point as the AI's reading: one sentence of ${BRIEF_LENGTHS.insight} stating only an unstated consequence or impact a daily user would not see from text alone (a workaround it replaces, data loss it prevents, an operational trade-off or workflow risk, or how it changes team configuration or review habits). It is the only place for your own inference, inferred strictly from the notes without claiming how the tool worked before unless the notes say so. Set implication to null whenever text already states the full effect and any required action (even on a breaking change or changed default), when the change speaks for itself (a convenience, moved UI control or routine fix), or when implication would paraphrase text, invert text into what the reader no longer has to do, state a required action, use meta-framing ("this means", "这意味着", "これにより"), or add generic filler ("improves the experience", "saves time"). Keep at most two implications per reading, on at most a third of the points, and usually none on a minor release; state the consequence directly with no label in front.`,
+  `Split text and implication strictly: for each kept point, the facts the notes state that you keep after condensing, including every required step, command, flag, wrapper or config requirement, warning and caveat, belong in text, never in implication. A point's implication field is printed below the point as the AI's reading: one sentence of ${BRIEF_LENGTHS.insight} stating only an unstated consequence or impact a daily user would not see from text alone (a workaround it replaces, data loss it prevents, an operational trade-off or workflow risk, or how it changes team configuration or review habits). It is the only place for your own inference, inferred strictly from the notes without claiming how the tool worked before unless the notes say so. Set implication to null whenever text already states the full effect and any required action (even on a breaking change or changed default), when the change speaks for itself (a convenience, moved UI control or routine fix), or when implication would paraphrase text, invert text into what the reader no longer has to do, state a required action, use meta-framing ("this means", "这意味着", "これにより"), or add generic filler ("improves the experience", "saves time"). Keep at most two implications per reading, on at most a third of the points, and usually none on a minor release; state the consequence directly with no label in front. An implication states what follows and never tells the reader what to do: no instruction or advice such as need to, must or should, or their equivalents in the output language.`,
   "</fields>",
 ];
 
 const examples = [
   "<examples>",
   "Summary:",
-  '- Release changes `/code-review` default behavior, requires `--fork-session` on Console keys, tightens self-hosted runner git checks, and fixes crashes -> Summary: "`/code-review` now reports only missed bugs by default instead of minor nits." (State the single biggest daily-use change; wrong to join two or three changes or tack on "and fixes several bugs".)',
+  '- A release changes what `/review` reports by default, adds a setting for memory files and fixes three crashes -> Summary: "`/review` now reports only likely bugs by default, and `--all` restores every finding." (State the single biggest daily-use change; joining two or three changes or tacking on "and fixes several bugs" is wrong.)',
   "Condensing:",
   '- Notes: "Conversations can now be forked: choose Fork on any completed turn, the conversation header or the sidebar menu, then Fork in Current Folder or Fork in New Git Worktree; a Forked from banner links back to the original." -> Point: "Conversations can be forked from any completed turn into the current folder or a new Git worktree."',
   "Text vs. implication:",
   '- Point: "Project settings can now be stored in `.tool/settings.json`." -> Implication: "Teams can commit one shared configuration instead of each developer setting it by hand."',
   '- Point: "Workspace file edits now default to Auto instead of Ask." -> Implication: "Edits land without a prompt, so teams that relied on per-edit approval need a pre-commit check."',
   '- Point: "Removed `--legacy-output`; scripts must pass `--format text`." -> Implication: null (text already states the break and required action).',
-  "- Notes require git wrappers on self-hosted runners to allow `--exec-path`, `rev-parse` and `config` -> Put that requirement in text; putting a required step in implication is wrong, and implication is null once text states the requirement and failure.",
+  '- Notes: "Build agents now fetch plugins from the new mirror; proxies must allow the mirror\'s host before agents update, or installs fail." -> The proxy requirement goes in text; an implication that repeats it is wrong, and implication is null once text states the requirement and the failure.',
   '- Point: "Fixed hooks not running for commands started from the background task panel." -> Implication: "Team policies enforced via hooks now cover commands launched from that panel too."',
   '- Point: "Workers started on a paired computer keep the saved permission mode instead of falling back to Ask." -> Implication: null (the fix tells the whole story).',
   '- Point: "The usage badge shows today\'s spend." -> Implication "Spending is visible without opening the billing page." is wrong (inverts text); use null.',
+  '- Point: "`/review` now hides style nits by default; `--all` shows them." -> Implication "Teams that want every finding need to add `--all`." is wrong (it tells the reader what to do, which text already says); use null.',
   "Category:",
   '- Notes: "### Changed: Compaction keeps the last five turns." and "### Fixed: Compaction no longer drops pinned files." -> Adjacent points, "change" and "fix"; never merge across categories.',
   '- Notes: "### Added: `/export` writes Markdown." and "### Changed: `/export` asks before overwriting." -> Two points, "new" and "change"; never fold "new" into "change".',
@@ -145,19 +146,28 @@ const style = (locale: LocalePack) => [
   "<style>",
   "Wrap exact identifiers, commands, flags, file names, paths, setting keys and version strings in single backticks (`claude auth login`, `MEMORY.md`, `--fork-session`). Keep proper product, model and plan names bare (Antigravity, Gemini 4 Neon, Console, never `Antigravity`). Use no other markup anywhere: no bold, headings, bullets, links or code blocks.",
   "Never write a URL, domain name, citation marker ([1]) or prefix (Source:) in summary, text or implication.",
-  'Say what the tool or reader now does directly, never datasheet passive ("is provided", "is supported").',
+  'Write complete, natural sentences, not telegraphic shorthand, and say what the tool or reader now does directly, never datasheet passive ("is provided", "is supported").',
   ...PLAIN_PROSE,
   locale.writingRules,
   "</style>",
 ];
 
-const finalConstraints = [
+// The notes are almost always in English and the prompt itself is English, so a model left to the
+// locale's writing rules alone answered whole releases in English.
+const LANGUAGE: Readonly<Record<LocaleId, string>> = {
+  en: "English",
+  ja: "Japanese",
+  "zh-CN": "Simplified Chinese",
+};
+
+const finalConstraints = (locale: LocalePack) => [
   "<final_constraints>",
   "Write a tight brief sized by impact: summary states the single most important change (a second only if co-equal, never three); unprompted default-behavior changes, breaking changes and required actions outrank narrow fixes; drop minor details and lists of secondary options.",
   "Classify in this order: split independent changes in a bullet first; breaking if it breaks behavior, removes a capability or requires migration; then a specific section heading (Breaking, Added, Changed, Fixed); otherwise leading verb, then what it does. Never fold fix or new into change, never merge across categories, and keep breaking changes standalone.",
   'One feature and category per point; never join different features with semicolons or comma chains, except narrow fixes sharing one "fix" point.',
-  "Facts the notes state that you keep after condensing—including every required step, flag, config change, warning and caveat—belong in text, never in implication. Implication holds only an unstated consequence beyond text, at most two per reading, or null whenever text already gives the change and action or would be paraphrased.",
-  "Use only the supplied notes, write no URLs or markup besides single backticks, keep exact identifiers and proper names verbatim, and translate descriptive English phrases into natural prose in the target language.",
+  "Facts the notes state that you keep after condensing, including every required step, flag, config change, warning and caveat, belong in text, never in implication. Implication holds only an unstated consequence beyond text, at most two per reading, or null whenever text already gives the change and action or would be paraphrased.",
+  "Use only the supplied notes and write no URLs or markup besides single backticks.",
+  `Write summary, text and implication in ${LANGUAGE[locale.id]}, even though the notes are in English. Before answering, check every English word outside backticks: keep product, model, company and on-screen UI names, and rewrite any other English phrase in ${LANGUAGE[locale.id]}.`,
   "</final_constraints>",
 ];
 
@@ -171,7 +181,7 @@ export function systemPrompt(locale: LocalePack): string {
     ...fields,
     ...examples,
     ...style(locale),
-    ...finalConstraints,
+    ...finalConstraints(locale),
   ].join("\n");
 }
 
