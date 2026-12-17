@@ -37,7 +37,15 @@ const WHOLE = [
   'Set `"protocol": "2026-07-28"` in `mcp.json`.',
   "4512`",
   "",
+  "反引号 ` 后可补全 `@`",
+  "補完キー［`］",
+  "補完キー「`｣",
+  "補完キーは `｡",
 ];
+
+// Whole text that ends by showing a backtick has the same bytes as a cut. The client only tries
+// the next model for it and keeps it when no model answers otherwise.
+const LOOKS_CUT = ["继承路径和 `@` 补全现在也支持反引号 `", "补全键：反引号 `"];
 
 test("text that ends inside a code span it opened is cut", () => {
   for (const text of CUT) assert.equal(cutInCodeSpan(text), true, text);
@@ -45,4 +53,8 @@ test("text that ends inside a code span it opened is cut", () => {
 
 test("a backtick as content, or one inside a closed span, is not a cut", () => {
   for (const text of WHOLE) assert.equal(cutInCodeSpan(text), false, text);
+});
+
+test("whole text that ends by showing a backtick reads as a cut", () => {
+  for (const text of LOOKS_CUT) assert.equal(cutInCodeSpan(text), true, text);
 });

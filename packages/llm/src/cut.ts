@@ -10,8 +10,9 @@
 // set apart by a space right after the backtick, as a backtick named in a sentence is.
 
 // A closing quote or bracket, or a terminal mark before them, in English, Chinese and Japanese.
-const ENDED = /(?:[.!?。！？…]|["'”’」』）)\]】〕》])$/u;
+const ENDED = /(?:[.!?。！？…｡]|["'”’」』）)\]】〕》］｣])$/u;
 const SPACED_WORD = /^\s+\S*\p{L}/u;
+const CODE_BEFORE = /^[!-~]$/u;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 // An identifier, a number or a label has neither; prose has one or the other.
 const PROSE = /[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
@@ -28,8 +29,15 @@ function unclosedTail(text: string): string | null {
     const run = runs[index];
     if (run === undefined || text[run.at - 1] === "\\") continue;
     const close = runs.findIndex((other, at) => at > index && other.length === run.length);
-    if (close === -1) tail = text.slice(run.at + run.length);
-    else index = close;
+    if (close !== -1) {
+      index = close;
+      continue;
+    }
+    const end = run.at + run.length;
+    // A last run right after code closes a span whose opener a literal backtick before it took,
+    // as in `反引号 ` 后可补全 `@``.
+    if (end === text.length && CODE_BEFORE.test(text[run.at - 1] ?? "")) continue;
+    tail = text.slice(end);
   }
   return tail;
 }

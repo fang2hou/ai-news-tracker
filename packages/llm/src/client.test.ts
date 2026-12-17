@@ -487,37 +487,100 @@ test("a malformed id with a stray backtick is left to the caller", async () => {
 
 // The readings of pi v1.8.0 and oh-my-pi v19.7.1: a normal stop and valid JSON, but the point
 // ends where the model wrote a quote inside a code span, and the object was closed after it.
-test("a string cut inside a code span is an incomplete answer, even after a normal stop", async () => {
-  for (const cut of [
-    "服务器同时支持两个版本时，可在 `mcp.json` 设置 `",
-    "新增 后台 `task` 调用支持 `wake:",
-  ]) {
-    const whole = '可在 `mcp.json` 设置 `"protocol": "2026-07-28"`。';
-    const { llm, calls, lines } = harness([chat(reading(cut)), chat(reading(whole))], {
+const CUT = "服务器同时支持两个版本时，可在 `mcp.json` 设置 `";
+const WHOLE = '可在 `mcp.json` 设置 `"protocol": "2026-07-28"`。';
+// Whole, but the same bytes as a cut: the point ends by showing the backtick key.
+const SHOWN = "继承路径和 `@` 补全现在也支持反引号 `";
+
+const suspect = (target: string) => ({
+  level: "warn",
+  event: "llm.target_suspect",
+  target,
+  code: undefined,
+});
+const kept = (target: string) => ({
+  level: "warn",
+  event: "llm.suspect_kept",
+  target,
+  code: undefined,
+});
+
+test("an answer that looks cut inside a code span goes on to the next target's clean one", async () => {
+  for (const cut of [CUT, "新增 后台 `task` 调用支持 `wake:"]) {
+    const { llm, calls, lines } = harness([chat(reading(cut)), chat(reading(WHOLE))], {
       deep,
       fast,
     });
     const result = await llm.object({ ...ask, schema: nested });
     assert.equal(result.model, "hyper/deep-2");
-    assert.equal(result.value.points[0]?.text, whole);
+    assert.equal(result.value.points[0]?.text, WHOLE);
     assert.equal(calls.length, 2);
-    assert.deepEqual(events(lines), [
-      {
-        level: "warn",
-        event: "llm.target_failed",
-        target: "openrouter/vendor/deep-1",
-        code: "incomplete_response",
-      },
-    ]);
+    assert.deepEqual(events(lines), [suspect("openrouter/vendor/deep-1")]);
   }
 });
 
-test("when every target cuts its answer short, the read fails as a retryable incomplete answer", async () => {
+test("when every target's answer looks cut, the first one is returned with a warning", async () => {
+  const { llm, calls, lines } = harness(
+    [chat(reading(SHOWN)), chat(reading(CUT)), chat(reading(CUT))],
+    { deep, fast },
+  );
+  const result = await llm.object({ ...ask, schema: nested });
+  assert.equal(result.model, "openrouter/vendor/deep-1");
+  assert.equal(result.value.points[0]?.text, SHOWN);
+  assert.deepEqual(result.usage, { inputTokens: 120, outputTokens: 30 });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(events(lines), [
+    suspect("openrouter/vendor/deep-1"),
+    suspect("hyper/deep-2"),
+    suspect("gateway/deep-3"),
+    kept("openrouter/vendor/deep-1"),
+  ]);
+});
+
+test("an answer that looks cut is returned when the targets after it fail", async () => {
+  const usage = { prompt_tokens: 120, completion_tokens: 30 };
+  const { llm, lines } = harness(
+    [chat(reading(SHOWN)), failure(500), chat('{"summary":"a","points":[]', usage, "length")],
+    { deep, fast },
+  );
+  const result = await llm.object({ ...ask, schema: nested });
+  assert.equal(result.model, "openrouter/vendor/deep-1");
+  assert.equal(result.value.points[0]?.text, SHOWN);
+  assert.deepEqual(
+    events(lines).map(
+      (line) =>
+        (line as { event: string; code?: string }).code ?? (line as { event: string }).event,
+    ),
+    ["llm.target_suspect", "upstream_unavailable", "incomplete_response", "llm.suspect_kept"],
+  );
+});
+
+test("a pinned target's answer that looks cut is returned with a warning", async () => {
+  const { llm, calls, lines } = harness([chat(reading(SHOWN))], { deep, fast });
+  const result = await llm.object({ ...ask, schema: nested, target: "hyper/deep-2" });
+  assert.equal(result.model, "hyper/deep-2");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(events(lines), [suspect("hyper/deep-2"), kept("hyper/deep-2")]);
+});
+
+test("an answer that looks cut is returned once the caller's cap leaves no time for the next target", async () => {
+  const replies: Reply[] = [];
+  const h = harness(replies, { deep, fast });
+  replies.push(() => {
+    h.advance(60_000);
+    return chat(reading(SHOWN));
+  });
+  const result = await h.llm.object({ ...ask, schema: nested });
+  assert.equal(result.model, "openrouter/vendor/deep-1");
+  assert.equal(h.calls.length, 1);
+});
+
+test("when every target stops short, the call fails as a retryable incomplete answer", async () => {
   const usage = { prompt_tokens: 120, completion_tokens: 30 };
   const { llm } = harness(
     [
       chat('{"title":"a","tier":1}', usage, "length"),
-      chat('{"title":"Set `a","tier":1}'),
+      chat('{"title":"a","tier":1}', usage, "content_filter"),
       chat('{"title":"a","tier":1}', usage, "length"),
     ],
     { deep, fast },
