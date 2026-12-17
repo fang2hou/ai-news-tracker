@@ -41,6 +41,7 @@ const COMMENTS = 12;
 const LEAD_SHARES = 1.5;
 // The lede's cap, as a share of the report's upper bound.
 const LEDE_SHARE = 0.06;
+const HEADROOM = 0.15;
 
 const QUIET = "quiet_window";
 
@@ -58,7 +59,8 @@ export const planSchema = z.strictObject({
 
 const paragraphsSchema = z
   .array(z.strictObject({ text: z.string().min(1).max(2500), items: z.array(z.int()).max(20) }))
-  .max(5);
+  .min(1)
+  .max(3);
 
 export const sectionSchema = z.strictObject({
   heading: z.string().min(1).max(100),
@@ -158,7 +160,9 @@ export function planPrompt(input: DigestInput, timeZone: string) {
   };
 }
 
-// How long each section runs: the lead takes `LEAD_SHARES` shares, every other section one.
+// How long each section runs: the lead takes `LEAD_SHARES` shares, every other section one. A
+// section's ceiling leaves `HEADROOM` of the report's, since models run a little past what they
+// are asked for and the report as a whole must stay inside its range.
 export function sectionLength(
   locale: LocalePack,
   sections: number,
@@ -168,7 +172,7 @@ export function sectionLength(
   const lede = ledeCap(locale);
   const shares = LEAD_SHARES + Math.max(0, sections - 1);
   const share = lead ? LEAD_SHARES / shares : 1 / shares;
-  return [tens(Math.max(0, min - lede) * share), tens((max - lede) * share)];
+  return [tens(Math.max(0, min - lede) * share), tens((max * (1 - HEADROOM) - lede) * share)];
 }
 
 function tens(value: number): number {
@@ -210,11 +214,11 @@ export function sectionSystem(
     `- heading: at most ${lengths.heading} ${unit}, a short phrase naming the section's concrete subject plainly in the target language, never a bare product name alone, not a sentence and never a word-for-word translation of the working heading. Use no wordplay, metaphor or label that only makes sense after reading the section, and never a catch-all such as other news, more stories or also this week: when the items share no subject, name the most important one or two.`,
     "- paragraphs: one to three paragraphs of two to four short sentences each, ordered by weight; a paragraph past four sentences is too long, so cut detail rather than run on. Each paragraph carries one development (or one tight group of related items) together with its practical consequence; never leave a one-sentence paragraph hanging on its own: fold a single-sentence item into the paragraph it relates to, or develop its consequence in a second sentence if it stands alone. Use no semicolons (； or ;) at all, and never pack distinct facts or stories into one sentence with long comma chains.",
     "- connections: within the section, link genuinely related items with a brief phrase; across the article, add one short phrase tying a point to a section in earlier only where a real relation exists (such as a client adopting a plan or model covered earlier). Never force a transition or invent a connection between unrelated items or sections.",
-    "- items: in each paragraph, the n of every item its text uses, most important first, at least one and none unused. Never write an item number in any prose field, in brackets, parentheses or otherwise.",
+    "- items: in each paragraph, the n of every item its text uses, most important first, at least one and none unused. Every importance 3 item is used in some paragraph and listed there, even when the lede already names it, since the lede carries no links. Never write an item number in any prose field, in brackets, parentheses or otherwise.",
     ...(lead
       ? [
           `- headline: at most ${lengths.headline} ${unit}, naming this section's most important development concretely (the outline puts the week's biggest development first), never a multi-topic roundup.`,
-          `- lede: two or three plain sentences, at most ${ledeCap(locale)} ${unit}, stating this section's most important development directly as news, from this section's items only, and stopping there: never preview or sum up the other sections, and use no closing takeaway, synthesis or editorial wrap-up sentence. The lead section's paragraphs then go straight into the substance without repeating the lede.`,
+          `- lede: two or three plain sentences, at most ${ledeCap(locale)} ${unit}, stating this section's most important development directly as news, from this section's items only, and stopping there: never preview or sum up the other sections, and use no closing takeaway, synthesis or editorial wrap-up sentence. The lead section's paragraphs then add what the lede leaves out rather than repeat it, each naming its subject.`,
         ]
       : []),
     "</structure>",
@@ -223,7 +227,7 @@ export function sectionSystem(
     "</length>",
     ...style(locale),
     "<reminder>",
-    `Only what this section's originals state, with claims attributed and nothing past a truncated cut; plain subject heading with no wordplay; in release sections state the week's direction and every breaking change or required action as what to do, naming a command or key only when the reader must type it, never listing defaults, policies or settings; at most one figure (or one two-figure comparison) per paragraph and four per section, no prices, limits, speed-ups or side-by-side numbers; two to four short sentences per paragraph, each development with its consequence and no hanging one-sentence paragraph;${lead ? " headline and lede come from this section's items alone, the lede in two or three sentences that stop with no summary tail or preview of other sections;" : ""} brief back-reference to earlier only for a real link, never forced; no version numbers, semicolons, fact-packing or item numbers in prose; hard ceiling ${high} ${unit}.`,
+    `Only what this section's originals state, with claims attributed and nothing past a truncated cut; plain subject heading with no wordplay; in release sections state the week's direction and every breaking change or required action as what to do, naming a command or key only when the reader must type it, never listing defaults, policies or settings; at most one figure (or one two-figure comparison) per paragraph and four per section, no prices, limits, speed-ups or side-by-side numbers; two to four short sentences per paragraph, each development with its consequence and no hanging one-sentence paragraph;${lead ? " headline and lede come from this section's items alone, the lede in two or three sentences that stop with no summary tail or preview of other sections;" : ""} brief back-reference to earlier only for a real link, never forced; every importance 3 item cited in a paragraph; no version numbers, semicolons, fact-packing or item numbers in prose; hard ceiling ${high} ${unit}. Before answering, check every paragraph against these limits and cut until it meets them.`,
     "</reminder>",
   ].join("\n");
 }
@@ -485,6 +489,11 @@ async function sectionStep(
       },
     });
   }
+  const cited = new Set(paragraphs.flatMap((paragraph) => paragraph.entries));
+  const uncited = numbered
+    .filter((item) => importance(item.entry) === 3 && !cited.has(item.entry.id))
+    .map((item) => item.entry.id);
+  if (uncited.length > 0) ctx.log.warn("digest.weekly.uncited", { section: index + 1, uncited });
   const next: Draft = {
     ...draft,
     next: index + 1,

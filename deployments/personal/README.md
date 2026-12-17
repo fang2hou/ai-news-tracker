@@ -701,7 +701,7 @@ The `weekly` digest (`@tracker/digest`) is part of the deployment: `weekly({ wee
 ### What it does
 
 - **The window.** Each report covers Monday 07:30 to the next Monday 07:30, Tokyo time, and is named by the Monday it closes on: the report of `2026-12-14` covers 2026-12-07 07:30 to 2026-12-14 07:30.
-- **Writing, in steps.** At 08:00 on Monday (23:00 UTC on Sunday), once the morning brief is out, the tick opens the week's issue. The first step plans the report from the week's readings, and each next step writes one section from its items' original texts ([@tracker/digest](../../packages/digest/README.md#the-weekly-report)). Each step is its own `digest` job on `ai-news-tracker-read` with its own 14-minute lease, three attempts and backoff, so one step's model call has the same 12-minute chain as the brief. The report as a whole gets as many leases as it has steps: up to seven (a plan and up to six sections), so up to about 84 minutes of model time before retries. A failed step is retried from the draft it was given; earlier steps are kept. Each step holds one of the read queue's two consumers while it runs.
+- **Writing, in steps.** At 08:00 on Monday (23:00 UTC on Sunday), once the morning brief is out, the tick opens the week's issue. The first step plans the report from the week's readings, and each next step writes one section from its items' original texts ([@tracker/digest](../../packages/digest/README.md#the-weekly-report)). Each step is its own `digest` job on `ai-news-tracker-read` with its own 14-minute lease, three attempts and backoff, so one step's model call has the same 12-minute chain as the brief. The report as a whole gets as many leases as it has steps: a plan and four to seven sections, plus a closing section for every eight top-tier items the plan left out, so usually five to eight leases and up to about 96 minutes of model time for eight before retries. A failed step is retried from the draft it was given; earlier steps are kept. Each step holds one of the read queue's two consumers while it runs.
 - **Publishing.** At 09:00 (00:00 UTC), or as soon as the last step finishes when that is later, the report appears at `/d/weekly/<Monday>` and in the archive at `/d/weekly`. It is never posted to Discord. The navigation is 时间线, 日报, 周报, 热榜 and 投稿.
 - **A missed week.** A week whose writing has not begun by Tuesday 07:30 is left alone.
 
@@ -709,7 +709,7 @@ The `weekly` digest (`@tracker/digest`) is part of the deployment: `weekly({ wee
 
 - **Migration `0006_issue_drafts`** (**☁ OWNER CONFIRMS** at the merge): `ALTER TABLE issues ADD COLUMN draft_ref TEXT`, the reference of a step's draft while an issue is written in steps. It only adds; existing rows read it as null. It never rolls back.
 - **No new cron, queue, binding, variable or secret.**
-- **Load.** A week is up to seven `deep` calls (a plan and one per section), more on retries, each on GLM and on DeepSeek on fallback, plus one R2 read per original a section reads.
+- **Load.** A week is five to eight `deep` calls (a plan and one per section), more on retries, each on GLM and on DeepSeek on fallback, plus one R2 read per original a section reads.
 - **The first report.** A deploy before Monday 08:00 writes the first report that Monday from 08:00. A deploy between Monday 08:00 and Tuesday 07:30 writes that week's report within minutes. A deploy at any other time waits for the next Monday.
 
 ### Checks
@@ -726,7 +726,7 @@ pnpm exec wrangler d1 execute ai-news-tracker --remote --command "SELECT id, sta
 
 ### Writing a report by hand
 
-`src/write-issue.ts` writes the report as it writes a brief, running every step in turn with a lease's deadline each, and saves each step's draft beside the issue, with the originals each step read listed in the Markdown:
+`src/write-issue.ts` writes the report as it writes a brief, running every step in turn with a lease's deadline each and a retryable failure tried again from the same draft up to the engine's three attempts, and saves each step's draft beside the issue, with the originals each step read listed in the Markdown:
 
 ```sh
 node --env-file=<file with COMMAND_CODE_API_KEY> deployments/personal/src/write-issue.ts weekly 2026-12-14

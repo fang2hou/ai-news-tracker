@@ -202,6 +202,25 @@ describe("weekly report", () => {
     );
   });
 
+  test("a top-tier item a section leaves uncited is logged", async () => {
+    const llm = scriptedLlm()
+      .answer("deep", { sections: [{ heading: "Lead", focus: "Both.", items: [1, 2] }] })
+      .answer("deep", {
+        headline: "头条",
+        lede: "开篇。",
+        heading: "头条",
+        paragraphs: [{ text: "只写了一件事。", items: [1] }],
+      });
+    const ctx = context(llm);
+    await writeAll(ctx, ITEMS);
+    const release2 = ITEMS.find((one) => one.entry.key === "release-2")?.entry.id;
+    const records = (ctx.log as ReturnType<typeof recordingLogger>).records;
+    assert.deepStrictEqual(
+      records.filter((record) => record.event === "digest.weekly.uncited").map((one) => one.fields),
+      [{ section: 1, uncited: [release2] }],
+    );
+  });
+
   test("an item number the model writes into the prose is taken out", async () => {
     const llm = scriptedLlm()
       .answer("deep", { sections: [{ heading: "Lead", focus: "The story.", items: [1] }] })
@@ -424,7 +443,7 @@ describe("weekly report", () => {
     const [leadLow, leadHigh] = sectionLength(locale, 5, true);
     const [low, high] = sectionLength(locale, 5, false);
     assert.ok(leadHigh > high && leadLow > low);
-    assert.ok(leadHigh + 4 * high <= 4000);
+    assert.ok(leadHigh + 4 * high <= 4000 * 0.85);
     assert.ok(leadLow + 4 * low <= 2000);
     const system = sectionSystem(
       locale,
@@ -439,6 +458,18 @@ describe("weekly report", () => {
     assert.match(system, /2000 to 4000/u);
     assert.match(system, /lede: [^\n]*from this section's items only/u);
     assert.match(system, /never a catch-all/u);
+  });
+
+  test("a section answer holds one to three paragraphs", () => {
+    const paragraph = { text: "段落。", items: [1] };
+    assert.ok(sectionSchema.safeParse({ heading: "标题", paragraphs: [paragraph] }).success);
+    assert.ok(!sectionSchema.safeParse({ heading: "标题", paragraphs: [] }).success);
+    assert.ok(
+      !sectionSchema.safeParse({
+        heading: "标题",
+        paragraphs: Array.from({ length: 4 }, () => paragraph),
+      }).success,
+    );
   });
 
   test("the offline answers fit every step's schema and cite the weightiest item", () => {
