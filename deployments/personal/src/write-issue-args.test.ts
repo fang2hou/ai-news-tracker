@@ -31,3 +31,16 @@ test("the local writer names the digests it knows when it is called wrongly", ()
     code: "invalid_data",
   });
 });
+
+test("the local writer may resume from a saved draft and stop after a number of steps", () => {
+  const args = writeIssueArgs(
+    ["weekly", "2026-12-14", "--draft", "/tmp/weekly-2026-12-14.draft-1.json", "--steps", "1"],
+    deployment,
+  );
+  assert.equal(args.draft, "/tmp/weekly-2026-12-14.draft-1.json");
+  assert.equal(args.steps, 1);
+  assert.equal(writeIssueArgs(["weekly", "2026-12-14"], deployment).steps, undefined);
+  assert.throws(() => writeIssueArgs(["weekly", "2026-12-14", "--steps", "0"], deployment), {
+    code: "invalid_data",
+  });
+});

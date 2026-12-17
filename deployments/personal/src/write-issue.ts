@@ -42,10 +42,10 @@ import { writeIssueArgs } from "./write-issue-args.ts";
 //
 //   node --env-file=<file with COMMAND_CODE_API_KEY> deployments/personal/src/write-issue.ts \
 //     daily 2026-12-16 [--out <dir>] [--export <saved export.json>] [--post]
-//     [--draft <saved name.draft-N.json>]
+//     [--draft <saved name.draft-N.json>] [--steps <n>]
 //
 // Every model answer is saved as it came, before any cleaning, as name.answer-<step>-<attempt>-<call>.json.
-// `--draft` continues from a saved draft at step N + 1.
+// `--draft` continues from a saved draft at step N + 1, and `--steps` stops after that many steps.
 
 const DATABASE = "ai-news-tracker";
 const BUCKET = "ai-news-tracker-blobs";
@@ -214,6 +214,7 @@ const writer = digest;
 const started = Date.now();
 const steps: { readonly step: number; readonly elapsedMs: number; readonly kind: string }[] = [];
 const resumed = options.draft === undefined ? null : /draft-(\d+)\.json$/u.exec(options.draft);
+const firstStep = resumed === null ? 1 : Number(resumed[1]) + 1;
 let draft: unknown =
   options.draft === undefined ? null : JSON.parse(readFileSync(options.draft, "utf8"));
 let outcome: DigestOutcome | null = null;
@@ -256,8 +257,8 @@ async function attempt(step: number, number: number): Promise<DigestOutcome> {
   }
 }
 for (
-  let step = resumed === null ? 1 : Number(resumed[1]) + 1;
-  step <= DRAFT_STEPS && outcome === null;
+  let step = firstStep;
+  step <= DRAFT_STEPS && step < firstStep + (options.steps ?? DRAFT_STEPS) && outcome === null;
   step += 1
 ) {
   current = step;
@@ -269,7 +270,7 @@ for (
     outcome = result;
   }
 }
-if (outcome === null) {
+if (outcome === null && options.steps === undefined) {
   throw new AppError("internal", `The writer did not finish in ${DRAFT_STEPS} steps`);
 }
 const elapsedMs = Date.now() - started;
@@ -292,7 +293,9 @@ const report: Record<string, unknown> = {
   steps,
 };
 const lines: string[] = [];
-if (outcome.kind === "nothing") {
+if (outcome === null) {
+  report["outcome"] = { kind: "stopped" };
+} else if (outcome.kind === "nothing") {
   report["outcome"] = { kind: "nothing", reason: outcome.reason };
 } else {
   const body = issueBody(outcome.body, new Set(items.map((item) => item.entry.id)));
@@ -388,4 +391,10 @@ lines.push(
 );
 writeFileSync(join(out, `${name}.md`), `${lines.join("\n")}\n`);
 writeFileSync(join(out, `${name}.json`), JSON.stringify(report, null, 2));
-log.info("write_issue.done", { out, name, outcome: outcome.kind, items: items.length, elapsedMs });
+log.info("write_issue.done", {
+  out,
+  name,
+  outcome: outcome?.kind ?? "stopped",
+  items: items.length,
+  elapsedMs,
+});

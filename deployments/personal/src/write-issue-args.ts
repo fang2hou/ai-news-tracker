@@ -3,6 +3,9 @@ import { parseArgs } from "node:util";
 import { digestPeriod, periodKeySchema } from "@tracker/engine";
 import type { Deployment, Digest, DigestPeriod } from "@tracker/engine";
 import { AppError, parse } from "@tracker/kernel";
+import { z } from "zod";
+
+const stepsSchema = z.coerce.number().int().positive();
 
 export interface WriteIssueArgs {
   readonly digest: Digest;
@@ -12,6 +15,7 @@ export interface WriteIssueArgs {
   readonly export: string | undefined;
   readonly post: boolean;
   readonly draft: string | undefined;
+  readonly steps: number | undefined;
 }
 
 /**
@@ -31,6 +35,7 @@ export function writeIssueArgs(
       export: { type: "string" },
       post: { type: "boolean", default: false },
       draft: { type: "string" },
+      steps: { type: "string" },
     },
   });
   const [digestId, periodArg] = positionals;
@@ -54,5 +59,6 @@ export function writeIssueArgs(
     export: values.export,
     post: values.post,
     draft: values.draft,
+    steps: values.steps === undefined ? undefined : parse(stepsSchema, values.steps, "--steps"),
   };
 }
