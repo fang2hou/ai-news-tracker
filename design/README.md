@@ -7,10 +7,22 @@
 | Page | Holds |
 | --- | --- |
 | `01 Foundations` | Native FigCraft variable collections (`palette`, `semantic`, `layout`), 17 native text styles, and a visual reference of colours, typography scale, spacing, radii/squircles, gold surfaces, signal/tier marks, origin tiles, and badges. |
-| `02 Components` | Reusable FigCraft components shared across pages: site header and mobile bottom navigation, gold title banner and entry edge label, home hero, tracked-tools board (including the "no summary yet" fallback note row), read buttons, pills, filter bar, timeline rows, entry point items with the insight line, why card, discussion stance card, trend table rows, form fields, empty state, status cards, and digest reference chips. |
-| `03 Screens — Desktop (1440px)` | Full-width `1440px` (`--content: 75rem` / `1200px` centred) screens in `zh-CN` with production content: Timeline (`/`), Entry (`/e/<id>`), Trend (`/s/hn/trend`), Submissions (`/s/submissions/`), Status (`/status`), Daily archive (`/d/daily`), and Daily issue (`/d/daily/<day>`). Daily pages use the shared gold `edgeTitle` banner. |
+| `02 Components` | Reusable FigCraft components shared across pages: site header and mobile bottom navigation (see [Navigation](#navigation)), gold title banner and entry edge label, home hero, tracked-tools board (including the "no summary yet" fallback note row), read buttons, pills, filter bar, timeline rows, entry point items with the insight line, why card, discussion stance card, trend table rows, form fields, empty state, status cards, and digest reference chips. |
+| `03 Screens — Desktop (1440px)` | Full-width `1440px` (`--content: 75rem` / `1200px` centred) screens in `zh-CN` with production content: Timeline (`/`), Entry (`/e/<id>`), Trend (`/s/hn/trend`), Submissions (`/s/submissions/`), Status (`/status`), Daily archive (`/d/daily`), and Daily issue (`/d/daily/<day>`). Daily pages open with the shared gold `edgeTitle` banner (see [Gold title banner](#gold-title-banner)). |
 | `04 Screens — Mobile (390px)` | Matching `390px` screens with the `52px` brand header and fixed frosted bottom navigation bar for all seven pages above. |
-| `05 Proposal — Weekly Report` | **Proposal (not yet implemented):** desktop and mobile screens for the weekly archive (`/d/weekly`) and weekly issue (`/d/weekly/<period>`), built on the shared gold `edgeTitle` banner, with Variant A (recommended: peer nav + right sticky TOC rail) and Variant B (alternative: consolidated `简报` nav + single-column inline section pills). Each frame carries a top proposal strip outside the page viewport so standalone PNG exports stay labelled. |
+| `05 Proposal — Weekly Report` | **Proposal (not yet implemented):** desktop and mobile screens for the weekly archive (`/d/weekly`) and weekly issue (`/d/weekly/<period>`), built on the shared gold `edgeTitle` banner, with `日报` and `周报` as separate peer navigation entries (`时间线｜日报｜周报｜热榜｜投稿`, five tabs in the mobile bottom bar). The issue body layout is undecided, so both variants are drawn: Variant A (`…-VariantA-ContentsRail-…`, a right-hand contents rail that collapses to a card on mobile) and Variant B (`…-VariantB-JumpButtons-…`, a single column with jump buttons under the lede). Each frame carries a top `PROPOSAL · NOT IMPLEMENTED` strip outside the page viewport so standalone PNG exports stay labelled. |
+
+## Navigation
+
+- Every screen's header is an instance of `SiteHeader/Desktop` or `SiteHeader/Mobile`, and every mobile screen's bottom bar is an instance of `BottomNav/Mobile`; change the components on `02 Components` and every frame follows.
+- `SiteHeader/Desktop` mirrors `.site-nav` in `packages/ui/src/styles/shell.ts`: each label sits on one line in a `40px` item (`8px 12px` padding, `15/24`), centred in the `68px` header and level with the site name. The current page is shown only by an override on its instance: bold `--ink` label and the item's `current-bar` (`32×3`, `--gold-6`) made visible. The bar is absolutely positioned (`38px` from the item's top, as `bottom: -1px`), so it never moves its label.
+- `BottomNav/Mobile` draws its current-page marker above the label, absolutely positioned `12px` from the bar's top, as production does; labels sit `30px` from the top in every tab.
+- Both navigation components carry a hidden `周报` item for the weekly proposal frames, which make it visible as a peer entry. Production frames keep it hidden.
+
+## Gold title banner
+
+- Every `edge-title` matches `.edge-title` in `packages/ui/src/styles/tables.ts`: title (`30/42` desktop, `24/34` mobile, `28px` icon) directly above one `14/24` line, hugging its text with a `64px` (desktop) or `32px` (mobile) rounded tail.
+- The line under the title is never a description of the page. Archive pages state only the closing time (`每天 07:30 截稿`, `每周一 07:30 截稿`); issue pages state only the date (`12月17日 周四`) or, for a weekly issue, the week (`12月7日 周一 至 12月13日 周日`).
 
 ## Prerequisites
 
@@ -54,4 +66,5 @@ figcraft-cli export design/site.figcraft -o /tmp/timeline.png --page "03 Screens
 - **Squircle curves**: CSS `@supports (corner-shape: squircle)` is approximated with FigCraft `cornerSmoothing: 0.6`.
 - **Frosted backdrops**: CSS `backdrop-filter: blur(12px)` over scrolled content is represented by a resting translucent fill (`#FFFFFFEB`) on the mobile bottom navigation bar.
 - **Sparkline threshold split**: CSS splits one polyline across two clipped SVG viewports at `y(threshold)`; FigCraft draws one vector stroke per sparkline over the dashed threshold line.
+- **Header hairline**: production draws the header's bottom hairline only once the page scrolls; the frames show the resting state without it.
 - **Interactive and dynamic states**: hover/focus states, View Transitions, `<details>` expand/collapse, and scroll fade masks are represented as static resting states (with key expanded/error states shown on `02 Components`).
