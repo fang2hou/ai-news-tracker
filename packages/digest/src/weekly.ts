@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import { byWeight, importance, itemLabel } from "./items.ts";
 import { clip } from "./original.ts";
+import { endsWhole, wholeSentences, withoutItemNumbers } from "./prose.ts";
 import { lengthOf, readers, style } from "./prompt.ts";
 import { LENGTHS, TITLES } from "./terms.ts";
 
@@ -74,7 +75,7 @@ export const planSchema = z.strictObject({
 });
 
 const paragraphsSchema = z
-  .array(z.strictObject({ text: z.string().min(1).max(2500), items: z.array(z.int()).max(20) }))
+  .array(z.strictObject({ items: z.array(z.int()).max(20), text: z.string().min(1).max(2500) }))
   .min(1)
   .max(3);
 
@@ -193,7 +194,7 @@ export function planSystem(profile: Profile = DEFAULT_PROFILE): string {
     "</selection>",
     "<structure>",
     `- line: one or two English sentences for the writers stating the week's overall direction, which the sections share; an editor's direction, not a fact to print.`,
-    `- sections: at most ${many}, usually ${few} to ${many} and fewer in a quiet week, ordered by weight, the week's single most important development first. Group items across products only by a real shared theme (tools changing the same workflow, a launch and measured reactions to it, one engineering problem met in several places); a product or story that stands alone gets its own section. Never join unrelated items to fill a section. Per section:`,
+    `- sections: at most ${many}, usually ${few} to ${many} and fewer in a quiet week, ordered by weight, the week's single most important development first. Group items across products only by a real shared theme (tools changing the same workflow, a launch and measured reactions to it, one engineering problem met in several places); a product or story that stands alone gets its own section. Never join unrelated items to fill a section. A section's heading must be true of every item in it, so an item the heading does not cover belongs in another section or its own. Per section:`,
     "  - heading: a plain working heading in English naming the concrete product, event or subject, with no wordplay.",
     "  - focus: one or two English sentences for the writer on what the section owns, the direction or question it covers, and any real link to another section; state no fact beyond the items' headlines and summaries.",
     `  - items: the n of its items, most important first, one to ${SECTION_ITEMS}. Place each item in at most one section.`,
@@ -300,7 +301,7 @@ export function sectionSystem(
     `- heading: at most ${lengths.heading} ${unit}, a short phrase naming the section's concrete subject plainly in the target language, never a bare product name alone, not a sentence and never a word-for-word translation of the working heading. Use no wordplay, metaphor or label that only makes sense after reading the section, and never a catch-all such as other news, more stories or also this week: when the items share no subject, name the most important one or two.`,
     `- paragraphs: one to three paragraphs of two to four short sentences each, ordered by weight; a paragraph past four sentences is too long, so cut detail rather than run on. A sentence carries one fact and runs at most about ${sentenceCap(locale)} ${unit}. Each paragraph carries one development (or one tight group of related items) together with its practical consequence; never leave a one-sentence paragraph hanging on its own: fold a single-sentence item into the paragraph it relates to, or develop its consequence in a second sentence if it stands alone. Use no semicolons (； or ;) at all, and never pack distinct facts or stories into one sentence with long comma chains.`,
     "- connections: within the section, link genuinely related items with a brief phrase; across the article, add one short phrase tying a point to a section in earlier only where a real relation exists (such as a client adopting a plan or model covered earlier). Never force a transition or invent a connection between unrelated items or sections.",
-    "- items: in each paragraph, the n of every item its text uses, most important first, at least one and none unused. Every importance 3 item is used in some paragraph and listed there, even when the lede already names it, since the lede carries no links. Never write an item number in any prose field, in brackets, parentheses or otherwise.",
+    "- items: in each paragraph, the n of every item its text uses, most important first, at least one and none unused. Every importance 3 item is used in some paragraph and listed there, even when the lede already names it, since the lede carries no links. Never write an item number in any prose field, in brackets, parentheses or otherwise: each paragraph gives items first, then text, which ends with its last sentence and nothing after it.",
     ...(lead
       ? [
           `- headline: at most ${lengths.headline} ${unit}, naming this section's most important development concretely (the outline puts the week's biggest development first), never a multi-topic roundup.`,
@@ -468,13 +469,16 @@ async function planStep(
   if (input.items.length === 0) return { kind: "nothing", reason: QUIET };
   const system = planSystem(profile);
   const { ordered, prompt } = planPrompt(input, ctx.timeZone);
-  const { value, model, usage } = await ctx.llm.object({
+  const { value, model, usage, suspect } = await ctx.llm.object({
     role: "deep",
     system,
     prompt,
     schema: planSchema,
     timeoutMs: ctx.deadline - ctx.now(),
   });
+  if (suspect === true && !ctx.lastAttempt) {
+    throw new AppError("incomplete_response", "The weekly plan looks cut short");
+  }
   const { outline, dropped } = settlePlan(value, ordered, ctx.log);
   if (outline.length === 0) return { kind: "nothing", reason: QUIET };
   const placed = new Set(outline.flatMap((section) => section.entries));
@@ -510,14 +514,6 @@ async function planStep(
   };
 }
 
-// The model sometimes cites an item by its number in brackets, as in （12）, though the prompt
-// asks for the numbers in `items` alone; only numbers of the section's items are taken away.
-function withoutMarkers(text: string, numbers: ReadonlySet<number>): string {
-  return text.replaceAll(/\s*[（(［[]\s*(\d{1,3})\s*[）)］\]]/gu, (marker, n: string) =>
-    numbers.has(Number(n)) ? "" : marker,
-  );
-}
-
 // Each paragraph's text and the entries it cites, by the plan's numbers of the section's items.
 function cleaned(
   paragraphs: z.infer<typeof paragraphsSchema>,
@@ -526,7 +522,7 @@ function cleaned(
   const byN = new Map(numbered.map((item) => [item.n, item]));
   const numbers = new Set(byN.keys());
   return paragraphs.flatMap((paragraph) => {
-    const text = cleanModelText(withoutMarkers(paragraph.text, numbers));
+    const text = cleanModelText(withoutItemNumbers(paragraph.text, numbers));
     if (text === null) return [];
     const entries = [...new Set(paragraph.items)].flatMap((n) => {
       const item = byN.get(n);
@@ -622,13 +618,19 @@ async function sectionStep(
   let answer: z.infer<typeof leadSchema>;
   let model: string;
   let usage: Usage | null;
+  let suspect = false;
   try {
     if (lead) {
-      ({
-        value: answer,
-        model,
-        usage,
-      } = await ctx.llm.object({ role: "deep", system, prompt, schema: leadSchema, timeoutMs }));
+      const result = await ctx.llm.object({
+        role: "deep",
+        system,
+        prompt,
+        schema: leadSchema,
+        timeoutMs,
+      });
+      answer = result.value;
+      ({ model, usage } = result);
+      suspect = result.suspect === true;
     } else {
       const result = await ctx.llm.object({
         role: "deep",
@@ -639,6 +641,7 @@ async function sectionStep(
       });
       answer = { headline: "", lede: "", ...result.value };
       ({ model, usage } = result);
+      suspect = result.suspect === true;
     }
   } catch (error) {
     if (ctx.lastAttempt && error instanceof AppError && SLIPS.has(error.code)) {
@@ -648,31 +651,58 @@ async function sectionStep(
   }
   const heading = cleanModelText(answer.heading);
   const all = cleaned(answer.paragraphs, numbered);
-  const uncited = all.filter((paragraph) => paragraph.entries.length === 0).length;
-  const paragraphs = all.filter((paragraph) => paragraph.entries.length > 0);
+  const cited = all.filter((paragraph) => paragraph.entries.length > 0);
+  const uncited = all.length - cited.length;
+  const cut = cited.filter((paragraph) => !endsWhole(paragraph.text)).length;
   const headline = lead ? cleanModelText(answer.headline) : draft.headline;
+  const ledeText = lead ? cleanModelText(answer.lede) : draft.lede;
+  const ledeCut = lead && ledeText !== null && !endsWhole(ledeText);
   const details = {
     heading: heading !== null,
     paragraphs: all.length,
     uncited,
+    cut,
+    ledeCut,
+    suspect,
     headline: headline !== null,
   };
-  if (heading === null || paragraphs.length === 0 || headline === null || uncited > 0) {
-    if (!ctx.lastAttempt) {
-      throw new AppError(
-        "invalid_response",
-        "The weekly section has no readable heading or text, or a paragraph cites none of its items",
-        { details },
-      );
-    }
-    if (heading === null || paragraphs.length === 0 || headline === null) {
-      return skip(ctx, profile, draft, index, "invalid", details);
-    }
+  const unreadable = heading === null || cited.length === 0 || headline === null;
+  if (!ctx.lastAttempt && (suspect || cut > 0 || ledeCut)) {
+    throw new AppError("incomplete_response", "The weekly section's text looks cut short", {
+      details,
+    });
+  }
+  if (!ctx.lastAttempt && (unreadable || uncited > 0)) {
+    throw new AppError(
+      "invalid_response",
+      "The weekly section has no readable heading or text, or a paragraph cites none of its items",
+      { details },
+    );
+  }
+  if (uncited > 0) {
     ctx.log.warn("digest.weekly.uncited_paragraphs", { section: index + 1, dropped: uncited });
   }
-  const cited = new Set(paragraphs.flatMap((paragraph) => paragraph.entries));
+  const paragraphs = cited.flatMap((paragraph) => {
+    if (endsWhole(paragraph.text)) return [paragraph];
+    const text = wholeSentences(paragraph.text);
+    return text === null ? [] : [{ ...paragraph, text }];
+  });
+  const lede = ledeCut && ledeText !== null ? wholeSentences(ledeText) : ledeText;
+  if (cut > 0 || ledeCut) {
+    ctx.log.warn("digest.weekly.cut_back", {
+      section: index + 1,
+      cut,
+      dropped: cited.length - paragraphs.length,
+      lede: ledeCut,
+      suspect,
+    });
+  }
+  if (unreadable || paragraphs.length === 0) {
+    return skip(ctx, profile, draft, index, "invalid", details);
+  }
+  const covered = new Set(paragraphs.flatMap((paragraph) => paragraph.entries));
   const missing = numbered
-    .filter((item) => item.importance === 3 && !cited.has(item.entry))
+    .filter((item) => item.importance === 3 && !covered.has(item.entry))
     .map((item) => item.entry);
   if (missing.length > 0) {
     ctx.log.warn("digest.weekly.uncited", { section: index + 1, uncited: missing });
@@ -681,7 +711,7 @@ async function sectionStep(
     ...draft,
     next: index + 1,
     headline,
-    lede: lead ? cleanModelText(answer.lede) : draft.lede,
+    lede,
     written: [...draft.written, { heading, paragraphs }],
     models: [...draft.models, model],
     inputs: [...draft.inputs, await sha256Hex(prompt)],

@@ -16,6 +16,13 @@ const TEXT: Readonly<Record<LocaleId, (summary: string) => string>> = {
   en: (summary) => `An offline sample paragraph. ${summary}`,
 };
 
+// The weekly writer refuses a paragraph that stops mid-sentence, so a cut excerpt is quoted.
+const QUOTED: Readonly<Record<LocaleId, (excerpt: string) => string>> = {
+  "zh-CN": (excerpt) => `离线示例段落，摘自原文：“${excerpt}”。`,
+  ja: (excerpt) => `オフライン例の段落です。原文より「${excerpt}」。`,
+  en: (excerpt) => `An offline sample paragraph, from the original: “${excerpt}”.`,
+};
+
 const HEADING: Readonly<Record<LocaleId, string>> = {
   "zh-CN": "离线示例",
   ja: "オフライン例",
@@ -71,14 +78,14 @@ function offlineWeekly(prompt: unknown, locale: LocaleId): unknown {
   if (!section.success) return null;
   const [first] = section.data.items;
   const paragraph = {
-    text: TEXT[locale]((first?.text ?? first?.title ?? "").slice(0, 200)),
+    text: QUOTED[locale]((first?.text ?? first?.title ?? "").slice(0, 200)),
     items: first === undefined ? [] : [first.n],
   };
   const written = { heading: HEADING[locale], paragraphs: [paragraph] };
   if (!section.data.lead) return written;
   return {
     headline: HEADLINE[locale]((first?.title ?? "").slice(0, 40)),
-    lede: TEXT[locale](first?.title ?? ""),
+    lede: QUOTED[locale](first?.title ?? ""),
     ...written,
   };
 }

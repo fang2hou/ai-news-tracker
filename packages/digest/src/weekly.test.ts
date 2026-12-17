@@ -680,6 +680,9 @@ describe("weekly report", () => {
           heading: true,
           paragraphs: 2,
           uncited: 1,
+          cut: 0,
+          ledeCut: false,
+          suspect: false,
           headline: true,
         });
         return true;
@@ -726,7 +729,17 @@ describe("weekly report", () => {
       const skipped = await report.write(last, input([], draft));
       assert.equal(skipped.kind, "draft");
       assert.deepStrictEqual(events(last, "digest.weekly.section_skipped"), [
-        { section: 1, reason: "invalid", heading: true, paragraphs: 1, uncited: 1, headline: true },
+        {
+          section: 1,
+          reason: "invalid",
+          heading: true,
+          paragraphs: 1,
+          uncited: 1,
+          cut: 0,
+          ledeCut: false,
+          suspect: false,
+          headline: true,
+        },
       ]);
       const done = await report.write(
         context(llm),
@@ -736,6 +749,115 @@ describe("weekly report", () => {
       assert.equal(promptOf(llm, 2)["lead"], true);
     });
 
+    test("item numbers written into a paragraph's text are taken out of it", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
+        .answer(
+          "deep",
+          leadAnswer([
+            { text: "远程主机会自动升级到一致的版本。 [3 2", items: [3, 2] },
+            { text: "订阅到限时后不再自动续写。 [2, 3]", items: [2] },
+            { text: "改动写法以 `@@:` 开头。 3", items: [3] },
+          ]),
+        );
+      const draft = await planned(llm);
+      const outcome = await report.write(context(llm), input([], draft));
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.deepStrictEqual(
+        outcome.body.sections[0]?.paragraphs.map((one) => one.text),
+        [
+          "远程主机会自动升级到一致的版本。",
+          "订阅到限时后不再自动续写。",
+          "改动写法以 `@@:` 开头。",
+        ],
+      );
+    });
+  });
+
+  describe("every paragraph ends as a whole sentence", () => {
+    const CUT = "沙箱命令默认不读取凭据。要全部放行，就把 `sandbox.credentials.preset` 设为";
+
+    test("an answer the model client kept though it looked cut is tried again", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+        .answer("deep", leadAnswer([{ text: "完整的一句。", items: [3] }]), { suspect: true });
+      const draft = await planned(llm);
+      await assert.rejects(report.write(context(llm), input([], draft)), (error: AppError) => {
+        assert.equal(error.code, "incomplete_response");
+        assert.equal(error.kind, "retryable");
+        return true;
+      });
+    });
+
+    test("a plan the model client kept though it looked cut is tried again", async () => {
+      const llm = scriptedLlm().answer(
+        "deep",
+        plan([{ heading: "Lead", focus: "F.", items: [3] }]),
+        { suspect: true },
+      );
+      await assert.rejects(report.write(context(llm), input(ITEMS)), {
+        code: "incomplete_response",
+      });
+    });
+
+    test("a paragraph that stops mid-sentence is tried again", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+        .answer("deep", leadAnswer([{ text: CUT, items: [3] }]));
+      const draft = await planned(llm);
+      await assert.rejects(report.write(context(llm), input([], draft)), (error: AppError) => {
+        assert.equal(error.code, "incomplete_response");
+        assert.equal((error.details as { cut: number }).cut, 1);
+        return true;
+      });
+    });
+
+    test("on the last attempt a cut paragraph goes back to its last whole sentence, or out", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3, 2] }]))
+        .answer(
+          "deep",
+          leadAnswer([
+            { text: CUT, items: [3] },
+            { text: "要全部放行，就把", items: [2] },
+            { text: "第三段完整。", items: [2] },
+          ]),
+          { suspect: true },
+        );
+      const draft = await planned(llm);
+      const ctx = context(llm, { lastAttempt: true });
+      const outcome = await report.write(ctx, input([], draft));
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.deepStrictEqual(
+        outcome.body.sections[0]?.paragraphs.map((one) => one.text),
+        ["沙箱命令默认不读取凭据。", "第三段完整。"],
+      );
+      assert.deepStrictEqual(events(ctx, "digest.weekly.cut_back"), [
+        { section: 1, cut: 2, dropped: 1, lede: false, suspect: true },
+      ]);
+    });
+
+    test("on the last attempt a section left with no whole sentence is skipped", async () => {
+      const llm = scriptedLlm()
+        .answer(
+          "deep",
+          plan([
+            { heading: "Lead", focus: "F.", items: [3] },
+            { heading: "Next", focus: "F.", items: [2] },
+          ]),
+        )
+        .answer("deep", leadAnswer([{ text: "要全部放行，就把", items: [3] }]));
+      const draft = await planned(llm);
+      const ctx = context(llm, { lastAttempt: true });
+      const outcome = await report.write(ctx, input([], draft));
+      assert.equal(outcome.kind, "draft");
+      assert.equal(events(ctx, "digest.weekly.section_skipped").length, 1);
+    });
+  });
+
+  describe("a slip on the last attempt", () => {
     test("on the last attempt a model slip costs the section, not the report", async () => {
       const llm = scriptedLlm()
         .answer(
