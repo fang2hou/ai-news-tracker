@@ -514,6 +514,7 @@ test("an answer that looks cut inside a code span goes on to the next target's c
     const result = await llm.object({ ...ask, schema: nested });
     assert.equal(result.model, "hyper/deep-2");
     assert.equal(result.value.points[0]?.text, WHOLE);
+    assert.equal(result.suspect, undefined);
     assert.equal(calls.length, 2);
     assert.deepEqual(events(lines), [suspect("openrouter/vendor/deep-1")]);
   }
@@ -528,6 +529,7 @@ test("when every target's answer looks cut, the first one is returned with a war
   assert.equal(result.model, "openrouter/vendor/deep-1");
   assert.equal(result.value.points[0]?.text, SHOWN);
   assert.deepEqual(result.usage, { inputTokens: 120, outputTokens: 30 });
+  assert.equal(result.suspect, true);
   assert.equal(calls.length, 3);
   assert.deepEqual(events(lines), [
     suspect("openrouter/vendor/deep-1"),

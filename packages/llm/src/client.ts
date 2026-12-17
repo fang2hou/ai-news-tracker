@@ -147,7 +147,12 @@ export function createLlm(options: LlmOptions): Llm {
           target: answer.model,
           signal: "open_code_span",
         });
-        return { value: answer.value, model: answer.model, usage: answer.usage };
+        return {
+          value: answer.value,
+          model: answer.model,
+          usage: answer.usage,
+          suspect: true as const,
+        };
       };
       for (const target of targets) {
         const remainingMs = deadline - clock.now();

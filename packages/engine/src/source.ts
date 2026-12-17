@@ -35,7 +35,13 @@ export interface Llm {
     // engine sets it for an operator's re-read that names a model; sources never do. A name the
     // role does not have rejects with the permanent `invalid_config`.
     readonly target?: string;
-  }): Promise<{ readonly value: T; readonly model: string; readonly usage: Usage | null }>;
+  }): Promise<{
+    readonly value: T;
+    readonly model: string;
+    readonly usage: Usage | null;
+    // Set when every target's answer looked cut short and the first of them was kept anyway.
+    readonly suspect?: true;
+  }>;
 }
 
 // What the engine builds a deployment's model client from: the platform's secrets, egress and
