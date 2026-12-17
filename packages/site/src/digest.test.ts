@@ -133,10 +133,7 @@ test("an issue shows its date, headline, lede, sections and links to the entries
     page,
     /<div class="edge-title on-gold">\s*<h1>[\s\S]*?icon-newspaper[\s\S]*?<span>Daily brief<\/span><\/h1>/u,
   );
-  assert.match(
-    page,
-    /<p>Fri, Jan 9 · <span class="issue-window">Covers [^<]+ to [^<]+<\/span><\/p>/u,
-  );
+  assert.match(page, /<p>Fri, Jan 9<\/p>/u);
   assert.match(page, /<h2 class="issue-title">Agents everywhere<\/h2>/u);
   assert.match(page, /<p class="issue-lede">A busy day\.<\/p>/u);
   assert.deepEqual(
@@ -171,7 +168,7 @@ test("a weekly issue is dated by the seven days it covers", async () => {
   );
   const { status, body: page } = await get(site(store, NOW), "/d/weekly/2026-01-05");
   assert.equal(status, 200);
-  assert.match(page, /<p>Mon, Dec 29 – Sun, Jan 4 · <span class="issue-window">Covers/u);
+  assert.match(page, /<p>Mon, Dec 29 – Sun, Jan 4<\/p>/u);
 });
 
 test("a weekly issue over a 23-hour day still ends on the day before it closes", async () => {
@@ -194,7 +191,7 @@ test("a weekly issue over a 23-hour day still ends on the day before it closes",
     site(store, now, "en", "America/New_York"),
     "/d/weekly/2026-03-09",
   );
-  assert.match(page, /<p>Mon, Mar 2 – Sun, Mar 8 · <span class="issue-window">Covers/u);
+  assert.match(page, /<p>Mon, Mar 2 – Sun, Mar 8<\/p>/u);
 });
 
 test("an issue not yet out, skipped, failed or unknown is a 404, as is a bad period or digest", async () => {
@@ -280,10 +277,7 @@ test("the digest pages speak the site's locale", async () => {
   const handler = site(store, NOW, "zh-CN");
   const issue = await get(handler, "/d/daily/2026-01-09");
   assert.match(issue.body, /<span>日报<\/span><\/h1>/u);
-  assert.match(
-    issue.body,
-    /<p>1月9日 周五 · <span class="issue-window">涵盖 [^<]+ 至 [^<]+<\/span><\/p>/u,
-  );
+  assert.match(issue.body, /<p>1月9日 周五<\/p>/u);
   assert.match(issue.body, />往期日报<\/a>/u);
   assert.match(issue.body, /aria-label="本段涉及的消息"/u);
   const archive = await get(handler, "/d/weekly");

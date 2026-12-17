@@ -1,6 +1,6 @@
 import { addDays, entryPath, issueId, issuePath, zonedInstant } from "@tracker/engine";
 import type { Digest, DigestParagraph, EngineStore, Issue } from "@tracker/engine";
-import { formatDay, formatMoment, formatWeekday } from "@tracker/locale";
+import { formatDay, formatWeekday } from "@tracker/locale";
 import {
   edgeTitle,
   html,
@@ -76,16 +76,6 @@ function cadenceLine(ctx: PageContext, digest: Digest): string {
       });
 }
 
-// What the issue is: the day or days it is named by, then the span of time it covers, which stays
-// on one line so a narrow screen breaks between the two, not inside the span.
-function issueLine(ctx: PageContext, digest: Digest, issue: Issue): Html {
-  const window = ctx.pack.label("site.digest.window", {
-    start: formatMoment(ctx.pack.id, issue.windowStart, ctx.timeZone, ctx.now),
-    end: formatMoment(ctx.pack.id, issue.windowEnd, ctx.timeZone, ctx.now),
-  });
-  return html`${dateOf(ctx, digest, issue)} · <span class="issue-window">${window}</span>`;
-}
-
 function refs(ctx: PageContext, paragraph: DigestParagraph): Html {
   if (paragraph.refs.length === 0) return nothing;
   return html`<ul class="issue-refs" aria-label="${ctx.pack.label("site.digest.refs")}">
@@ -118,7 +108,7 @@ export function issuePage(ctx: PageContext, digest: Digest, issue: Issue): Html 
       description,
       publishedTime: new Date(issue.publishAt).toISOString(),
     },
-    main: html`${edgeTitle(title, issueLine(ctx, digest, issue), newspaperIcon)}
+    main: html`${edgeTitle(title, dateOf(ctx, digest, issue), newspaperIcon)}
       <article class="issue">
         <header class="issue-head">
           <h2 class="issue-title">${prose(body.headline)}</h2>

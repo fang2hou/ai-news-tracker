@@ -57,8 +57,6 @@ export interface SiteMessages {
   readonly "site.digest.cadence.day": string;
   // The same for a weekly archive: `{weekday}` is the closing day's name.
   readonly "site.digest.cadence.week": string;
-  // The span of time an issue covers: `{start}` and `{end}` are formatted moments.
-  readonly "site.digest.window": string;
   // The days a weekly issue covers: `{start}` and `{end}` are formatted days.
   readonly "site.digest.range": string;
   readonly "site.error.notFound": string;

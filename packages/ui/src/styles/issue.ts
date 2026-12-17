@@ -1,6 +1,5 @@
 // A digest's issue page and its archive of past issues.
-export const issue = `.issue-window { white-space: nowrap; }
-.issue-head, .issue-body { max-width: 46rem; }
+export const issue = `.issue-head, .issue-body { max-width: 46rem; }
 .issue-head { margin-top: 2.5rem; }
 .issue-title { font-size: 2.5rem; font-weight: 800; line-height: 3.5rem; }
 .issue-lede { margin-top: 1.25rem; font-size: 1.25rem; line-height: 2.25rem; }

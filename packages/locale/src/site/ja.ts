@@ -55,7 +55,6 @@ export const siteJa = {
   "site.digest.refs": "この段落で取り上げた記事",
   "site.digest.cadence.day": "毎日{time}に締め切り、直近24時間のAI動向をまとめます。",
   "site.digest.cadence.week": "毎週{weekday}の{time}に締め切り、直近1週間のAI動向をまとめます。",
-  "site.digest.window": "対象：{start}〜{end}",
   "site.digest.range": "{start}〜{end}",
   "site.error.notFound": "この記事は見つかりませんでした。",
   "site.error.generic": "一時的に接続できません。しばらくしてから再度お試しください。",
