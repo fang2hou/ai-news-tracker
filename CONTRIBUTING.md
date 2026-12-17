@@ -6,6 +6,7 @@ This guide covers the steps and requirements for landing a change in this reposi
 
 - Make the smallest complete change that solves the requirement, and keep unrelated cleanup out of it.
 - Keep each source's changes inside its own package. Update [ARCHITECTURE.md](ARCHITECTURE.md) or [docs/](docs/) in the same pull request whenever you change a contract or invariant.
+- Any change to a page's layout or to a shared UI component starts with a preview in [design/site.figcraft](design/site.figcraft), waits for the owner's approval on the exported preview before code is written, and includes before-and-after exports in the pull request (copy-only changes and bug-for-bug fixes are exempt; see [AGENTS.md](AGENTS.md#boundaries)).
 - Do not add a third-party dependency without stating the reason in the pull request; pin it once under `catalog` in `pnpm-workspace.yaml`.
 - Use public sources only: no company names, internal hosts, or email addresses other than this repository's git identity.
 

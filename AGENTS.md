@@ -43,6 +43,7 @@ Project-specific overrides:
 | `packages/llm`, `locale`, `ui`, `site` | Model client, locale packs, shared components and static files, reader pages. |
 | `platforms/<name>` | One infrastructure adapter, named `@tracker/platform-<name>`. |
 | `deployments/<name>` | One composition, named `@tracker/deployment-<name>`. |
+| `design/` | The site's FigCraft design file (`site.figcraft`) and its README. |
 | `tooling/` | Scripts behind the mise tasks, and the import boundary fixtures. |
 
 ## Boundaries
@@ -53,6 +54,7 @@ Always:
 - Keep imports within the [dependency rule](ARCHITECTURE.md#dependency-rule); `mise run check` enforces it. An unlisted package under `packages/` may not import any workspace package until you add it to both that table and `.oxlintrc.json`.
 - Parse everything that crosses a boundary with `parse(schema, value, what)` from `@tracker/kernel`, and throw `AppError` with a code from `ERROR_KINDS`.
 - Keep tests offline: no network, no child processes, no reads outside the repository, writes only under `os.tmpdir()`. `mise run test` enforces this with Node's permission model.
+- Preview UI changes in `design/site.figcraft` before writing code: any change to a page's layout or to a shared UI component (`packages/ui/`, `packages/site/`, or source page/panel layouts) starts with an updated frame in `design/site.figcraft`, waits for the owner's approval on the exported PNG preview before code changes begin, and includes before-and-after exports in the pull request. Copy-only changes and bug-for-bug fixes that restore the documented layout without changing it are exempt.
 - Land every change through a pull request ([CONTRIBUTING.md](CONTRIBUTING.md)): get green CI and a blind review by a reviewer other than the author (preferably another model family or harness; name a same-family reviewer under Verification), squash-merge with `gh pr merge --squash --author-email "$(git config user.email)"`, and verify the commit's author email on `main`.
 
 Never:
