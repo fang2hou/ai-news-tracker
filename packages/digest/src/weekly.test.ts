@@ -458,6 +458,8 @@ describe("weekly report", () => {
     assert.match(system, /2000 to 4000/u);
     assert.match(system, /lede: [^\n]*from this section's items only/u);
     assert.match(system, /never a catch-all/u);
+    assert.match(system, /runs at most about 60 Chinese characters/u);
+    assert.match(system, /never as two numbers/u);
     assert.match(
       system,
       /they come before the length, so cut other material first and never drop one/u,
