@@ -14,6 +14,7 @@ import {
   scriptedLlm,
   testLocale,
 } from "@tracker/engine/testing";
+import { answeringLlm } from "@tracker/engine/testing";
 import type { ScriptedLlm } from "@tracker/engine/testing";
 
 import { offlineIssue } from "./offline.ts";
@@ -950,6 +951,29 @@ describe("weekly report", () => {
     assert.equal(excerpt[0]?.truncated, true, "an excerpt the source kept is marked as one");
   });
 
+  test("an item whose original has no text says so, so the writer has only its title and discussion", () => {
+    const kept = keptOf(item("a", 2), 4, "Asia/Tokyo", TEST_EPOCH);
+    const [read] = sectionItems([
+      { item: kept, original: { title: "T", text: null, discussion: ["A comment."] } },
+    ]);
+    assert.ok(read !== undefined && "text" in read);
+    assert.deepStrictEqual(
+      [read.text, read.truncated, read.discussion],
+      [null, undefined, ["A comment."]],
+    );
+    const system = sectionSystem(
+      testLocale("zh-CN"),
+      { readers: "r", topics: ["t"], products: [] },
+      {
+        index: 0,
+        of: 1,
+        lead: false,
+      },
+    );
+    assert.match(system, /null when the original's text could not be read/u);
+    assert.match(system, /never say what the piece shows/u);
+  });
+
   test("an original is cut at a paragraph or sentence near the limit, else at the limit", () => {
     assert.deepStrictEqual(clip("  Short.  ", 100), { text: "Short.", truncated: false });
     assert.deepStrictEqual(clip("First paragraph here.\n\nSecond one is long.", 26), {
@@ -1024,6 +1048,24 @@ describe("weekly report", () => {
     );
     const lead = leadSchema.parse(offlineIssue({ ...section, lead: true }, "ja"));
     assert.match(lead.headline, /^オフライン例：/u);
+  });
+
+  test("the offline model writes a section whose only item has comments and no article text", async () => {
+    const offline = answeringLlm(({ prompt }) => offlineIssue(prompt, "zh-CN"));
+    const ctx = {
+      ...context(scriptedLlm(), {
+        originals: (key) => ({
+          title: `Original title ${key}`,
+          text: null,
+          discussion: ["A comment."],
+        }),
+      }),
+      llm: offline,
+    };
+    const { outcome } = await writeAll(ctx, [item("story", 3)]);
+    assert.equal(outcome.kind, "issue");
+    if (outcome.kind !== "issue") return;
+    assert.match(outcome.body.sections[0]?.paragraphs[0]?.text ?? "", /Original title story/u);
   });
 });
 

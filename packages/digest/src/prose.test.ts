@@ -173,6 +173,20 @@ test("curly quotes inside code spans become straight, and prose keeps its own", 
   assert.equal(straightCode("他说“好”，`未闭合"), "他说“好”，`未闭合");
 });
 
+test("corner brackets inside code spans become straight quotes, and prose keeps its own", () => {
+  assert.equal(
+    straightCode(
+      "把 `sandbox.credentials.preset` 设为 `「none」`，没有 `parentSettingsBehavior: 『merge』` 时会关掉沙盒。",
+    ),
+    '把 `sandbox.credentials.preset` 设为 `"none"`，没有 `parentSettingsBehavior: "merge"` 时会关掉沙盒。',
+  );
+  assert.equal(
+    straightCode("他说「先跑 `echo 「a」`」，再看『结果』。"),
+    '他说「先跑 `echo "a"`」，再看『结果』。',
+  );
+  assert.equal(straightCode("「设置」见 `x`，`未闭合「"), "「设置」见 `x`，`未闭合「");
+});
+
 test("a text cut to fit ends at a character inside the limit, never inside a code span or a character pair", () => {
   assert.equal(fitted("短标题", 10), "短标题");
   assert.equal(fitted("一二三四五六", 4), "一二三四");

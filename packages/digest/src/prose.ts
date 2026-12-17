@@ -146,12 +146,15 @@ function spaceProse(prose: string): string {
   return prose.replace(HAN_THEN_LATIN, "$1 ").replace(LATIN_THEN_HAN, "$1 ");
 }
 
-const CURLY = /[“”„‟]|[‘’‚‛]/gu;
+const CURLY = /[“”„‟「」『』]|[‘’‚‛]/gu;
 
-/** The text with curly quotes inside its code spans made straight, as a reader would type them. */
+/**
+ * The text with curly quotes and corner brackets inside its code spans made straight, as a reader
+ * would type them; prose outside code spans keeps its own.
+ */
 export function straightCode(text: string): string {
   return text.replace(CODE, (span) =>
-    span.replace(CURLY, (quote) => ("“”„‟".includes(quote) ? '"' : "'")),
+    span.replace(CURLY, (quote) => ("“”„‟「」『』".includes(quote) ? '"' : "'")),
   );
 }
 
