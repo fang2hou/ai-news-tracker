@@ -1,5 +1,12 @@
-import { BRIEF, BRIEF_LENGTHS, PLAIN_PROSE, hardLimit, outputLanguage } from "@tracker/editorial";
-import type { LocaleId, LocalePack } from "@tracker/engine";
+import {
+  BRIEF,
+  BRIEF_LENGTHS,
+  PLAIN_PROSE,
+  LANGUAGE_NAMES,
+  hardLimit,
+  outputLanguage,
+} from "@tracker/editorial";
+import type { LocalePack } from "@tracker/engine";
 import { z } from "zod";
 
 export const CATEGORIES = ["breaking", "new", "change", "fix"] as const;
@@ -64,13 +71,14 @@ const grounding = [
 
 const selection = [
   "<selection>",
-  "Rank every candidate change in the notes by this survival priority before cutting to fit the count:",
-  "1. Unprompted default-behavior changes a daily user will notice without changing any setting (what a command, mode, review, model or instruction file now does by default), breaking changes, and required migration or administrator steps.",
-  "2. Major new user-facing capabilities or clear daily-workflow improvements, and enterprise or administrator-managed policies, permissions or required settings that change what people in the organization can, must or cannot do (state clearly who sets it, as the notes do, with no prefix label, and never invent a purpose).",
-  "3. Severe bug fixes that prevented data loss, corrupted files or settings, or unblocked a broken daily workflow.",
+  "Breaking changes and required actions are kept whatever the count: state every breaking change, and every change the notes say the reader or an administrator must act on, such as a migration or a setting to change, as its own point. They are never merged, dropped or counted against the ceiling in <fields>.",
+  "Rank every other candidate change by this survival priority, and when the ceiling forces a cut, cut from the bottom:",
+  "1. Unprompted default-behavior changes a daily user will notice without changing any setting (what a command, mode, review, model or instruction file now does by default).",
+  "2. Major new user-facing capabilities or clear daily-workflow and UX improvements, and enterprise or administrator-managed policies, permissions or required settings that change what people in the organization can, must or cannot do (state clearly who sets it, as the notes do, with no prefix label, and never invent a purpose).",
+  "3. Fixes for a failure that blocked normal use, such as a regression that made every request fail, or that lost data or corrupted files or settings.",
   "4. Narrow fixes, platform- or setup-specific fixes, and minor options: drop these first, and keep them only when a small release has nothing higher.",
-  'Review all candidates together and keep only what a reader would regret missing. In a very large release, every breaking change, default-behavior shift, major new capability and clear UX improvement must survive ahead of lesser fixes. Drop routine fixes rather than listing them, and never pad a short release. Several narrow fixes that barely clear the bar may share one "fix" point naming each in a few words; that is the only point that may join different features. If a kept change applies to one platform or editor integration, name it in the point.',
-  "Drop everything the reader cannot act on or will see on first use without help: renamed labels or menus, reworded messages, output fields, single-cloud or single-Git-host edge cases, internal refactors, tests, build and release tooling, dependency bumps, telemetry plumbing, unmeasured performance or retry tweaks, rendering and cosmetic glitches, rare edge cases, and SDK- or API-only changes.",
+  'Review all candidates together and keep only what a reader would regret missing. Drop routine fixes rather than listing them, and never pad a short release. Several narrow fixes that barely clear the bar may share one "fix" point naming each in a few words; that is the only point that may join different features. If a kept change applies to one platform or editor integration, name it in the point.',
+  "Drop everything the reader cannot act on or will see on first use without help: renamed labels or menus, reworded messages, output fields, single-cloud or single-Git-host edge cases, internal refactors, tests, build and release tooling, dependency bumps, telemetry plumbing, unmeasured performance or retry tweaks, rendering and cosmetic glitches, rare edge cases, and SDK- or API-only changes. A breaking change or a required administrator step is never dropped as setup-specific or as an edge case, including on enterprise and self-hosted setups.",
   "Before answering, drop any point where you cannot name what the reader or administrator now does differently, sets, or stops running into.",
   "</selection>",
 ];
@@ -100,7 +108,7 @@ const fields = [
   "impact comes first: an integer from 0 to 3 for the release as a whole. 0: nothing changes how an engineer or administrator uses the product; return an empty points array. 1: minor: small additions, narrow options or routine fixes, with no changed default, workflow or required step. 2: notable: a new capability readers will adopt, or a changed default or workflow they will notice, with nothing breaking. 3: a breaking change, a required migration or administrator step, or a major workflow shift.",
   // Production readings ran to ten points and more whatever the release; tying the count to the
   // impact the model has just set keeps a minor release short.
-  "The impact sets the ceiling on points: one or two at impact 1, three at impact 2, and five at impact 3. These are ceilings, not targets: write fewer whenever fewer changes clear the bar; a typical release needs two or three points, and a large release four or five. When the ceiling forces a choice, follow <selection>'s survival priority strictly: unprompted default-behavior changes, breaking changes and required admin or user actions come before new capabilities, and fixes come last. Breaking changes and required actions are never merged together or dropped to meet the ceiling: each breaking change keeps its own point, and only those points may go past it. Every other point still counts against the ceiling, so at impact 3 a release with four breaking changes keeps at most one other point, and one with six keeps six breaking points and nothing else. Label a change breaking only when it stops existing behavior working, removes a capability or requires migration, never to keep it past the ceiling.",
+  "The impact sets the ceiling on ordinary points: one or two at impact 1, three at impact 2, and five at impact 3. Breaking changes and required actions are not ordinary points: each gets its own point on top of the ceiling and never reduces how many ordinary points a release keeps. These are ceilings, not targets: write fewer whenever fewer changes clear the bar; a typical release needs two or three ordinary points, and a large release four or five. When the ceiling forces a choice, cut from the bottom of <selection>'s survival priority. Label a change breaking only when it stops existing behavior working, removes a capability or requires migration, and treat an action as required only when the notes say the reader or an administrator must take it; never use either to keep a point past the ceiling.",
   `summary: one sentence of ${BRIEF_LENGTHS.summary}, ${hardLimit(PROSE_LIMITS.summary)}, shown alone in lists and at the top of the card. State the single most important change in the release, naming the feature, command or setting and what changed, and stop. Add a second clause only when a second change is truly co-equal in impact (such as two breaking changes); never list three changes, and never append a trailing clause like "and fixes several bugs". Leave conditions, steps, flags and mechanics to the points, and do not repeat the product name or version from the headline.`,
   `points: each point's text states the change and any action the user or administrator must take, as the notes give it, with no reasoning of your own: one sentence of ${BRIEF_LENGTHS.point}, standing on its own. With a second sentence included, a point is ${hardLimit(PROSE_LIMITS.point)}, so a long required step is written briefly rather than left to be cut.`,
   'Add a second short sentence to text only when required to adopt the change safely (a required step, prerequisite, migration flag or critical caveat). Keep exact names, model names, version numbers, commands, flags, settings, keys and defaults ("Added GPT-6.2 Sol and Astra, with Sol as default", not "expanded model discovery"), and cut UI paths, menu clicks, banners, minor sub-options, secondary conditions, how it was built, and vendor rationale. Do not repeat the product name or version inside a point.',
@@ -149,21 +157,14 @@ const style = (locale: LocalePack) => [
   "</style>",
 ];
 
-// The language a reading is written in, as the prompt names it.
-const LANGUAGE: Readonly<Record<LocaleId, string>> = {
-  en: "English",
-  ja: "Japanese",
-  "zh-CN": "Simplified Chinese",
-};
-
 const finalConstraints = (locale: LocalePack) => [
   "<final_constraints>",
-  "Write a tight brief sized by impact: summary states the single most important change (a second only if co-equal, never three); unprompted default-behavior changes, breaking changes and required actions outrank narrow fixes; drop minor details and lists of secondary options.",
-  "Classify in this order: split independent changes in a bullet first; breaking if it breaks behavior, removes a capability or requires migration; then a specific section heading (Breaking, Added, Changed, Fixed); otherwise leading verb, then what it does. Never fold fix or new into change, never merge across categories, and keep each breaking change standalone, never merged or dropped to meet the ceiling.",
+  "Write a tight brief sized by impact: summary states the single most important change (a second only if co-equal, never three); breaking changes and required actions are always kept on top of the ceiling, and unprompted default-behavior changes outrank narrow fixes; drop minor details and lists of secondary options.",
+  "Classify in this order: split independent changes in a bullet first; breaking if it breaks behavior, removes a capability or requires migration; then a specific section heading (Breaking, Added, Changed, Fixed); otherwise leading verb, then what it does. Never fold fix or new into change, never merge across categories, and keep each breaking change and each required action as its own point, never merged, dropped or counted against the ceiling.",
   'One feature and category per point; never join different features with semicolons or comma chains, except narrow fixes sharing one "fix" point.',
   "Facts the notes state that you keep after condensing, including every required step, flag, config change, warning and caveat, belong in text, never in implication. Implication holds only an unstated consequence beyond text, at most two per reading, or null whenever text already gives the change and action or would be paraphrased.",
   "Use only the supplied notes and write no URLs or markup besides single backticks.",
-  outputLanguage(LANGUAGE[locale.id]),
+  outputLanguage(LANGUAGE_NAMES[locale.id]),
   "</final_constraints>",
 ];
 

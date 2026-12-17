@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { BRIEF, BRIEF_LENGTHS, hardLimit, outputLanguage } from "@tracker/editorial";
+import {
+  BRIEF,
+  BRIEF_LENGTHS,
+  LANGUAGE_NAMES,
+  hardLimit,
+  outputLanguage,
+} from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
 import type { Entry, LocaleId } from "@tracker/engine";
 import { manualClock, memoryBlobs } from "@tracker/engine/memory";
@@ -31,7 +37,7 @@ const notesFixture = readFileSync(new URL("../fixtures/claude-code.md", import.m
 
 // The prompt's version. A change to the system text, the writing rules it includes or the
 // response schema must show up here as a deliberate diff.
-const GOLDEN_PROMPT_HASH = "e17e914d8dd15d0f0eec5bf5ff53712615d758e0a763e7af4b8561eb014ff94d";
+const GOLDEN_PROMPT_HASH = "2ea689f7f849288b3a5a9e5c1845682c233109c4336ba72763cb2e949964ce5c";
 
 async function release() {
   const clock = manualClock(Date.UTC(2026, 11, 1, 9));
@@ -355,8 +361,18 @@ test("the prompt asks for a brief sized by impact and names the limits the readi
     assert.ok(system.includes(hardLimit(limit)), `the prompt hides the ${limit}-character limit`);
   }
   assert.deepEqual(Object.keys(responseSchema.shape)[0], "impact");
-  assert.ok(system.includes("one or two at impact 1, three at impact 2, and five at impact 3"));
-  assert.ok(system.includes("never merged together or dropped to meet the ceiling"));
+  assert.ok(
+    system.includes(
+      "ceiling on ordinary points: one or two at impact 1, three at impact 2, and five at impact 3",
+    ),
+  );
+  assert.ok(system.includes("each gets its own point on top of the ceiling"));
+  assert.ok(
+    system.includes(
+      "each required action as its own point, never merged, dropped or counted against the ceiling",
+    ),
+  );
+  assert.ok(system.includes("never dropped as setup-specific or as an edge case"));
 });
 
 test("the prompt names the deployment's language, and asks for translation only outside English", () => {
@@ -364,8 +380,8 @@ test("the prompt names the deployment's language, and asks for translation only 
   assert.ok(en.includes(outputLanguage("English")));
   assert.ok(!en.includes("rewrite any other English phrase"));
   const zh = systemPrompt(testLocale("zh-CN"));
-  assert.ok(zh.includes(outputLanguage("Simplified Chinese")));
-  assert.ok(systemPrompt(testLocale("ja")).includes(outputLanguage("Japanese")));
+  assert.ok(zh.includes(outputLanguage(LANGUAGE_NAMES["zh-CN"])));
+  assert.ok(systemPrompt(testLocale("ja")).includes(outputLanguage(LANGUAGE_NAMES.ja)));
 });
 
 test("the system prompt keeps its sections in order and ends with the hard constraints", () => {

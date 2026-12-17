@@ -25,6 +25,13 @@ export function hardLimit(limit: number): string {
   return `never more than ${limit} characters, because the card drops the sentences that run past it`;
 }
 
+/** The name of each deployment locale's language, as the prompts write it. */
+export const LANGUAGE_NAMES = {
+  en: "English",
+  ja: "Japanese",
+  "zh-CN": "Simplified Chinese",
+} as const;
+
 /**
  * The lines that name the output language. Sources are mostly in English and the prompts are
  * English, so a model given only the locale's writing rules answered some readings in English.

@@ -7,6 +7,7 @@ import {
   RUBRIC_INSTRUCTIONS,
   hardLimit,
   insightInstructions,
+  LANGUAGE_NAMES,
   outputLanguage,
 } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
@@ -28,7 +29,7 @@ import type { Facts } from "./facts.ts";
 import { NOTHING_TO_READ, readSubmission } from "./read.ts";
 import { POINTS_BUDGET, PROSE_LIMITS, deepSchema, deepSystem } from "./prompt.ts";
 
-const GOLDEN_DEEP_HASH = "13c0509c1c8eff94f483d3e7a55645df589fb1e9e495822b56cfe1d49cb48d40";
+const GOLDEN_DEEP_HASH = "dc20f99a02e13e3293d570fe8f6879fb2f907873d3ded6b81b6d04c9478040e2";
 
 const config = parseConfig({ access: { passphraseSecret: "SUBMISSIONS_PASSPHRASE" } });
 const PAGE_URL = "https://blog.example.com/posts/agent-review";
@@ -461,6 +462,13 @@ test("golden: the reading prompt's hash", async () => {
   assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication)));
   for (const line of BRIEF) assert.ok(system.includes(line));
   assert.ok(system.includes(outputLanguage("English")));
+  assert.ok(!system.includes("rewrite any other English phrase"));
+  for (const id of ["ja", "zh-CN"] as const) {
+    assert.ok(
+      deepSystem(config.profile, testLocale(id)).includes(outputLanguage(LANGUAGE_NAMES[id])),
+    );
+  }
+  assert.ok(system.includes("does not count toward that number"));
   for (const limit of [PROSE_LIMITS.summary, PROSE_LIMITS.point, PROSE_LIMITS.implication]) {
     assert.ok(system.includes(hardLimit(limit)), `the prompt hides the ${limit}-character limit`);
   }

@@ -6,6 +6,7 @@ import {
   READER_PROFILE,
   hardLimit,
   insightInstructions,
+  LANGUAGE_NAMES,
   outputLanguage,
 } from "@tracker/editorial";
 import { promptHash } from "@tracker/engine";
@@ -50,7 +51,7 @@ const THREAD = "https://news.ycombinator.com/item?id=4242";
 
 // The prompts' versions. A change to their text, the writing rules or the profile they include,
 // or their response schema must show up here as a deliberate diff.
-const GOLDEN_DEEP_HASH = "408aa1d8ff24c25fdf6c040fa98ad3a9d79a70bdfa2b09294423485be2d20b17";
+const GOLDEN_DEEP_HASH = "2e2428f0ec2f78a91b7bc9a936451d7fca0efa3f21fbd9b212dbf1ce21d499f1";
 const GOLDEN_RELEVANCE_HASH = "ec877abcf2b68c22665b8b35187aa5d085e140953a7d6894a81962ab8398d73e";
 
 function facts(over: Partial<Facts> = {}): Facts {
@@ -718,6 +719,13 @@ test("golden: the reading prompt's and the title screen's hashes", async () => {
   assert.ok(system.includes(insightInstructions(PROSE_LIMITS.implication)));
   for (const line of BRIEF) assert.ok(system.includes(line));
   assert.ok(system.includes(outputLanguage("English")));
+  assert.ok(!system.includes("rewrite any other English phrase"));
+  for (const id of ["ja", "zh-CN"] as const) {
+    assert.ok(
+      deepSystem(config.profile, testLocale(id)).includes(outputLanguage(LANGUAGE_NAMES[id])),
+    );
+  }
+  assert.ok(system.includes("does not count toward that number"));
   // A title-only post has no linked page, so it must never be said to be unreadable.
   assert.ok(
     system.includes("and when url is set, note in summary that the linked page could not be read"),
