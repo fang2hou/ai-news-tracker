@@ -149,6 +149,16 @@ test("a page and its note are read in one deep call that writes the document and
   });
 });
 
+test("a submission's original is marked truncated when the reading kept only the start of its page", () => {
+  const evidence = { title: "A long page", text: "The first part.", note: null, truncated: true };
+  assert.deepEqual(originalSubmission(new TextEncoder().encode(JSON.stringify(evidence))), {
+    title: "A long page",
+    text: "The first part.",
+    discussion: [],
+    truncated: true,
+  });
+});
+
 test("a GitHub PDF submission uses converted text and keeps the viewer link", async () => {
   const viewer = "https://github.com/owner/repo/blob/main/report.pdf";
   const raw = "https://raw.githubusercontent.com/owner/repo/main/report.pdf";

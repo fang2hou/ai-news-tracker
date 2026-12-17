@@ -23,6 +23,7 @@ const originalSchema = z.object({
   title: z.string().nullable(),
   text: z.string().nullable(),
   note: z.string().nullable(),
+  truncated: z.literal(true).optional(),
 });
 
 // Why a reading has nothing to publish: neither the page nor a note could be read.
@@ -213,5 +214,6 @@ export function originalSubmission(evidence: Uint8Array): Original {
     title: kept.title,
     text: kept.text,
     discussion: kept.note === null ? [] : [kept.note],
+    ...(kept.truncated === true ? { truncated: true } : {}),
   };
 }

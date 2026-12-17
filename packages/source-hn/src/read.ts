@@ -28,7 +28,13 @@ const decoder = new TextDecoder();
 // The parts of the evidence that are the story's own: the earlier reading it may carry is not.
 const originalSchema = z.object({
   title: z.string(),
-  piece: z.object({ title: z.string().nullable(), text: z.string() }).nullable(),
+  piece: z
+    .object({
+      title: z.string().nullable(),
+      text: z.string(),
+      truncated: z.literal(true).optional(),
+    })
+    .nullable(),
   comments: z.array(z.object({ text: z.string() })),
 });
 
@@ -305,5 +311,6 @@ export function originalStory(evidence: Uint8Array): Original {
     title: kept.piece?.title ?? kept.title,
     text: kept.piece?.text ?? null,
     discussion: kept.comments.map((comment) => comment.text),
+    ...(kept.piece?.truncated === true ? { truncated: true } : {}),
   };
 }

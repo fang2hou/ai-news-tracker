@@ -278,6 +278,20 @@ test("a story's original leaves out the earlier reading a refresh carries", () =
   assert.throws(() => originalStory(new TextEncoder().encode("{}")), { code: "invalid_data" });
 });
 
+test("a story's original is marked truncated when the reading kept only the start of its page", () => {
+  const evidence = {
+    title: "A long post",
+    piece: { title: "A long post", text: "The first part.", truncated: true },
+    comments: [],
+  };
+  assert.deepEqual(originalStory(new TextEncoder().encode(JSON.stringify(evidence))), {
+    title: "A long post",
+    text: "The first part.",
+    discussion: [],
+    truncated: true,
+  });
+});
+
 test("the stance labels come from this source's table in the deployment's locale", async () => {
   for (const locale of ["en", "ja", "zh-CN"] as const) {
     const { outcome } = await read({ locale });

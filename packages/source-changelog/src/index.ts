@@ -28,6 +28,7 @@ export function changelog(options: ChangelogOptions): Source<Facts, Judgment> {
     judgment: judgmentSchema,
     rule: releaseRule(thresholds),
     title: SOURCE_TITLES,
+    releases: true,
     poll: (ctx) => pollChangelog(ctx, config),
     read: (ctx, entry) => readRelease(ctx, config, entry),
     decide: (input) => decideRelease(thresholds, input),

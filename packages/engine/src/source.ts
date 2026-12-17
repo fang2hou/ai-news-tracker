@@ -140,6 +140,8 @@ export interface Original {
   readonly text: string | null;
   // What people said about it, one comment each, in the order the source kept them.
   readonly discussion: readonly string[];
+  // True when the source kept only the start of the piece or of its discussion.
+  readonly truncated?: boolean;
 }
 
 export interface Source<Facts, Judgment> {
@@ -151,6 +153,8 @@ export interface Source<Facts, Judgment> {
   readonly rule: RuleRef;
   // The filter label for this source's entries, per locale.
   readonly title: Readonly<Record<LocaleId, string>>;
+  // True when each entry is a release of a tool, which a digest tells as where the tool stands.
+  readonly releases?: boolean;
   // A reference value on its entries' 0 to 100 pulse scale, such as the floor of a heat level.
   // The site then draws each entry's pulse on the whole scale, ruled at this value. Display only.
   readonly pulseThreshold?: number;
