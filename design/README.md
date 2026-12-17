@@ -37,7 +37,7 @@ Running `figcraft-cli` with `--no-system-fonts` substitutes FigCraft's built-in 
 ## Opening, editing and exporting
 
 - **Edit interactively**: open `design/site.figcraft` in the FigCraft desktop app (or via the `figcraft-live` MCP server with `ensure {path: "design/site.figcraft"}`), edit frames, and save back to `design/site.figcraft` (`file.save`).
-- **Edit headlessly**: apply an atomic command script with `figcraft-cli run script.json --in design/site.figcraft --out design/site.figcraft`.
+- **Edit headlessly**: apply an atomic command script with `figcraft-cli run script.json --in design/site.figcraft --out design/site.figcraft --in-place` (`--in-place` lets `--out` replace the `--in` file; without it the command exits 2).
 - **Inspect and export PNGs without opening a window**:
 
 ```sh
@@ -66,5 +66,7 @@ figcraft-cli export design/site.figcraft -o /tmp/timeline.png --page "03 Screens
 - **Squircle curves**: CSS `@supports (corner-shape: squircle)` is approximated with FigCraft `cornerSmoothing: 0.6`.
 - **Frosted backdrops**: CSS `backdrop-filter: blur(12px)` over scrolled content is represented by a resting translucent fill (`#FFFFFFEB`) on the mobile bottom navigation bar.
 - **Sparkline threshold split**: CSS splits one polyline across two clipped SVG viewports at `y(threshold)`; FigCraft draws one vector stroke per sparkline over the dashed threshold line.
+- **Daily archive rows**: on `Daily-Archive-Mobile-390` the row date is `13/20` with a `28px` gap to the headline, where production uses a `24px` line and `34px`, so each row is about `5px` shorter; on `Daily-Archive-Desktop-1440` the date sits `1px` higher than production.
+- **Daily issue on mobile**: `Daily-Issue-Mobile-390` spaces paragraphs and chips `12px` apart and puts `往期日报` `44px` below the last section, where production uses `14px` and `56px`; `Proposal-Weekly-Issue-Mobile-390` uses production's values.
 - **Header hairline**: production draws the header's bottom hairline only once the page scrolls; the frames show the resting state without it.
 - **Interactive and dynamic states**: hover/focus states, View Transitions, `<details>` expand/collapse, and scroll fade masks are represented as static resting states (with key expanded/error states shown on `02 Components`).
