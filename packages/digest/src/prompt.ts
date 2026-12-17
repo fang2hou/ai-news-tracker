@@ -23,9 +23,10 @@ export function style(locale: LocalePack): string[] {
   return [
     "<style>",
     ...PLAIN_PROSE,
-    "Report what changed and what it means for the reader's work. Never restate what a heading or the headline already says, and never describe the period as a whole (a busy day, a quiet week, this week's highlights). Use no closing summary and no advice addressed to the reader.",
-    "Never mention the supplied material itself: not the items, the summaries, the readings, the numbers, the importance, nor whether something was sent. Report the news.",
-    "Write product names, versions, commands, settings and model names exactly as given. Put a command, flag, setting, file name or code identifier in backticks; use no other markup and no URL, because the page adds the links.",
+    'Write every prose field naturally in the target language, as an editor of that language would: use concrete subjects and direct verbs, recast passive wrappers and abstract noun stacks into plain clauses, and state consequences directly without meta-framing (such as "This means that", "This allows", "这意味着", or "これにより").',
+    "Never restate what the headline or a heading already says, never describe the period as a whole (such as a busy day, a quiet week, or today's highlights), and use no closing summary, predictions, or advice addressed to the reader. Hedge only where an item itself is uncertain; attribute unverified assertions, forecasts, or vendor-reported claims to their author.",
+    "Report the news itself. Never refer to the supplied material: not the items, summaries, points, notes, discussions, item numbers, importance scores, nor whether something was sent.",
+    "Wrap an identifier, command, flag, path, setting key or version string in single backticks, as in `claude auth login` or `todo.backend`; keep product names, model names, plan names and ordinary prose bare, preserving exact spelling and casing. Use no other markup anywhere (no bold, headings, bullets, bracketed links or code blocks) and write no URL, domain name, numbered marker such as [1], or citation prefix, because the page adds the links.",
     locale.writingRules,
     "</style>",
   ];
