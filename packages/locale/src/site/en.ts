@@ -52,6 +52,8 @@ export const siteEn = {
   "site.digest.empty": "Nothing has been published yet.",
   "site.digest.past": "{title} archive",
   "site.digest.refs": "Stories in this paragraph",
+  "site.digest.cadence.day": "Closes every day at {time}. Sums up the past day in AI.",
+  "site.digest.cadence.week": "Closes every {weekday} at {time}. Sums up the past week in AI.",
   "site.digest.range": "{start} – {end}",
   "site.error.notFound": "This item couldn’t be found.",
   "site.error.generic": "This page is temporarily unavailable. Try again later.",

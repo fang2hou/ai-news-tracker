@@ -6,6 +6,7 @@ export {
   formatDay,
   formatMoment,
   formatRelativeTime,
+  formatWeekday,
 } from "./format.ts";
 export type { Instant } from "./format.ts";
 export type { LabelVars } from "./label.ts";

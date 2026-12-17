@@ -45,7 +45,7 @@ export const base = `:root {
   --font: Outfit, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
 }
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { background: var(--paper); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 :root.page-scroll-ready { scrollbar-width: none; }
 :root.page-scroll-ready::-webkit-scrollbar { display: none; }
 body {

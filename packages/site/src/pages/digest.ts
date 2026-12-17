@@ -1,7 +1,16 @@
 import { addDays, entryPath, issueId, issuePath, zonedInstant } from "@tracker/engine";
 import type { Digest, DigestParagraph, EngineStore, Issue } from "@tracker/engine";
-import { formatDay } from "@tracker/locale";
-import { html, nothing, pillLink, prose, proseText } from "@tracker/ui";
+import { formatDay, formatWeekday } from "@tracker/locale";
+import {
+  edgeTitle,
+  html,
+  newspaperIcon,
+  nothing,
+  notice,
+  pillLink,
+  prose,
+  proseText,
+} from "@tracker/ui";
 import type { Html } from "@tracker/ui";
 
 import { page } from "../context.ts";
@@ -56,6 +65,17 @@ function dateOf(ctx: PageContext, digest: Digest, issue: Issue): string {
   return ctx.pack.label("site.digest.range", { start, end: last });
 }
 
+// What the archive is: when the digest's window closes, on its schedule.
+function cadenceLine(ctx: PageContext, digest: Digest): string {
+  const { every, weekday, closesAt } = digest.schedule;
+  return every === "day"
+    ? ctx.pack.label("site.digest.cadence.day", { time: closesAt })
+    : ctx.pack.label("site.digest.cadence.week", {
+        weekday: formatWeekday(ctx.pack.id, weekday ?? 1),
+        time: closesAt,
+      });
+}
+
 function refs(ctx: PageContext, paragraph: DigestParagraph): Html {
   if (paragraph.refs.length === 0) return nothing;
   return html`<ul class="issue-refs" aria-label="${ctx.pack.label("site.digest.refs")}">
@@ -88,32 +108,29 @@ export function issuePage(ctx: PageContext, digest: Digest, issue: Issue): Html 
       description,
       publishedTime: new Date(issue.publishAt).toISOString(),
     },
-    main: html`<article class="issue">
-      <p class="edge-label on-gold">
-        <span class="issue-kind">${title}</span
-        ><span class="issue-date">${dateOf(ctx, digest, issue)}</span>
-      </p>
-      <header class="issue-head">
-        <h1 class="issue-title">${prose(body.headline)}</h1>
-        ${body.lede === null ? nothing : html`<p class="issue-lede">${prose(body.lede)}</p>`}
-      </header>
-      <div class="issue-body">
-        ${body.sections.map(
-          (section) =>
-            html`<section class="issue-section">
-              <h2>${prose(section.heading)}</h2>
-              ${section.paragraphs.map(
-                (paragraph) =>
-                  html`<p class="issue-text">${prose(paragraph.text)}</p>
-                    ${refs(ctx, paragraph)}`,
-              )}
-            </section>`,
-        )}
-      </div>
-      <p class="pager">
-        ${pillLink(ctx.sitePath(archive), label("site.digest.past", { title }), "outline")}
-      </p>
-    </article>`,
+    main: html`${edgeTitle(title, dateOf(ctx, digest, issue), newspaperIcon)}
+      <article class="issue">
+        <header class="issue-head">
+          <h2 class="issue-title">${prose(body.headline)}</h2>
+          ${body.lede === null ? nothing : html`<p class="issue-lede">${prose(body.lede)}</p>`}
+        </header>
+        <div class="issue-body">
+          ${body.sections.map(
+            (section) =>
+              html`<section class="issue-section">
+                <h3>${prose(section.heading)}</h3>
+                ${section.paragraphs.map(
+                  (paragraph) =>
+                    html`<p class="issue-text">${prose(paragraph.text)}</p>
+                      ${refs(ctx, paragraph)}`,
+                )}
+              </section>`,
+          )}
+        </div>
+        <p class="pager">
+          ${pillLink(ctx.sitePath(archive), label("site.digest.past", { title }), "outline")}
+        </p>
+      </article>`,
   });
 }
 
@@ -174,31 +191,31 @@ export async function archivePage(
       title: `${title} · ${label("site.name")}`,
       description: label("site.tagline"),
     },
-    main: html`<div class="page-head"><h1>${title}</h1></div>
-      ${
-        issues.length === 0
-          ? html`<p class="empty">${label("site.digest.empty")}</p>`
-          : html`<ol class="rows issue-list">
-              ${issues.map((issue) => {
-                const heads = (issue.body?.sections ?? []).map((section) =>
-                  proseText(section.heading),
-                );
-                return html`<li class="row issue-row">
-                  <time class="row-time" datetime="${new Date(issue.windowEnd).toISOString()}"
-                    >${dateOf(ctx, digest, issue)}</time
-                  >
-                  <div class="row-text">
-                    <h2 class="row-title">
-                      <a class="row-link" href="${ctx.sitePath(issuePath(digest.id, issue.period))}"
-                        >${prose(issue.body?.headline ?? "")}</a
-                      >
-                    </h2>
-                    ${heads.length === 0 ? nothing : html`<p class="row-summary">${heads.join(" · ")}</p>`}
-                  </div>
-                </li>`;
-              })}
-            </ol>`
-      }
-      ${pager}`,
+    main: html`${edgeTitle(title, cadenceLine(ctx, digest), newspaperIcon)}
+    ${
+      issues.length === 0
+        ? notice(label("site.digest.empty"), "empty")
+        : html`<ol class="rows issue-list">
+            ${issues.map((issue) => {
+              const heads = (issue.body?.sections ?? []).map((section) =>
+                proseText(section.heading),
+              );
+              return html`<li class="row issue-row">
+                <time class="row-time" datetime="${new Date(issue.windowEnd).toISOString()}"
+                  >${dateOf(ctx, digest, issue)}</time
+                >
+                <div class="row-text">
+                  <h2 class="row-title">
+                    <a class="row-link" href="${ctx.sitePath(issuePath(digest.id, issue.period))}"
+                      >${prose(issue.body?.headline ?? "")}</a
+                    >
+                  </h2>
+                  ${heads.length === 0 ? nothing : html`<p class="row-summary">${heads.join(" · ")}</p>`}
+                </div>
+              </li>`;
+            })}
+          </ol>`
+    }
+    ${pager}`,
   });
 }

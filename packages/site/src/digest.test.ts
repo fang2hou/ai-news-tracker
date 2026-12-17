@@ -89,7 +89,7 @@ function written(period: string, overrides: Partial<Issue> = {}): Issue {
 function site(
   store: EngineStore,
   now: number,
-  locale: "en" | "zh-CN" = "en",
+  locale: "en" | "zh-CN" | "ja" = "en",
   timeZone = "Asia/Tokyo",
 ) {
   return createSite({
@@ -129,12 +129,15 @@ test("an issue shows its date, headline, lede, sections and links to the entries
   );
   const { status, body: page } = await get(site(store, NOW), "/d/daily/2026-01-09");
   assert.equal(status, 200);
-  assert.match(page, /<span class="issue-kind">Daily brief<\/span\s*>/u);
-  assert.match(page, /<span class="issue-date">Fri, Jan 9<\/span>/u);
-  assert.match(page, /<h1 class="issue-title">Agents everywhere<\/h1>/u);
+  assert.match(
+    page,
+    /<div class="edge-title on-gold">\s*<h1>[\s\S]*?icon-newspaper[\s\S]*?<span>Daily brief<\/span><\/h1>/u,
+  );
+  assert.match(page, /<p>Fri, Jan 9<\/p>/u);
+  assert.match(page, /<h2 class="issue-title">Agents everywhere<\/h2>/u);
   assert.match(page, /<p class="issue-lede">A busy day\.<\/p>/u);
   assert.deepEqual(
-    [...page.matchAll(/<h2>([^<]+)<\/h2>/gu)].map((m) => m[1]),
+    [...page.matchAll(/<h3>([^<]+)<\/h3>/gu)].map((m) => m[1]),
     ["Agents", "Models"],
   );
   assert.match(page, /Tool <code>v2<\/code> ships an agent mode\./u);
@@ -165,7 +168,7 @@ test("a weekly issue is dated by the seven days it covers", async () => {
   );
   const { status, body: page } = await get(site(store, NOW), "/d/weekly/2026-01-05");
   assert.equal(status, 200);
-  assert.match(page, /<span class="issue-date">Mon, Dec 29 – Sun, Jan 4<\/span>/u);
+  assert.match(page, /<p>Mon, Dec 29 – Sun, Jan 4<\/p>/u);
 });
 
 test("a weekly issue over a 23-hour day still ends on the day before it closes", async () => {
@@ -188,7 +191,7 @@ test("a weekly issue over a 23-hour day still ends on the day before it closes",
     site(store, now, "en", "America/New_York"),
     "/d/weekly/2026-03-09",
   );
-  assert.match(page, /<span class="issue-date">Mon, Mar 2 – Sun, Mar 8<\/span>/u);
+  assert.match(page, /<p>Mon, Mar 2 – Sun, Mar 8<\/p>/u);
 });
 
 test("an issue not yet out, skipped, failed or unknown is a 404, as is a bad period or digest", async () => {
@@ -226,7 +229,7 @@ test("the archive lists published issues newest first and pages back through old
   const handler = site(store, NOW);
   const first = await get(handler, "/d/daily");
   assert.equal(first.status, 200);
-  assert.match(first.body, /<h1>Daily brief<\/h1>/u);
+  assert.match(first.body, /<span>Daily brief<\/span><\/h1>/u);
   const shown = links(first.body);
   assert.equal(shown.length, 20);
   assert.equal(shown[0], "2025-12-22");
@@ -243,6 +246,9 @@ test("an archive with nothing published says so", async () => {
   const { status, body: page } = await get(site(memoryStore(), NOW), "/d/weekly");
   assert.equal(status, 200);
   assert.match(page, /<p class="empty">Nothing has been published yet\.<\/p>/u);
+  assert.match(page, /<div class="edge-title on-gold">[\s\S]*?<span>Weekly report<\/span>/u);
+  assert.match(page, /<p>Closes every Monday at 00:00\. Sums up the past week in AI\.<\/p>/u);
+  assert.doesNotMatch(page, /page-head/u);
 });
 
 test("hostile issue text is escaped", async () => {
@@ -270,12 +276,15 @@ test("the digest pages speak the site's locale", async () => {
   await store.insertIssue(written("2026-01-09"));
   const handler = site(store, NOW, "zh-CN");
   const issue = await get(handler, "/d/daily/2026-01-09");
-  assert.match(issue.body, /<span class="issue-kind">日报<\/span\s*>/u);
-  assert.match(issue.body, /<span class="issue-date">1月9日 周五<\/span>/u);
+  assert.match(issue.body, /<span>日报<\/span><\/h1>/u);
+  assert.match(issue.body, /<p>1月9日 周五<\/p>/u);
   assert.match(issue.body, />往期日报<\/a>/u);
   assert.match(issue.body, /aria-label="本段涉及的消息"/u);
   const archive = await get(handler, "/d/weekly");
   assert.match(archive.body, /<p class="empty">还没有发布过。<\/p>/u);
+  assert.match(archive.body, /<p>每周一 \d\d:\d\d 截稿，汇总过去一周的 AI 动态。<\/p>/u);
+  const ja = await get(site(store, NOW, "ja"), "/d/daily");
+  assert.match(ja.body, /<p>毎日\d\d:\d\dに締め切り、/u);
 });
 
 test("a failing digest shows on the status page as writing", async () => {
