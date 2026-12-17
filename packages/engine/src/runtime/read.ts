@@ -4,10 +4,19 @@ import type { Json, Logger } from "@tracker/kernel";
 import { readingId } from "../ids.ts";
 import { promotes } from "../outcome.ts";
 import { readingSchema, verdictDraftSchema } from "../records.ts";
-import type { Entry, EntryStatus, Outcome, Reading, RuleRef, Tier, Verdict } from "../records.ts";
-import type { DecideInput, ReadContext, ReadOutcome } from "../source.ts";
+import type {
+  Entry,
+  EntryStatus,
+  Outcome,
+  Reading,
+  RereadRequest,
+  RuleRef,
+  Tier,
+  Verdict,
+} from "../records.ts";
+import type { DecideInput, Llm, ReadContext, ReadOutcome } from "../source.ts";
 import { recordFailure, recordSuccess } from "./incidents.ts";
-import { planDeliveries } from "./plan.ts";
+import { planDeliveries, planReread } from "./plan.ts";
 import { asAppError, now, retryDelay, sourceContext } from "./runtime.ts";
 import type { EngineSource, Runtime } from "./runtime.ts";
 
@@ -21,6 +30,29 @@ function claimable(entry: Entry, at: number): boolean {
     entry.status === "queued" ||
     (entry.status === "reading" && entry.wakeAt !== null && entry.wakeAt <= at)
   );
+}
+
+/**
+ * The operator's re-read this read carries out, or null for an ordinary read. A request is pending
+ * until a read settles a revision at or past the one it was made for, so a revision a poll adds in
+ * between does not lose it.
+ */
+export function pendingReread(entry: Entry): RereadRequest | null {
+  const request = entry.reread;
+  return request !== null && request.revision > entry.readRevision ? request : null;
+}
+
+// The request a settled read leaves on the entry: consumed at the revision read, so a replayed job
+// plans as the re-read did, and nothing at all when the re-read delivers nothing.
+function consumed(job: Read, delivers: boolean): RereadRequest | null {
+  const { request, claimed } = job;
+  if (request === null) return null;
+  return { ...request, revision: claimed.revision, delivery: delivers ? request.delivery : "skip" };
+}
+
+// The deployment's model client held to one of its targets.
+function pinned(llm: Llm, target: string): Llm {
+  return { object: (request) => llm.object({ ...request, target }) };
 }
 
 // Where an entry rests when a read of it does not succeed: back where it stood before, or
@@ -91,6 +123,7 @@ interface Read {
   readonly source: EngineSource;
   readonly claimed: Entry;
   readonly log: Logger;
+  readonly request: RereadRequest | null;
 }
 
 // Writes the entry a read ends with. False when the lease was lost to another reader, who
@@ -134,6 +167,8 @@ async function fail(job: Read, error: unknown): Promise<void> {
         wakeAt: null,
         updatedAt: at,
         version: claimed.version + 1,
+        // A re-read that failed for good is over: a later revision reads as usual.
+        reread: job.request === null ? claimed.reread : null,
       };
   log.warn("engine.read.failed", { code: failure.code, attempts: claimed.attempts, retry });
   await finish(job, next);
@@ -170,11 +205,16 @@ async function settleDocument(job: Read, reading: Reading, facts: Json): Promise
     reasons: draft.reasons,
     createdAt: at,
   });
-  // The outcome only moves up; the document is replaced either way.
-  const standing =
-    claimed.outcome === null || promotes(claimed, draft)
-      ? draft
-      : { outcome: claimed.outcome, tier: claimed.tier };
+  // The outcome only moves up; the document is replaced either way. An operator's re-read replaces
+  // the outcome too, up or down, except that it never unlists: a listed entry's page and every
+  // link already posted to it stay, so a verdict to discard leaves the entry where it stands.
+  const stands =
+    job.request === null
+      ? claimed.outcome === null || promotes(claimed, draft)
+      : claimed.listedAt === null || draft.outcome !== "discard";
+  const standing = stands
+    ? draft
+    : { outcome: claimed.outcome ?? draft.outcome, tier: claimed.tier };
   const listed = standing.outcome !== "discard";
   const next: Entry = {
     ...claimed,
@@ -188,10 +228,26 @@ async function settleDocument(job: Read, reading: Reading, facts: Json): Promise
     attempts: 0,
     updatedAt: at,
     version: claimed.version + 1,
+    reread: consumed(job, stands),
   };
   if (!(await finish(job, next))) return;
   await recordSuccess(rt, { subject: source.id, stage: "read" });
-  await planDeliveries(rt, next);
+  logReread(job, { outcome: draft.outcome, tier: draft.tier, replaced: stands });
+  if (job.request === null) await planDeliveries(rt, next);
+  else if (stands) await planReread(rt, next, job.request, reading.id);
+}
+
+function logReread(
+  job: Read,
+  fields: { readonly outcome: Outcome; readonly tier: Tier | null; readonly replaced: boolean },
+): void {
+  if (job.request === null) return;
+  job.log.info("engine.reread.settled", {
+    revision: job.claimed.revision,
+    model: job.request.model,
+    delivery: job.request.delivery,
+    ...fields,
+  });
 }
 
 async function settleNothing(job: Read, reading: Reading): Promise<void> {
@@ -214,8 +270,10 @@ async function settleNothing(job: Read, reading: Reading): Promise<void> {
     attempts: 0,
     updatedAt: at,
     version: claimed.version + 1,
+    reread: consumed(job, false),
   };
-  // A listed entry keeps its outcome and its last document; anything else is discarded.
+  // A listed entry keeps its outcome and its last document, after a re-read too; anything else is
+  // discarded.
   const next: Entry =
     claimed.listedAt === null
       ? {
@@ -229,7 +287,8 @@ async function settleNothing(job: Read, reading: Reading): Promise<void> {
       : { ...claimed, ...released, status: "listed" };
   if (!(await finish(job, next))) return;
   await recordSuccess(rt, { subject: source.id, stage: "read" });
-  await planDeliveries(rt, next);
+  logReread(job, { outcome: "discard", tier: null, replaced: claimed.listedAt === null });
+  if (job.request === null) await planDeliveries(rt, next);
 }
 
 export async function read(rt: Runtime, id: string): Promise<void> {
@@ -242,9 +301,19 @@ export async function read(rt: Runtime, id: string): Promise<void> {
   }
   if (entry.status === "listed") {
     // Only a read written within the last lease can have stopped between listing the entry and
-    // planning it. An older entry is left alone, so a stray or replayed job never sends old news
-    // on a route added since.
-    if (now(rt) - entry.updatedAt < rt.timing.readLeaseMs) await planDeliveries(rt, entry);
+    // planning it, and only one that settled its revision: a read that failed for good planned
+    // nothing. An older entry is left alone, so a stray or replayed job never sends old news on a
+    // route added since. A re-read plans its own way again, which is nothing when it delivers
+    // nothing.
+    if (
+      now(rt) - entry.updatedAt < rt.timing.readLeaseMs &&
+      entry.readRevision === entry.revision
+    ) {
+      const request = entry.reread;
+      if (request !== null && request.revision === entry.readRevision && entry.readingId !== null)
+        await planReread(rt, entry, request, entry.readingId);
+      else await planDeliveries(rt, entry);
+    }
     return;
   }
   const at = now(rt);
@@ -276,10 +345,18 @@ export async function read(rt: Runtime, id: string): Promise<void> {
       wakeAt: null,
       updatedAt: now(rt),
       version: claimed.version + 1,
+      reread: pendingReread(claimed) === null ? claimed.reread : null,
     });
     return;
   }
-  const current: Read = { rt, source, claimed, log: log.child({ source: source.id }) };
+  const request = pendingReread(claimed);
+  const current: Read = {
+    rt,
+    source,
+    claimed,
+    request,
+    log: log.child({ source: source.id, ...(request === null ? {} : { reread: true }) }),
+  };
   if (claimed.attempts > rt.timing.readAttempts) {
     await fail(
       current,
@@ -298,12 +375,14 @@ export async function read(rt: Runtime, id: string): Promise<void> {
 
   let reading: Reading;
   try {
-    const base = sourceContext(
+    const context = sourceContext(
       rt,
       source,
       at + rt.timing.readLeaseMs,
       current.log.child({ attempt: claimed.attempts }),
     );
+    const model = request?.model ?? null;
+    const base = model === null ? context : { ...context, llm: pinned(context.llm, model) };
     const { pdfText } = rt.platform;
     const ctx: ReadContext =
       pdfText === undefined

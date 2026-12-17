@@ -57,6 +57,7 @@ const entry: Entry = {
   firstSeenAt: 1,
   updatedAt: 1,
   version: 1,
+  reread: null,
 };
 
 const reading: Reading = {
@@ -103,6 +104,7 @@ const delivery: Delivery = {
   lastErrorCode: null,
   createdAt: 3,
   updatedAt: 3,
+  reread: null,
 };
 
 const rejects = (schema: { safeParse(value: unknown): { success: boolean } }, value: unknown) =>
@@ -257,6 +259,36 @@ test("a delivery carries a skip reason exactly when skipped", () => {
   rejects(deliverySchema, { ...delivery, state: "skipped" });
   rejects(deliverySchema, { ...delivery, skippedReason: "below_min_tier" });
   rejects(deliverySchema, { ...delivery, state: "queued" });
+});
+
+test("a re-read request names a model target or none, and one of three delivery modes", () => {
+  const request = {
+    model: "commandcode/deepseek/deepseek-v4.1-flash",
+    delivery: "send",
+    requestedAt: 5,
+    revision: 2,
+  };
+  assert.ok(entrySchema.safeParse({ ...entry, revision: 2, reread: request }).success);
+  assert.ok(
+    entrySchema.safeParse({ ...entry, revision: 2, reread: { ...request, model: null } }).success,
+  );
+  rejects(entrySchema, { ...entry, reread: { ...request, delivery: "always" } });
+  rejects(entrySchema, { ...entry, reread: { ...request, model: "glm" } });
+  rejects(entrySchema, { ...entry, reread: { ...request, model: "commandcode/a b" } });
+  rejects(entrySchema, { ...entry, reread: { ...request, extra: true } });
+  rejects(entrySchema, { ...entry, reread: { ...request, revision: 0 } });
+});
+
+test("a delivery's re-read names its reading, mode and whether it is marked as an update", () => {
+  const reread = { readingId: hash("b"), mode: "send", updated: true };
+  assert.ok(deliverySchema.safeParse({ ...delivery, reread }).success);
+  assert.ok(
+    deliverySchema.safeParse({ ...delivery, reread: { ...reread, updated: false } }).success,
+  );
+  rejects(deliverySchema, { ...delivery, reread: { ...reread, mode: "skip" } });
+  rejects(deliverySchema, { ...delivery, reread: { ...reread, updated: null } });
+  rejects(deliverySchema, { ...delivery, reread: { ...reread, update: "edit" } });
+  rejects(deliverySchema, { ...delivery, reread: { ...reread, readingId: "short" } });
 });
 
 test("a document keeps to the closed block vocabulary and to http links", () => {

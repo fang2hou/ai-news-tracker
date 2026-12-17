@@ -123,6 +123,14 @@ export interface EngineStore {
    */
   insertDelivery(delivery: Delivery): Promise<boolean>;
 
+  /**
+   * Plans a settled delivery again for an operator's re-read: one conditional write. Replaces the
+   * row with `next`, which is `pending`, only when the stored row is `sent`, `failed`, `unknown`
+   * or `expired` and has the `state`, `attempts` and `updatedAt` of `previous`, so a concurrent
+   * claim, settle or second plan makes it write nothing. Returns whether it wrote.
+   */
+  replanDelivery(previous: Delivery, next: Delivery): Promise<boolean>;
+
   /** One key lookup. */
   getDelivery(id: string): Promise<Delivery | null>;
 

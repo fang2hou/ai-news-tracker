@@ -13,6 +13,8 @@ The owner's personal deployment: Simplified Chinese, on Cloudflare, with the cha
 | `src/site-pin.test.ts` | Pins the changelog-only site byte for byte, from the composition with the changelog source and its route alone, and the daily brief's empty archive. |
 | `src/write-issue.ts` | Writes one digest issue on this machine from production data read with `SELECT` alone: see [Writing a brief by hand](#writing-a-brief-by-hand). |
 | `src/wrangler.test.ts` | Holds `wrangler.jsonc` to one Worker with no environments, resources named after it, the entry points' queue-name rule, the custom domain of `SITE_ORIGIN`, and Preview URLs; and holds the model chain's time limits to the read lease and the digest lease. |
+| `src/reread.ts`, `src/reread-cli.ts`, `src/wrangler-d1.ts` | `mise run reread`: the operator's re-read of production entries, through the Cloudflare store over `wrangler d1 execute --remote`. See [Re-reading entries](#re-reading-entries). |
+| `src/reread.test.ts` | The command's arguments, its preview, refusals and confirmation against a SQLite database reached the way Wrangler reaches D1, and a re-read end to end on the offline composition: an Orca release read as nothing, re-read with one pinned model, listed, linked on the panel and posted once, left alone by `auto`, then posted once more, marked as updated, by `send`. |
 | `src/serve.ts` | `mise run serve`: the reader site, locally and offline, with the static assets (`public/` and the shared files from `@tracker/ui`) served as the Worker would. `LOCALE=ja` (the default), `zh-CN` or `en` picks the language of the demo content. `SEED=offline` serves what the pipeline made of the saved fixtures instead. |
 | `src/demo.ts`, `src/demo.test.ts` | The demo content for `mise run serve`, written straight into the memory stores in the chosen locale. It holds the design's strings, a hero, the watched-tools panel (with an Orca row whose newest version has no reading yet and opens the one before), rows with a pulse, a figure and neither, a second page, the trend board, and deliveries that were sent, are waiting or were skipped below the route's floor. The test renders every page from it in all three locales. |
 | `public/` | This deployment's own static assets: a file at `public/<path>` is served at `/<path>`, before the Worker runs. `public/_headers` gives every static asset, shared ones included, the security headers and their caching; it is not served. `mise run serve` serves the same files with the same headers (`src/static.ts`). |
@@ -358,6 +360,49 @@ No job that a pull request runs references a Cloudflare secret: the single Worke
 **Why previews never run for a pull request.** There is one Worker, so a preview uses the production database, bucket, queues and Worker secrets, and uploading it needs the production Cloudflare token. A preview job on `pull_request` would hand that token to whatever workflow file the pull request's branch carries. And a preview that is unmerged, or out of step with `main`, can advance the production database's migrations ahead of the deployed code, which then answers 503 until `main` catches up. Pull requests therefore run CI and the title check only.
 
 **Uploading a preview by hand** (**☁ OWNER CONFIRMS**): `gh workflow run deploy.yml --ref <branch> -f mode=preview`. A preview applies the migrations it carries on its first request, against the production database, so its migrations must be exactly those of the code last deployed. Dispatch it from a branch that carries `deploy.yml`; merge `main` into an older branch first. The job finds the commit of the newest Deploy workflow run on `main`, among the latest 50, with a successful `Deploy to Cloudflare` job in any attempt (reading the workflow runs, with `actions: read`). Every deploy checks that its commit is the head of `main`, so that run holds the deployed commit even when a later rerun of it failed. The job fails without uploading when a read fails, when there is no such run, or when `platforms/cloudflare/src/schema.ts` on the branch differs from that commit's, in either direction. `main`'s head is not enough: a migration merged there is not on the production database until its deploy succeeds. Rebase the branch on the deployed commit, or wait for the deploy. A deploy made by `ci.yml`, before deployment moved to its own workflow, is not read; deploy `main` again (**☁ OWNER CONFIRMS**) to make previews available. The alias is `b-` and the branch name in lowercase with every other character a dash, cut to 39 characters, then a dash and the first 6 hexadecimal digits of the SHA-256 of the exact branch name, so `feature/Foo` and `feature-foo` get different aliases; the result is lowercase letters, digits and dashes, starts with a letter, and fits a DNS label together with `-ai-news-tracker`. Only HTTP requests reach a preview: the cron and the queue consumers keep running the deployed version. Its pages show the production data rendered by the branch's code. Its MCP endpoint is live, as described in [The Worker and its resources](#the-worker-and-its-resources). Uploaded versions stay in `wrangler versions list` and cost nothing while no traffic reaches them.
+
+## Re-reading entries
+
+When an entry was read wrongly (a one-off "nothing", a model that misbehaved, a bug fixed since), read it again and let the new result replace the old one. This replaces writing `UPDATE entries …` by hand. The design is in [Re-reading an entry](../../docs/design.md#re-reading-an-entry).
+
+**☁ OWNER CONFIRMS** before every run without `--check`: it writes production rows, and with `auto` or `send` it can post to the news channel. Show the owner the exact command and its preview, and wait for a yes. `--check` only reads.
+
+It needs what `wrangler d1 execute --remote` needs (the owner's Wrangler login, step 2), and a production database whose migrations are exactly those of the checkout: it first compares the database's migration ledger with the code and, when they differ, names the migrations missing on either side, reads no entry, writes nothing and exits 1. Before the Worker carrying `0005_reread` is deployed, it says `The database lacks the migrations 0005_reread`; when production is ahead of the checkout, update the checkout.
+
+```sh
+mise run reread -- [--model <target>] [--delivery auto|send|skip] [--check] [--yes] <entry>...
+```
+
+An entry is its page's URL on the site or its 64-character id; several may be given. For example:
+
+```sh
+# Re-read two entries with the whole chain, delivering as a normal read would.
+mise run reread -- https://ai-news-tracker.fang2hou.com/e/<id> <other id>
+
+# Re-read one entry with DeepSeek alone, and post the result to Discord even past the deadline,
+# marked as updated when the entry was already posted.
+mise run reread -- --model deepseek/deepseek-v4.1-flash --delivery send https://ai-news-tracker.fang2hou.com/e/<id>
+```
+
+**What it does.** For each entry it prints where the entry stands (status, outcome, current reading and its model, last verdict, deliveries, any re-read already waiting) and, per route, what this re-read will do with the news channel. It refuses all of them and writes nothing when any is missing, belongs to a source this deployment does not have, or is being read right now. Then it asks `Type yes to go on` (`--yes` skips the question) and makes one guarded write per entry: a new revision, queued and due now, holding the request. The cron's next tick reads it within a minute or two, on the read queue like any read, so the pause switches hold it. A write that loses a race is reported, never forced: `a read began in between` means try again once the entry settles; `it changed twice while writing` means run the command again.
+
+| `--delivery` | Does |
+| --- | --- |
+| `auto` (default) | As a read: delivers when the new verdict notifies at the route's tier floor and the route's deadline has not passed. It never makes a second message: an entry already posted (`sent`, or `unknown` because it may have been) gets nothing. |
+| `send` | Also delivers after the deadline, with the route's whole lifetime from now. An entry already posted gets one new post headed `🔄 内容已更新`; the earlier message stays as it was. For Codex CLI entries, whose deadline is 0 on purpose, this sends what the route never sends otherwise. |
+| `skip` | Plans and changes no delivery. A send already waiting before the re-read still goes out, with the document current then. |
+
+A posted Discord message is never edited. A re-read posts at most one message per new reading and route, whatever retries or replays follow. Once a re-read has planned a marked post, the entry counts as posted even if that post then expired or failed: a later `auto` re-read or an ordinary read sends nothing, and only another `send` posts it, marked again.
+
+**`--model`** names one target of the chain, by its `provider/model` name or the end of it: `commandcode/z-ai/glm-5.3-flash` (`z-ai/glm-5.3-flash`), with its 120 s limit, or `commandcode/deepseek/deepseek-v4.1-flash` (`deepseek-v4.1-flash`), with `reasoning_effort: "high"` and its 240 s limit. Every model call of that read, the changelog's second ask included, goes to that target alone, with no fallback; without `--model` the read uses the chain. One target never takes longer than the chain, so the read fits the 13-minute lease.
+
+**What each result does.** A new document the rule publishes replaces the page's document and verdict, the tier up or down; an entry that was not listed is listed, and the tracked-tools panel links it. Neither result unlists a listed entry, so its page and links stay. A result that is nothing changes nothing: the old document, outcome and Discord message stay. A document the rule discards keeps the entry's outcome and Discord message, but the page shows the new document, as after any read: the re-read was asked for to replace what the page shows, and the new document is a real reading of the page. A failure that is not retried leaves the entry where it stood. Every earlier reading and verdict stays in the database.
+
+**Checking the result.**
+
+1. `mise run reread -- --check <entry>...` shows the new revision read (`revision n (read n)`), the reading's model, the last verdict and each delivery: `sent … message <id>, re-read post marked as updated` after a marked post, `re-read first post` after a first one.
+2. The entry page and the timeline's tracked-tools panel show the new document.
+3. In the Worker log: `engine.reread.settled` with the outcome and whether it replaced the result, then `discord.sent` for a post.
 
 ## Reporting a failure
 

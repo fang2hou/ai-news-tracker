@@ -15,7 +15,7 @@ const zh = pack("zh-CN");
 
 function message(
   document: Partial<Document> = {},
-  extra: Partial<Pick<OutputMessage, "origin" | "tier">> = {},
+  extra: Partial<Pick<OutputMessage, "origin" | "tier" | "updated">> = {},
 ): OutputMessage {
   return {
     entry: {
@@ -39,6 +39,7 @@ function message(
     },
     tier: extra.tier ?? 2,
     detailUrl: "https://news.example.org/e/e1",
+    updated: extra.updated ?? false,
   };
 }
 
@@ -337,6 +338,17 @@ test("a submission names who sent it in under the source", () => {
   });
   assert.deepEqual(frame(render(msg, zh)).subtitle, { type: "plain_text", text: "由 Kenta 投稿" });
   assert.deepEqual(frame(render(msg)).subtitle, { type: "plain_text", text: "Submitted by Kenta" });
+});
+
+test("an update posted anew says so in the subtitle, before the submitter", () => {
+  assert.deepEqual(frame(render(message({}, { updated: true }), zh)).subtitle, {
+    type: "plain_text",
+    text: "🔄 内容已更新",
+  });
+  assert.deepEqual(frame(render(message({ attribution: "Kenta" }, { updated: true }))).subtitle, {
+    type: "plain_text",
+    text: "🔄 Updated · Submitted by Kenta",
+  });
 });
 
 test("buttons name only what they open, in each locale", () => {

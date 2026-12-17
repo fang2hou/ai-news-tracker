@@ -153,4 +153,11 @@ export const MIGRATIONS: readonly Migration[] = [
         WHERE state = 'written'`,
     ],
   },
+  {
+    id: "0005_reread",
+    statements: [
+      "ALTER TABLE entries ADD COLUMN reread TEXT",
+      "ALTER TABLE deliveries ADD COLUMN reread TEXT",
+    ],
+  },
 ];

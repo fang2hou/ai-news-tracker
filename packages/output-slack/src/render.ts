@@ -174,13 +174,17 @@ export function renderMessage(
   // Cleaned once, then escaped for each place it goes: a header, an alt text or mrkdwn.
   const name = plainText(message.origin.name) || host(details);
   const submitter = document.attribution === undefined ? "" : plainText(document.attribution);
-  // A submission says who sent it in; a discussion, whose piece it is about.
-  const byline =
+  // A submission says who sent it in; a discussion, whose piece it is about. An update posted
+  // anew says so first.
+  const about =
     submitter !== ""
       ? locale.label("card.submittedBy", { name: submitter })
       : thread !== null && source !== null
         ? locale.label("card.articleOn", { site: host(source) })
         : "";
+  const byline = [message.updated ? locale.label("card.updated") : "", about]
+    .filter((part) => part !== "")
+    .join(" · ");
   const iconUrl = safeUrl(message.origin.iconUrl, SLACK_LIMITS.imageUrl);
   const icon: ImageElement | null =
     iconUrl === null

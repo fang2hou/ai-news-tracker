@@ -59,6 +59,7 @@ const message: OutputMessage = {
   },
   tier: 3,
   detailUrl: "https://news.example.org/e/e1",
+  updated: false,
 };
 
 const webhook = slack({ transport: incomingWebhook({ webhookSecret: "SLACK_NEWS" }) });

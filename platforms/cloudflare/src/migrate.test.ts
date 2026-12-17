@@ -5,7 +5,7 @@ import { manualClock } from "@tracker/engine/memory";
 import { TEST_EPOCH, fakeHash } from "@tracker/engine/testing";
 
 import { d1EngineStore } from "./engine-store.ts";
-import { migrate } from "./migrate.ts";
+import { migrate, migrationGap } from "./migrate.ts";
 import { nodeSqliteDriver } from "./node-sqlite.ts";
 import { MIGRATIONS } from "./schema.ts";
 
@@ -47,10 +47,10 @@ async function columns(db: ReturnType<typeof nodeSqliteDriver>, table: string): 
   return rows.map((row) => String(row["name"]));
 }
 
-test("the schema is the baseline migration and the digest issues", async () => {
+test("the schema is the baseline, the digest issues and the re-read columns", async () => {
   assert.deepStrictEqual(
     MIGRATIONS.map((migration) => migration.id),
-    ["0001_engine_store", "0002_digest_issues"],
+    ["0001_engine_store", "0002_digest_issues", "0005_reread"],
   );
   const db = nodeSqliteDriver();
   await migrate(db, clock);
@@ -65,8 +65,50 @@ test("the schema is the baseline migration and the digest issues", async () => {
     "announced_at",
   ]);
   const entries = await columns(db, "entries");
-  assert.deepStrictEqual(entries.slice(-4), ["origin_name", "origin_icon", "figure", "pulse"]);
+  assert.deepStrictEqual(entries.slice(-5), [
+    "origin_name",
+    "origin_icon",
+    "figure",
+    "pulse",
+    "reread",
+  ]);
   assert.ok(!entries.includes("subject"));
+  assert.equal((await columns(db, "deliveries")).at(-1), "reread");
+});
+
+test("rows written before the re-read columns read back with no request", async () => {
+  const db = nodeSqliteDriver();
+  await migrate(
+    db,
+    clock,
+    MIGRATIONS.filter((migration) => migration.id !== "0005_reread"),
+  );
+  const id = fakeHash("entry");
+  await db
+    .prepare(
+      `INSERT INTO entries
+        (id, source, key, url, title, published_at, tags, facts, revision, read_revision, status,
+          outcome, tier, reading_id, listed_at, attempts, wake_at, first_seen_at, updated_at,
+          version, origin_name, origin_icon, figure)
+        VALUES (?1, 'changelog', 'k', 'https://example.com/k', 'Title', NULL, '[]', '{}', 1, 1,
+          'listed', 'timeline', NULL, NULL, 1, 1, NULL, 1, 1, 2, 'openai/codex', NULL, NULL)`,
+    )
+    .bind(id)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO deliveries
+        (id, entry_id, output, route, tier, state, skipped_reason, attempts, not_before,
+          expires_at, dry_run, provider_message_id, last_error_code, created_at, updated_at)
+        VALUES (?1, ?2, 'news', 'changelog>news', 1, 'sent', NULL, 1, NULL, 9, 0, '12', NULL,
+          1, 2)`,
+    )
+    .bind(fakeHash("delivery"), id)
+    .run();
+  assert.deepStrictEqual(await migrate(db, clock), ["0005_reread"]);
+  const store = d1EngineStore(db);
+  assert.equal((await store.getEntry(id))?.reread, null);
+  assert.equal((await store.getDelivery(fakeHash("delivery")))?.reread, null);
 });
 
 test("an entry round-trips its origin, figure and pulse through the baseline", async () => {
@@ -133,4 +175,15 @@ test("migrate refuses a database that has migrations this code does not know", a
   const db = nodeSqliteDriver();
   await migrate(db, clock, [{ id: "future", statements: [] }]);
   await assert.rejects(migrate(db, clock, []), { code: "invalid_config" });
+});
+
+test("the gap names the migrations missing on either side, and changes nothing", async () => {
+  const db = nodeSqliteDriver();
+  const a = { id: "a", statements: ["CREATE TABLE one (x INTEGER) STRICT"] };
+  const b = { id: "b", statements: [] };
+  await migrate(db, clock, [a]);
+  assert.deepStrictEqual(await migrationGap(db, [a]), { missing: [], unknown: [] });
+  assert.deepStrictEqual(await migrationGap(db, [a, b]), { missing: ["b"], unknown: [] });
+  assert.deepStrictEqual(await migrationGap(db, [b]), { missing: ["b"], unknown: ["a"] });
+  assert.deepStrictEqual(await migrationGap(db, [a, b]), { missing: ["b"], unknown: [] });
 });

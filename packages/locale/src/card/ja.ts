@@ -5,6 +5,7 @@ export const cardJa = {
   "card.details": "詳細",
   "card.insight": "AI解説：",
   "card.comments": "💬 コメント欄",
+  "card.updated": "🔄 内容を更新しました",
   "card.submittedBy": "{name} さんが投稿",
   "card.articleOn": "{site} の記事",
   "card.source": "原文",

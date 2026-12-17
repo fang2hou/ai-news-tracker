@@ -14,7 +14,7 @@ const zh = pack("zh-CN");
 
 function message(
   document: Partial<Document> = {},
-  extra: Partial<Pick<OutputMessage, "origin" | "tier">> = {},
+  extra: Partial<Pick<OutputMessage, "origin" | "tier" | "updated">> = {},
 ): OutputMessage {
   return {
     entry: {
@@ -38,6 +38,7 @@ function message(
     },
     tier: extra.tier ?? 2,
     detailUrl: "https://news.example.org/e/e1",
+    updated: extra.updated ?? false,
   };
 }
 
@@ -259,6 +260,15 @@ test("a submission names who sent it in, above the card, and has no icon to show
   assert.equal(payloadOf(msg).content, "Submitted by Kenta");
   assert.deepEqual(embedOf(msg).author, { name: "anthropic.com" });
   assert.equal(payloadOf(message()).content, undefined);
+});
+
+test("an update posted anew is marked above the card, before the submitter", () => {
+  assert.equal(payloadOf(message({}, { updated: true }), zh).content, "🔄 内容已更新");
+  assert.equal(payloadOf(message({}, { updated: true }), ja).content, "🔄 内容を更新しました");
+  assert.equal(
+    payloadOf(message({ attribution: "Kenta" }, { updated: true })).content,
+    "🔄 Updated\nSubmitted by Kenta",
+  );
 });
 
 test("buttons say only what they open, in each locale", () => {

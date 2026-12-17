@@ -7,7 +7,7 @@ import { AppError, consoleLogger, createRedactor, isAppError } from "@tracker/ke
 import { z } from "zod";
 
 import { createLlm, models } from "./client.ts";
-import { DEFAULT_TARGET_TIMEOUT_MS } from "./targets.ts";
+import { DEFAULT_TARGET_TIMEOUT_MS, pinnableTargets } from "./targets.ts";
 import type { LlmProvider } from "./providers.ts";
 import type { LlmTarget, RoleTargets } from "./targets.ts";
 
@@ -312,6 +312,67 @@ test("a role uses its own targets", async () => {
   const result = await llm.object({ ...ask, role: "fast" });
   assert.equal(result.model, "hyper/fast-1");
   assert.equal(calls[0]?.url, "https://hyper.charm.land/v1/chat/completions");
+});
+
+test("a pinned target is tried alone, with its own body and time limit", async () => {
+  const targets: RoleTargets = {
+    deep: [
+      { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
+      {
+        provider: "commandcode",
+        model: "deepseek/deepseek-v4.1-flash",
+        body: { reasoning_effort: "high" },
+        timeoutMs: 240_000,
+      },
+    ],
+    fast,
+  };
+  const { llm, calls } = harness([chat('{"title":"t","tier":1}')], targets);
+  const result = await llm.object({
+    role: "deep",
+    system: SYSTEM,
+    prompt: PROMPT,
+    schema,
+    target: "commandcode/deepseek/deepseek-v4.1-flash",
+  });
+  assert.equal(result.model, "commandcode/deepseek/deepseek-v4.1-flash");
+  assert.equal(calls.length, 1);
+  const body = JSON.parse(calls[0]?.init?.body ?? "{}") as Record<string, unknown>;
+  assert.equal(body["model"], "deepseek/deepseek-v4.1-flash");
+  assert.equal(body["reasoning_effort"], "high");
+  assert.ok((calls[0]?.init?.timeoutMs ?? 0) > 120_000);
+
+  const failing = harness([failure(500), chat('{"title":"t","tier":1}')], targets);
+  const error = await rejection(
+    failing.llm.object({ ...ask, target: "commandcode/z-ai/glm-5.3-flash" }),
+  );
+  assert.equal(error.code, "upstream_unavailable");
+  assert.equal(failing.calls.length, 1, "a pinned target has no fallback");
+});
+
+test("a target the role does not have is refused before any call", async () => {
+  const { llm, calls } = harness([chat('{"title":"t","tier":1}')], { deep, fast });
+  const error = await rejection(llm.object({ ...ask, target: "hyper/fast-1" }));
+  assert.equal(error.code, "invalid_config");
+  assert.equal(error.kind, "permanent");
+  assert.equal(calls.length, 0);
+});
+
+test("the pinnable targets are those every role has", () => {
+  assert.deepEqual(
+    pinnableTargets({
+      deep: [
+        { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
+        { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
+        { provider: "openrouter", model: "vendor/deep-only" },
+      ],
+      fast: [
+        { provider: "commandcode", model: "deepseek/deepseek-v4.1-flash" },
+        { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
+      ],
+    }),
+    ["commandcode/z-ai/glm-5.3-flash", "commandcode/deepseek/deepseek-v4.1-flash"],
+  );
 });
 
 test("an answer that fails the schema falls through to the next target", async () => {

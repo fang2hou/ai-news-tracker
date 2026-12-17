@@ -72,6 +72,7 @@ export function recordingEntries<Facts = Json>(
         firstSeenAt: now,
         updatedAt: now,
         version: 1,
+        reread: null,
       };
       entries.set(seed.key, entry);
       return { created: true, entry };

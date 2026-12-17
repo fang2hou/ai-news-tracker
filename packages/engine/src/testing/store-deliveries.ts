@@ -331,6 +331,81 @@ export function deliveryContract(it: StoreTest): void {
     });
   });
 
+  describe("replanDelivery", () => {
+    const reread = { readingId: fakeHash("reading:2"), mode: "send", updated: true } as const;
+
+    it("replaces a settled row that still matches with the pending plan", async (store) => {
+      for (const state of ["sent", "failed", "unknown", "expired"] as const) {
+        const settled = pending(state, {
+          state,
+          attempts: 2,
+          providerMessageId: state === "sent" ? "m-1" : null,
+          updatedAt: T + 3,
+        });
+        await insertAll(store, [settled]);
+        const next: Delivery = {
+          ...settled,
+          state: "pending",
+          attempts: 0,
+          notBefore: null,
+          expiresAt: T + 99,
+          lastErrorCode: null,
+          updatedAt: T + 10,
+          reread,
+        };
+        assert.equal(await store.replanDelivery(settled, next), true, state);
+        assert.deepStrictEqual(await store.getDelivery(settled.id), next, state);
+      }
+    });
+
+    it("writes nothing when the stored row moved on, or is not settled", async (store) => {
+      const settled = pending("one", { state: "sent", attempts: 1, updatedAt: T + 3 });
+      await insertAll(store, [settled]);
+      const next: Delivery = { ...settled, state: "pending", attempts: 0, reread };
+      for (const previous of [
+        { ...settled, updatedAt: T + 4 },
+        { ...settled, attempts: 2 },
+        { ...settled, state: "unknown" as const },
+      ]) {
+        assert.equal(await store.replanDelivery(previous, next), false);
+      }
+      assert.deepStrictEqual(await store.getDelivery(settled.id), settled);
+      for (const state of ["pending", "sending", "skipped"] as const) {
+        const row = pending(`other-${state}`, { state, attempts: state === "sending" ? 1 : 0 });
+        await insertAll(store, [row]);
+        assert.equal(
+          await store.replanDelivery(row, {
+            ...row,
+            state: "pending",
+            skippedReason: null,
+            reread,
+          }),
+          false,
+          state,
+        );
+        assert.deepStrictEqual(await store.getDelivery(row.id), row, state);
+      }
+      const missing = pending("missing", { state: "sent" });
+      assert.equal(await store.replanDelivery(missing, { ...missing, state: "pending" }), false);
+      assert.equal(await store.getDelivery(missing.id), null);
+    });
+
+    it("of concurrent plans from one settled row exactly one writes", async (store) => {
+      const settled = pending("one", { state: "sent", attempts: 1, providerMessageId: "m-1" });
+      await insertAll(store, [settled]);
+      const results = await race((i) =>
+        store.replanDelivery(settled, {
+          ...settled,
+          state: "pending",
+          attempts: 0,
+          updatedAt: T + i + 1,
+          reread,
+        }),
+      );
+      assert.equal(results.filter(Boolean).length, 1);
+    });
+  });
+
   describe("listStaleSending", () => {
     it("lists a route's sending rows up to and including before, oldest first, bounded", async (store) => {
       const rows = [

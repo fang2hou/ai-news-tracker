@@ -217,3 +217,16 @@ export function resolveModels(
   const each = (declared: z.infer<typeof targetSchema>) => resolve(declared, injected);
   return { deep: parsed.deep.map(each), fast: parsed.fast.map(each) };
 }
+
+/**
+ * The names of the targets a request may pin, `provider/model` as results carry them: those every
+ * role's chain has, so a pinned read can make any call its source makes.
+ */
+export function pinnableTargets(models: RoleTargets): readonly string[] {
+  const fast = new Set(targetNames(models.fast));
+  return [...new Set(targetNames(models.deep))].filter((name) => fast.has(name));
+}
+
+function targetNames(targets: readonly LlmTarget[]): string[] {
+  return targets.map((target) => `${target.provider}/${target.model}`);
+}

@@ -42,3 +42,7 @@ run = "node deployments/personal/src/serve.ts"
 
 [tasks.fix]
 run = ["oxlint --fix --ignore-pattern 'tooling/boundary-fixtures/**'", "oxfmt"]
+
+[tasks.reread]
+description = "Re-read entries of the personal deployment in production and let the new result replace the old one: see its runbook"
+run = "node deployments/personal/src/reread-cli.ts"

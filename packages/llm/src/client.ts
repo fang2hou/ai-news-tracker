@@ -33,7 +33,8 @@ function usage(reported: LanguageModelUsage): Usage | null {
 }
 
 /**
- * Tries the role's targets in order and returns the first answer that parses. Every failure moves
+ * Tries the role's targets in order and returns the first answer that parses. A request that names
+ * a `target` tries that one target alone, with its own body and time limit. Every failure moves
  * on to the next target; a permanent one is logged as an error so a broken key or configuration
  * is not hidden behind a working fallback. Each target has its own time limit, so a slow one
  * cannot use up what its fallback needs; the request's `timeoutMs`, when given, is a cap over the
@@ -79,7 +80,18 @@ export function createLlm(options: LlmOptions): Llm {
 
   return {
     async object(request) {
-      const targets = roles[request.role];
+      const chain = roles[request.role];
+      const targets =
+        request.target === undefined
+          ? chain
+          : chain.filter((target) => target.name === request.target);
+      if (targets.length === 0) {
+        throw new AppError(
+          "invalid_config",
+          `The ${request.role} chain has no model target ${request.target ?? ""}`,
+          { details: { role: request.role } },
+        );
+      }
       const deadline = request.timeoutMs === undefined ? Infinity : clock.now() + request.timeoutMs;
       let last: AppError | undefined;
       for (const target of targets) {

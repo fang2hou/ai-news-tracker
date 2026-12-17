@@ -54,6 +54,7 @@ const ENTRY: Columns<Entry> = [
   ["first_seen_at", (e) => e.firstSeenAt],
   ["updated_at", (e) => e.updatedAt],
   ["version", (e) => e.version],
+  ["reread", (e) => (e.reread === null ? null : json(e.reread))],
 ];
 
 const READING: Columns<Reading> = [
@@ -87,6 +88,7 @@ const DELIVERY: Columns<Delivery> = [
   ["last_error_code", (d) => d.lastErrorCode],
   ["created_at", (d) => d.createdAt],
   ["updated_at", (d) => d.updatedAt],
+  ["reread", (d) => (d.reread === null ? null : json(d.reread))],
 ];
 
 const ISSUE: Columns<Issue> = [
@@ -158,6 +160,7 @@ function toEntry(row: SqlRow): Entry {
       firstSeenAt: row["first_seen_at"],
       updatedAt: row["updated_at"],
       version: row["version"],
+      reread: unjsonOrNull(row["reread"]),
     },
     "stored entry",
   );
@@ -223,6 +226,7 @@ function toDelivery(row: SqlRow): Delivery {
       lastErrorCode: row["last_error_code"],
       createdAt: row["created_at"],
       updatedAt: row["updated_at"],
+      reread: unjsonOrNull(row["reread"]),
     },
     "stored delivery",
   );
@@ -343,8 +347,17 @@ const INSERT_DELIVERY = `INSERT INTO deliveries (${names(DELIVERY)}) VALUES (${s
   WHERE deliveries.state = 'skipped' AND excluded.state = 'pending'
   RETURNING id`;
 
+const column = <T>(columns: Columns<T>, name: string): number =>
+  columns.findIndex(([named]) => named === name) + 1;
+
+const REPLAN_DELIVERY = `UPDATE deliveries SET ${assignments(DELIVERY, (_, i) => `?${i + 1}`)}
+  WHERE id = ?1 AND state IN ('sent', 'failed', 'unknown', 'expired')
+    AND state = ?${DELIVERY.length + 1} AND attempts = ?${DELIVERY.length + 2}
+    AND updated_at = ?${DELIVERY.length + 3}
+  RETURNING id`;
+
 const SETTLE_DELIVERY = `UPDATE deliveries SET ${assignments(DELIVERY, (_, i) => `?${i + 1}`)}
-  WHERE id = ?1 AND state = 'sending' AND attempts = ?${DELIVERY.findIndex(([name]) => name === "attempts") + 1}
+  WHERE id = ?1 AND state = 'sending' AND attempts = ?${column(DELIVERY, "attempts")}
   RETURNING id`;
 
 // One statement: the busy and pace conditions are re-checked by the same write that claims.
@@ -510,6 +523,21 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
     async insertDelivery(delivery) {
       const row = parse(deliverySchema, delivery, "delivery");
       return (await one(INSERT_DELIVERY, ...values(DELIVERY, row))) !== null;
+    },
+
+    async replanDelivery(previous, next) {
+      const row = parse(deliverySchema, next, "delivery");
+      if (row.state !== "pending" || row.id !== previous.id) {
+        throw new AppError("internal", "A delivery is planned again as pending, under its own id");
+      }
+      const replaced = await one(
+        REPLAN_DELIVERY,
+        ...values(DELIVERY, row),
+        previous.state,
+        previous.attempts,
+        previous.updatedAt,
+      );
+      return replaced !== null;
     },
 
     async getDelivery(id) {

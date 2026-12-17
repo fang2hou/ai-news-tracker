@@ -49,6 +49,7 @@ export function entryRow(overrides: Partial<Entry> = {}): Entry {
     firstSeenAt: TEST_EPOCH,
     updatedAt: TEST_EPOCH,
     version: 1,
+    reread: null,
     ...overrides,
     id: overrides.id ?? fakeHash(`entry:${source}:${key}`),
   };
@@ -110,6 +111,7 @@ export function deliveryRow(overrides: Partial<Delivery> = {}): Delivery {
     lastErrorCode: null,
     createdAt: TEST_EPOCH,
     updatedAt: TEST_EPOCH,
+    reread: null,
     ...overrides,
     id: overrides.id ?? fakeHash(`delivery:${entryId}:${output}`),
   };

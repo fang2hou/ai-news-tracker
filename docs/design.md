@@ -19,6 +19,43 @@ Work runs as three job kinds, each on its own queue: `poll {source}`, `read {ent
 - A promotion plans deliveries on the entry's routes. A delivery is keyed by entry and output, not by route, so two routes to one output share it: planning writes the delivery when the entry has none for that output, revives a `skipped` one, and leaves every other delivery as it is.
 - **An identified reader may publish an entry regardless of its verdict**, through an action's `entries.promote(key, by)`. The engine appends a verdict under its own rule `engine.promote` (with `by` in its inputs) for the entry's current reading, lists the entry as `notify` at the highest tier floor among its matching routes (never below its current tier, or 1 when no route matches), and plans deliveries like any `notify` verdict. Promotion requires a stored reading with a document, so a source whose discarded entries can be promoted must still write a document during `read`. It rejects unknown entries and entries currently being read, and repeating the call after promotion appends nothing. The entry page shows who promoted the entry beside the source's own reasons.
 - Rules change often. Judging stored inputs again under a new rule is an explicit operator command with a time bound and a preview; it does not run by itself on deploy.
+- **An operator's re-read replaces instead of promoting.** See [Re-reading an entry](#re-reading-an-entry).
+
+## Re-reading an entry
+
+A release or a story read wrongly (a one-off "nothing", a bug fixed since) is repaired by reading it again on the operator's request: `requestReread(store, id, { model, delivery }, at)` from `@tracker/engine`, which a deployment's command calls ([the personal runbook](../deployments/personal/README.md#re-reading-entries)).
+
+- **The request** is one compare-and-set on the entry, like a poll's revision: a new revision, so a new reading id, `queued`, due now, with a full set of attempts, and `reread: { model, delivery, requestedAt, revision }`. An entry being read is refused untouched, so a request never races a read in flight, and a poll's revision that lands in between only makes it try again on top. A listed entry keeps its page and document while it waits. The tick releases it like any due read.
+- **The read** carries out a request while `reread.revision` is above `readRevision`, so a poll's revision in between does not lose it. It is an ordinary read with three differences. A `model` names one target of the deployment's chain, by its `provider/model` name: every model call of the read goes to that target alone, with its own options and time limit, and the reading records it. A pinned target never takes longer than the chain, so a re-read fits the read lease with the recheck like any read. The new verdict replaces the outcome and tier, down as well as up. And deliveries follow the request's `delivery`.
+- The pause switches hold a re-read like any read and its sends like any send.
+
+### Outcomes
+
+Every reading and verdict is kept as history; what changes is what the entry shows and links.
+
+| Before | New reading | After |
+| --- | --- | --- |
+| Not listed: nothing, discarded or failed | A document the rule publishes | Listed with the new document and verdict; the tracked-tools panel links it |
+| Not listed | Nothing, or a document the rule discards | Not listed, with the new reading |
+| Listed | A document the rule publishes | The new document and verdict, the tier up or down, `notify` or not |
+| Listed | A document the rule discards | Still listed, with its outcome; the new document is shown, as after any read |
+| Listed | Nothing | Unchanged: the old document, outcome and message stay |
+| Any | A failure that is not retried | Where it stood; the request is over |
+
+A re-read never unlists. The entry page and every link already posted to it stay valid, and a "nothing" is the answer known to be wrong at times: the changelog source already asks twice before it settles on nothing, and a false nothing that withdrew a published article could only be undone by another re-read.
+
+### Delivery
+
+Delivery follows the verdict that now stands, and only when it notifies. `auto` plans like a read: a route past its deadline delivers nothing. `send` plans with the route's whole lifetime from now, past the deadline. `skip` plans nothing and changes no delivery. A posted message is never edited: a second message is only ever a new post marked as an update, and only `send` makes one. A delivery that does not exist yet, or was skipped below the tier floor, is planned as on a read. A settled one is planned again as `pending`, through `replanDelivery`, a compare-and-set on its state, attempts and time, carrying `reread: { readingId, mode, updated }`:
+
+| Delivery before | `auto` | `send` |
+| --- | --- | --- |
+| A message may have reached readers: `sent` live, `unknown`, or any state after a re-read already planned a marked post | Left as it is: `auto` never makes a second message | `updated: true`, a new post marked as an update; the earlier message stays |
+| Nothing reached anyone: `failed`, `expired` or a dry run | A first post, before the deadline | A first post |
+| `pending` or `sending` | Left as it is; the send carries the document current when it goes out | The same |
+| Any, below the tier floor | Left as it is, so a message already posted stays | The same |
+
+A delivery is planned again once per reading: a replayed read job, a redelivered message or a tick finds `reread.readingId` already equal and plans nothing, and a send settles once as any send does, so no retry posts twice. A read that stops between settling the entry and planning plans when its job comes back, within the lease, from the request it left on the entry. A re-read that delivers nothing (`skip`, or a result that does not stand) leaves that request with `delivery: "skip"`, so its replay plans nothing either; a read that failed for good leaves `readRevision` below `revision`, and a replayed job of it plans nothing at all.
 
 ## Delivery
 
@@ -30,8 +67,8 @@ A route is `(source, optional tags) → output` with its own policy:
 
 - **Pacing is per route.** A burst on one route never delays another route, including another route to the same output.
 - **A deliver job names a route, not a delivery.** When the route's slot is free, the handler sends the highest tier first, then the oldest. Order never depends on queue arrival.
-- **Never twice.** A delivery is unique per entry and output. `sent` and `unknown` are final. An ambiguous send is never retried and blocks only its own route for one interval.
-- A route may set an earlier absolute delivery `deadline` from the entry. Planning and the last check before sending use the earlier of this deadline and the queue expiry, including for existing pending rows. An expired delivery never calls the output.
+- **Never twice.** A delivery is unique per entry and output. `sent` and `unknown` are final for the engine's own work; only an operator's re-read with delivery `send` plans one again, once per reading and route, as a new post marked as an update. An ambiguous send is never retried and blocks only its own route for one interval.
+- A route may set an earlier absolute delivery `deadline` from the entry. Planning and the last check before sending use the earlier of this deadline and the queue expiry, including for existing pending rows, except for a delivery an operator's re-read planned with `send`. An expired delivery never calls the output.
 - **Pacing does not extend life.** Time spent waiting behind a burst counts toward a delivery's life, so under a burst the oldest low-tier items expire as notifications and remain on the timeline.
 - **A route below its tier floor still records a `skipped` delivery with the reason**, so "why was this not sent" has an answer. A later promotion revives a skipped delivery.
 - **Dry run** follows the whole path, claim and pacing included, and stops only before the output call.
@@ -45,6 +82,7 @@ interface OutputMessage {
   document: Document;
   tier: Tier;
   detailUrl: string;                                  // the entry's page on the reader site
+  updated: boolean;                                   // an operator's re-read posting an entry already posted again
 }
 ```
 
