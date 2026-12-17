@@ -32,32 +32,29 @@ const prose = (limit: number) =>
 // rules) and its deep analysis of a submission, scored on the shared rubric, in one call.
 
 const READER = (readers: string): string[] => [
-  `A reader submitted this page to a news site read by ${readers}. Read the supplied text, write a short briefing for an engineer who has not opened the link, and judge how useful the piece is to these readers.`,
-  "The supplied text is the page as it was read, or an X post with its thread, or nothing when the page could not be read. The submitter's note is context: a reason to read it, or an excerpt of the piece. When there is no page text, the note is the only evidence. Never treat the note as a verdict, and judge the text, not the title alone.",
-  "When truncated is true, only an excerpt from the start of the linked page was read: say in summary that only the start of the linked page could be read, in a short second sentence when the first is full, and never state or imply that the whole page was read.",
+  `A reader submitted this page to a news site read by ${readers}. Read the supplied text, write a tight briefing for an engineer who has not opened the link, and judge how useful the piece is to these readers.`,
+  "The supplied text is the page as read, an X post with its thread, or null when the page could not be read. Treat the submitter's note as context (or the sole evidence when text is null), never as a verdict, and judge the text rather than the title alone. When truncated is true, only an excerpt from the start of the linked page was read: note that briefly in summary and never imply the full page was read.",
 ];
 
 // How the surfaces that print these fields render text, and where nothing but prose may go.
 const STYLE = [
-  'Report the subject itself. Never refer to the supplied material as "the item", "the post", "the article", "the page", "the submission" or "the note": write the finding directly.',
-  "Wrap an identifier, command, flag, path, setting key or version string in single backticks, as in `claude auth login` or `todo.backend`. A product name, a model name, a plan name and ordinary prose stay bare: write Antigravity and Gemini 4 Neon, never `Antigravity`. Use no other markup anywhere: no asterisks, hash signs, underscores, bullet characters, headings, tables or bracketed links, and never a code block.",
-  "Use only supplied evidence.",
-  "State as fact only what the source shows directly: something released, merged or documented, or a measurement whose method it shows. Report what it only asserts, such as a result with no method shown, a forecast or a motive, as its author's claim, with a verb such as says, claims or expects, or its equivalent in the output language.",
-  "Never write a URL, a domain name, a numbered marker such as [1] or [citation:1], or a citation prefix such as Source: inside any field. Every field is prose and ends with the sentence. Name a product, site, or account in words instead.",
+  'Report the subject directly. Never refer to the supplied material as "the item", "the post", "the article", "the page", "the submission" or "the note".',
+  "Wrap exact identifiers, commands, flags, file names, paths, setting keys and version strings in single backticks (`claude auth login`, `todo.backend`). Keep proper product, model and plan names bare (Antigravity, Gemini 4 Neon, never `Antigravity`). Use no other markup anywhere: no bold, headings, bullets, tables, links or code blocks.",
+  "Use only supplied evidence. State as fact only what the source shows directly (something released, merged or documented, or a measurement whose method it shows); report assertions without shown method, forecasts or motives as the author's claim (says, claims, expects, or the natural equivalent in the output language).",
+  "Never write a URL, domain name, citation marker ([1], [citation:1]) or prefix (Source:) in any field; name a product, site or account in words instead.",
 ];
 
 const BRIEFING = [
   ...BRIEF,
-  `summary is one sentence of ${BRIEF_LENGTHS.summary}; add a second only when it carries a fact the reader needs, such as a short note that the page could not be read in full. Its first sentence is shown alone in lists and opens the card, so it carries the single most important thing by itself: what changed or was measured, or for an argument the thesis attributed to its author, with the name, number or condition that makes it concrete, and something the headline does not already say. Do not open with what kind of piece it is, do not list the points, and do not say that it is interesting.`,
-  `points gives what the reader needs beyond the summary: one concrete change, finding, technique or result per point, stated once in one sentence of ${BRIEF_LENGTHS.point}, standing on its own and naming the tool, model, command or setting it involves. The details and numbers of one finding stay together in one point, and several changes to one feature or several results of one measurement make one point led by the main one. Keep a point only when leaving it out would cost the reader something: a change they would use or be affected by, a technique they could apply, a result that carries the piece's claim, or a limit or caveat that changes what they would do. Drop background, asides, examples that only illustrate another point, method details the reader will not reuse, and secondary benchmarks. Let the news set the count: a minor piece or a narrow finding gets two or three points, a typical piece three or four, and only a major release or a study with several significant findings five or six, never more. The summary is printed above the points, so no point restates it.`,
+  `summary is one sentence of ${BRIEF_LENGTHS.summary}, shown alone in lists and opening the card; add a short second sentence only when needed to note that the page could not be read in full. State the single most consequential finding, change or author-attributed thesis with the concrete name, number or condition it rests on, adding something the headline does not already say. Never name what kind of piece it is, list the points, or call it interesting.`,
+  `points reports what the reader needs beyond summary: one concrete change, finding, technique or result per point in one sentence of ${BRIEF_LENGTHS.point}, standing on its own, naming the tool, model, command or setting involved, and never restating summary. Keep the numbers and conditions of one finding together, and group changes to one feature or results of one measurement into a single point led by the main one. Keep a point only when dropping it would hide an actionable change, a reusable technique, a core result behind the claim, or a limit that alters a decision; cut background, asides, illustrative examples, non-reusable method details and secondary benchmarks. Let importance set the count: two or three points for a minor piece or narrow finding, three or four for a typical piece, and five or six (never more) only for a major release or multi-finding study.`,
   // Length comes from condensing, not from a cut: the reading drops whole sentences only past
   // PROSE_LIMITS, as a guard.
-  "Never join two facts in one point with a semicolon or a second clause: a second fact that matters is its own point, and one that does not is dropped. Add a second sentence to a point only for a caveat, warning or required step the point rests on, or to say in a few words what an unfamiliar tool or term is. Keep the name, number or condition the point rests on, and leave secondary figures and conditions to the original.",
+  "Never join two separate facts in one point with a semicolon or extra clause: make a second fact its own point if it clears the bar, or drop it. Add a second short sentence only for a required step, warning or critical caveat, or to define an unfamiliar tool or term in a few words (spelling out an acronym on first use and preferring plain words to jargon).",
   // Importance decides what is kept and which point opens, not the order of the rest.
-  "Order the points for reading, not by rank: open with the most consequential thing the summary leaves out; then keep the points on one subject together, the main one first and those that support it after it, rather than ranking each one; and end with the kept points that matter least.",
-  "When a point names a tool, project or term a reader may not know, say in a few words what it is before what is notable about it, spell out an acronym the first time, and prefer a plain word to the term of art when both are accurate.",
+  "Order points for readability rather than strict rank: open with the most consequential point outside summary, group points on the same subject together with the main one first, and finish with the least important kept points.",
   insightInstructions(),
-  "Give no advice of your own, and do not predict events, such as what a company or a market will do next.",
+  "Give no advice of your own, and do not predict company or market events.",
 ];
 
 const RUBRIC_LEAD =
@@ -105,7 +102,6 @@ export function deepSystem(profile: Profile, locale: LocalePack): string {
     ...STYLE,
     ...BRIEFING,
     ...PLAIN_PROSE,
-    `Write every prose field in ${language}, naturally, as a writer of that language would, even when the supplied text is in another language. Keep identifiers, commands, product names and version strings exactly as they appear in the source.`,
     locale.writingRules,
     ...READER_PROFILE,
     ...profileLines(profile),
