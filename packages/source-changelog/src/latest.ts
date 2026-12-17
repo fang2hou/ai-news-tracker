@@ -3,34 +3,91 @@ import { parse } from "@tracker/kernel";
 import { z } from "zod";
 
 // One row per watched page or repository, keyed by its watch name: the release with a figure
-// most recently proposed for it, and the key of its entry. The watch list caps the partition.
-// Rows written before the key was kept have none.
+// most recently proposed for it, the key of its entry, and the releases recorded before it. The
+// watch list caps the partition. Rows written before the key was kept have none, and rows
+// written before the earlier releases were kept have none of those.
 export const LATEST = "latest";
+
+// How many earlier releases a row keeps for the panel to fall back on when the latest one has
+// no document: enough for a run of empty patch releases, such as two "bug fixes" builds in a
+// row.
+export const EARLIER_LIMIT = 5;
 
 const epochMs = z.int().nonnegative();
 
-export const latestSchema = z.strictObject({
+const releaseSchema = z.strictObject({
   figure: z.string().min(1),
   key: z.string().min(1).optional(),
   publishedAt: epochMs.nullable(),
   seenAt: epochMs,
 });
 
+export const latestSchema = releaseSchema.extend({
+  earlier: z
+    .array(releaseSchema.required({ key: true }))
+    .max(EARLIER_LIMIT)
+    .optional(),
+});
+
 export type Latest = z.infer<typeof latestSchema>;
+export type LatestRelease = z.infer<typeof releaseSchema>;
+type Earlier = NonNullable<Latest["earlier"]>[number];
 
 export function readLatest(value: unknown): Latest {
   return parse(latestSchema, value, "changelog latest release");
 }
 
+// Newest first by release date, an undated release by when it was seen.
+function byRecency(a: LatestRelease, b: LatestRelease): number {
+  return (b.publishedAt ?? b.seenAt) - (a.publishedAt ?? a.seenAt);
+}
+
+function earlierList(releases: readonly LatestRelease[]): Earlier[] {
+  const seen = new Set<string>();
+  return releases
+    .flatMap(({ figure, key, publishedAt, seenAt }) => {
+      if (key === undefined || seen.has(key)) return [];
+      seen.add(key);
+      return [{ figure, key, publishedAt, seenAt }];
+    })
+    .toSorted(byRecency)
+    .slice(0, EARLIER_LIMIT);
+}
+
+function rowValue(latest: LatestRelease, earlier: readonly Earlier[]) {
+  const { key, ...rest } = latest;
+  return {
+    ...rest,
+    ...(key === undefined ? {} : { key }),
+    ...(earlier.length === 0 ? {} : { earlier }),
+  };
+}
+
 /**
- * Records `next` as the watch's latest release, unless the one already recorded is dated after
- * it: a page that publishes dated notes late can propose an older release after a newer one.
+ * Records `next` as the watch's latest release, and keeps the one it replaces among the earlier
+ * releases. When the recorded one is dated after `next` (a page that publishes dated notes late
+ * can propose an older release after a newer one), `next` joins the earlier releases instead.
  */
-export async function recordLatest(state: SourceState, watch: string, next: Latest): Promise<void> {
+export async function recordLatest(
+  state: SourceState,
+  watch: string,
+  next: LatestRelease,
+): Promise<void> {
   const row = await state.get(LATEST, watch);
-  const before =
-    row === null ? null : (latestSchema.safeParse(row.value).data?.publishedAt ?? null);
-  if (before !== null && next.publishedAt !== null && next.publishedAt < before) return;
-  const { key, ...rest } = next;
-  await state.put(LATEST, watch, key === undefined ? rest : { ...rest, key });
+  const current = row === null ? null : (latestSchema.safeParse(row.value).data ?? null);
+  const before = current?.publishedAt ?? null;
+  const earlier = current?.earlier ?? [];
+  if (
+    current !== null &&
+    before !== null &&
+    next.publishedAt !== null &&
+    next.publishedAt < before
+  ) {
+    await state.put(LATEST, watch, rowValue(current, earlierList([next, ...earlier])));
+    return;
+  }
+  const kept = (current === null ? earlier : [current, ...earlier]).filter(
+    (release) => release.key !== next.key,
+  );
+  await state.put(LATEST, watch, rowValue(next, earlierList(kept)));
 }

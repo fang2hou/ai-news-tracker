@@ -743,6 +743,46 @@ test("a GitHub release reads like any release and links to its release page", as
   assert.ok(llm.requests[0]?.prompt.includes('"product":"Gemini CLI"'));
 });
 
+test("Orca 1.4.312: a nothing answer to its real notes is asked again, and kept when contradicted", async () => {
+  // Production read this release once and stored the model's nothing answer, so it was never
+  // listed; a replay of the same prompt answered with eight points.
+  const repo = "stablyai/orca";
+  const orca = JSON.parse(fixture("orca-release-v1.4.312.json")) as Release;
+  const h = harness({ watch: [github(repo)] }, Date.parse("2026-12-16T13:47:49Z"));
+  h.gh.set(url.releases(repo), [orca]);
+  await h.poll();
+  const [entry] = h.entries.list();
+  assert.equal(entry?.key, "github/stablyai/orca/v1.4.312");
+  assert.ok(entry !== undefined);
+  // The notes production stored and read, before the release was edited upstream.
+  assert.equal(
+    entry.facts.notesHash,
+    "7592235d87b2419e89a3c6c6b70adc036a5503266bfd06fa597e4ad950c7a12e",
+  );
+  const config = parseConfig({ watch: [github(repo)] });
+  const llm = scriptedLlm()
+    .answer("deep", { summary: "Nothing.", points: [], impact: 0 }, { model: "test/first" })
+    .answer(
+      "deep",
+      {
+        summary: "Type `/usage` in a Claude or Antigravity chat to see its remaining quota.",
+        points: [
+          {
+            category: "new",
+            text: "Type `/usage` in a Claude or Antigravity chat to see its account and remaining quota.",
+            implication: null,
+          },
+        ],
+        impact: 2,
+      },
+      { model: "test/second" },
+    );
+  const result = await readRelease(readContext({ blobs: h.blobs, llm }), config, entry);
+  assert.equal(result.kind, "document");
+  assert.equal(llm.requests.length, 2);
+  assert.ok(llm.requests[0]?.prompt.includes("Try out the App rail and Activity Center"));
+});
+
 test("a tag without notes is nothing, without asking the model", async () => {
   const repo = "acme/tagged";
   const h = harness({ watch: [github(repo, { strategy: "tags" })] });

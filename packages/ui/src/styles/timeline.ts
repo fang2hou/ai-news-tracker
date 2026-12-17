@@ -45,7 +45,7 @@ export const timeline = `.top { display: grid; grid-template-columns: minmax(0, 
 .top-panel .board .figure-list { height: auto; max-height: 24rem; }
 .board .figure-list::-webkit-scrollbar { display: none; }
 .board .figure-list li { border-bottom: 1px solid var(--muted); }
-.figure-row { --figure-radius: var(--row-radius); --figure-highlight-inset: 0.46875rem calc(var(--figure-end-space) - 0.5rem) 0.46875rem calc(var(--figure-start-space) - 0.5rem); position: relative; isolation: isolate; display: grid; grid-template: "icon name figure" auto "icon time figure" auto / auto minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: 0.75rem; min-height: 4.1875rem; margin-inline: calc(-1 * var(--figure-start-space)) calc(-1 * var(--figure-end-space)); padding: 0.5rem var(--figure-end-space) 0.5rem var(--figure-start-space); border-radius: var(--figure-radius); corner-shape: squircle; color: var(--paper); text-decoration: none; }
+.figure-row { --figure-radius: var(--row-radius); --figure-highlight-inset: 0.46875rem calc(var(--figure-end-space) - 0.5rem) 0.46875rem calc(var(--figure-start-space) - 0.5rem); position: relative; isolation: isolate; display: grid; grid-template: "icon name figure" auto "icon time figure" auto "icon note note" auto / auto minmax(0, 1fr) auto; align-content: center; align-items: center; column-gap: 0.75rem; min-height: 4.1875rem; margin-inline: calc(-1 * var(--figure-start-space)) calc(-1 * var(--figure-end-space)); padding: 0.5rem var(--figure-end-space) 0.5rem var(--figure-start-space); border-radius: var(--figure-radius); corner-shape: squircle; color: var(--paper); text-decoration: none; }
 a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(--figure-highlight-inset); border-radius: inherit; corner-shape: inherit; background: var(--board-hover); opacity: 0; pointer-events: none; }
 .figure-row:focus-visible { outline-offset: -3px; border-radius: var(--figure-radius); color: var(--gold-3); }
 .figure-row:focus-visible::before { opacity: 1; }
@@ -53,6 +53,7 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
 .figure-row .figure { grid-area: figure; font-family: var(--font-latin); font-size: 1.3125rem; font-weight: 600; line-height: 1.75rem; text-align: right; }
 .figure-label { grid-area: name; font-family: var(--font-latin); font-size: 1.0625rem; font-weight: 500; line-height: 1.375rem; overflow: hidden; overflow-wrap: normal; white-space: nowrap; text-overflow: ellipsis; }
 .figure-row time { grid-area: time; color: var(--line); font-size: 0.75rem; line-height: 1rem; }
+.figure-note { grid-area: note; color: var(--line); font-size: 0.75rem; line-height: 1rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 @media (hover: hover) {
   a.figure-row:hover { color: var(--gold-3); }
   a.figure-row:hover::before { opacity: 1; }
@@ -140,11 +141,12 @@ a.figure-row::before { content: ""; position: absolute; z-index: -1; inset: var(
   .figure-scroll::after { left: auto; right: 0; width: 2.25rem; background: linear-gradient(to left, var(--ink), rgb(68 65 57 / 0)); }
   .board .figure-list, .top-panel .board .figure-list { display: flex; gap: 0; height: auto; max-height: none; padding: 0 0.5rem 0 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
   .board .figure-list li { flex: none; max-width: 100%; border-bottom: 0; }
-  .figure-row { --figure-radius: calc(var(--board-radius) - 0.875rem); --figure-highlight-inset: 0; grid-template: "icon name name" auto "icon figure time" auto / auto auto minmax(0, 1fr); align-items: baseline; gap: 0 0.5rem; min-height: 0; margin: 0; padding: 0.3125rem 0.625rem; border-radius: var(--figure-radius); }
+  .figure-row { --figure-radius: calc(var(--board-radius) - 0.875rem); --figure-highlight-inset: 0; grid-template: "icon name name" auto "icon figure time" auto "icon note note" auto / auto auto minmax(0, 1fr); align-items: baseline; gap: 0 0.5rem; min-height: 0; margin: 0; padding: 0.3125rem 0.625rem; border-radius: var(--figure-radius); }
   .figure-row .tile { --tile-size: 1.625rem; align-self: center; }
   .figure-row .figure { font-size: 0.9375rem; line-height: 1.25rem; text-align: left; white-space: nowrap; }
   .figure-label { font-size: 0.875rem; line-height: 1.125rem; }
   .figure-row time { margin-left: 0.125rem; font-size: 0.6875rem; }
+  .figure-note { overflow: visible; font-size: 0.6875rem; }
   .stream { margin-top: 2.25rem; }
   .filters { display: block; margin: -0.25rem calc(-1 * var(--gutter)) 1rem; padding: 0; }
   .filters ul { flex-wrap: wrap; padding: 0.5rem var(--gutter); }

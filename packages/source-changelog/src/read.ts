@@ -1,5 +1,13 @@
 import { documentSchema, promptHash } from "@tracker/engine";
-import type { Block, Document, Entry, LocalePack, ReadContext, ReadOutcome } from "@tracker/engine";
+import type {
+  Block,
+  Document,
+  Entry,
+  LocalePack,
+  ReadContext,
+  ReadOutcome,
+  Usage,
+} from "@tracker/engine";
 import { AppError, cleanModelText, parse, publicLink, sha256Hex } from "@tracker/kernel";
 
 import type { ChangelogConfig } from "./config.ts";
@@ -54,6 +62,18 @@ function pointsBlock(response: Response, locale: LocalePack): Block | null {
   return items.length === 0 ? null : { kind: "points", title: POINTS_TITLES[locale.id], items };
 }
 
+function isNothing(response: Response): boolean {
+  return response.impact === 0 || response.points.length === 0;
+}
+
+function addUsage(a: Usage | null, b: Usage | null): Usage | null {
+  if (a === null || b === null) return a ?? b;
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+  };
+}
+
 // Where a release came from, as the prompt names it and the document links it: a watched page,
 // or a release page on GitHub.
 function describe(config: ChangelogConfig, facts: Facts, entry: Entry) {
@@ -74,7 +94,7 @@ function describe(config: ChangelogConfig, facts: Facts, entry: Entry) {
  * and the program builds the document. The headline is the entry's own title and the only
  * link is the watched page, or the release's page on GitHub. Empty notes are `nothing` without
  * a model call. A release the model finds nothing in for an engineer (impact 0, or
- * no points) is `nothing`; a reading whose prose the cleaner empties is a model slip and fails
+ * no points) twice in a row is `nothing`; a reading whose prose the cleaner empties is a model slip and fails
  * as `invalid_response`, so it is read again rather than stored.
  */
 export async function readRelease(
@@ -107,16 +127,26 @@ export async function readRelease(
   if (notes.trim() === "") {
     return { kind: "nothing", reason: NO_NOTES, ...hashes, model: NO_MODEL, usage: null };
   }
-  const { value, model, usage } = await ctx.llm.object({
-    role: "deep",
-    system,
-    prompt,
-    schema: responseSchema,
-    timeoutMs: ctx.deadline - ctx.now(),
-  });
-
-  if (value.impact === 0 || value.points.length === 0) {
-    return { kind: "nothing", reason: NOTHING, ...hashes, model, usage };
+  const ask = () =>
+    ctx.llm.object({
+      role: "deep",
+      system,
+      prompt,
+      schema: responseSchema,
+      timeoutMs: ctx.deadline - ctx.now(),
+    });
+  const first = await ask();
+  let { value, model, usage } = first;
+  // A nothing answer is final: the release is discarded and never read again unless its notes
+  // change. Models give it now and then to releases with plenty to report (Orca 1.4.312 lost its
+  // entry that way, and a replay of the same prompt found eight points), so a release is only
+  // discarded when a second answer agrees.
+  if (isNothing(value)) {
+    ctx.log.info("changelog.nothing_rechecked", { key: entry.key, model });
+    ({ value, model, usage } = await ask());
+    usage = addUsage(first.usage, usage);
+    if (isNothing(value)) return { kind: "nothing", reason: NOTHING, ...hashes, model, usage };
+    ctx.log.warn("changelog.nothing_overturned", { key: entry.key, first: first.model, model });
   }
   const summary = cleanModelText(value.summary, {
     limit: PROSE_LIMITS.summary,

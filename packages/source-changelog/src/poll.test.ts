@@ -358,7 +358,36 @@ test("a release shows its product and version, and becomes the product's latest"
     key: "page/claude-code/2.1.333",
     publishedAt: day(11, 30),
     seenAt: NOW + HOUR,
+    earlier: [
+      {
+        figure: "2.1.332",
+        key: "page/claude-code/2.1.332",
+        publishedAt: day(11, 25),
+        seenAt: NOW,
+      },
+    ],
   });
+});
+
+test("a run of releases keeps the ones before the newest on its latest row", async () => {
+  // The real page of 2026-12-17: 2.1.349 with notes, then two builds of only "bug fixes".
+  const h = harness({ watch: [claude] });
+  h.serve(CLAUDE_MD, claudePage(claudeRelease("2.1.348", 15)));
+  await h.poll();
+  h.clock.advance(HOUR);
+  h.serve(CLAUDE_MD, fixture("claude-code-bug-fixes-only.md"));
+  await h.poll();
+  assert.deepEqual(h.created().slice(1), [
+    "page/claude-code/2.1.349",
+    "page/claude-code/2.1.350",
+    "page/claude-code/2.1.351",
+  ]);
+  const latest = latestSchema.parse((await h.state.get("latest", "claude-code"))?.value);
+  assert.equal(latest.key, "page/claude-code/2.1.351");
+  assert.deepEqual(
+    latest.earlier?.map((release) => release.key),
+    ["page/claude-code/2.1.350", "page/claude-code/2.1.349", "page/claude-code/2.1.348"],
+  );
 });
 
 test("an unchanged page is not parsed again", async () => {

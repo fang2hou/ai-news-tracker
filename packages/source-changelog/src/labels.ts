@@ -95,3 +95,11 @@ export const SOURCE_TITLES: Readonly<Record<LocaleId, string>> = {
   ja: "リリース",
   "zh-CN": "发布",
 };
+
+// Under a panel row whose latest version has no document yet or found nothing to report, when the
+// row opens the newest earlier version that has one: `{figure}` is that version.
+export const PANEL_FALLBACK_NOTES: Readonly<Record<LocaleId, string>> = {
+  en: "No summary · opens {figure}",
+  ja: "要点なし · {figure} を表示",
+  "zh-CN": "暂无要点 · 查看 {figure}",
+};

@@ -110,6 +110,7 @@ test("a reading becomes a document from the closed block vocabulary", async () =
   assert.deepEqual(result.usage, { inputTokens: 10, outputTokens: 5 });
   assert.equal(result.evidenceRef, facts.notesRef);
 
+  assert.equal(llm.requests.length, 1);
   const [request] = llm.requests;
   assert.ok(request !== undefined);
   assert.equal(request.role, "deep");
@@ -244,22 +245,69 @@ test("prose the cleaner empties is a model slip, read again rather than stored",
   );
 });
 
-test("a release with nothing for an engineer is the nothing outcome", async () => {
+test("a release with nothing for an engineer twice in a row is the nothing outcome", async () => {
   const { entry, blobs } = await release();
   for (const answer of [
     { ...reading, impact: 0 },
     { ...reading, points: [], impact: 1 },
   ]) {
-    const result = await read(entry, blobs, answer).outcome;
+    const llm = scriptedLlm()
+      .answer("deep", answer, { model: "test/first", usage: { inputTokens: 10, outputTokens: 5 } })
+      .answer("deep", answer, {
+        model: "test/second",
+        usage: { inputTokens: 10, outputTokens: 7 },
+      });
+    const log = recordingLogger();
+    const result = await readRelease(readContext({ blobs, llm, log }), config, entry);
     assert.deepEqual(
       {
         kind: result.kind,
         reason: result.kind === "nothing" ? result.reason : null,
         model: result.model,
+        usage: result.usage,
       },
-      { kind: "nothing", reason: "no_engineer_facing_change", model: "test/deep" },
+      {
+        kind: "nothing",
+        reason: "no_engineer_facing_change",
+        model: "test/second",
+        usage: { inputTokens: 20, outputTokens: 12 },
+      },
+    );
+    assert.equal(llm.requests.length, 2);
+    assert.equal(llm.requests[1]?.prompt, llm.requests[0]?.prompt);
+    assert.deepEqual(
+      log.records.map((record) => record.event),
+      ["changelog.nothing_rechecked"],
     );
   }
+});
+
+test("a nothing answer the second answer contradicts gives way to its document", async () => {
+  const { entry, blobs } = await release();
+  const llm = scriptedLlm()
+    .answer("deep", { ...reading, points: [], impact: 0 }, { model: "test/first" })
+    .answer("deep", reading, { model: "test/second" });
+  const log = recordingLogger();
+  const result = await readRelease(readContext({ blobs, llm, log }), config, entry);
+  assert.ok(result.kind === "document");
+  assert.equal(result.model, "test/second");
+  assert.deepEqual(result.judgment, { impact: 2 });
+  assert.deepEqual(
+    log.records.map((record) => record.event),
+    ["changelog.nothing_rechecked", "changelog.nothing_overturned"],
+  );
+});
+
+test("a failed second answer fails the read, so it is read again rather than discarded", async () => {
+  const { entry, blobs } = await release();
+  const error = new AppError("timeout", "slow");
+  const llm = scriptedLlm()
+    .answer("deep", { ...reading, impact: 0 })
+    .fail("deep", error);
+  await assert.rejects(
+    readRelease(readContext({ blobs, llm }), config, entry),
+    (thrown) => thrown === error,
+  );
 });
 
 test("a model failure passes through with its kind", async () => {

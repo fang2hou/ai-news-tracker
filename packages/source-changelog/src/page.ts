@@ -109,7 +109,13 @@ async function reconcileRexLatest(
   const written = await ctx.state.put(
     LATEST,
     watch.id,
-    { figure, key, publishedAt: newest.publishedAt, seenAt: entry?.firstSeenAt ?? ctx.now() },
+    {
+      figure,
+      key,
+      publishedAt: newest.publishedAt,
+      seenAt: entry?.firstSeenAt ?? ctx.now(),
+      ...(latest.earlier === undefined ? {} : { earlier: latest.earlier }),
+    },
     { ifVersion: row.version },
   );
   if (!written) {
