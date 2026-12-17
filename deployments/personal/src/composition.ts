@@ -36,13 +36,13 @@ const DEEPSEEK_TIMEOUT_MS = 240_000;
 
 // DeepSeek misbehaves with reasoning off, so its target always sends an effort and never "off".
 const CHAIN = [
+  { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
   {
     provider: "commandcode",
     model: "deepseek/deepseek-v4.1-flash",
     body: { reasoning_effort: "high" },
     timeoutMs: DEEPSEEK_TIMEOUT_MS,
   },
-  { provider: "commandcode", model: "z-ai/glm-5.3-flash" },
 ] as const;
 
 export const MODELS: RoleTargets = { deep: CHAIN, fast: CHAIN };
@@ -54,7 +54,6 @@ export const ICONS = {
   antigravity: "/assets/icons/ag-apple-touch-icon.png",
   ohMyPi: "/assets/icons/ohmypi.png",
   orca: "/assets/icons/orca-crop.png",
-  herdr: "/assets/icons/herdr.png",
   rex: "/assets/icons/rex.png",
   pi: "/assets/icons/pi.png",
   openCode: "/assets/icons/opencode.png",
@@ -85,7 +84,6 @@ export const WATCH = [
   github("can1357/oh-my-pi", { icon: ICONS.ohMyPi }),
   github("stablyai/orca", { icon: ICONS.orca }),
   github("earendil-works/pi", { icon: ICONS.pi }),
-  github("herdrdev/herdr", { label: "Herdr", icon: ICONS.herdr }),
   page("rex", {
     label: "Rex Terminal",
     pageUrl: "https://www.superlogical.com/rex/changelog",
