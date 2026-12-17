@@ -79,11 +79,15 @@ export interface DigestItem {
   readonly evidenceRef: string | null;
   // Whether a delivery of the entry was sent for real to any output.
   readonly delivered: boolean;
+  // Whether the entry is a release of a tool, by its source.
+  readonly release: boolean;
 }
 
 export interface DigestInput {
   readonly window: IssueWindow;
-  // Every entry listed in the window that has a document, newest first.
+  // Every entry listed in the window that has a document, newest first, on a writer's first step.
+  // Empty on a step that continues a draft, which holds what the writer kept of them; the writer
+  // reads the window again with `DigestContext.window` if it must start over.
   readonly items: readonly DigestItem[];
   // What the writer's previous step returned as its draft, or null on the first step.
   readonly draft: unknown;
@@ -93,6 +97,8 @@ export interface DigestContext {
   now(): number;
   // Epoch ms after which the writer must stop starting work.
   readonly deadline: number;
+  // True on the step's last attempt: a writer then keeps what it can rather than fail the issue.
+  readonly lastAttempt: boolean;
   readonly log: Logger;
   readonly locale: LocalePack;
   readonly timeZone: string;
@@ -100,9 +106,11 @@ export interface DigestContext {
   // The model client the digest asked for: the deployment's, or the digest's own. It rejects with
   // `ai_paused` while AI is paused, like a source's.
   readonly llm: Llm;
-  // The item's original, read by its source from the evidence its reading kept, or null when the
-  // source reads none or the evidence is gone.
-  original(item: DigestItem): Promise<Original | null>;
+  // The original a source's evidence blob holds, read by that source, or null when the source
+  // reads none or the evidence is gone. A store failure rejects with a retryable error.
+  original(source: string, evidenceRef: string): Promise<Original | null>;
+  // The window's items as `DigestInput.items` gives them on a first step, read now.
+  window(): Promise<readonly DigestItem[]>;
 }
 
 export type DigestOutcome =

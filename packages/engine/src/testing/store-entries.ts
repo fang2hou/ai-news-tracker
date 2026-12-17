@@ -56,6 +56,20 @@ export function entryContract(it: StoreTest): void {
       assert.equal(await store.getEntry(fakeHash("missing")), null);
     });
 
+    it("getEntries returns the rows of the ids it is given, each once, leaving out missing ones", async (store) => {
+      const a = entryRow({ key: "a" });
+      const b = entryRow({ key: "b" });
+      await store.insertEntry(a);
+      await store.insertEntry(b);
+      await store.insertEntry(entryRow({ key: "c" }));
+      const found = await store.getEntries([b.id, a.id, b.id, fakeHash("missing")]);
+      assert.deepStrictEqual(
+        found.toSorted((x, y) => x.id.localeCompare(y.id)),
+        [a, b].toSorted((x, y) => x.id.localeCompare(y.id)),
+      );
+      assert.deepStrictEqual(await store.getEntries([]), []);
+    });
+
     it("insertEntry leaves an existing row untouched", async (store) => {
       const first = entryRow({ title: "First" });
       await store.insertEntry(first);
@@ -445,6 +459,20 @@ export function entryContract(it: StoreTest): void {
 
     it("getReading returns null for a missing id", async (store) => {
       assert.equal(await store.getReading(fakeHash("missing")), null);
+    });
+
+    it("getReadings returns the readings of the ids it is given, each once, leaving out missing ones", async (store) => {
+      const first = readingRow({ revision: 1 });
+      const second = readingRow({ revision: 2 });
+      await store.putReading(first);
+      await store.putReading(second);
+      await store.putReading(readingRow({ revision: 3 }));
+      const found = await store.getReadings([second.id, first.id, second.id, fakeHash("missing")]);
+      assert.deepStrictEqual(
+        found.toSorted((x, y) => x.revision - y.revision),
+        [first, second],
+      );
+      assert.deepStrictEqual(await store.getReadings([]), []);
     });
   });
 

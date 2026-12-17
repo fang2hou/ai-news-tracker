@@ -1,10 +1,11 @@
-import { AppError, parse } from "@tracker/kernel";
+import { AppError, isAppError, parse } from "@tracker/kernel";
 import type { Logger } from "@tracker/kernel";
 import { z } from "zod";
 
-import { issueId } from "../digest.ts";
+import { digestBodySchema, issueId } from "../digest.ts";
 import type {
   Digest,
+  DigestBody,
   DigestContext,
   DigestItem,
   DigestOutcome,
@@ -14,6 +15,7 @@ import type {
 import { digestItems, issueBody, issueMessage } from "../digest-items.ts";
 import { currentPeriod } from "../digest-period.ts";
 import type { Llm, Original } from "../source.ts";
+import type { EngineStore } from "../store.ts";
 import { recordFailure, recordSuccess } from "./incidents.ts";
 import { asAppError, now, outputContext, retryDelay } from "./runtime.ts";
 import type { Runtime } from "./runtime.ts";
@@ -104,6 +106,17 @@ export async function wakeIssues(rt: Runtime, at: number): Promise<void> {
   }
 }
 
+// A store or blob call that throws something other than an `AppError` met a passing failure of
+// the platform, so the step is tried again later from the draft it was given.
+async function stored<T>(what: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isAppError(error)) throw error;
+    throw new AppError("upstream_unavailable", `${what} failed`, { cause: error });
+  }
+}
+
 // Writes the issue a step ends with. False when another handler changed it first.
 async function save(job: Writing, next: Issue): Promise<boolean> {
   if (await job.rt.platform.store.updateIssue(next)) return true;
@@ -129,7 +142,8 @@ async function failWriting(job: Writing, claimed: Issue, error: unknown): Promis
   }
   const retry = failure.kind === "retryable" && claimed.attempts < rt.timing.issueAttempts;
   log.warn("engine.digest.failed", { code: failure.code, attempts: claimed.attempts, retry });
-  await save(
+  // A retry keeps the draft pointer the claim carried, so the step runs again from the same draft.
+  const saved = await save(
     job,
     retry
       ? {
@@ -140,32 +154,42 @@ async function failWriting(job: Writing, claimed: Issue, error: unknown): Promis
         }
       : { ...claimed, ...base, state: "failed", wakeAt: null, draftRef: null },
   );
-  await recordFailure(rt, { subject: digest.digest.id, stage: "digest" }, failure);
+  // A handler that lost the issue to another reports nothing: the winner's outcome stands.
+  if (saved) await recordFailure(rt, { subject: digest.digest.id, stage: "digest" }, failure);
 }
 
-// The draft the writer's last step left. A draft whose blob is gone starts the writing over.
+// The draft the writer's last step left. A draft whose blob is gone, or holds no draft this engine
+// can read, starts the writing over; failing to reach the blob store is retried.
 async function loadDraft(job: Writing, issue: Issue): Promise<DraftBlob | null> {
-  if (issue.draftRef === null) return null;
-  const bytes = await job.rt.platform.blobs.get(issue.draftRef);
+  const draftRef = issue.draftRef;
+  if (draftRef === null) return null;
+  const bytes = await stored("Reading the draft", () => job.rt.platform.blobs.get(draftRef));
   if (bytes === null) {
-    job.log.warn("engine.digest.draft_missing", { draftRef: issue.draftRef });
+    job.log.warn("engine.digest.draft_missing", { draftRef });
     return null;
   }
-  return parse(draftBlobSchema, JSON.parse(decoder.decode(bytes)), "digest draft");
+  try {
+    return parse(draftBlobSchema, JSON.parse(decoder.decode(bytes)), "digest draft");
+  } catch (error) {
+    job.log.warn("engine.digest.draft_malformed", { draftRef, code: asAppError(error).code });
+    return null;
+  }
 }
 
-function originalReader(job: Writing): (item: DigestItem) => Promise<Original | null> {
+function originalReader(
+  job: Writing,
+): (source: string, evidenceRef: string) => Promise<Original | null> {
   const { rt, log } = job;
-  return async (item) => {
-    const source = rt.sources.get(item.entry.source);
-    if (source?.original === undefined || item.evidenceRef === null) return null;
-    const bytes = await rt.platform.blobs.get(item.evidenceRef);
+  return async (sourceId, evidenceRef) => {
+    const source = rt.sources.get(sourceId);
+    if (source?.original === undefined) return null;
+    const bytes = await stored("Reading an original", () => rt.platform.blobs.get(evidenceRef));
     if (bytes === null) return null;
     try {
       return source.original(bytes);
     } catch (error) {
       log.warn("engine.digest.original_unreadable", {
-        entry: item.entry.id,
+        evidenceRef,
         code: asAppError(error).code,
       });
       return null;
@@ -173,11 +197,41 @@ function originalReader(job: Writing): (item: DigestItem) => Promise<Original | 
   };
 }
 
+function windowReader(job: Writing, window: IssueWindow): () => Promise<DigestItem[]> {
+  const { rt, log } = job;
+  const releases = (source: string) => rt.sources.get(source)?.releases === true;
+  return () =>
+    stored("Reading the window", () => digestItems(rt.platform.store, window, log, releases));
+}
+
+// The entries an issue continued from a draft may link: those its refs name that are listed in
+// its window, read in one call rather than by scanning the window again.
+async function linkable(
+  store: EngineStore,
+  window: IssueWindow,
+  body: DigestBody,
+): Promise<ReadonlySet<string>> {
+  const refs = body.sections.flatMap((section) =>
+    section.paragraphs.flatMap((paragraph) => paragraph.refs.map((ref) => ref.entry)),
+  );
+  const entries = await stored("Reading the linked entries", () =>
+    store.getEntries([...new Set(refs)]),
+  );
+  return new Set(
+    entries
+      .filter((entry) => {
+        const at = entry.listedAt;
+        return at !== null && at >= window.windowStart && at < window.windowEnd;
+      })
+      .map((entry) => entry.id),
+  );
+}
+
 // Keeps a writer's draft and queues its next step at once, in a lease of its own.
 async function step(
   job: Writing,
   claimed: Issue,
-  items: readonly DigestItem[],
+  itemCount: number,
   previous: DraftBlob | null,
   draft: unknown,
 ): Promise<null> {
@@ -194,28 +248,31 @@ async function step(
     );
     return null;
   }
-  let draftRef: string;
+  let saved: boolean;
   try {
     const blob: DraftBlob = { step: number, draft: parse(z.json(), draft, "digest draft") };
-    draftRef = await rt.platform.blobs.put(new Uint8Array(encoder.encode(JSON.stringify(blob))));
+    const bytes = new Uint8Array(encoder.encode(JSON.stringify(blob)));
+    const draftRef = await stored("Keeping the draft", () => rt.platform.blobs.put(bytes));
+    const settledAt = now(rt);
+    saved = await stored("Settling the step", () =>
+      save(job, {
+        ...claimed,
+        state: "queued",
+        attempts: 0,
+        wakeAt: settledAt,
+        draftRef,
+        itemCount,
+        lastErrorCode: null,
+        updatedAt: settledAt,
+        version: claimed.version + 1,
+      }),
+    );
   } catch (error) {
     await failWriting(job, claimed, error);
     return null;
   }
-  const settledAt = now(rt);
-  const next: Issue = {
-    ...claimed,
-    state: "queued",
-    attempts: 0,
-    wakeAt: settledAt,
-    draftRef,
-    itemCount: items.length,
-    lastErrorCode: null,
-    updatedAt: settledAt,
-    version: claimed.version + 1,
-  };
-  if (!(await save(job, next))) return null;
-  log.info("engine.digest.step", { step: number, items: items.length });
+  if (!saved) return null;
+  log.info("engine.digest.step", { step: number, items: itemCount });
   await recordSuccess(rt, { subject: digest.digest.id, stage: "digest" });
   await rt.platform.queue.send({
     kind: "digest",
@@ -261,41 +318,63 @@ async function write(job: Writing, issue: Issue): Promise<Issue | null> {
     return null;
   }
 
-  let items: DigestItem[];
+  // The lease: re-deliveries leave a claimed issue alone until `wakeAt`, and after it any handler
+  // may claim the issue again. Expiry alone does not stop this handler: its settlement still lands
+  // when nobody has claimed the issue since, and loses the version check when somebody has.
+  const window = windowOf(claimed);
+  const readWindow = windowReader(job, window);
+  let items: readonly DigestItem[] = [];
   let outcome: DigestOutcome;
   let previous: DraftBlob | null;
+  let known: ReadonlySet<string> = new Set();
   try {
     previous = await loadDraft(job, claimed);
-    items = await digestItems(rt.platform.store, windowOf(claimed), log);
-    if (items.length === 0) {
+    if (previous === null) items = await readWindow();
+    if (previous === null && items.length === 0) {
       outcome = { kind: "nothing", reason: "empty_window" };
     } else {
       const ctx: DigestContext = {
         now: () => rt.platform.clock.now(),
         deadline: at + rt.timing.issueLeaseMs - SETTLE_MARGIN_MS,
+        lastAttempt: claimed.attempts >= rt.timing.issueAttempts,
         log: log.child({ attempt: claimed.attempts }),
         locale: rt.deployment.locale,
         timeZone: rt.deployment.timeZone,
         blobs: rt.platform.blobs,
         llm: digest.llm,
         original: originalReader(job),
+        window: async () => {
+          items = await readWindow();
+          return items;
+        },
       };
       outcome = await digest.digest.write(ctx, {
-        window: windowOf(claimed),
+        window,
         items,
         draft: previous?.draft ?? null,
       });
+    }
+    if (outcome.kind === "issue") {
+      known =
+        items.length > 0
+          ? new Set(items.map((item) => item.entry.id))
+          : await linkable(
+              rt.platform.store,
+              window,
+              parse(digestBodySchema, outcome.body, "digest body"),
+            );
     }
   } catch (error) {
     await failWriting(job, claimed, error);
     return null;
   }
-  if (outcome.kind === "draft") return step(job, claimed, items, previous, outcome.draft);
+  const itemCount = items.length > 0 || previous === null ? items.length : claimed.itemCount;
+  if (outcome.kind === "draft") return step(job, claimed, itemCount, previous, outcome.draft);
 
   const settledAt = now(rt);
   const common = {
     attempts: 0,
-    itemCount: items.length,
+    itemCount,
     lastErrorCode: null,
     draftRef: null,
     updatedAt: settledAt,
@@ -310,11 +389,11 @@ async function write(job: Writing, issue: Issue): Promise<Issue | null> {
       skippedReason: outcome.reason,
       wakeAt: null,
     };
-    log.info("engine.digest.skipped", { reason: outcome.reason, items: items.length });
+    log.info("engine.digest.skipped", { reason: outcome.reason, items: itemCount });
   } else {
     let body;
     try {
-      body = issueBody(outcome.body, items);
+      body = issueBody(outcome.body, known);
     } catch (error) {
       await failWriting(job, claimed, error);
       return null;
@@ -334,9 +413,16 @@ async function write(job: Writing, issue: Issue): Promise<Issue | null> {
       sendState: sends ? "pending" : null,
       wakeAt: sends ? Math.max(claimed.publishAt, settledAt) : null,
     };
-    log.info("engine.digest.written", { items: items.length, model: outcome.model });
+    log.info("engine.digest.written", { items: itemCount, model: outcome.model });
   }
-  if (!(await save(job, next))) return null;
+  let saved: boolean;
+  try {
+    saved = await stored("Settling the issue", () => save(job, next));
+  } catch (error) {
+    await failWriting(job, claimed, error);
+    return null;
+  }
+  if (!saved) return null;
   await recordSuccess(rt, { subject: digest.digest.id, stage: "digest" });
   return next;
 }

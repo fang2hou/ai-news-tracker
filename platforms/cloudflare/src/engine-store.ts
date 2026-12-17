@@ -415,6 +415,10 @@ const RECORD_FAILURE = `INSERT INTO incidents
  * `EngineStore` over SQLite as D1 runs it. D1 has no interactive transactions, so every method
  * is one statement or one batch; see the README for the argument per method.
  */
+// The ids travel as one JSON array, since D1 binds at most 100 values to a statement.
+const BY_IDS = (table: string, key: string): string =>
+  `SELECT * FROM ${table} WHERE ${key} IN (SELECT value FROM json_each(?1))`;
+
 export function d1EngineStore(db: SqlDriver): EngineStore {
   const one = async (sql: string, ...bound: SqlValue[]): Promise<SqlRow | null> =>
     db
@@ -436,6 +440,10 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
     async getEntry(id) {
       const row = await one("SELECT * FROM entries WHERE id = ?1", id);
       return row === null ? null : toEntry(row);
+    },
+
+    async getEntries(ids) {
+      return ids.length === 0 ? [] : (await many(BY_IDS("entries", "id"), json(ids))).map(toEntry);
     },
 
     async updateEntry(next) {
@@ -496,6 +504,12 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
       return row === null ? null : toReading(row);
     },
 
+    async getReadings(ids) {
+      return ids.length === 0
+        ? []
+        : (await many(BY_IDS("readings", "id"), json(ids))).map(toReading);
+    },
+
     async appendVerdict(verdict) {
       // The seq is checked as a placeholder; the statement assigns the real one.
       const draft = parse(verdictSchema, { ...verdict, seq: 1 }, "verdict");
@@ -545,6 +559,12 @@ export function d1EngineStore(db: SqlDriver): EngineStore {
     async getDelivery(id) {
       const row = await one("SELECT * FROM deliveries WHERE id = ?1", id);
       return row === null ? null : toDelivery(row);
+    },
+
+    async listDeliveriesOf(entryIds) {
+      return entryIds.length === 0
+        ? []
+        : (await many(BY_IDS("deliveries", "entry_id"), json(entryIds))).map(toDelivery);
     },
 
     async listDeliveries(entryId) {

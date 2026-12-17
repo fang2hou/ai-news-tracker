@@ -701,7 +701,7 @@ The `weekly` digest (`@tracker/digest`) is part of the deployment: `weekly({ wee
 ### What it does
 
 - **The window.** Each report covers Monday 07:30 to the next Monday 07:30, Tokyo time, and is named by the Monday it closes on: the report of `2026-12-14` covers 2026-12-07 07:30 to 2026-12-14 07:30.
-- **Writing, in steps.** At 08:00 on Monday (23:00 UTC on Sunday), once the morning brief is out, the tick opens the week's issue. The first step reads everything listed in the week at that moment, including submissions, settles which later items supersede earlier ones and plans the report from the week's readings; each next step writes one section from its items' original texts ([@tracker/digest](../../packages/digest/README.md#the-weekly-report)). Each step is its own `digest` job on `ai-news-tracker-read` with its own 14-minute lease, three attempts and backoff, so one step's model call has the same 12-minute chain as the brief. The report as a whole gets as many leases as it has steps: a plan and up to six sections, so at most seven leases and up to about 84 minutes of model time before retries. A failed step is retried from the draft it was given; earlier steps are kept. Each step holds one of the read queue's two consumers while it runs.
+- **Writing, in steps.** At 08:00 on Monday (23:00 UTC on Sunday) the tick opens the week's issue, the same tick that may still be writing or retrying Monday's morning brief; the report does not wait for it. The first step reads everything listed in the week at that moment, including submissions, settles which later items supersede earlier ones and plans the report from an index of the week's readings, all of them whatever their tier; each next step writes one section from its items' original texts ([@tracker/digest](../../packages/digest/README.md#the-weekly-report)). Each step is its own `digest` job on `ai-news-tracker-read` with its own 14-minute lease, three attempts and backoff, so one step's model call has the same 12-minute chain as the brief. The report as a whole gets as many leases as it has steps: a plan and up to six sections, so at most seven leases and up to about 84 minutes of model time before retries. A failed step is retried from the draft it was given; earlier steps are kept, and a store or R2 failure is retried rather than failing the report. The lease is not a lock: after 14 minutes the next tick may claim the step again, and a step that overran still settles if nobody did. Each step holds one of the read queue's two consumers while it runs.
 - **Publishing.** At 09:00 (00:00 UTC), or as soon as the last step finishes when that is later, the report appears at `/d/weekly/<Monday>` and in the archive at `/d/weekly`. It is never posted to Discord. The navigation is 时间线, 日报, 周报, 热榜 and 投稿.
 - **A missed week.** A week whose writing has not begun by Tuesday 07:30 is left alone.
 
@@ -731,6 +731,8 @@ pnpm exec wrangler d1 execute ai-news-tracker --remote --command "SELECT id, sta
 ```sh
 node --env-file=<file with COMMAND_CODE_API_KEY> deployments/personal/src/write-issue.ts weekly 2026-12-14
 ```
+
+The report lives on the site only, so `--post` is refused for it before anything is read.
 
 ### Turning the report off
 

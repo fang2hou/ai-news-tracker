@@ -48,6 +48,7 @@ function item(
     }),
     evidenceRef: null,
     delivered: extra.delivered ?? false,
+    release: false,
   };
 }
 
@@ -60,7 +61,9 @@ function context(llm: ScriptedLlm, locale = testLocale("zh-CN")): DigestContext 
     timeZone: "Asia/Tokyo",
     blobs: memoryBlobs(),
     llm,
+    lastAttempt: false,
     original: async () => null,
+    window: async () => [],
   };
 }
 

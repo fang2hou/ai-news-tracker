@@ -37,7 +37,9 @@ const dailyPrompt = z.object({
 const planPrompt = z.object({
   digest: z.literal("weekly"),
   step: z.literal("plan"),
-  items: z.array(z.object({ n: z.number(), importance: z.number() })),
+  items: z.array(
+    z.object({ n: z.number(), importance: z.number(), original: z.boolean().optional() }),
+  ),
 });
 
 const sectionPrompt = z.object({
@@ -52,10 +54,12 @@ const sectionPrompt = z.object({
 function offlineWeekly(prompt: unknown, locale: LocaleId): unknown {
   const plan = planPrompt.safeParse(prompt);
   if (plan.success) {
-    const first = plan.data.items.reduce<(typeof plan.data.items)[number] | undefined>(
-      (best, one) => (best === undefined || one.importance > best.importance ? one : best),
-      undefined,
-    );
+    const first = plan.data.items
+      .filter((one) => one.original !== false)
+      .reduce<(typeof plan.data.items)[number] | undefined>(
+        (best, one) => (best === undefined || one.importance > best.importance ? one : best),
+        undefined,
+      );
     if (first === undefined || first.importance < 2) return { line: "", sections: [], dropped: [] };
     return {
       line: "Offline sample.",

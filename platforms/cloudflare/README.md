@@ -143,7 +143,7 @@ Every table is `STRICT`, as the D1 type-conversion docs recommend. Keys use the 
 | `entries_due (source, wake_at, id) WHERE wake_at IS NOT NULL` | `listDueEntries` |
 | `entries_timeline (listed_at, id) WHERE listed_at IS NOT NULL` | `listTimeline`, all sources (scanned backwards) |
 | `entries_source_timeline (source, listed_at, id) WHERE listed_at IS NOT NULL` | `listTimeline` for one source |
-| `deliveries_entry (entry_id, created_at, id)` | `listDeliveries` |
+| `deliveries_entry (entry_id, created_at, id)` | `listDeliveries`, `listDeliveriesOf` |
 | `deliveries_route_state (route, state, updated_at, id)` | Three uses in `claimNextDelivery` (the busy check, the pace check and the probe), plus `listStaleSending` |
 | `deliveries_route_pending (route, tier DESC, created_at, id) WHERE state = 'pending'` | The next pending row in `claimNextDelivery` |
 | `issues_due (wake_at, id) WHERE wake_at IS NOT NULL` | `listDueIssues` |
@@ -198,6 +198,7 @@ The stores:
 - `RETURNING` and guarded updates: "check the condition and write in the same `UPDATE ... WHERE ... RETURNING ...` statement. D1 applies the check and the write together. If the `UPDATE` matches no rows, `first()` returns `null`." (<https://developers.cloudflare.com/d1/best-practices/query-d1/#conditional-atomic-updates>)
 - `first()` returns `null` "If the query returns no rows" (<https://developers.cloudflare.com/d1/worker-api/prepared-statements/#first>). `batch()` returns one `D1Result` per statement, and its `results` is "`[]` if empty, or null if it does not apply" (<https://developers.cloudflare.com/d1/worker-api/return-object/>).
 - `?NNN` ordered parameters are supported (<https://developers.cloudflare.com/d1/worker-api/prepared-statements/>).
+- A query binds at most 100 parameters, and a Workers Paid invocation makes at most 1,000 queries, a batch counting as one (<https://developers.cloudflare.com/d1/platform/limits/>). So `getEntries`, `getReadings` and `listDeliveriesOf` bind their ids as one JSON array and read them with `IN (SELECT value FROM json_each(?1))`: one query, however many ids.
 - Type conversion: numbers are stored as `REAL` or `INTEGER` and read back as numbers. Booleans become `0` and `1`. `undefined` is not supported. STRICT tables are recommended. (<https://developers.cloudflare.com/d1/worker-api/#type-conversion>)
 - Single writer: "When using D1 without read replication, D1 routes all queries (both read and write) to a specific database instance … known as the primary database instance", and with replication, "All write queries are still forwarded to the primary database instance." (<https://developers.cloudflare.com/d1/best-practices/read-replication/>)
 - Limits (<https://developers.cloudflare.com/d1/platform/limits/>):

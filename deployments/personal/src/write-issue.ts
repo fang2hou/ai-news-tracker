@@ -3,17 +3,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { parseArgs, promisify } from "node:util";
+import { promisify } from "node:util";
 
 import {
   DEFAULT_TIMING,
   digestItems,
-  digestPeriod,
   entryUrl,
   issueBody,
   issueId,
   issueMessage,
-  periodKeySchema,
 } from "@tracker/engine";
 import type {
   BlobStore,
@@ -34,11 +32,13 @@ import { nodeSqliteDriver } from "@tracker/platform-cloudflare/node-sqlite";
 import { z } from "zod";
 
 import { ENGINE, composition } from "./composition.ts";
+import { writeIssueArgs } from "./write-issue-args.ts";
 
 // Writes one digest issue on this machine, as the Worker would, from production data read with
 // SELECT statements only. Nothing is written to production: the window's rows are copied into a
 // local SQLite database, and the issue, its Discord message and its input go to files. With
-// `--post`, the message is posted to the webhook in TEST_DISCORD_WEBHOOK, never the news channel.
+// `--post`, the message is posted to the webhook in TEST_DISCORD_WEBHOOK, never the news channel,
+// and only for a digest with an output: the weekly report is never posted.
 //
 //   node --env-file=<file with COMMAND_CODE_API_KEY> deployments/personal/src/write-issue.ts \
 //     daily 2026-12-16 [--out <dir>] [--export <saved export.json>] [--post]
@@ -50,24 +50,10 @@ const OUTPUT_LIMIT = 256 * 1024 * 1024;
 const here = new URL("..", import.meta.url).pathname;
 const run = promisify(execFile);
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    out: { type: "string" },
-    export: { type: "string" },
-    post: { type: "boolean", default: false },
-  },
-});
-const [digestId, periodArg] = positionals;
 const deployment = composition();
-const digest = deployment.digests?.find((one) => one.id === digestId);
-if (digest === undefined || periodArg === undefined) {
-  const known = (deployment.digests ?? []).map((one) => one.id).join(", ");
-  throw new AppError("invalid_config", `Usage: write-issue.ts <${known}> <YYYY-MM-DD>`);
-}
-const periodKey = parse(periodKeySchema, periodArg, "period");
-const period = digestPeriod(digest.schedule, deployment.timeZone, periodKey);
-const out = values.out ?? join(tmpdir(), "ai-news-tracker-issues");
+const options = writeIssueArgs(process.argv.slice(2), deployment);
+const { digest, periodKey, period } = options;
+const out = options.out ?? join(tmpdir(), "ai-news-tracker-issues");
 mkdirSync(join(out, "blobs"), { recursive: true });
 const name = `${digest.id}-${periodKey}`;
 const log = consoleLogger({ level: "info" });
@@ -163,7 +149,7 @@ const secrets: Secrets = {
   },
 };
 
-const exportPath = values.export ?? join(out, `${name}.export.json`);
+const exportPath = options.export ?? join(out, `${name}.export.json`);
 const saved: Export = existsSync(exportPath)
   ? parse(exported, JSON.parse(readFileSync(exportPath, "utf8")), "saved export")
   : await exportWindow(period);
@@ -175,7 +161,12 @@ await migrate(driver, systemClock);
 load(db, "entries", saved.entries);
 load(db, "readings", saved.readings);
 load(db, "deliveries", saved.deliveries);
-const items = await digestItems(d1EngineStore(driver), period, log);
+const releases = (source: string) =>
+  deployment.sources.find((one) => one.id === source)?.releases === true;
+const items = await digestItems(d1EngineStore(driver), period, log, releases);
+const titles = new Map(
+  items.flatMap((item) => (item.evidenceRef === null ? [] : [[item.evidenceRef, item] as const])),
+);
 
 const transport = (input: string | URL | Request, init?: RequestInit) => fetch(input, init);
 const fetchGuarded = guardedFetch({ transport, resolve: dohResolver(transport) });
@@ -186,16 +177,18 @@ const llm = digest.llm === undefined ? deployment.llm(llmDeps) : digest.llm(llmD
 // runs them.
 const read: { readonly step: number; readonly line: string }[] = [];
 let current = 0;
-async function original(item: DigestItem): Promise<Original | null> {
-  const source = deployment.sources.find((one) => one.id === item.entry.source);
-  if (source?.original === undefined || item.evidenceRef === null) return null;
-  const bytes = await blobs.get(item.evidenceRef);
+async function original(sourceId: string, evidenceRef: string): Promise<Original | null> {
+  const source = deployment.sources.find((one) => one.id === sourceId);
+  if (source?.original === undefined) return null;
+  const bytes = await blobs.get(evidenceRef);
   const found = bytes === null ? null : source.original(bytes);
   const size = (found?.text?.length ?? 0) + (found?.discussion.join("").length ?? 0);
-  read.push({
-    step: current,
-    line: `${item.entry.origin.name}: ${item.entry.title} (${entryUrl(deployment.siteOrigin, item.entry.id)}, ${size} characters of original)`,
-  });
+  const item = titles.get(evidenceRef);
+  const named =
+    item === undefined
+      ? evidenceRef
+      : `${item.entry.origin.name}: ${item.entry.title} (${entryUrl(deployment.siteOrigin, item.entry.id)}`;
+  read.push({ step: current, line: `${named}, ${size} characters of original)` });
   return found;
 }
 
@@ -212,14 +205,16 @@ async function attempt(step: number, number: number): Promise<DigestOutcome> {
       {
         now: () => Date.now(),
         deadline: stepStarted + ENGINE.issueLeaseMs - SETTLE_MARGIN_MS,
+        lastAttempt: number >= DEFAULT_TIMING.issueAttempts,
         log: log.child({ step, attempt: number }),
         locale: deployment.locale,
         timeZone: deployment.timeZone,
         blobs,
         llm,
         original,
+        window: async () => items,
       },
-      { window: period, items, draft },
+      { window: period, items: draft === null ? items : [], draft },
     );
     const elapsedMs = Date.now() - stepStarted;
     steps.push({ step, elapsedMs, kind: result.kind });
@@ -275,7 +270,7 @@ const lines: string[] = [];
 if (outcome.kind === "nothing") {
   report["outcome"] = { kind: "nothing", reason: outcome.reason };
 } else {
-  const body = issueBody(outcome.body, items);
+  const body = issueBody(outcome.body, new Set(items.map((item) => item.entry.id)));
   const issue: Issue = {
     id: issueId(digest.id, periodKey),
     digest: digest.id,
@@ -333,7 +328,7 @@ if (outcome.kind === "nothing") {
       if (refs.length > 0) lines.push(`↳ ${refs.join(" · ")}`, "");
     }
   }
-  if (values.post) {
+  if (options.post) {
     const webhook = process.env["TEST_DISCORD_WEBHOOK"];
     if (webhook === undefined || webhook === "") {
       throw new AppError("secret_missing", "TEST_DISCORD_WEBHOOK is not set in this process");

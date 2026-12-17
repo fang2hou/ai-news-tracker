@@ -85,6 +85,10 @@ export function memoryStore(): EngineStore {
       return copy(entries.get(id) ?? null);
     },
 
+    async getEntries(ids) {
+      return copy([...new Set(ids)].flatMap((id) => entries.get(id) ?? []));
+    },
+
     async updateEntry(next) {
       const row = parse(entrySchema, next, "entry");
       const stored = entries.get(row.id);
@@ -157,6 +161,10 @@ export function memoryStore(): EngineStore {
       return copy(readings.get(id) ?? null);
     },
 
+    async getReadings(ids) {
+      return copy([...new Set(ids)].flatMap((id) => readings.get(id) ?? []));
+    },
+
     async appendVerdict(verdict) {
       const list = verdicts.get(verdict.entryId) ?? [];
       const row = parse(verdictSchema, { ...verdict, seq: list.length + 1 }, "verdict");
@@ -197,6 +205,11 @@ export function memoryStore(): EngineStore {
 
     async getDelivery(id) {
       return copy(deliveries.get(id) ?? null);
+    },
+
+    async listDeliveriesOf(entryIds) {
+      const wanted = new Set(entryIds);
+      return copy([...deliveries.values()].filter((delivery) => wanted.has(delivery.entryId)));
     },
 
     async listDeliveries(entryId) {

@@ -36,9 +36,13 @@ export interface Source<Facts, Judgment> {
   // Pure, over the evidence blob its reading kept: the original it holds (the page, post or
   // notes and their comments, never an earlier reading), or null. Digests read originals here.
   original?(evidence: Uint8Array): Original | null;
+
+  // True when each entry is a release of a tool; a digest tells a tool's releases as where it stands.
+  readonly releases?: boolean;
 }
 
-interface Original { title: string | null; text: string | null; discussion: readonly string[] }
+// truncated: the source kept only the start of the piece or of its discussion.
+interface Original { title: string | null; text: string | null; discussion: readonly string[]; truncated?: boolean }
 
 type ReadOutcome<Judgment> =
   | { kind: "document"; document: Document; judgment: Judgment; inputHash: string; promptHash: string;
@@ -287,13 +291,18 @@ export interface DigestSchedule {
   readonly staleAfterHours: number;   // past this, a period not yet opened is never opened and an unsent issue is not sent
 }
 
-// Every entry listed in [windowStart, windowEnd) that has a document, newest first.
-export interface DigestItem { entry: Entry; document: Document; evidenceRef: string | null; delivered: boolean }
+// Every entry listed in [windowStart, windowEnd) that has a document, newest first. release: by
+// its source's `releases`.
+export interface DigestItem { entry: Entry; document: Document; evidenceRef: string | null; delivered: boolean; release: boolean }
 
-// draft: what the writer's previous step returned, or null on the first step.
+// draft: what the writer's previous step returned, or null on the first step. items: the window's
+// items on a first step; empty on a step that continues a draft, which holds what the writer kept.
 export interface DigestInput { window: IssueWindow; items: readonly DigestItem[]; draft: unknown }
 
-// The context also reads an item's original through its source: ctx.original(item).
+// The context also reads an original through its source, by the evidence blob a reading kept:
+// ctx.original(source, evidenceRef); reads the window again when a writer must start over:
+// ctx.window(); and tells the step's last attempt: ctx.lastAttempt, on which a writer keeps what
+// it can rather than fail the issue.
 
 type DigestOutcome =
   | { kind: "issue"; body: DigestBody; inputHash: string; promptHash: string; model: string;
@@ -305,7 +314,7 @@ type DigestOutcome =
 interface DigestBody { headline: string; lede: string | null; sections: readonly DigestSection[] }
 ```
 
-A period is named by the local date its window closes on. The engine checks a body against `digestBodySchema` and refuses one that links an entry outside the window. An output that sends issues implements `digest(message: IssueMessage, ctx)`: the message carries the text, the entry links and the issue's URL, all absolute on the site.
+A period is named by the local date its window closes on. The engine checks a body against `digestBodySchema` and refuses one that links an entry outside the window. It reads a window in three store calls per page of 100 entries (the entries, `getReadings` and `listDeliveriesOf`), and only on a writer's first step; a later step reads nothing of the window, and its issue's links are checked with one `getEntries`. An output that sends issues implements `digest(message: IssueMessage, ctx)`: the message carries the text, the entry links and the issue's URL, all absolute on the site.
 
 ## Platforms and deployments
 

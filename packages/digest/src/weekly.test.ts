@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { DigestContext, DigestInput, DigestItem, Original, Tier } from "@tracker/engine";
+import { AppError } from "@tracker/kernel";
 import { memoryBlobs } from "@tracker/engine/memory";
 import {
   TEST_EPOCH,
@@ -17,6 +18,8 @@ import type { ScriptedLlm } from "@tracker/engine/testing";
 import { offlineIssue } from "./offline.ts";
 import { clip } from "./original.ts";
 import {
+  firstSentence,
+  keptOf,
   leadSchema,
   planPrompt,
   planSchema,
@@ -25,16 +28,32 @@ import {
   sectionLength,
   sectionSchema,
   sectionSystem,
+  settlePlan,
   weekly,
 } from "./weekly.ts";
 
 const DAY = 86_400_000;
 const WINDOW = { key: "2026-01-05", windowStart: TEST_EPOCH - 7 * DAY, windowEnd: TEST_EPOCH };
 
+// Which item an evidence blob belongs to, so a test's originals are looked up by key.
+const EVIDENCE = new Map<string, string>();
+
+function evidenceOf(key: string, revision = 1): string {
+  const ref = fakeHash(`evidence:${key}:${revision}`);
+  EVIDENCE.set(ref, revision === 1 ? key : `${key}@${revision}`);
+  return ref;
+}
+
 function item(
   key: string,
   tier: Tier | null,
-  extra: { delivered?: boolean; listedAt?: number; evidence?: boolean } = {},
+  extra: {
+    delivered?: boolean;
+    listedAt?: number;
+    evidence?: boolean;
+    release?: boolean;
+    publishedAt?: number;
+  } = {},
 ): DigestItem {
   return {
     entry: entryRow({
@@ -43,14 +62,16 @@ function item(
       outcome: tier === null ? "timeline" : "notify",
       status: "listed",
       listedAt: extra.listedAt ?? TEST_EPOCH - DAY,
+      ...(extra.publishedAt === undefined ? {} : { publishedAt: extra.publishedAt }),
     }),
     document: documentRow({
       headline: `Headline ${key}`,
-      summary: `Reading summary of ${key}.`,
+      summary: `Reading summary of ${key}. A second sentence.`,
       blocks: [{ kind: "points", items: [{ text: `Reading point of ${key}` }] }],
     }),
-    evidenceRef: extra.evidence === false ? null : fakeHash(`evidence:${key}`),
+    evidenceRef: extra.evidence === false ? null : evidenceOf(key),
     delivered: extra.delivered ?? false,
+    release: extra.release ?? false,
   };
 }
 
@@ -69,27 +90,40 @@ function originalOf(key: string): Original {
 
 interface Context extends DigestContext {
   readonly asked: string[];
+  readonly log: ReturnType<typeof recordingLogger>;
 }
 
 function context(
   llm: ScriptedLlm,
-  originals: (key: string) => Original | null = originalOf,
+  options: {
+    readonly originals?: (key: string) => Original | null;
+    readonly lastAttempt?: boolean;
+    readonly window?: readonly DigestItem[];
+  } = {},
 ): Context {
   const asked: string[] = [];
+  const originals = options.originals ?? originalOf;
   return {
     now: () => TEST_EPOCH,
     deadline: TEST_EPOCH + 600_000,
+    lastAttempt: options.lastAttempt ?? false,
     log: recordingLogger(),
     locale: testLocale("zh-CN"),
     timeZone: "Asia/Tokyo",
     blobs: memoryBlobs(),
     llm,
     asked,
-    async original(one) {
-      asked.push(one.entry.key);
-      return originals(one.entry.key);
+    async original(_source, evidenceRef) {
+      const key = EVIDENCE.get(evidenceRef) ?? "";
+      asked.push(key);
+      return originals(key);
     },
+    window: async () => options.window ?? [],
   };
+}
+
+function events(ctx: Context, event: string): unknown[] {
+  return ctx.log.records.filter((record) => record.event === event).map((one) => one.fields);
 }
 
 const report = weekly({
@@ -122,15 +156,28 @@ function promptOf(llm: ScriptedLlm, index: number): Record<string, unknown> {
   return JSON.parse(llm.requests[index]?.prompt ?? "{}") as Record<string, unknown>;
 }
 
-// Runs every step of the report: the plan, then one section per step, until it is an issue.
+// Runs every step of the report: the plan, then one section per step, until it is an issue. As in
+// the engine, only the first step is given the window's items.
 async function writeAll(ctx: DigestContext, items: readonly DigestItem[]) {
   let draft: unknown = null;
   for (let step = 0; step < 10; step += 1) {
-    const outcome = await report.write(ctx, input(items, draft));
+    const outcome = await report.write(ctx, input(draft === null ? items : [], draft));
     if (outcome.kind !== "draft") return { outcome, steps: step + 1 };
     ({ draft } = outcome);
   }
   throw new Error("The report did not finish");
+}
+
+// A lead section's answer with these paragraphs.
+function leadAnswer(paragraphs: { text: string; items: number[] }[]) {
+  return { headline: "头条", lede: "开篇。", heading: "头条", paragraphs };
+}
+
+// The draft the plan step leaves for ITEMS with the plan `llm` answers first.
+async function planned(llm: ScriptedLlm): Promise<unknown> {
+  const first = await report.write(context(llm), input(ITEMS));
+  assert.equal(first.kind, "draft");
+  return first.kind === "draft" ? first.draft : null;
 }
 
 describe("weekly report", () => {
@@ -151,38 +198,90 @@ describe("weekly report", () => {
     });
   });
 
-  test("the plan reads every release and every weightier story with a kept original, in the order listed", () => {
-    const minorRelease = {
-      ...item("minor-release", 1),
-      entry: { ...item("minor-release", 1).entry, figure: "v0.1.1" },
-    };
+  test("the plan reads every item listed in the week as a compact index, in the order listed", () => {
+    const minorRelease = item("minor-release", 1, {
+      release: true,
+      publishedAt: TEST_EPOCH - 3 * DAY,
+    });
     const { ordered, prompt } = planPrompt(input([...ITEMS, minorRelease]), "Asia/Tokyo");
     assert.deepStrictEqual(
       ordered.map((one) => one.entry.key),
-      ["release-1", "release-2", "story", "minor-release"],
+      ["release-1", "release-2", "story", "unkept", "minor", "minor-release", "listed"],
     );
     const parsed = JSON.parse(prompt) as {
       digest: string;
       step: string;
       week: { from: string; to: string };
-      items: { n: number; headline: string; summary: string; listed: string }[];
+      items: Record<string, unknown>[];
     };
     assert.equal(parsed.digest, "weekly");
     assert.equal(parsed.step, "plan");
     assert.deepStrictEqual(parsed.week, { from: "2025-12-25", to: "2026-01-01" });
     assert.deepStrictEqual(
-      parsed.items.map((one) => [one.n, one.listed, one.headline]),
+      parsed.items.map((one) => [one["n"], one["listed"], one["importance"], one["headline"]]),
       [
-        [1, "2025-12-26 09:00", "Headline release-1"],
-        [2, "2025-12-30 09:00", "Headline release-2"],
-        [3, "2025-12-31 09:00", "Headline story"],
-        [4, "2025-12-31 09:00", "Headline minor-release"],
+        [1, "2025-12-26 09:00", 2, "Headline release-1"],
+        [2, "2025-12-30 09:00", 3, "Headline release-2"],
+        [3, "2025-12-31 09:00", 3, "Headline story"],
+        [4, "2025-12-31 09:00", 3, "Headline unkept"],
+        [5, "2025-12-31 09:00", 1, "Headline minor"],
+        [6, "2025-12-31 09:00", 1, "Headline minor-release"],
+        [7, "2025-12-31 09:00", 0, "Headline listed"],
       ],
     );
-    assert.equal(parsed.items[2]?.summary, "Reading summary of story.");
+    assert.deepStrictEqual(parsed.items[5], {
+      n: 6,
+      listed: "2025-12-31 09:00",
+      published: "2025-12-29 09:00",
+      kind: "release",
+      origin: "Origin alpha",
+      importance: 1,
+      sent: false,
+      headline: "Headline minor-release",
+      summary: "Reading summary of minor-release.",
+    });
+    assert.equal(parsed.items[2]?.["kind"], "story");
+    assert.equal(parsed.items[3]?.["original"], false);
+    assert.equal(parsed.items[2]?.["original"], undefined);
     assert.ok(!prompt.includes("must_cover"));
     assert.match(planSystem(), /only to judge what an item is about/u);
     assert.match(planSystem(), /covering every notable item is not a goal/u);
+    assert.match(planSystem(), /original false has no original text/u);
+  });
+
+  test("a summary is cut to its first sentence for the index", () => {
+    assert.equal(firstSentence("One change. Another one."), "One change.");
+    assert.equal(firstSentence("版本 `v1.2` 加入新命令。另一句。"), "版本 `v1.2` 加入新命令。");
+    assert.equal(firstSentence("No end mark"), "No end mark");
+  });
+
+  test("a minor correction of a top story is in the plan's view, and the plan drops the story it corrects", async () => {
+    const launch = item("launch", 3, { listedAt: TEST_EPOCH - 4 * DAY });
+    const correction = item("correction", 1, { listedAt: TEST_EPOCH - DAY });
+    const llm = scriptedLlm().answer(
+      "deep",
+      plan(
+        [{ heading: "Launch", focus: "As corrected.", items: [2] }],
+        [{ n: 1, reason: "superseded", by: 2, why: "Corrected later." }],
+      ),
+    );
+    const ctx = context(llm);
+    const first = await report.write(ctx, input([launch, correction]));
+    const parsed = promptOf(llm, 0) as { items: { headline: string }[] };
+    assert.deepStrictEqual(
+      parsed.items.map((one) => one.headline),
+      ["Headline launch", "Headline correction"],
+    );
+    assert.equal(first.kind, "draft");
+    const draft = (first.kind === "draft" ? first.draft : null) as {
+      plan: { entries: string[] }[];
+      dropped: { entry: string; by: string }[];
+    };
+    assert.deepStrictEqual(draft.plan[0]?.entries, [correction.entry.id]);
+    assert.deepStrictEqual(
+      draft.dropped.map((one) => [one.entry, one.by]),
+      [[launch.entry.id, correction.entry.id]],
+    );
   });
 
   test("a later item supersedes an earlier one, and the sections know what was dropped", async () => {
@@ -222,7 +321,7 @@ describe("weekly report", () => {
         headline: "工具回滚",
         lede: "开篇。",
         heading: "工具",
-        paragraphs: [{ text: "回滚后的现状。", items: [1] }],
+        paragraphs: [{ text: "回滚后的现状。", items: [3] }],
       });
     const ctx = context(llm);
     const first = await report.write(ctx, input(items));
@@ -239,15 +338,9 @@ describe("weekly report", () => {
       },
       { entry: id("essay"), reason: "below_bar", by: null, why: "An opinion with no action." },
     ]);
-    const records = (ctx.log as ReturnType<typeof recordingLogger>).records;
-    assert.deepStrictEqual(
-      records
-        .filter((record) => record.event === "digest.weekly.unjudged")
-        .map((one) => one.fields),
-      [{ entries: [id("other")] }],
-    );
+    assert.deepStrictEqual(events(ctx, "digest.weekly.unjudged"), [{ entries: [id("other")] }]);
 
-    const done = await report.write(ctx, input(items, first.draft));
+    const done = await report.write(ctx, input([], first.draft));
     assert.equal(done.kind, "issue");
     const section = promptOf(llm, 1);
     assert.equal(section["line"], "The week's line.");
@@ -269,16 +362,14 @@ describe("weekly report", () => {
         headline: "头条",
         lede: "开篇。",
         heading: "头条",
-        paragraphs: [{ text: "只写了一件事。", items: [1] }],
+        paragraphs: [{ text: "只写了一件事。", items: [3] }],
       });
     const ctx = context(llm);
     await writeAll(ctx, ITEMS);
     const release2 = ITEMS.find((one) => one.entry.key === "release-2")?.entry.id;
-    const records = (ctx.log as ReturnType<typeof recordingLogger>).records;
-    assert.deepStrictEqual(
-      records.filter((record) => record.event === "digest.weekly.uncited").map((one) => one.fields),
-      [{ section: 1, uncited: [release2] }],
-    );
+    assert.deepStrictEqual(events(ctx, "digest.weekly.uncited"), [
+      { section: 1, uncited: [release2] },
+    ]);
   });
 
   test("an item number the model writes into the prose is taken out", async () => {
@@ -288,23 +379,32 @@ describe("weekly report", () => {
         headline: "头条",
         lede: "开篇。",
         heading: "头条",
-        paragraphs: [{ text: "正文一（1）。正文二 (1)(2)[1]。第 (3) 版。", items: [1] }],
+        paragraphs: [{ text: "正文一（3）。正文二 (3)(2)[3]。第 (1) 版。", items: [3] }],
       });
     const { outcome } = await writeAll(context(llm), ITEMS);
     assert.equal(
       outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
-      "正文一。正文二。第 (3) 版。",
+      "正文一。正文二。第 (1) 版。",
     );
   });
 
-  test("a week without an item of importance 2 or 3 is quiet, without a model call", async () => {
-    const llm = scriptedLlm();
-    const outcome = await report.write(
-      context(llm),
-      input([item("minor", 1), item("listed", null), item("unkept", 3, { evidence: false })]),
-    );
-    assert.deepStrictEqual(outcome, { kind: "nothing", reason: "quiet_window" });
+  test("an empty week is quiet without a model call, and a week of minor items is still planned", async () => {
+    const llm = scriptedLlm().answer("deep", plan([]));
+    assert.deepStrictEqual(await report.write(context(llm), input([])), {
+      kind: "nothing",
+      reason: "quiet_window",
+    });
     assert.equal(llm.requests.length, 0);
+    const minor = [
+      item("minor", 1, { release: true }),
+      item("listed", null),
+      item("unkept", 3, { evidence: false }),
+    ];
+    assert.deepStrictEqual(await report.write(context(llm), input(minor)), {
+      kind: "nothing",
+      reason: "quiet_window",
+    });
+    assert.equal(llm.requests.length, 1);
   });
 
   test("a plan with no usable section is a quiet week", async () => {
@@ -327,7 +427,7 @@ describe("weekly report", () => {
         headline: "本周最大的事",
         lede: "开篇两句话。",
         heading: "头条",
-        paragraphs: [{ text: "头条正文 https://example.com 。", items: [1, 7] }],
+        paragraphs: [{ text: "头条正文 https://example.com 。", items: [3, 7] }],
       })
       .answer(
         "deep",
@@ -354,7 +454,7 @@ describe("weekly report", () => {
     assert.deepStrictEqual(lead["earlier"], []);
     assert.deepStrictEqual(lead["items"], [
       {
-        n: 1,
+        n: 3,
         origin: "Origin alpha",
         listed: "2025-12-31 09:00",
         importance: 3,
@@ -396,8 +496,8 @@ describe("weekly report", () => {
             {
               text: "两次发布。",
               refs: [
-                { entry: release1 ?? "", label: "Headline release-1" },
                 { entry: release2 ?? "", label: "Headline release-2" },
+                { entry: release1 ?? "", label: "Headline release-1" },
               ],
             },
           ],
@@ -421,9 +521,9 @@ describe("weekly report", () => {
         headline: "头条",
         lede: "开篇。",
         heading: "保留",
-        paragraphs: [{ text: "正文。", items: [1] }],
+        paragraphs: [{ text: "正文。", items: [2] }],
       });
-    const ctx = context(llm, (key) => (key === "story" ? null : originalOf(key)));
+    const ctx = context(llm, { originals: (key) => (key === "story" ? null : originalOf(key)) });
     const { outcome } = await writeAll(ctx, ITEMS);
     assert.equal(llm.requests.length, 2);
     assert.equal(promptOf(llm, 1)["lead"], true);
@@ -443,43 +543,286 @@ describe("weekly report", () => {
     const first = await report.write(ctx, input(ITEMS));
     assert.equal(first.kind, "draft");
     if (first.kind !== "draft") return;
-    await assert.rejects(report.write(ctx, input(ITEMS, first.draft)), {
+    await assert.rejects(report.write(ctx, input([], first.draft)), {
       code: "invalid_response",
     });
   });
 
-  test("a draft that is not the report's is refused", async () => {
-    await assert.rejects(report.write(context(scriptedLlm()), input(ITEMS, { next: 1 })), {
-      code: "invalid_data",
+  test("a draft that is not the report's starts the week over from the window", async () => {
+    const llm = scriptedLlm().answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]));
+    const ctx = context(llm, { window: ITEMS });
+    const outcome = await report.write(ctx, input([], { next: 1 }));
+    assert.equal(outcome.kind, "draft");
+    assert.equal(promptOf(llm, 0)["step"], "plan");
+    assert.equal(events(ctx, "digest.weekly.draft_malformed").length, 1);
+  });
+
+  describe("a contradictory plan is repaired, never refused", () => {
+    // Five items, n 1 to 5 in the order listed.
+    const week = ["a", "b", "c", "d", "e"].map((key, index) =>
+      item(key, 3, { listedAt: TEST_EPOCH - (5 - index) * DAY }),
+    );
+    const id = (n: number) => week[n - 1]?.entry.id ?? "";
+
+    function settle(answer: unknown) {
+      const ctx = context(scriptedLlm());
+      const { ordered } = planPrompt(input(week), "UTC");
+      const settled = settlePlan(planSchema.parse(answer), ordered, ctx.log);
+      return { ...settled, repairs: events(ctx, "digest.weekly.plan_repaired") };
+    }
+
+    test("an item placed and superseded by another placed item leaves its section", () => {
+      const { outline, dropped, repairs } = settle(
+        plan(
+          [
+            { heading: "Rollout", focus: "F.", items: [1, 2] },
+            { heading: "Alone", focus: "F.", items: [3] },
+            { heading: "Fix", focus: "F.", items: [4] },
+          ],
+          [
+            { n: 1, reason: "superseded", by: 2, why: "Rolled back." },
+            { n: 3, reason: "superseded", by: 4, why: "Fixed later." },
+          ],
+        ),
+      );
+      assert.deepStrictEqual(
+        outline.map((section) => [section.heading, section.entries]),
+        [
+          ["Rollout", [id(2)]],
+          ["Fix", [id(4)]],
+        ],
+      );
+      assert.deepStrictEqual(
+        dropped.map((one) => [one.entry, one.reason, one.by]),
+        [
+          [id(1), "superseded", id(2)],
+          [id(3), "superseded", id(4)],
+        ],
+      );
+      assert.deepStrictEqual(repairs, [
+        { n: 1, by: 2, repair: "drop_wins" },
+        { n: 3, by: 4, repair: "drop_wins" },
+        { section: "Alone", repair: "emptied" },
+      ]);
     });
+
+    test("a supersession with no placed replacement keeps a placed item and counts an unplaced one below the bar", () => {
+      const { outline, dropped, repairs } = settle(
+        plan(
+          [{ heading: "Kept", focus: "F.", items: [1, 2, 3] }],
+          [
+            { n: 1, reason: "superseded", by: null, why: "No replacement." },
+            { n: 2, reason: "superseded", by: 2, why: "Itself." },
+            { n: 3, reason: "superseded", by: 99, why: "No such item." },
+            { n: 4, reason: "superseded", by: 5, why: "Replacement not placed." },
+            { n: 5, reason: "superseded", by: 1, why: "Placed replacement." },
+          ],
+        ),
+      );
+      assert.deepStrictEqual(outline[0]?.entries, [id(1), id(2), id(3)]);
+      assert.deepStrictEqual(
+        dropped.map((one) => [one.entry, one.reason, one.by]),
+        [
+          [id(4), "below_bar", null],
+          [id(5), "superseded", id(1)],
+        ],
+      );
+      assert.deepStrictEqual(
+        repairs.map((one) => (one as { repair: string }).repair),
+        ["kept_placed", "kept_placed", "kept_placed", "below_bar"],
+      );
+    });
+
+    test("an earlier state readers may have acted on stays beside the later one with no drop record", () => {
+      const { outline, dropped, repairs } = settle(
+        plan([{ heading: "Both", focus: "Readers may have upgraded.", items: [1, 2] }]),
+      );
+      assert.deepStrictEqual(outline[0]?.entries, [id(1), id(2)]);
+      assert.deepStrictEqual(dropped, []);
+      assert.deepStrictEqual(repairs, []);
+    });
+
+    test("an item marked superseded by itself is written, not lost", async () => {
+      const llm = scriptedLlm().answer(
+        "deep",
+        plan(
+          [{ heading: "Only", focus: "F.", items: [1] }],
+          [{ n: 1, reason: "superseded", by: 1, why: "Itself." }],
+        ),
+      );
+      const outcome = await report.write(context(llm), input(week.slice(0, 1)));
+      assert.equal(outcome.kind, "draft");
+      const draft = (outcome.kind === "draft" ? outcome.draft : null) as {
+        plan: { entries: string[] }[];
+        dropped: unknown[];
+      };
+      assert.deepStrictEqual(draft.plan[0]?.entries, [id(1)]);
+      assert.deepStrictEqual(draft.dropped, []);
+    });
+  });
+
+  describe("every paragraph cites its own items", () => {
+    test("a paragraph citing only numbers outside its section is a slip, written again", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+        .answer(
+          "deep",
+          leadAnswer([
+            { text: "引用了本节的条目。", items: [3] },
+            { text: "引用了别处的编号。", items: [1, 42] },
+          ]),
+        );
+      const draft = await planned(llm);
+      const ctx = context(llm);
+      await assert.rejects(report.write(ctx, input([], draft)), (error: AppError) => {
+        assert.equal(error.code, "invalid_response");
+        assert.deepStrictEqual(error.details, {
+          heading: true,
+          paragraphs: 2,
+          uncited: 1,
+          headline: true,
+        });
+        return true;
+      });
+    });
+
+    test("on the last attempt an uncited paragraph is left out and the rest is kept", async () => {
+      const llm = scriptedLlm()
+        .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+        .answer(
+          "deep",
+          leadAnswer([
+            { text: "引用了本节的条目。", items: [3] },
+            { text: "没有引用。", items: [] },
+          ]),
+        );
+      const draft = await planned(llm);
+      const ctx = context(llm, { lastAttempt: true });
+      const outcome = await report.write(ctx, input([], draft));
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.deepStrictEqual(
+        outcome.body.sections[0]?.paragraphs.map((one) => one.text),
+        ["引用了本节的条目。"],
+      );
+      assert.deepStrictEqual(events(ctx, "digest.weekly.uncited_paragraphs"), [
+        { section: 1, dropped: 1 },
+      ]);
+    });
+
+    test("on the last attempt a section with no cited paragraph is skipped, and the next leads", async () => {
+      const llm = scriptedLlm()
+        .answer(
+          "deep",
+          plan([
+            { heading: "Lead", focus: "F.", items: [3] },
+            { heading: "Next", focus: "F.", items: [2] },
+          ]),
+        )
+        .answer("deep", leadAnswer([{ text: "没有引用。", items: [9] }]))
+        .answer("deep", leadAnswer([{ text: "第二节。", items: [2] }]));
+      const draft = await planned(llm);
+      const last = context(llm, { lastAttempt: true });
+      const skipped = await report.write(last, input([], draft));
+      assert.equal(skipped.kind, "draft");
+      assert.deepStrictEqual(events(last, "digest.weekly.section_skipped"), [
+        { section: 1, reason: "invalid", heading: true, paragraphs: 1, uncited: 1, headline: true },
+      ]);
+      const done = await report.write(
+        context(llm),
+        input([], skipped.kind === "draft" ? skipped.draft : null),
+      );
+      assert.equal(done.kind === "issue" ? done.body.headline : null, "头条");
+      assert.equal(promptOf(llm, 2)["lead"], true);
+    });
+
+    test("on the last attempt a model slip costs the section, not the report", async () => {
+      const llm = scriptedLlm()
+        .answer(
+          "deep",
+          plan([
+            { heading: "Lead", focus: "F.", items: [3] },
+            { heading: "Next", focus: "F.", items: [2] },
+          ]),
+        )
+        .fail("deep", new AppError("invalid_response", "No parsable answer"));
+      const draft = await planned(llm);
+      const ctx = context(llm, { lastAttempt: true });
+      const outcome = await report.write(ctx, input([], draft));
+      assert.equal(outcome.kind, "draft");
+      assert.deepStrictEqual(events(ctx, "digest.weekly.section_skipped"), [
+        { section: 1, reason: "invalid_response" },
+      ]);
+      const timeout = scriptedLlm().fail("deep", new AppError("timeout", "slow"));
+      await assert.rejects(
+        report.write(context(timeout, { lastAttempt: true }), input([], draft)),
+        { code: "timeout" },
+      );
+    });
+  });
+
+  test("later steps write from the readings the plan saw, whatever the entries' readings become", async () => {
+    const llm = scriptedLlm()
+      .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+      .answer("deep", {
+        headline: "头条",
+        lede: "开篇。",
+        heading: "头条",
+        paragraphs: [{ text: "正文。", items: [3] }],
+      });
+    const ctx = context(llm);
+    const first = await report.write(ctx, input(ITEMS));
+    assert.equal(first.kind, "draft");
+    const story = ITEMS[1];
+    assert.ok(story !== undefined);
+    const reread: DigestItem = {
+      ...story,
+      document: { ...story.document, headline: "A newer headline" },
+      evidenceRef: evidenceOf("story", 2),
+    };
+    const done = await report.write(
+      ctx,
+      input([reread], first.kind === "draft" ? first.draft : null),
+    );
+    assert.deepStrictEqual(ctx.asked, ["story"]);
+    assert.deepStrictEqual(
+      done.kind === "issue" ? done.body.sections[0]?.paragraphs[0]?.refs : null,
+      [{ entry: story.entry.id, label: "Headline story" }],
+    );
   });
 
   test("a section reads at most its share of each original, and the step's total", () => {
     const items = [3, 3, 3, 3, 2, 2].map((tier, index) => ({
-      item: item(`k${index}`, tier as Tier),
+      item: keptOf(item(`k${index}`, tier as Tier), index + 1, "Asia/Tokyo", TEST_EPOCH),
       original: {
         title: null,
         text: "Sentence one. ".repeat(3000),
         discussion: ["Sentence one. ".repeat(200), "Sentence one. ".repeat(200)],
       },
     }));
-    const read = sectionItems(items, "Asia/Tokyo", TEST_EPOCH);
+    const read = sectionItems(items);
     const sizes = read.map(
       (one) => (one.text?.length ?? 0) + (one.discussion ?? []).join("").length,
     );
     assert.ok(sizes.reduce((a, b) => a + b, 0) <= 60_000);
     assert.ok((sizes[0] ?? 0) > (sizes[5] ?? 0));
     assert.ok(read.every((one) => one.truncated === true));
-    assert.ok(read.every((one, index) => one.title === items[index]?.item.entry.title));
-    const short = sectionItems(
-      [{ item: item("a", 2), original: { title: "T", text: "Short.", discussion: [] } }],
-      "Asia/Tokyo",
-      TEST_EPOCH,
-    );
+    assert.ok(read.every((one, index) => one.title === items[index]?.item.title));
+    const kept = keptOf(item("a", 2), 9, "Asia/Tokyo", TEST_EPOCH);
+    const short = sectionItems([
+      { item: kept, original: { title: "T", text: "Short.", discussion: [] } },
+    ]);
     assert.deepStrictEqual(
-      [short[0]?.text, short[0]?.truncated, short[0]?.discussion],
-      ["Short.", undefined, undefined],
+      [short[0]?.n, short[0]?.text, short[0]?.truncated, short[0]?.discussion],
+      [9, "Short.", undefined, undefined],
     );
+    const excerpt = sectionItems([
+      {
+        item: kept,
+        original: { title: "T", text: "The start.", discussion: [], truncated: true },
+      },
+    ]);
+    assert.equal(excerpt[0]?.truncated, true, "an excerpt the source kept is marked as one");
   });
 
   test("an original is cut at a paragraph or sentence near the limit, else at the limit", () => {
