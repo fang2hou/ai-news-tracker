@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { parseArgs, promisify } from "node:util";
 
 import {
+  DEFAULT_TIMING,
   digestItems,
   digestPeriod,
   entryUrl,
@@ -181,7 +182,8 @@ const fetchGuarded = guardedFetch({ transport, resolve: dohResolver(transport) }
 const llmDeps = { secrets, fetch: fetchGuarded, clock: systemClock, log };
 const llm = digest.llm === undefined ? deployment.llm(llmDeps) : digest.llm(llmDeps);
 // Every step of a digest that writes in steps runs here one after another, each with the deadline
-// of a lease of its own, as the engine runs them.
+// of a lease of its own and a retryable failure tried again from the same draft, as the engine
+// runs them.
 const read: { readonly step: number; readonly line: string }[] = [];
 let current = 0;
 async function original(item: DigestItem): Promise<Original | null> {
@@ -198,28 +200,48 @@ async function original(item: DigestItem): Promise<Original | null> {
 }
 
 const DRAFT_STEPS = 16;
+const writer = digest;
 const started = Date.now();
 const steps: { readonly step: number; readonly elapsedMs: number; readonly kind: string }[] = [];
 let draft: unknown = null;
 let outcome: DigestOutcome | null = null;
-for (let step = 1; step <= DRAFT_STEPS && outcome === null; step += 1) {
+async function attempt(step: number, number: number): Promise<DigestOutcome> {
   const stepStarted = Date.now();
+  try {
+    const result = await writer.write(
+      {
+        now: () => Date.now(),
+        deadline: stepStarted + ENGINE.issueLeaseMs - SETTLE_MARGIN_MS,
+        log: log.child({ step, attempt: number }),
+        locale: deployment.locale,
+        timeZone: deployment.timeZone,
+        blobs,
+        llm,
+        original,
+      },
+      { window: period, items, draft },
+    );
+    const elapsedMs = Date.now() - stepStarted;
+    steps.push({ step, elapsedMs, kind: result.kind });
+    log.info("write_issue.step", { step, attempt: number, kind: result.kind, elapsedMs });
+    return result;
+  } catch (error) {
+    if (!(error instanceof AppError) || error.kind !== "retryable") throw error;
+    if (number >= DEFAULT_TIMING.issueAttempts) throw error;
+    steps.push({ step, elapsedMs: Date.now() - stepStarted, kind: `failed: ${error.code}` });
+    log.warn("write_issue.step_failed", {
+      step,
+      attempt: number,
+      code: error.code,
+      message: error.message,
+      details: error.details,
+    });
+    return attempt(step, number + 1);
+  }
+}
+for (let step = 1; step <= DRAFT_STEPS && outcome === null; step += 1) {
   current = step;
-  const result: DigestOutcome = await digest.write(
-    {
-      now: () => Date.now(),
-      deadline: stepStarted + ENGINE.issueLeaseMs - SETTLE_MARGIN_MS,
-      log: log.child({ step }),
-      locale: deployment.locale,
-      timeZone: deployment.timeZone,
-      blobs,
-      llm,
-      original,
-    },
-    { window: period, items, draft },
-  );
-  steps.push({ step, elapsedMs: Date.now() - stepStarted, kind: result.kind });
-  log.info("write_issue.step", { step, kind: result.kind, elapsedMs: Date.now() - stepStarted });
+  const result = await attempt(step, 1);
   if (result.kind === "draft") {
     ({ draft } = result);
     writeFileSync(join(out, `${name}.draft-${step}.json`), JSON.stringify(draft, null, 2));
