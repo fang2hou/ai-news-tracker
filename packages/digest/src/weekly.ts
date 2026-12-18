@@ -561,10 +561,10 @@ interface Placed {
 }
 
 /**
- * A primary tool's breaking release is in the report, or else the latest later release of the same
- * product in its settled supersession chain, which tells where the product ended the week, whatever
- * other products the chain passes through: an earlier release that chain replaced is never brought
- * back. A chain without a later release of the same product does not count. One the plan left out
+ * A primary tool's breaking release is in the report, or else the latest release of the same product
+ * in its settled supersession chain that is not earlier than it, which tells where the product ended
+ * the week, whatever other products the chain passes through: an earlier release that chain
+ * replaced is never brought back. A chain without a later release of the same product does not count. One the plan left out
  * joins a section past the lead that holds only that product's releases, under the product's
  * heading and past the item limit, or else one section for the product at the end, past the plan's
  * section limit but never the stored one. Nothing the plan placed leaves, and no other heading
@@ -587,10 +587,21 @@ export function requiredPlaced(
     return name === undefined || name.trim() === "" ? undefined : name;
   };
   const placed = new Set(settled.outline.flatMap((section) => section.entries));
-  // What stands for a release: the latest later release of its product in its chain, whatever
-  // other products the chain passes through, or else the release itself.
-  const standingOf = (id: string, product: string) =>
-    (settled.chains.get(id) ?? []).filter((one) => productOf(one) === product).at(-1) ?? id;
+  // What stands for a release: of the releases of its product in its chain that are not earlier
+  // than it, by the rule a supersession must pass, the latest by that rule, the one further along
+  // the chain on a tie; else the release itself. An item without a time can bridge a chain to an
+  // earlier release, which must never stand for a later one.
+  const standingOf = (id: string, product: string) => {
+    const self = numbered.get(id)?.item;
+    if (self === undefined) return id;
+    let standing: DigestItem | undefined;
+    for (const one of settled.chains.get(id) ?? []) {
+      const later = numbered.get(one)?.item;
+      if (later === undefined || productOf(one) !== product || before(later, self)) continue;
+      if (standing === undefined || !before(later, standing)) standing = later;
+    }
+    return standing?.entry.id ?? id;
+  };
   const rebound = new Map<string, string>();
   const wanted = new Map<string, { self: boolean; superseding: number[] }>();
   for (const item of ordered) {
