@@ -420,7 +420,7 @@ interface Settling {
 }
 
 type Chain =
-  | { readonly final: number }
+  | { readonly final: number; readonly path: readonly number[] }
   | { readonly invalid: "self" | "loop" | "outside" | "reversed" };
 
 // Whether `later` is strictly earlier than `earlier`: by publication when both items have one,
@@ -450,7 +450,12 @@ export function settlePlan(
   ordered: readonly DigestItem[],
   log: DigestContext["log"],
   settling: Settling = { shown: (text) => text, lastAttempt: false },
-): { readonly outline: Outline; readonly superseded: Draft["superseded"] } {
+): {
+  readonly outline: Outline;
+  readonly superseded: Draft["superseded"];
+  // Each superseded item's validated chain, the items after it in order, ending at its final.
+  readonly chains: ReadonlyMap<string, readonly string[]>;
+} {
   const at = (n: number) => (Number.isInteger(n) && n >= 1 ? ordered[n - 1] : undefined);
   const taken = new Set<string>();
   const outline: Outline[number][] = [];
@@ -487,7 +492,7 @@ export function settlePlan(
     const path = [n];
     for (let current = n; ;) {
       const by = links.get(current);
-      if (by === undefined) return { final: current };
+      if (by === undefined) return { final: current, path: path.slice(1) };
       if (by === current) return { invalid: "self" };
       const replacement = at(by);
       const replaced = at(current);
@@ -499,6 +504,7 @@ export function settlePlan(
     }
   };
   const leaving = new Set<string>();
+  const chains = new Map<string, readonly string[]>();
   const superseded = records.flatMap((one): Draft["superseded"] => {
     const entry = at(one.n)?.entry.id;
     const resolved = chain(one.n);
@@ -516,6 +522,10 @@ export function settlePlan(
     }
     const final = at(resolved.final);
     if (final === undefined) return [];
+    chains.set(
+      entry,
+      resolved.path.flatMap((n) => at(n)?.entry.id ?? []),
+    );
     if (isPlaced) {
       leaving.add(entry);
       const replacement = placed.has(final.entry.id)
@@ -541,20 +551,24 @@ export function settlePlan(
     }
     return [{ ...section, entries }];
   });
-  return { outline: settled, superseded };
+  return { outline: settled, superseded, chains };
 }
 
-type Placed = ReturnType<typeof settlePlan> & { readonly required: ReadonlySet<string> };
+interface Placed {
+  readonly outline: Outline;
+  readonly superseded: Draft["superseded"];
+  readonly required: ReadonlySet<string>;
+}
 
 /**
- * A primary tool's breaking release is in the report, or else the release of the same product that
- * its settled supersession chain ends at, which tells where the product ended the week: an earlier
- * release that chain replaced is never brought back. One the plan left out joins a section past the
- * lead that holds only that product's releases, under the product's heading and past the item
- * limit, or else one section for the product at the end, past the plan's section limit but never
- * the stored one. Nothing the plan placed leaves, and no other heading changes. A supersession by
- * another product does not count. Without an original the release cannot be written, and is left
- * out.
+ * A primary tool's breaking release is in the report, or else the latest later release of the same
+ * product in its settled supersession chain, which tells where the product ended the week, whatever
+ * other products the chain passes through: an earlier release that chain replaced is never brought
+ * back. A chain without a later release of the same product does not count. One the plan left out
+ * joins a section past the lead that holds only that product's releases, under the product's
+ * heading and past the item limit, or else one section for the product at the end, past the plan's
+ * section limit but never the stored one. Nothing the plan placed leaves, and no other heading
+ * changes. Without an original the release cannot be written, and is left out.
  */
 export function requiredPlaced(
   settled: ReturnType<typeof settlePlan>,
@@ -564,21 +578,27 @@ export function requiredPlaced(
   log: DigestContext["log"],
 ): Placed {
   const required = new Set<string>();
-  if (primary === undefined) return { ...settled, required };
+  if (primary === undefined)
+    return { outline: settled.outline, superseded: settled.superseded, required };
   const numbered = new Map(ordered.map((item, index) => [item.entry.id, { item, n: index + 1 }]));
   const productOf = (id: string) => {
     const item = numbered.get(id)?.item;
-    return item?.release === true ? primary(item.entry) : undefined;
+    const name = item?.release === true ? primary(item.entry) : undefined;
+    return name === undefined || name.trim() === "" ? undefined : name;
   };
   const placed = new Set(settled.outline.flatMap((section) => section.entries));
-  const finals = new Map(settled.superseded.map((one) => [one.entry, one.by]));
+  // What stands for a release: the latest later release of its product in its chain, whatever
+  // other products the chain passes through, or else the release itself.
+  const standingOf = (id: string, product: string) =>
+    (settled.chains.get(id) ?? []).filter((one) => productOf(one) === product).at(-1) ?? id;
+  const rebound = new Map<string, string>();
   const wanted = new Map<string, { self: boolean; superseding: number[] }>();
   for (const item of ordered) {
     const id = item.entry.id;
     const product = productOf(id);
     if (product === undefined || breakingPoints(item).length === 0) continue;
-    const final = finals.get(id);
-    const standing = final !== undefined && productOf(final) === product ? final : id;
+    const standing = standingOf(id, product);
+    if (standing !== id) rebound.set(id, standing);
     if (placed.has(standing)) {
       if (standing === id) required.add(id);
       continue;
@@ -590,7 +610,10 @@ export function requiredPlaced(
   }
   const outline = settled.outline.map((section) => ({ ...section, entries: [...section.entries] }));
   const own = new Map<string, (typeof outline)[number]>();
-  let { superseded } = settled;
+  let superseded = settled.superseded.map((one) => {
+    const by = rebound.get(one.entry);
+    return by === undefined ? one : { ...one, by };
+  });
   const missing = [...wanted].flatMap(([id, want]) => {
     const one = numbered.get(id);
     return one === undefined ? [] : [{ ...one, ...want }];
@@ -634,7 +657,10 @@ export function requiredPlaced(
     }
     if (joined !== undefined) {
       joined.heading = releaseHeading(locale, product);
-      joined.focus = `${joined.focus} Also tell the breaking change in ${item.entry.title} as what the reader must do.`;
+      joined.focus =
+        superseding.length > 0
+          ? `${joined.focus} Also tell the current state in ${item.entry.title} and any action it still requires.`
+          : `${joined.focus} Also tell the breaking change in ${item.entry.title} as what the reader must do.`;
     }
     superseded = superseded.filter((one) => one.entry !== id);
     required.add(id);
@@ -1104,8 +1130,9 @@ export interface WeeklyOptions {
   // the editorial defaults, as for a source given none.
   readonly profile?: z.input<typeof profileSchema>;
   // The product an entry is a release of, when the readers use that tool every day and its
-  // releases with a breaking change are always in the report: meant for a handful of products.
-  // Absent: no tool is, and nothing is guaranteed.
+  // releases with a breaking change are always in the report: one canonical, nonblank display
+  // name per product, used in headings, and undefined for every other entry. A blank name counts
+  // as none. Meant for a handful of products. Absent: no tool is, and nothing is guaranteed.
   readonly primary?: (entry: Entry) => string | undefined;
 }
 

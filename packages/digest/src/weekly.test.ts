@@ -1941,6 +1941,13 @@ async function writeWeek(
   throw new Error("The report did not finish");
 }
 
+const supersessions = (drafted: PlanDraft | null) =>
+  drafted?.superseded.map((one) => [one.entry, one.by]);
+
+// Whether no section prompt carried the original of the item with this key.
+const neverSent = (asked: readonly SectionAsked[], key: string) =>
+  asked.every((one) => one.items.every((given) => given.text !== `The original text of ${key}.`));
+
 // The entries each section of an issue cites, by heading.
 function citedBy(body: { sections: readonly DigestSection[] }) {
   return body.sections.map((section) => ({
@@ -2283,6 +2290,7 @@ describe("primary tools' breaking releases", () => {
       { heading: "Tool A 应用", entries: [id(app)] },
       { heading: "Tool A 更新", entries: [id(early), id(missed)] },
     ]);
+    assert.deepStrictEqual(drafted?.superseded, []);
     assert.deepStrictEqual(
       drafted?.items.filter((one) => one.required === true).map((one) => one.entry),
       [id(early), id(missed)],
@@ -2355,5 +2363,137 @@ describe("primary tools' breaking releases", () => {
     assert.deepStrictEqual(events(ctx, "digest.weekly.required_uncited"), [
       { section: 2, uncited: [id(required)] },
     ]);
+  });
+
+  describe("a chain that passes through another product", () => {
+    const story = storyItem("s1", 7);
+    const moved = release("a1", PRIMARY, 6, ["Move your credentials into `new.json`."]);
+    const rolledBack = release("a2", PRIMARY, 5, []);
+    const app = release("c1", PRIMARY, 4, undefined, { product: null });
+    const other = release("c2", PRIMARY, 3, undefined, { product: null });
+    const sections = [
+      { heading: "Story", focus: "F.", items: [1] },
+      { heading: "Tool A 应用", focus: "The app.", items: [4] },
+    ];
+    test("a rollback later marked superseded by another product still stands for what it rolled back", async () => {
+      const {
+        ctx,
+        outcome,
+        sections: asked,
+        drafted,
+      } = await writeWeek(
+        plan(sections, [
+          { n: 2, by: 3, note: "Rolled back." },
+          { n: 3, by: 4, note: "Wrongly replaced." },
+        ]),
+        [story, moved, rolledBack, app],
+      );
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.deepStrictEqual(citedBy(outcome.body), [
+        { heading: "Story", entries: [id(story)] },
+        { heading: "Tool A 应用", entries: [id(app)] },
+        { heading: "Tool A 更新", entries: [id(rolledBack)] },
+      ]);
+      assert.ok(neverSent(asked, "a1"));
+      assert.deepStrictEqual(supersessions(drafted), [[id(moved), id(rolledBack)]]);
+      assert.deepStrictEqual(
+        drafted?.items.filter((one) => one.required === true).map((one) => one.entry),
+        [id(rolledBack)],
+      );
+      assert.deepStrictEqual(events(ctx, "digest.weekly.plan_repaired"), [
+        { n: 3, repair: "required_placed", into: "new_section", superseding: [2] },
+      ]);
+    });
+
+    test("a chain through another product and back ends at the later release of the product", async () => {
+      const back = release("a3", PRIMARY, 3, []);
+      const {
+        outcome,
+        sections: asked,
+        drafted,
+      } = await writeWeek(
+        plan(
+          [
+            { heading: "Story", focus: "F.", items: [1] },
+            { heading: "Tool A 应用", focus: "The app.", items: [3] },
+          ],
+          [
+            { n: 2, by: 3, note: "Moved to the app." },
+            { n: 3, by: 4, note: "Back to the tool." },
+          ],
+        ),
+        [story, moved, app, back],
+      );
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.deepStrictEqual(citedBy(outcome.body).at(-1), {
+        heading: "Tool A 更新",
+        entries: [id(back)],
+      });
+      assert.ok(neverSent(asked, "a1"));
+      assert.deepStrictEqual(supersessions(drafted), [
+        [id(moved), id(back)],
+        [id(app), id(back)],
+      ]);
+    });
+
+    test("a rollback followed by two links through other products still stands for what it rolled back", async () => {
+      const {
+        outcome,
+        sections: asked,
+        drafted,
+      } = await writeWeek(
+        plan(sections, [
+          { n: 2, by: 3, note: "Rolled back." },
+          { n: 3, by: 4, note: "Wrongly replaced." },
+          { n: 4, by: 5, note: "Replaced." },
+        ]),
+        [story, moved, rolledBack, app, other],
+      );
+      assert.equal(outcome.kind, "issue");
+      if (outcome.kind !== "issue") return;
+      assert.deepStrictEqual(citedBy(outcome.body).at(-1), {
+        heading: "Tool A 更新",
+        entries: [id(rolledBack)],
+      });
+      assert.ok(neverSent(asked, "a1"));
+      assert.deepStrictEqual(supersessions(drafted), [
+        [id(moved), id(rolledBack)],
+        [id(app), id(other)],
+      ]);
+    });
+
+    test("a replacement that joins a section is told as the current state", async () => {
+      const placed = release("a0", PRIMARY, 6.5);
+      const { drafted } = await writeWeek(
+        plan(
+          [
+            { heading: "Story", focus: "F.", items: [1] },
+            { heading: "Tool A 移除旧命令", focus: "Removal.", items: [2] },
+          ],
+          [{ n: 3, by: 4, note: "Rolled back." }],
+        ),
+        [story, placed, moved, rolledBack],
+      );
+      assert.equal(drafted?.plan[1]?.heading, "Tool A 更新");
+      assert.equal(
+        drafted?.plan[1]?.focus,
+        `Removal. Also tell the current state in ${rolledBack.entry.title} and any action it still requires.`,
+      );
+    });
+  });
+
+  test("a product name that is blank counts as no product", async () => {
+    const blank = release("b1", "Tool B", 3, undefined, { product: " " });
+    const { ctx, drafted } = await writeWeek(
+      plan([{ heading: "Story", focus: "F.", items: [1] }]),
+      [storyItem("s1", 4), blank],
+    );
+    assert.deepStrictEqual(
+      drafted?.plan.map((one) => one.heading),
+      ["Story"],
+    );
+    assert.deepStrictEqual(events(ctx, "digest.weekly.plan_repaired"), []);
   });
 });
