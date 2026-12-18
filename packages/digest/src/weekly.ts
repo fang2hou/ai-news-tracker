@@ -547,79 +547,102 @@ export function settlePlan(
 type Placed = ReturnType<typeof settlePlan> & { readonly required: ReadonlySet<string> };
 
 /**
- * A primary tool's breaking release is in the report unless a later release of the same product
- * that is in it supersedes it. One the plan left out joins the section that holds its product,
- * past the item limit, or else a section of its own at the end, past the section limit: nothing
- * the plan placed leaves and no heading is made untrue. A supersession by another product does
- * not count. Without an original the release cannot be written, and is left out.
+ * A primary tool's breaking release is in the report, or else the release of the same product that
+ * its settled supersession chain ends at, which tells where the product ended the week: an earlier
+ * release that chain replaced is never brought back. One the plan left out joins a section past the
+ * lead that holds only that product's releases, under the product's heading and past the item
+ * limit, or else one section for the product at the end, past the plan's section limit but never
+ * the stored one. Nothing the plan placed leaves, and no other heading changes. A supersession by
+ * another product does not count. Without an original the release cannot be written, and is left
+ * out.
  */
 export function requiredPlaced(
   settled: ReturnType<typeof settlePlan>,
   ordered: readonly DigestItem[],
-  primary: ((entry: Entry) => boolean) | undefined,
+  primary: ((entry: Entry) => string | undefined) | undefined,
   locale: LocalePack,
   log: DigestContext["log"],
 ): Placed {
   const required = new Set<string>();
   if (primary === undefined) return { ...settled, required };
-  const byId = new Map(ordered.map((item) => [item.entry.id, item]));
+  const numbered = new Map(ordered.map((item, index) => [item.entry.id, { item, n: index + 1 }]));
   const productOf = (id: string) => {
-    const item = byId.get(id);
-    return item?.release === true ? item.entry.origin.name : undefined;
+    const item = numbered.get(id)?.item;
+    return item?.release === true ? primary(item.entry) : undefined;
   };
-  const candidates = ordered.flatMap((item, index) =>
-    item.release && primary(item.entry) && breakingPoints(item).length > 0
-      ? [{ item, n: index + 1 }]
-      : [],
-  );
   const placed = new Set(settled.outline.flatMap((section) => section.entries));
-  const missing: typeof candidates = [];
-  // Latest first, so an earlier release sees whether the later one that replaces it is placed.
-  for (const one of candidates.toReversed()) {
-    const id = one.item.entry.id;
-    if (placed.has(id)) {
-      required.add(id);
+  const finals = new Map(settled.superseded.map((one) => [one.entry, one.by]));
+  const wanted = new Map<string, { self: boolean; superseding: number[] }>();
+  for (const item of ordered) {
+    const id = item.entry.id;
+    const product = productOf(id);
+    if (product === undefined || breakingPoints(item).length === 0) continue;
+    const final = finals.get(id);
+    const standing = final !== undefined && productOf(final) === product ? final : id;
+    if (placed.has(standing)) {
+      if (standing === id) required.add(id);
       continue;
     }
-    const record = settled.superseded.find((other) => other.entry === id);
-    if (
-      record !== undefined &&
-      placed.has(record.by) &&
-      productOf(record.by) === one.item.entry.origin.name
-    ) {
-      continue;
-    }
-    if (one.item.evidenceRef !== null) placed.add(id);
-    missing.unshift(one);
+    const want = wanted.get(standing) ?? { self: false, superseding: [] };
+    if (standing === id) want.self = true;
+    else want.superseding.push(numbered.get(id)?.n ?? 0);
+    wanted.set(standing, want);
   }
   const outline = settled.outline.map((section) => ({ ...section, entries: [...section.entries] }));
+  const own = new Map<string, (typeof outline)[number]>();
   let { superseded } = settled;
-  for (const { item, n } of missing) {
+  const missing = [...wanted].flatMap(([id, want]) => {
+    const one = numbered.get(id);
+    return one === undefined ? [] : [{ ...one, ...want }];
+  });
+  for (const { item, n, self, superseding } of missing.toSorted((a, b) => a.n - b.n)) {
+    const id = item.entry.id;
+    const product = productOf(id) ?? "";
     if (item.evidenceRef === null) {
-      log.warn("digest.weekly.plan_repaired", { n, repair: "required_unreadable" });
+      for (const replaced of superseding) {
+        log.warn("digest.weekly.plan_repaired", {
+          n: replaced,
+          by: n,
+          repair: "required_final_unreadable",
+        });
+      }
+      if (self) {
+        log.warn("digest.weekly.plan_repaired", { n, repair: "required_unreadable" });
+      }
       continue;
     }
-    const id = item.entry.id;
-    const product = item.entry.origin.name;
-    superseded = superseded.filter((one) => one.entry !== id);
-    const home = outline.find((section) =>
-      section.entries.some((entry) => productOf(entry) === product),
-    );
+    const joined = own.has(product)
+      ? undefined
+      : outline.find(
+          (section, at) => at > 0 && section.entries.every((entry) => productOf(entry) === product),
+        );
+    const home = own.get(product) ?? joined;
+    if (home === undefined && outline.length >= DIGEST_LIMITS.sections) {
+      log.warn("digest.weekly.plan_repaired", { n, repair: "required_no_room" });
+      continue;
+    }
     if (home === undefined) {
-      outline.push({
+      const section = {
         heading: releaseHeading(locale, product),
-        focus: `The week's breaking changes in ${product}: tell each as what the reader must do, a step required before updating first.`,
+        focus: `The week's breaking changes in ${product}: tell where it ended the week and each breaking change as what the reader must do, a step required before updating first.`,
         entries: [id],
-      });
+      };
+      outline.push(section);
+      own.set(product, section);
     } else {
       home.entries.push(id);
-      home.focus = `${home.focus} Also tell the breaking change in ${item.entry.title} as what the reader must do.`;
     }
+    if (joined !== undefined) {
+      joined.heading = releaseHeading(locale, product);
+      joined.focus = `${joined.focus} Also tell the breaking change in ${item.entry.title} as what the reader must do.`;
+    }
+    superseded = superseded.filter((one) => one.entry !== id);
     required.add(id);
     log.warn("digest.weekly.plan_repaired", {
       n,
       repair: "required_placed",
-      into: home === undefined ? "new_section" : "joined",
+      into: joined === undefined ? "new_section" : "joined",
+      ...(superseding.length > 0 ? { superseding } : {}),
     });
   }
   return { outline, superseded, required };
@@ -691,7 +714,7 @@ async function planStep(
   ctx: DigestContext,
   input: DigestInput,
   profile: Profile,
-  primary: ((entry: Entry) => boolean) | undefined,
+  primary: ((entry: Entry) => string | undefined) | undefined,
 ): Promise<DigestOutcome> {
   if (input.items.length === 0) return { kind: "nothing", reason: QUIET };
   const system = planSystem(ctx.locale, profile);
@@ -783,9 +806,25 @@ function skip(
   index: number,
   reason: string,
   details: Readonly<Record<string, number | boolean>> = {},
+  held: readonly Kept[] = [],
 ): Promise<DigestOutcome> | DigestOutcome {
   ctx.log.warn("digest.weekly.section_skipped", { section: index + 1, reason, ...details });
+  requiredUncited(ctx, index, held, new Set());
   return onward(ctx, profile, { ...draft, next: index + 1 });
+}
+
+function requiredUncited(
+  ctx: DigestContext,
+  index: number,
+  numbered: readonly Kept[],
+  covered: ReadonlySet<string>,
+): void {
+  const uncited = numbered
+    .filter((item) => item.required === true && !covered.has(item.entry))
+    .map((item) => item.entry);
+  if (uncited.length > 0) {
+    ctx.log.warn("digest.weekly.required_uncited", { section: index + 1, uncited });
+  }
 }
 
 // A slip in the model's answer is tried again, and on the step's last attempt costs only the
@@ -817,6 +856,12 @@ async function sectionStep(
     const original = originals[at];
     return original === null || original === undefined ? [] : [{ item, original }];
   });
+  const unread = found
+    .filter((item, at) => item.required === true && (originals[at] ?? null) === null)
+    .map((item) => item.entry);
+  if (unread.length > 0) {
+    ctx.log.warn("digest.weekly.required_unread", { section: index + 1, entries: unread });
+  }
   // The first section written leads the report, so a lead that is skipped passes the headline and
   // the lede to the next.
   const lead = draft.headline === null;
@@ -879,7 +924,7 @@ async function sectionStep(
     }
   } catch (error) {
     if (ctx.lastAttempt && error instanceof AppError && SLIPS.has(error.code)) {
-      return skip(ctx, profile, draft, index, error.code);
+      return skip(ctx, profile, draft, index, error.code, {}, numbered);
     }
     throw error;
   }
@@ -962,7 +1007,9 @@ async function sectionStep(
       suspect,
     });
   }
-  if (paragraphs.length === 0) return skip(ctx, profile, draft, index, "invalid", details);
+  if (paragraphs.length === 0) {
+    return skip(ctx, profile, draft, index, "invalid", details, numbered);
+  }
   // A lead the last attempt had to cut keeps what is left under a headline that claims nothing,
   // with no lede: the model wrote its own from paragraphs that are no longer all there.
   const salvaged =
@@ -976,15 +1023,7 @@ async function sectionStep(
   if (missing.length > 0) {
     ctx.log.warn("digest.weekly.uncited", { section: index + 1, uncited: missing });
   }
-  const requiredUncited = numbered
-    .filter((item) => item.required === true && !covered.has(item.entry))
-    .map((item) => item.entry);
-  if (requiredUncited.length > 0) {
-    ctx.log.warn("digest.weekly.required_uncited", {
-      section: index + 1,
-      uncited: requiredUncited,
-    });
-  }
+  requiredUncited(ctx, index, numbered, covered);
   return onward(ctx, profile, {
     ...draft,
     next: index + 1,
@@ -1039,7 +1078,7 @@ export async function writeWeekly(
   ctx: DigestContext,
   input: DigestInput,
   profile: Profile = DEFAULT_PROFILE,
-  primary?: (entry: Entry) => boolean,
+  primary?: (entry: Entry) => string | undefined,
 ): Promise<DigestOutcome> {
   if (input.draft === null) return planStep(ctx, input, profile, primary);
   const draft = draftSchema.safeParse(input.draft);
@@ -1064,9 +1103,10 @@ export interface WeeklyOptions {
   // Who the readers are and what they follow, as the deployment's sources are given it. Absent:
   // the editorial defaults, as for a source given none.
   readonly profile?: z.input<typeof profileSchema>;
-  // Whether an entry is a release of a tool the readers use every day, whose releases with a
-  // breaking change are always in the report. Absent: no tool is, and nothing is guaranteed.
-  readonly primary?: (entry: Entry) => boolean;
+  // The product an entry is a release of, when the readers use that tool every day and its
+  // releases with a breaking change are always in the report: meant for a handful of products.
+  // Absent: no tool is, and nothing is guaranteed.
+  readonly primary?: (entry: Entry) => string | undefined;
 }
 
 /** The weekly report: the week's stories, written from their originals, on the site only. */

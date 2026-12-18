@@ -88,10 +88,12 @@ export const WEEKLY = {
 
 // The tools the readers use every day: the weekly report always tells their breaking releases.
 // OpenAI's desktop changelog, watched as Codex, also lists the ChatGPT apps, which are not Codex.
-export const primaryTool = (entry: Entry): boolean =>
-  entry.source === "changelog" &&
-  (entry.tags.includes("claude-code") ||
-    (entry.tags.includes("chatgpt") && entry.title.startsWith("Codex")));
+export function primaryTool(entry: Entry): string | undefined {
+  if (entry.source !== "changelog") return undefined;
+  if (entry.tags.includes("claude-code")) return "Claude Code";
+  if (entry.tags.includes("chatgpt") && entry.title.startsWith("Codex")) return "Codex";
+  return undefined;
+}
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
