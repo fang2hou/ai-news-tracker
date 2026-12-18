@@ -53,7 +53,9 @@ const sectionPrompt = z.object({
   digest: z.literal("weekly"),
   step: z.literal("section"),
   lead: z.boolean(),
-  items: z.array(z.object({ n: z.number(), title: z.string(), text: z.string().optional() })),
+  items: z.array(
+    z.object({ n: z.number(), title: z.string(), text: z.string().nullable().optional() }),
+  ),
 });
 
 // The weekly report's steps: a plan of one section on the weightiest item, then that section,

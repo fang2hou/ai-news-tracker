@@ -14,6 +14,7 @@ import {
   scriptedLlm,
   testLocale,
 } from "@tracker/engine/testing";
+import { answeringLlm } from "@tracker/engine/testing";
 import type { ScriptedLlm } from "@tracker/engine/testing";
 
 import { offlineIssue } from "./offline.ts";
@@ -180,6 +181,21 @@ async function planned(llm: ScriptedLlm): Promise<unknown> {
   const first = await report.write(context(llm), input(ITEMS));
   assert.equal(first.kind, "draft");
   return first.kind === "draft" ? first.draft : null;
+}
+
+// The text a one-section report stores when its writer answers `text` and its item's original
+// holds these lines of notes.
+function writtenWith(text: string, notes: readonly string[]) {
+  const llm = scriptedLlm()
+    .answer("deep", plan([{ heading: "Lead", focus: "F.", items: [3] }]))
+    .answer("deep", leadAnswer([{ text, items: [3] }]));
+  const originals = (key: string): Original => ({
+    ...originalOf(key),
+    text: [`The original text of ${key}.`, ...notes].join("\n"),
+  });
+  return writeAll(context(llm, { originals }), ITEMS).then(({ outcome }) =>
+    outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
+  );
 }
 
 describe("weekly report", () => {
@@ -950,6 +966,29 @@ describe("weekly report", () => {
     assert.equal(excerpt[0]?.truncated, true, "an excerpt the source kept is marked as one");
   });
 
+  test("an item whose original has no text says so, so the writer has only its title and discussion", () => {
+    const kept = keptOf(item("a", 2), 4, "Asia/Tokyo", TEST_EPOCH);
+    const [read] = sectionItems([
+      { item: kept, original: { title: "T", text: null, discussion: ["A comment."] } },
+    ]);
+    assert.ok(read !== undefined && "text" in read);
+    assert.deepStrictEqual(
+      [read.text, read.truncated, read.discussion],
+      [null, undefined, ["A comment."]],
+    );
+    const system = sectionSystem(
+      testLocale("zh-CN"),
+      { readers: "r", topics: ["t"], products: [] },
+      {
+        index: 0,
+        of: 1,
+        lead: false,
+      },
+    );
+    assert.match(system, /null when the original's text could not be read/u);
+    assert.match(system, /never say what the piece shows/u);
+  });
+
   test("an original is cut at a paragraph or sentence near the limit, else at the limit", () => {
     assert.deepStrictEqual(clip("  Short.  ", 100), { text: "Short.", truncated: false });
     assert.deepStrictEqual(clip("First paragraph here.\n\nSecond one is long.", 26), {
@@ -1024,6 +1063,24 @@ describe("weekly report", () => {
     );
     const lead = leadSchema.parse(offlineIssue({ ...section, lead: true }, "ja"));
     assert.match(lead.headline, /^オフライン例：/u);
+  });
+
+  test("the offline model writes a section whose only item has comments and no article text", async () => {
+    const offline = answeringLlm(({ prompt }) => offlineIssue(prompt, "zh-CN"));
+    const ctx = {
+      ...context(scriptedLlm(), {
+        originals: (key) => ({
+          title: `Original title ${key}`,
+          text: null,
+          discussion: ["A comment."],
+        }),
+      }),
+      llm: offline,
+    };
+    const { outcome } = await writeAll(ctx, [item("story", 3)]);
+    assert.equal(outcome.kind, "issue");
+    if (outcome.kind !== "issue") return;
+    assert.match(outcome.body.sections[0]?.paragraphs[0]?.text ?? "", /Original title story/u);
   });
 });
 
@@ -1362,6 +1419,50 @@ describe("review round 2", () => {
       outcome.kind === "issue" ? outcome.body.sections[0]?.paragraphs[0]?.text : null,
       '把预设设为 `"none"`，他说“好”。',
     );
+  });
+
+  describe("a code span keeps the spelling of the original it was copied from", () => {
+    test("a value copied exactly stays as written, corner brackets included", async () => {
+      const values = [
+        '{"label":"「重要」"}',
+        '{"label":"「資料『原文』」"}',
+        '{"closing_delimiter":"」"}',
+      ];
+      const text = `把标签写成 \`${values[0]}\`，嵌套时写 \`${values[1]}\`，结束符写 \`${values[2]}\`。`;
+      const shown = await writtenWith(
+        text,
+        values.map((value) => `Set \`${value}\`.`),
+      );
+      assert.equal(shown, text);
+      for (const span of shown?.match(/`[^`]*`/gu) ?? []) JSON.parse(span.slice(1, -1));
+    });
+
+    test("corner brackets the model wrote for quotes are made straight when the original has that spelling", async () => {
+      const shown = await writtenWith(
+        "把 `sandbox.credentials.preset` 设为 `「none」`，没有 `parentSettingsBehavior: 『merge』` 时「托管设置」会关掉沙盒。",
+        [
+          'Set `"none"` in managed settings; without `parentSettingsBehavior: "merge"`, any setting there turns the sandbox off.',
+        ],
+      );
+      assert.equal(
+        shown,
+        '把 `sandbox.credentials.preset` 设为 `"none"`，没有 `parentSettingsBehavior: "merge"` 时「托管设置」会关掉沙盒。',
+      );
+    });
+
+    test("corner brackets in a span that matches no original stay as written", async () => {
+      assert.equal(
+        await writtenWith("把模式设为 `「auto」`，见「说明」。", ['Set `"none"`.']),
+        "把模式设为 `「auto」`，见「说明」。",
+      );
+    });
+
+    test("curly quotes are made straight unless the original writes them that way", async () => {
+      assert.equal(
+        await writtenWith("运行 `say “hi”`，再运行 `echo “ok”`。", ["Run `say “hi”` first."]),
+        '运行 `say “hi”`，再运行 `echo "ok"`。',
+      );
+    });
   });
 });
 

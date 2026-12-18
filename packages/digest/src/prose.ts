@@ -147,12 +147,24 @@ function spaceProse(prose: string): string {
 }
 
 const CURLY = /[“”„‟]|[‘’‚‛]/gu;
+const CORNER = /[「」『』]/gu;
 
-/** The text with curly quotes inside its code spans made straight, as a reader would type them. */
-export function straightCode(text: string): string {
-  return text.replace(CODE, (span) =>
-    span.replace(CURLY, (quote) => ("“”„‟".includes(quote) ? '"' : "'")),
-  );
+/**
+ * The text with each code span brought back to the spelling its original uses, as a reader would
+ * type it. A span found verbatim in one of `originals` stays as written. Otherwise its curly quotes
+ * become straight, and its corner brackets become straight double quotes only when that spelling is
+ * found in one of `originals`, since a corner bracket can also be part of a value. Prose outside
+ * code spans keeps its own quotes and brackets.
+ */
+export function straightCode(text: string, originals: readonly string[] = []): string {
+  const found = (code: string) => originals.some((original) => original.includes(code));
+  return text.replace(CODE, (span) => {
+    const code = span.slice(1, -1);
+    if (found(code)) return span;
+    const straight = code.replace(CURLY, (quote) => ("“”„‟".includes(quote) ? '"' : "'"));
+    const unbracketed = straight.replace(CORNER, '"');
+    return `\`${unbracketed !== straight && found(unbracketed) ? unbracketed : straight}\``;
+  });
 }
 
 /**
