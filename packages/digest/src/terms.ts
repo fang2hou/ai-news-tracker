@@ -13,6 +13,14 @@ export const NEUTRAL_HEADLINE = {
   en: "The week in review",
 } as const satisfies Readonly<Record<LocaleId, string>>;
 
+// The heading of a section the weekly report adds for a primary tool's breaking releases the plan
+// left out.
+export const RELEASE_HEADING = {
+  "zh-CN": (product: string) => `${product} 更新`,
+  ja: (product: string) => `${product} の更新`,
+  en: (product: string) => `${product} updates`,
+} as const satisfies Readonly<Record<LocaleId, (product: string) => string>>;
+
 /**
  * How long a piece runs, per locale, from its reading time. Chinese and Japanese are counted in
  * characters at roughly 400 and 450 a minute; English in words at roughly 220 a minute. The daily

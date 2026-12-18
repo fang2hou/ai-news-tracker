@@ -1,5 +1,5 @@
 import { daily, weekly } from "@tracker/digest";
-import type { Deployment, Route } from "@tracker/engine";
+import type { Deployment, Entry, Route } from "@tracker/engine";
 import { DEFAULT_TARGET_TIMEOUT_MS, models } from "@tracker/llm";
 import type { LlmTarget, RoleTargets } from "@tracker/llm";
 import { pack } from "@tracker/locale";
@@ -85,6 +85,13 @@ export const WEEKLY = {
   publishAfterMinutes: 90,
   staleAfterHours: 24,
 } as const;
+
+// The tools the readers use every day: the weekly report always tells their breaking releases.
+// OpenAI's desktop changelog, watched as Codex, also lists the ChatGPT apps, which are not Codex.
+export const primaryTool = (entry: Entry): boolean =>
+  entry.source === "changelog" &&
+  (entry.tags.includes("claude-code") ||
+    (entry.tags.includes("chatgpt") && entry.title.startsWith("Codex")));
 
 // Each source's own public mark, served from `public/assets/icons/`.
 export const ICONS = {
@@ -178,7 +185,7 @@ export function composition(llm?: Deployment["llm"]): Deployment {
     outputs: { news: discord({ webhookSecret: SECRETS.news }) },
     digests: [
       daily({ to: "news", ...DAILY, llm: llm ?? models(DIGEST_MODELS) }),
-      weekly({ ...WEEKLY, llm: llm ?? models(WEEKLY_MODELS) }),
+      weekly({ ...WEEKLY, primary: primaryTool, llm: llm ?? models(WEEKLY_MODELS) }),
     ],
     routes: [
       {

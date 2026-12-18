@@ -1811,3 +1811,265 @@ describe("review round 5", () => {
     assert.equal(text(await lead(cites, true)), "设置为 [11, 12].");
   });
 });
+
+const PRIMARY = "Tool A";
+const primaryReport = weekly({ ...report.schedule, weekday: 1, primary: isPrimary });
+
+function isPrimary(entry: { readonly origin: { readonly name: string } }): boolean {
+  return entry.origin.name === PRIMARY;
+}
+
+// A release of `name` whose reading marks these points strong, listed `days` before the window
+// closes.
+function release(
+  key: string,
+  name: string,
+  days: number,
+  strong: readonly string[] = [`Removed \`${key}\`. Use \`${key}-next\` instead.`],
+  extra: { evidence?: boolean } = {},
+): DigestItem {
+  const one = item(key, 2, {
+    release: true,
+    listedAt: TEST_EPOCH - days * DAY,
+    ...(extra.evidence === undefined ? {} : { evidence: extra.evidence }),
+  });
+  return {
+    ...one,
+    entry: { ...one.entry, origin: { name, icon: null } },
+    document: {
+      ...one.document,
+      blocks: [
+        {
+          kind: "points",
+          items: [
+            ...strong.map((text) => ({ text, strong: true })),
+            { text: `An ordinary point of ${key}.` },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+function storyItem(key: string, days: number): DigestItem {
+  return item(key, 2, { listedAt: TEST_EPOCH - days * DAY });
+}
+
+async function writeWith(ctx: DigestContext, items: readonly DigestItem[]) {
+  let draft: unknown = null;
+  for (let step = 0; step < 12; step += 1) {
+    const outcome = await primaryReport.write(ctx, input(draft === null ? items : [], draft));
+    if (outcome.kind !== "draft") return outcome;
+    ({ draft } = outcome);
+  }
+  throw new Error("The report did not finish");
+}
+
+async function planOf(llm: ScriptedLlm, items: readonly DigestItem[], lastAttempt = false) {
+  const ctx = context(llm, { lastAttempt });
+  const outcome = await primaryReport.write(ctx, input(items));
+  assert.equal(outcome.kind, "draft");
+  const draft = (outcome.kind === "draft" ? outcome.draft : null) as {
+    plan: { heading: string; focus: string; entries: string[] }[];
+    superseded: { entry: string; by: string }[];
+    items: { entry: string; required?: boolean }[];
+  };
+  return { ctx, draft };
+}
+
+const id = (one: DigestItem) => one.entry.id;
+
+describe("primary tools' breaking releases", () => {
+  test("the index marks a release's breaking points and a primary tool's releases, never a story's", () => {
+    const four = ["First change. Its detail.", "Second.", "Third.", "Fourth."];
+    const primary = release("a1", PRIMARY, 6, four);
+    const other = release("b1", "Tool B", 5);
+    const plain = release("a2", PRIMARY, 4, []);
+    const strongStory = {
+      ...storyItem("s1", 3),
+      document: {
+        ...storyItem("s1", 3).document,
+        blocks: [
+          { kind: "points" as const, items: [{ text: "Strong story point.", strong: true }] },
+        ],
+      },
+    };
+    const week = input([primary, other, plain, strongStory]);
+    const { prompt } = planPrompt(week, "UTC", isPrimary);
+    const items = (JSON.parse(prompt) as { items: Record<string, unknown>[] }).items;
+    assert.deepStrictEqual(items[0]?.["breaking"], ["First change.", "Second.", "Third."]);
+    assert.equal(items[0]?.["primary"], true);
+    assert.deepStrictEqual(items[1]?.["breaking"], ["Removed `b1`."]);
+    assert.equal(items[1]?.["primary"], undefined);
+    assert.equal(items[2]?.["breaking"], undefined);
+    assert.equal(items[2]?.["primary"], true);
+    assert.equal(items[3]?.["breaking"], undefined);
+    assert.equal(items[3]?.["primary"], undefined);
+    const without = JSON.parse(planPrompt(week, "UTC").prompt) as {
+      items: Record<string, unknown>[];
+    };
+    assert.ok(without.items.every((one) => !("breaking" in one) && !("primary" in one)));
+  });
+
+  test("the plan places a primary tool's breaking releases and weighs every other release by impact", () => {
+    const system = planSystem(testLocale("zh-CN"));
+    assert.match(system, /place every primary release that gives breaking/u);
+    assert.match(system, /later release of the same product supersedes it/u);
+    assert.match(system, /Every other release clears the bar on its impact like any item/u);
+    assert.doesNotMatch(system, /however small the tool/u);
+    assert.doesNotMatch(system, /never drop a release's breaking change/u);
+    assert.match(system, /<reminder>[^<]*place every primary release that gives breaking/u);
+  });
+
+  test("a primary breaking release the plan left out joins its product's section, past the item limit", async () => {
+    const a = Array.from({ length: 8 }, (_, at) => release(`a${at}`, PRIMARY, 6.5 - at * 0.5));
+    const missed = release("a-missed", PRIMARY, 1);
+    const items = [...a, missed, storyItem("s1", 0.5)];
+    const llm = scriptedLlm().answer(
+      "deep",
+      plan([
+        { heading: "Story", focus: "The story.", items: [10] },
+        { heading: "Tool A 更新", focus: "Tool A's week.", items: [1, 2, 3, 4, 5, 6, 7, 8] },
+      ]),
+    );
+    const { ctx, draft } = await planOf(llm, items);
+    assert.equal(draft.plan[1]?.entries.length, 9);
+    assert.equal(draft.plan[1]?.entries.at(-1), id(missed));
+    assert.equal(
+      draft.plan[1]?.focus,
+      `Tool A's week. Also tell the breaking change in ${missed.entry.title} as what the reader must do.`,
+    );
+    assert.deepStrictEqual(events(ctx, "digest.weekly.plan_repaired"), [
+      { n: 9, repair: "required_placed", into: "joined" },
+    ]);
+    const required = draft.items.filter((one) => one.required === true).map((one) => one.entry);
+    assert.deepStrictEqual(required.toSorted(), [...a, missed].map(id).toSorted());
+    assert.equal(
+      draft.items.find((one) => one.entry === id(items[9] as DigestItem))?.required,
+      undefined,
+    );
+  });
+
+  test("with no section of the product, the release gets a section of its own at the end", async () => {
+    const missed = release("a1", PRIMARY, 2);
+    const items = [storyItem("s1", 3), missed, storyItem("s2", 1)];
+    const llm = scriptedLlm().answer(
+      "deep",
+      plan([
+        { heading: "One", focus: "F1.", items: [1] },
+        { heading: "Two", focus: "F2.", items: [3] },
+      ]),
+    );
+    const { ctx, draft } = await planOf(llm, items);
+    assert.deepStrictEqual(
+      draft.plan.map((one) => one.heading),
+      ["One", "Two", "Tool A 更新"],
+    );
+    assert.deepStrictEqual(draft.plan[2]?.entries, [id(missed)]);
+    assert.match(draft.plan[2]?.focus ?? "", /breaking changes in Tool A/u);
+    assert.deepStrictEqual(events(ctx, "digest.weekly.plan_repaired"), [
+      { n: 2, repair: "required_placed", into: "new_section" },
+    ]);
+  });
+
+  test("six sections without the product take a seventh, and the issue is written", async () => {
+    const stories = Array.from({ length: 6 }, (_, at) => storyItem(`s${at}`, 6 - at * 0.5));
+    const missed = release("a1", PRIMARY, 1);
+    const items = [...stories, missed];
+    let llm = scriptedLlm().answer(
+      "deep",
+      plan(stories.map((_, at) => ({ heading: `Story ${at + 1}`, focus: "F.", items: [at + 1] }))),
+    );
+    llm = llm.answer("deep", leadAnswer([{ text: "第一节。", items: [1] }]));
+    for (let at = 1; at < 6; at += 1) {
+      llm = llm.answer("deep", { paragraphs: [{ text: `第 ${at + 1} 节。`, items: [at + 1] }] });
+    }
+    llm = llm.answer("deep", { paragraphs: [{ text: "改用新命令。", items: [7] }] });
+    const outcome = await writeWith(context(llm), items);
+    assert.equal(outcome.kind, "issue");
+    if (outcome.kind !== "issue") return;
+    assert.equal(outcome.body.sections.length, 7);
+    assert.equal(outcome.body.sections[6]?.heading, "Tool A 更新");
+    assert.doesNotThrow(() => digestBodySchema.parse(outcome.body));
+  });
+
+  test("a supersession exempts a primary release only within its own product", async () => {
+    const early = release("a1", PRIMARY, 5);
+    const later = release("a2", PRIMARY, 4);
+    const crossed = release("a3", PRIMARY, 3);
+    const other = release("b1", "Tool B", 2);
+    const items = [early, later, crossed, other];
+    const llm = scriptedLlm().answer(
+      "deep",
+      plan(
+        [
+          { heading: "Tool A 更新", focus: "A.", items: [2] },
+          { heading: "Tool B 更新", focus: "B.", items: [4] },
+        ],
+        [
+          { n: 1, by: 2, note: "Replaced." },
+          { n: 3, by: 4, note: "Wrongly replaced." },
+        ],
+      ),
+    );
+    const { ctx, draft } = await planOf(llm, items);
+    assert.deepStrictEqual(draft.plan[0]?.entries, [id(later), id(crossed)]);
+    assert.deepStrictEqual(
+      draft.superseded.map((one) => [one.entry, one.by]),
+      [[id(early), id(later)]],
+    );
+    assert.deepStrictEqual(events(ctx, "digest.weekly.plan_repaired"), [
+      { n: 3, repair: "required_placed", into: "joined" },
+    ]);
+  });
+
+  test("a primary breaking release with no original is logged and left out", async () => {
+    const unread = release("a1", PRIMARY, 2, undefined, { evidence: false });
+    const items = [storyItem("s1", 3), unread];
+    const llm = scriptedLlm()
+      .answer("deep", plan([{ heading: "One", focus: "F.", items: [1] }]))
+      .answer("deep", leadAnswer([{ text: "第一节。", items: [1] }]));
+    const ctx = context(llm);
+    const outcome = await writeWith(ctx, items);
+    assert.equal(outcome.kind, "issue");
+    if (outcome.kind !== "issue") return;
+    assert.equal(outcome.body.sections.length, 1);
+    assert.deepStrictEqual(events(ctx, "digest.weekly.plan_repaired"), [
+      { n: 2, repair: "required_unreadable" },
+    ]);
+  });
+
+  test("another tool's breaking release, and every release without the option, stay where the plan put them", async () => {
+    const other = release("b1", "Tool B", 2);
+    const llm = scriptedLlm().answer("deep", plan([{ heading: "One", focus: "F.", items: [1] }]));
+    const { ctx, draft } = await planOf(llm, [storyItem("s1", 3), other]);
+    assert.equal(draft.plan.length, 1);
+    assert.deepStrictEqual(events(ctx, "digest.weekly.plan_repaired"), []);
+    const primary = release("a1", PRIMARY, 2);
+    const plain = scriptedLlm().answer("deep", plan([{ heading: "One", focus: "F.", items: [1] }]));
+    const first = await report.write(context(plain), input([storyItem("s1", 3), primary]));
+    assert.equal(first.kind, "draft");
+    const kept = (first.kind === "draft" ? first.draft : null) as { plan: unknown[] };
+    assert.equal(kept.plan.length, 1);
+  });
+
+  test("a section that leaves a required release uncited is written again, and kept with a warning on the last attempt", async () => {
+    const required = release("a1", PRIMARY, 3);
+    const items = [required, storyItem("s1", 2)];
+    const sections = plan([{ heading: "Tool A 更新", focus: "A.", items: [1, 2] }]);
+    const uncited = leadAnswer([{ text: "只写了故事。", items: [2] }]);
+    const draftLlm = scriptedLlm().answer("deep", sections);
+    const { draft } = await planOf(draftLlm, items);
+    const again = scriptedLlm().answer("deep", uncited);
+    await assert.rejects(primaryReport.write(context(again), input([], draft)), {
+      code: "invalid_response",
+    });
+    const last = scriptedLlm().answer("deep", uncited);
+    const ctx = context(last, { lastAttempt: true });
+    const outcome = await primaryReport.write(ctx, input([], draft));
+    assert.equal(outcome.kind, "issue");
+    assert.deepStrictEqual(events(ctx, "digest.weekly.required_uncited"), [
+      { section: 1, uncited: [id(required)] },
+    ]);
+  });
+});
