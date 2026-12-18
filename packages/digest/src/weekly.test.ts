@@ -270,6 +270,11 @@ describe("weekly report", () => {
       /heading: [^\n]*in Simplified Chinese, at most 12/u,
     );
     assert.match(planSystem(testLocale("zh-CN")), /never a catch-all/u);
+    assert.match(
+      planSystem(testLocale("zh-CN")),
+      /breaking change or required step never loses its place to the section limit/u,
+    );
+    assert.match(planSystem(testLocale("zh-CN")), /never take a story's section for a release/u);
     assert.match(planSystem(testLocale("en")), /heading: [^\n]*in English, at most 5 words/u);
   });
 
