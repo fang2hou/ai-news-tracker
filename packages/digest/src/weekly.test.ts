@@ -1880,45 +1880,23 @@ async function planOf(llm: ScriptedLlm, items: readonly DigestItem[], lastAttemp
 const id = (one: DigestItem) => one.entry.id;
 
 describe("primary tools' breaking releases", () => {
-  test("the index marks a release's breaking points and a primary tool's releases, never a story's", () => {
-    const four = ["First change. Its detail.", "Second.", "Third.", "Fourth."];
-    const primary = release("a1", PRIMARY, 6, four);
-    const other = release("b1", "Tool B", 5);
-    const plain = release("a2", PRIMARY, 4, []);
-    const strongStory = {
-      ...storyItem("s1", 3),
-      document: {
-        ...storyItem("s1", 3).document,
-        blocks: [
-          { kind: "points" as const, items: [{ text: "Strong story point.", strong: true }] },
-        ],
-      },
-    };
-    const week = input([primary, other, plain, strongStory]);
-    const { prompt } = planPrompt(week, "UTC", isPrimary);
-    const items = (JSON.parse(prompt) as { items: Record<string, unknown>[] }).items;
-    assert.deepStrictEqual(items[0]?.["breaking"], ["First change.", "Second.", "Third."]);
-    assert.equal(items[0]?.["primary"], true);
-    assert.deepStrictEqual(items[1]?.["breaking"], ["Removed `b1`."]);
-    assert.equal(items[1]?.["primary"], undefined);
-    assert.equal(items[2]?.["breaking"], undefined);
-    assert.equal(items[2]?.["primary"], true);
-    assert.equal(items[3]?.["breaking"], undefined);
-    assert.equal(items[3]?.["primary"], undefined);
-    const without = JSON.parse(planPrompt(week, "UTC").prompt) as {
-      items: Record<string, unknown>[];
-    };
-    assert.ok(without.items.every((one) => !("breaking" in one) && !("primary" in one)));
-  });
-
-  test("the plan places a primary tool's breaking releases and weighs every other release by impact", () => {
-    const system = planSystem(testLocale("zh-CN"));
-    assert.match(system, /place every primary release that gives breaking/u);
-    assert.match(system, /later release of the same product supersedes it/u);
-    assert.match(system, /Every other release clears the bar on its impact like any item/u);
-    assert.doesNotMatch(system, /however small the tool/u);
-    assert.doesNotMatch(system, /never drop a release's breaking change/u);
-    assert.match(system, /<reminder>[^<]*place every primary release that gives breaking/u);
+  test("the plan step asks the model exactly what it asks without primary tools", async () => {
+    const week = [
+      release("a1", PRIMARY, 6, ["First change. Its detail.", "Second."]),
+      release("b1", "Tool B", 5),
+      storyItem("s1", 3),
+    ];
+    const answer = plan([{ heading: "Tool A 更新", focus: "A.", items: [1] }]);
+    const withPrimary = scriptedLlm().answer("deep", answer);
+    const without = scriptedLlm().answer("deep", answer);
+    await primaryReport.write(context(withPrimary), input(week));
+    await report.write(context(without), input(week));
+    assert.equal(withPrimary.requests[0]?.system, without.requests[0]?.system);
+    assert.equal(withPrimary.requests[0]?.prompt, without.requests[0]?.prompt);
+    assert.equal(withPrimary.requests[0]?.system, planSystem(testLocale("zh-CN")));
+    assert.ok(!(withPrimary.requests[0]?.prompt ?? "").includes('"breaking"'));
+    assert.ok(!(withPrimary.requests[0]?.prompt ?? "").includes('"primary"'));
+    assert.match(planSystem(testLocale("zh-CN")), /never drop its breaking changes/u);
   });
 
   test("a primary breaking release the plan left out joins its product's section, past the item limit", async () => {
