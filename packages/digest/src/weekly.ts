@@ -388,12 +388,15 @@ function clipDiscussion(comments: readonly string[], cap: number): string[] {
 type PlanAnswer = z.infer<typeof planSchema>;
 type Outline = Draft["plan"];
 
-// The text as readers see it: curly quotes in code made straight and, in Chinese, spaced. Every
-// step stores its text this way, so the text it checks is the text the report shows.
-export function shownText(locale: LocalePack): (text: string) => string {
+// The text as readers see it: code spans brought back to their originals' spelling and, in Chinese,
+// spaced. Every step stores its text this way, so the text it checks is the text the report shows.
+export function shownText(
+  locale: LocalePack,
+  originals: readonly string[] = [],
+): (text: string) => string {
   return locale.id === "zh-CN"
-    ? (text) => spacedHan(straightCode(text))
-    : (text) => straightCode(text);
+    ? (text) => spacedHan(straightCode(text, originals))
+    : (text) => straightCode(text, originals);
 }
 
 interface Settling {
@@ -764,7 +767,12 @@ async function sectionStep(
     throw error;
   }
   const { heading } = part;
-  const shown = shownText(ctx.locale);
+  const shown = shownText(
+    ctx.locale,
+    readable.flatMap(({ original }) =>
+      [original.title, original.text, ...original.discussion].filter((one) => one !== null),
+    ),
+  );
   const numbers = new Set(numbered.map((item) => item.n));
   const all = cleaned(answer.paragraphs, numbered);
   const legible = all.filter((paragraph) => paragraph !== null);
