@@ -1,6 +1,6 @@
 import { entryPath, issueId, issuePath } from "@tracker/engine";
 import type { Digest, DigestParagraph, EngineStore, Issue } from "@tracker/engine";
-import { formatDay, formatMonthDay, formatWeekday } from "@tracker/locale";
+import { formatDay, formatMonthDay } from "@tracker/locale";
 import {
   edgeTitle,
   html,
@@ -73,17 +73,6 @@ function datedTitle(ctx: PageContext, digest: Digest, issue: Issue): string | nu
     date: formatMonthDay(ctx.pack.id, releasedAt(digest, issue), ctx.timeZone),
     title: digest.title[ctx.pack.id],
   });
-}
-
-// When the digest's window closes, on its schedule.
-function cadenceLine(ctx: PageContext, digest: Digest): string {
-  const { every, weekday, closesAt } = digest.schedule;
-  return every === "day"
-    ? ctx.pack.label("site.digest.cadence.day", { time: closesAt })
-    : ctx.pack.label("site.digest.cadence.week", {
-        weekday: formatWeekday(ctx.pack.id, weekday ?? 1),
-        time: closesAt,
-      });
 }
 
 function refs(ctx: PageContext, paragraph: DigestParagraph): Html {
@@ -208,7 +197,7 @@ export async function archivePage(
       title: `${title} · ${label("site.name")}`,
       description: label("site.tagline"),
     },
-    main: html`${edgeTitle(title, cadenceLine(ctx, digest), newspaperIcon)}
+    main: html`${edgeTitle(title, null, newspaperIcon)}
     ${
       issues.length === 0
         ? notice(label("site.digest.empty"), "empty")

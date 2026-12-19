@@ -53,10 +53,6 @@ export interface SiteMessages {
   readonly "site.digest.past": string;
   // The accessible name of the links under a paragraph of an issue.
   readonly "site.digest.refs": string;
-  // When a daily archive's window closes: `{time}` is the closing time of day.
-  readonly "site.digest.cadence.day": string;
-  // The same for a weekly archive: `{weekday}` is the closing day's name.
-  readonly "site.digest.cadence.week": string;
   // A weekly issue's title: `{date}` is the day it comes out, without its weekday, and `{title}`
   // the digest's name.
   readonly "site.digest.dated": string;

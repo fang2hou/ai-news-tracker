@@ -16,7 +16,7 @@ const PINNED: Readonly<Record<string, string>> = {
   stylesheet: "bb6da92bfec26f4cb772a12fddfc55b82baab6ba5f10a6e9927e8aeff941f5c5",
   notFound: "3ba12d1bae3316a34ca7db169603d69fcb722c72dcd370741a8783648817c29f",
   sourcePage: "3ba12d1bae3316a34ca7db169603d69fcb722c72dcd370741a8783648817c29f",
-  archive: "82373401901b3b23c5c3c340f7fb9f9c27876e8f0c5a607c1a188fad9c6ec391",
+  archive: "6745aeced8c8c8547871242db654381cf1f0dcdf072faab9c6b84ba67e00f376",
   head: "0c27b3873607f107f7ca7846af041eb7e9ca45ac687eec207df2825a8fc5ef48",
   post: "e44c47e1d764ff8a98722d61761eae7e8b42889e2f5be3ee046c9684ca06c6c3",
 };

@@ -330,7 +330,6 @@ test("an archive with nothing published says so", async () => {
   assert.equal(status, 200);
   assert.match(page, /<p class="empty">Nothing has been published yet\.<\/p>/u);
   assert.match(page, /<div class="edge-title on-gold">[\s\S]*?<span>Weekly report<\/span>/u);
-  assert.match(page, /<p>Closes every Monday at 00:00<\/p>/u);
   assert.doesNotMatch(page, /page-head/u);
 });
 
@@ -365,9 +364,36 @@ test("the digest pages speak the site's locale", async () => {
   assert.match(issue.body, /aria-label="本段涉及的消息"/u);
   const archive = await get(handler, "/d/weekly");
   assert.match(archive.body, /<p class="empty">还没有发布过。<\/p>/u);
-  assert.match(archive.body, /<p>每周一 \d\d:\d\d 截稿<\/p>/u);
+  assert.match(archive.body, /<span>周报<\/span><\/h1>/u);
   const ja = await get(site(store, NOW, "ja"), "/d/daily");
-  assert.match(ja.body, /<p>毎日 \d\d:\d\d 締切<\/p>/u);
+  assert.match(ja.body, /<span>日報<\/span><\/h1>/u);
+});
+
+test("an archive's banner holds only the digest's name, with no line under it", async () => {
+  const store = memoryStore();
+  await store.insertIssue(written("2026-01-09"));
+  const names = [
+    ["zh-CN", "日报", "周报"],
+    ["ja", "日報", "週報"],
+    ["en", "Daily brief", "Weekly report"],
+  ] as const;
+  for (const [locale, dailyName, weeklyName] of names) {
+    const handler = site(store, NOW, locale);
+    for (const [path, name] of [
+      ["/d/daily", dailyName],
+      ["/d/weekly", weeklyName],
+    ] as const) {
+      const { body: page } = await get(handler, path);
+      assert.match(
+        page,
+        new RegExp(
+          `<div class="edge-title on-gold">\\s*<h1>[\\s\\S]*?<span>${name}</span></h1>\\s*</div>`,
+          "u",
+        ),
+        `${locale} ${path}`,
+      );
+    }
+  }
 });
 
 test("a failing digest shows on the status page as writing", async () => {

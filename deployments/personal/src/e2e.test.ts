@@ -737,7 +737,10 @@ test("the weekly report is written on Monday morning from the week's originals, 
   );
   assert.match(page.html, /<h2 class="issue-title">12月7日周报<\/h2>/u);
   assert.match(page.html, /<title>12月7日周报 · /u);
-  assert.match((await run.page("/d/weekly")).html, /每周一 07:30 截稿/u);
+  assert.match(
+    (await run.page("/d/weekly")).html,
+    /<span>周报<\/span\s*><\/h1>\s*<\/div>[\s\S]*?>12月7日周报<\/a/u,
+  );
   assert.match(page.html, /<a class="issue-ref" href="\/e\/[0-9a-f]{64}">/u);
   assert.match((await run.page("/")).html, /<a href="\/d\/weekly"/u);
   assert.equal(calls(run, WEBHOOKS.news).length, sent);
