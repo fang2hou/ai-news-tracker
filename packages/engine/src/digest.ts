@@ -161,7 +161,13 @@ export const digestRefSchema = z.strictObject({
 }) satisfies z.ZodType<DigestRef>;
 
 // The most UTF-16 code units each text of a stored body may hold.
-export const DIGEST_LIMITS = { headline: 200, lede: 2000, heading: 100, paragraph: 4000 } as const;
+export const DIGEST_LIMITS = {
+  headline: 200,
+  lede: 2000,
+  heading: 100,
+  paragraph: 4000,
+  sections: 12,
+} as const;
 
 export const digestBodySchema = z.strictObject({
   headline: text.max(DIGEST_LIMITS.headline),
@@ -182,7 +188,7 @@ export const digestBodySchema = z.strictObject({
       }),
     )
     .min(1)
-    .max(12),
+    .max(DIGEST_LIMITS.sections),
 }) satisfies z.ZodType<DigestBody>;
 
 // HH:MM on a 24-hour clock.

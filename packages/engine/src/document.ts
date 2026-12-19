@@ -13,7 +13,8 @@ export type Block =
         // see `markSchema` for what counts as one.
         // Presentation only: the site does not show it.
         readonly mark?: string;
-        // This item needs the reader's attention before the others. Presentation only.
+        // The reader must act on this item before the others, such as a breaking change. A digest
+        // may rely on it, so a source sets it only on such items.
         readonly strong?: boolean;
       }[];
     }
