@@ -1,6 +1,6 @@
-import { addDays, entryPath, issueId, issuePath, zonedInstant } from "@tracker/engine";
+import { entryPath, issueId, issuePath } from "@tracker/engine";
 import type { Digest, DigestParagraph, EngineStore, Issue } from "@tracker/engine";
-import { formatDay, formatMonthDay, formatWeekday } from "@tracker/locale";
+import { formatDay, formatMonthDay } from "@tracker/locale";
 import {
   edgeTitle,
   html,
@@ -53,29 +53,26 @@ export async function findIssue(
   return issue;
 }
 
-// A day's issue is named by the day its window closes; a week's by the days it covers. An archive
-// row drops the weekdays, which a week always starts and ends on alike, to fit the date column.
-function dateOf(ctx: PageContext, digest: Digest, issue: Issue, compact = false): string {
-  const day = compact && digest.schedule.every === "week" ? formatMonthDay : formatDay;
-  const end = day(ctx.pack.id, issue.windowEnd, ctx.timeZone);
-  if (digest.schedule.every === "day") return end;
-  const start = day(ctx.pack.id, issue.windowStart, ctx.timeZone);
-  // The calendar day before the closing day, read at noon: a day of the week may be 23 or 25
-  // hours long, so subtracting 24 hours from the close can land on the wrong day.
-  const lastDay = zonedInstant(addDays(issue.period, -1), "12:00", ctx.timeZone);
-  const last = day(ctx.pack.id, lastDay, ctx.timeZone);
-  return ctx.pack.label("site.digest.range", { start, end: last });
+// A day's issue is dated by the day its window closes, under its headline.
+function dayOf(ctx: PageContext, issue: Issue): string {
+  return formatDay(ctx.pack.id, issue.windowEnd, ctx.timeZone);
 }
 
-// When the digest's window closes, on its schedule.
-function cadenceLine(ctx: PageContext, digest: Digest): string {
-  const { every, weekday, closesAt } = digest.schedule;
-  return every === "day"
-    ? ctx.pack.label("site.digest.cadence.day", { time: closesAt })
-    : ctx.pack.label("site.digest.cadence.week", {
-        weekday: formatWeekday(ctx.pack.id, weekday ?? 1),
-        time: closesAt,
-      });
+// When readers first get an issue: a week's comes out at its scheduled time or, written late, as
+// soon as it is written. A day's keeps its scheduled time.
+function releasedAt(digest: Digest, issue: Issue): number {
+  if (digest.schedule.every !== "week") return issue.publishAt;
+  return Math.max(issue.publishAt, issue.writtenAt ?? issue.publishAt);
+}
+
+// A week's issue is named by the day it comes out instead of by its headline, and that name is
+// its only date: no banner line or archive date repeats it.
+function datedTitle(ctx: PageContext, digest: Digest, issue: Issue): string | null {
+  if (digest.schedule.every !== "week") return null;
+  return ctx.pack.label("site.digest.dated", {
+    date: formatMonthDay(ctx.pack.id, releasedAt(digest, issue), ctx.timeZone),
+    title: digest.title[ctx.pack.id],
+  });
 }
 
 function refs(ctx: PageContext, paragraph: DigestParagraph): Html {
@@ -90,7 +87,10 @@ function refs(ctx: PageContext, paragraph: DigestParagraph): Html {
   </ul>`;
 }
 
-/** One issue: its date, headline and lede, then each section with links to its entries. */
+/**
+ * One issue: its date and headline, or a week's dated title alone, then its lede and each section
+ * with links to its entries.
+ */
 export function issuePage(ctx: PageContext, digest: Digest, issue: Issue): Html {
   const label = ctx.pack.label.bind(ctx.pack);
   const body = issue.body;
@@ -99,21 +99,25 @@ export function issuePage(ctx: PageContext, digest: Digest, issue: Issue): Html 
   const first = body.sections[0]?.paragraphs[0]?.text ?? "";
   const description = clip(proseText(body.lede ?? first), DESCRIPTION_LIMIT);
   const archive = issuePath(digest.id);
+  const dated = datedTitle(ctx, digest, issue);
   return page(ctx, {
-    title: `${proseText(body.headline)} · ${title} · ${label("site.name")}`,
+    title:
+      dated === null
+        ? `${proseText(body.headline)} · ${title} · ${label("site.name")}`
+        : `${dated} · ${label("site.name")}`,
     description,
     path: issuePath(digest.id, issue.period),
     section: archive,
     openGraph: {
       type: "article",
-      title: proseText(body.headline),
+      title: dated ?? proseText(body.headline),
       description,
-      publishedTime: new Date(issue.publishAt).toISOString(),
+      publishedTime: new Date(releasedAt(digest, issue)).toISOString(),
     },
-    main: html`${edgeTitle(title, dateOf(ctx, digest, issue), newspaperIcon)}
+    main: html`${edgeTitle(title, dated === null ? dayOf(ctx, issue) : null, newspaperIcon)}
       <article class="issue">
         <header class="issue-head">
-          <h2 class="issue-title">${prose(body.headline)}</h2>
+          <h2 class="issue-title">${dated ?? prose(body.headline)}</h2>
           ${body.lede === null ? nothing : html`<p class="issue-lede">${prose(body.lede)}</p>`}
         </header>
         <div class="issue-body">
@@ -193,7 +197,7 @@ export async function archivePage(
       title: `${title} · ${label("site.name")}`,
       description: label("site.tagline"),
     },
-    main: html`${edgeTitle(title, cadenceLine(ctx, digest), newspaperIcon)}
+    main: html`${edgeTitle(title, null, newspaperIcon)}
     ${
       issues.length === 0
         ? notice(label("site.digest.empty"), "empty")
@@ -202,9 +206,22 @@ export async function archivePage(
               const heads = (issue.body?.sections ?? []).map((section) =>
                 proseText(section.heading),
               );
+              const dated = datedTitle(ctx, digest, issue);
+              if (dated !== null) {
+                return html`<li class="row issue-row">
+                  <div class="row-text">
+                    <h2 class="row-title">
+                      <a class="row-link" href="${ctx.sitePath(issuePath(digest.id, issue.period))}"
+                        >${dated}</a
+                      >
+                    </h2>
+                    ${heads.length === 0 ? nothing : html`<p class="row-summary">${heads.join(" · ")}</p>`}
+                  </div>
+                </li>`;
+              }
               return html`<li class="row issue-row">
                 <time class="row-time" datetime="${new Date(issue.windowEnd).toISOString()}"
-                  >${dateOf(ctx, digest, issue, true)}</time
+                  >${dayOf(ctx, issue)}</time
                 >
                 <div class="row-text">
                   <h2 class="row-title">
