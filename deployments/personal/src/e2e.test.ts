@@ -731,8 +731,12 @@ test("the weekly report is written on Monday morning from the week's originals, 
   await run.minutes(60);
   const page = await run.page("/d/weekly/2026-12-07");
   assert.equal(page.status, 200);
-  assert.match(page.html, /<div class="edge-title on-gold">\s*<h1>[^]*?<span>周报<\/span\s*>/u);
-  assert.match(page.html, /<p>11月30日[^<]*至 12月6日[^<]*<\/p\s*>/u);
+  assert.match(
+    page.html,
+    /<div class="edge-title on-gold">\s*<h1>[^]*?<span>周报<\/span\s*><\/h1>\s*<\/div>/u,
+  );
+  assert.match(page.html, /<h2 class="issue-title">12月7日周报<\/h2>/u);
+  assert.match(page.html, /<title>12月7日周报 · /u);
   assert.match((await run.page("/d/weekly")).html, /每周一 07:30 截稿/u);
   assert.match(page.html, /<a class="issue-ref" href="\/e\/[0-9a-f]{64}">/u);
   assert.match((await run.page("/")).html, /<a href="\/d\/weekly"/u);

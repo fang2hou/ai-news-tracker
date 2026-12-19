@@ -13,6 +13,7 @@ export const issue = `.issue-head, .issue-body { max-width: 46rem; }
 
 .edge-title + .issue-list { margin-top: 2.25rem; }
 .issue-row { grid-template-columns: 11rem minmax(0, 1fr); align-items: baseline; }
+.issue-row:not(:has(.row-time)) { grid-template-columns: minmax(0, 1fr); }
 
 @media (max-width: 720px) {
   .edge-title + .issue-list { margin-top: 2rem; }
@@ -24,5 +25,7 @@ export const issue = `.issue-head, .issue-body { max-width: 46rem; }
   .issue-text { font-size: 1rem; line-height: 1.875rem; }
   .issue-row { grid-template-columns: minmax(0, 1fr); grid-template-areas: "time" "text"; }
   .issue-row .row-time { text-align: left; }
+  .issue-row:not(:has(.row-time)) { grid-template-areas: "text"; }
+  .issue-row:not(:has(.row-time)) .row-text { margin-top: 0; }
 }
 `;

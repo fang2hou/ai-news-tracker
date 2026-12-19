@@ -153,78 +153,88 @@ test("an issue shows its date, headline, lede, sections and links to the entries
   assert.match(page, /href="\/d\/daily">Daily brief archive<\/a>/u);
 });
 
-test("a weekly issue is dated by the seven days it covers", async () => {
-  const store = memoryStore();
-  const windowEnd = Date.parse("2026-01-05T00:00:00+09:00");
-  await store.insertIssue(
-    written("2026-01-05", {
-      id: "weekly:2026-01-05",
-      digest: "weekly",
-      windowStart: windowEnd - 7 * DAY,
-      windowEnd,
-      publishAt: windowEnd + 5 * HOUR,
-      staleAt: windowEnd + DAY,
-    }),
-  );
-  const { status, body: page } = await get(site(store, NOW), "/d/weekly/2026-01-05");
-  assert.equal(status, 200);
-  assert.match(page, /<p>Mon, Dec 29 – Sun, Jan 4<\/p>/u);
-});
+// A written weekly issue for the week closing on Monday `period` at 07:30 JST, out at 09:00.
+function weekly(period: string, headline = `Headline ${period}`): Issue {
+  const windowEnd = Date.parse(`${period}T07:30:00+09:00`);
+  return written(period, {
+    id: `weekly:${period}`,
+    digest: "weekly",
+    windowStart: windowEnd - 7 * DAY,
+    windowEnd,
+    publishAt: windowEnd + 90 * 60_000,
+    staleAt: windowEnd + DAY,
+    body: body(headline, "A busy week."),
+  });
+}
 
-test("a weekly archive row names the week without weekdays, and its issue with them", async () => {
+test("a weekly issue is titled by the day it comes out, with no line under the banner", async () => {
   const store = memoryStore();
-  const windowEnd = Date.parse("2026-12-14T07:30:00+09:00");
-  await store.insertIssue(
-    written("2026-12-14", {
-      id: "weekly:2026-12-14",
-      digest: "weekly",
-      windowStart: windowEnd - 7 * DAY,
-      windowEnd,
-      publishAt: windowEnd + 90 * 60_000,
-      staleAt: windowEnd + DAY,
-    }),
-  );
-  const now = windowEnd + DAY;
+  await store.insertIssue(weekly("2026-12-21", "Agents everywhere"));
+  const now = Date.parse("2026-12-21T10:00:00+09:00");
   const expected = [
-    ["zh-CN", "12月7日 至 12月13日", "12月7日 周一 至 12月13日 周日"],
-    ["ja", "12月7日〜12月13日", "12月7日（月）〜12月13日（日）"],
-    ["en", "Dec 7 – Dec 13", "Mon, Dec 7 – Sun, Dec 13"],
+    ["zh-CN", "周报", "12月21日周报"],
+    ["ja", "週報", "12月21日の週報"],
+    ["en", "Weekly report", "Weekly report, Dec 21"],
   ] as const;
-  for (const [locale, row, banner] of expected) {
-    const handler = site(store, now, locale);
-    const archive = await get(handler, "/d/weekly");
-    const dates = [...archive.body.matchAll(/<time class="row-time"[^>]*>([^<]*)<\/time/gu)];
-    assert.deepEqual(
-      dates.map((m) => m[1]),
-      [row],
+  for (const [locale, name, title] of expected) {
+    const { status, body: page } = await get(site(store, now, locale), "/d/weekly/2026-12-21");
+    assert.equal(status, 200, locale);
+    assert.match(
+      page,
+      new RegExp(
+        `<div class="edge-title on-gold">\\s*<h1>[\\s\\S]*?<span>${name}</span></h1>\\s*</div>`,
+        "u",
+      ),
       locale,
     );
-    const issue = await get(handler, "/d/weekly/2026-12-14");
-    assert.ok(issue.body.includes(`<p>${banner}</p>`), locale);
+    assert.ok(page.includes(`<h2 class="issue-title">${title}</h2>`), locale);
+    assert.ok(
+      page.includes(`<title>${title} · ${pack(locale).label("site.name")}</title>`),
+      locale,
+    );
+    assert.ok(page.includes(`<meta property="og:title" content="${title}" />`), locale);
+    assert.match(page, /<p class="issue-lede">A busy week\.<\/p>/u, locale);
+    assert.doesNotMatch(page, /Agents everywhere/u, locale);
   }
 });
 
-test("a weekly issue over a 23-hour day still ends on the day before it closes", async () => {
+test("a weekly issue's title is the day it comes out in the site's time zone", async () => {
   const store = memoryStore();
-  // New York springs forward on Sunday 2026-03-08, so this week is an hour short.
-  const windowStart = Date.parse("2026-03-02T00:00:00-05:00");
-  const windowEnd = Date.parse("2026-03-09T00:00:00-04:00");
-  await store.insertIssue(
-    written("2026-03-09", {
-      id: "weekly:2026-03-09",
-      digest: "weekly",
-      windowStart,
-      windowEnd,
-      publishAt: windowEnd + 5 * HOUR,
-      staleAt: windowEnd + DAY,
-    }),
-  );
-  const now = windowEnd + 6 * HOUR;
+  await store.insertIssue(weekly("2026-12-21"));
+  const now = Date.parse("2026-12-21T10:00:00+09:00");
   const { body: page } = await get(
     site(store, now, "en", "America/New_York"),
-    "/d/weekly/2026-03-09",
+    "/d/weekly/2026-12-21",
   );
-  assert.match(page, /<p>Mon, Mar 2 – Sun, Mar 8<\/p>/u);
+  assert.ok(page.includes(`<h2 class="issue-title">Weekly report, Dec 20</h2>`));
+});
+
+test("a weekly archive row is the issue's dated title over its sections, with no date column", async () => {
+  const store = memoryStore();
+  await store.insertIssue(weekly("2026-12-14", "Older headline"));
+  await store.insertIssue(weekly("2026-12-21", "Newer headline"));
+  const now = Date.parse("2026-12-21T10:00:00+09:00");
+  const expected = [
+    ["zh-CN", ["12月21日周报", "12月14日周报"]],
+    ["ja", ["12月21日の週報", "12月14日の週報"]],
+    ["en", ["Weekly report, Dec 21", "Weekly report, Dec 14"]],
+  ] as const;
+  for (const [locale, titles] of expected) {
+    const { body: page } = await get(site(store, now, locale), "/d/weekly");
+    const rows = [
+      ...page.matchAll(/<a class="row-link" href="\/d\/weekly\/([^"]+)"\s*>([^<]*)<\/a/gu),
+    ];
+    assert.deepEqual(
+      rows.map((m) => [m[1], m[2]]),
+      [
+        ["2026-12-21", titles[0]],
+        ["2026-12-14", titles[1]],
+      ],
+      locale,
+    );
+    assert.equal(page.match(/<p class="row-summary">Agents · Models<\/p>/gu)?.length, 2, locale);
+    assert.doesNotMatch(page, /class="row-time"|Older headline|Newer headline/u, locale);
+  }
 });
 
 test("an issue not yet out, skipped, failed or unknown is a 404, as is a bad period or digest", async () => {

@@ -54,7 +54,7 @@ export const siteZhCN = {
   "site.digest.refs": "本段涉及的消息",
   "site.digest.cadence.day": "每天 {time} 截稿",
   "site.digest.cadence.week": "每{weekday} {time} 截稿",
-  "site.digest.range": "{start} 至 {end}",
+  "site.digest.dated": "{date}{title}",
   "site.error.notFound": "找不到这条内容。",
   "site.error.generic": "暂时无法连接，请稍后再试。",
 } satisfies SiteMessages;

@@ -55,7 +55,7 @@ export const siteJa = {
   "site.digest.refs": "この段落で取り上げた記事",
   "site.digest.cadence.day": "毎日 {time} 締切",
   "site.digest.cadence.week": "毎週{weekday} {time} 締切",
-  "site.digest.range": "{start}〜{end}",
+  "site.digest.dated": "{date}の{title}",
   "site.error.notFound": "この記事は見つかりませんでした。",
   "site.error.generic": "一時的に接続できません。しばらくしてから再度お試しください。",
 } satisfies SiteMessages;

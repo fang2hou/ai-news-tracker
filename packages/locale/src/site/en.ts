@@ -54,7 +54,7 @@ export const siteEn = {
   "site.digest.refs": "Stories in this paragraph",
   "site.digest.cadence.day": "Closes daily at {time}",
   "site.digest.cadence.week": "Closes every {weekday} at {time}",
-  "site.digest.range": "{start} – {end}",
+  "site.digest.dated": "{title}, {date}",
   "site.error.notFound": "This item couldn’t be found.",
   "site.error.generic": "This page is temporarily unavailable. Try again later.",
 } satisfies SiteMessages;

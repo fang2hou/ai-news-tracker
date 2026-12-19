@@ -19,7 +19,7 @@ daily({ ..., llm: models(DIGEST_MODELS), profile: { products: ["Codex", "Claude"
 
 ## The weekly report
 
-`weekly(options)` is the digest `weekly`, titled 周报 / 週報 / Weekly report, on the site only. Its window closes on `weekday` at `closesAt`; writing starts `writeAfterMinutes` later and the report comes out `publishAfterMinutes` after the close, or as soon as it is written. It takes the same `profile` and `llm` as the daily brief.
+`weekly(options)` is the digest `weekly`, titled 周报 / 週報 / Weekly report, on the site only, where each issue is named by the day it comes out rather than by its headline. Its window closes on `weekday` at `closesAt`; writing starts `writeAfterMinutes` later and the report comes out `publishAfterMinutes` after the close, or as soon as it is written. It takes the same `profile` and `llm` as the daily brief.
 
 It is written in steps, one per lease, because a week's original texts do not fit one model call in one queue consumer's run (the week of 2026-12-07 held 117 tiered items with about 1.9 million characters of originals). Every step that writes prose reads originals.
 
