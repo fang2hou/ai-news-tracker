@@ -154,7 +154,11 @@ test("an issue shows its date, headline, lede, sections and links to the entries
 });
 
 // A written weekly issue for the week closing on Monday `period` at 07:30 JST, out at 09:00.
-function weekly(period: string, headline = `Headline ${period}`): Issue {
+function weekly(
+  period: string,
+  headline = `Headline ${period}`,
+  overrides: Partial<Issue> = {},
+): Issue {
   const windowEnd = Date.parse(`${period}T07:30:00+09:00`);
   return written(period, {
     id: `weekly:${period}`,
@@ -164,6 +168,7 @@ function weekly(period: string, headline = `Headline ${period}`): Issue {
     publishAt: windowEnd + 90 * 60_000,
     staleAt: windowEnd + DAY,
     body: body(headline, "A busy week."),
+    ...overrides,
   });
 }
 
@@ -207,6 +212,41 @@ test("a weekly issue's title is the day it comes out in the site's time zone", a
     "/d/weekly/2026-12-21",
   );
   assert.ok(page.includes(`<h2 class="issue-title">Weekly report, Dec 20</h2>`));
+});
+
+test("a weekly issue written after local midnight is dated by the day it was written", async () => {
+  const store = memoryStore();
+  const writtenAt = Date.parse("2026-12-22T00:05:00+09:00");
+  await store.insertIssue(weekly("2026-12-21", "Late headline", { writtenAt }));
+  const now = Date.parse("2026-12-22T01:00:00+09:00");
+  const expected = [
+    ["zh-CN", "12月22日周报"],
+    ["ja", "12月22日の週報"],
+    ["en", "Weekly report, Dec 22"],
+  ] as const;
+  for (const [locale, title] of expected) {
+    const handler = site(store, now, locale);
+    const { body: page } = await get(handler, "/d/weekly/2026-12-21");
+    assert.ok(page.includes(`<h2 class="issue-title">${title}</h2>`), locale);
+    assert.ok(
+      page.includes(`<title>${title} · ${pack(locale).label("site.name")}</title>`),
+      locale,
+    );
+    assert.ok(page.includes(`<meta property="og:title" content="${title}" />`), locale);
+    assert.ok(page.includes(`<meta name="twitter:title" content="${title}" />`), locale);
+    assert.ok(
+      page.includes(
+        `<meta property="article:published_time" content="${new Date(writtenAt).toISOString()}" />`,
+      ),
+      locale,
+    );
+    const archive = await get(handler, "/d/weekly");
+    assert.match(
+      archive.body,
+      new RegExp(`href="/d/weekly/2026-12-21"\\s*>${title}</a`, "u"),
+      locale,
+    );
+  }
 });
 
 test("a weekly archive row is the issue's dated title over its sections, with no date column", async () => {

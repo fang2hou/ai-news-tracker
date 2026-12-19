@@ -58,12 +58,19 @@ function dayOf(ctx: PageContext, issue: Issue): string {
   return formatDay(ctx.pack.id, issue.windowEnd, ctx.timeZone);
 }
 
+// When readers first get an issue: a week's comes out at its scheduled time or, written late, as
+// soon as it is written. A day's keeps its scheduled time.
+function releasedAt(digest: Digest, issue: Issue): number {
+  if (digest.schedule.every !== "week") return issue.publishAt;
+  return Math.max(issue.publishAt, issue.writtenAt ?? issue.publishAt);
+}
+
 // A week's issue is named by the day it comes out instead of by its headline, and that name is
 // its only date: no banner line or archive date repeats it.
 function datedTitle(ctx: PageContext, digest: Digest, issue: Issue): string | null {
   if (digest.schedule.every !== "week") return null;
   return ctx.pack.label("site.digest.dated", {
-    date: formatMonthDay(ctx.pack.id, issue.publishAt, ctx.timeZone),
+    date: formatMonthDay(ctx.pack.id, releasedAt(digest, issue), ctx.timeZone),
     title: digest.title[ctx.pack.id],
   });
 }
@@ -116,7 +123,7 @@ export function issuePage(ctx: PageContext, digest: Digest, issue: Issue): Html 
       type: "article",
       title: dated ?? proseText(body.headline),
       description,
-      publishedTime: new Date(issue.publishAt).toISOString(),
+      publishedTime: new Date(releasedAt(digest, issue)).toISOString(),
     },
     main: html`${edgeTitle(title, dated === null ? dayOf(ctx, issue) : null, newspaperIcon)}
       <article class="issue">
