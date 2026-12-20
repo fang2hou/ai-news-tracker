@@ -53,8 +53,8 @@ export interface SiteMessages {
   readonly "site.digest.past": string;
   // The accessible name of the links under a paragraph of an issue.
   readonly "site.digest.refs": string;
-  // A weekly issue's title: `{date}` is the day it comes out, without its weekday, and `{title}`
-  // the digest's name.
+  // An issue's title: `{date}` is its day (a daily issue's closing day, a weekly issue's release
+  // day), without its weekday, and `{title}` the digest's name.
   readonly "site.digest.dated": string;
   readonly "site.error.notFound": string;
   readonly "site.error.generic": string;

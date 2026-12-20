@@ -43,17 +43,16 @@ function issue(overrides: Partial<IssueMessage> = {}): IssueMessage {
   };
 }
 
-test("an issue is one embed: title with the date, headline, sections and entry links", () => {
+test("an issue is one embed: title with the date, then sections and entry links, no headline", () => {
   const payload = renderIssue(issue(), pack("zh-CN"));
   assert.deepEqual(limitViolations(payload), []);
   const [embed] = payload.embeds;
   assert.equal(embed.title, "日报 · 12月17日 周四");
   assert.equal(embed.url, "https://news.example.org/d/daily/2026-12-17");
+  assert.ok(!(embed.description ?? "").includes("默认开启"));
   assert.equal(
     embed.description,
     [
-      "**Claude Code 默认开启 `auto` 模式**",
-      "",
       "**编码代理**",
       "Claude Code 2.1 把 `auto` 设为默认，Codex 同日跟进。",
       `↳ [Claude Code 2.1](${ENTRY}) · [Codex \\[desktop\\]](${ENTRY}?x=%281%29)`,
@@ -100,7 +99,7 @@ test("a link that is not http(s) is left out", () => {
     }),
     pack("en"),
   );
-  assert.equal(payload.embeds[0].description, "**Claude Code 默认开启 `auto` 模式**\n\n**H**\nT.");
+  assert.equal(payload.embeds[0].description, "**H**\nT.");
 });
 
 test("an issue too long for one embed drops whole sections from the end", () => {
@@ -121,14 +120,15 @@ test("an issue too long for one embed drops whole sections from the end", () => 
   assert.ok(description.length <= DISCORD_LIMITS.description);
 });
 
-test("a lede as long as a description still fits beside the headline", () => {
+test("a lede as long as a description still fits, and the headline is not shown", () => {
   const payload = renderIssue(
     issue({ headline: "标".repeat(250), lede: "导".repeat(5000), sections: [] }),
     pack("zh-CN"),
   );
   assert.deepEqual(limitViolations(payload), []);
   const description = payload.embeds[0].description ?? "";
-  assert.ok(description.startsWith("**标"));
+  assert.ok(description.startsWith("导"));
+  assert.ok(!description.includes("标"));
   assert.ok(description.includes("导"));
   assert.ok(description.length <= DISCORD_LIMITS.description);
 });

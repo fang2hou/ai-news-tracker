@@ -44,7 +44,7 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 | Part | Content |
 | --- | --- |
 | Title | The digest's title and the day its window closes on (`日报 · 12月16日 周三`), linked to the issue page |
-| Description | The headline in bold, the lede when there is one, then each section: its heading in bold, its paragraph, and a `↳` line of masked links to the entries the paragraph uses |
+| Description | The lede when there is one, then each section: its heading in bold, its paragraph, and a `↳` line of masked links to the entries the paragraph uses. The issue's headline is not shown; the title names the issue by its day |
 | Button | `card.readIssue` (📰) to the issue page |
 
 - The writer keeps an issue far below the description's 4096. If one would still not fit, sections go from the end until it does; the button and the title still lead to the whole issue.

@@ -33,22 +33,18 @@ function linkLine(links: IssueMessage["sections"][number]["paragraphs"][number][
 }
 
 /**
- * One issue as one message: its name and date as the embed title (a link to the issue page), the
- * headline in bold, then each section's heading and paragraphs, every paragraph followed by links
- * to the entries it draws on, and a button to the issue page. The writer keeps an issue far
- * below Discord's limits; if one still would not fit, sections go from the end, the issue page
- * holding the whole of it.
+ * One issue as one message: its name and date as the embed title (a link to the issue page), then
+ * its lede and each section's heading and paragraphs, every paragraph followed by links to the
+ * entries it draws on, and a button to the issue page. The headline is not shown: the title
+ * names the issue by its day. The writer keeps an issue far below Discord's limits; if one still
+ * would not fit, sections go from the end, the issue page holding the whole of it.
  */
 export function renderIssue(message: IssueMessage, locale: LocalePack): WebhookPayload {
   const url = safeUrl(message.url, URL_LIMIT);
   if (url === null) throw new AppError("invalid_data", "The issue URL is not an http(s) address.");
   const date = formatDay(locale.id, message.window.windowEnd, message.timeZone);
   const title = plainLine(`${message.digest.title} · ${date}`, DISCORD_LIMITS.title);
-  const headline = markdownText(message.headline, DISCORD_LIMITS.title);
-  const bold = headline === "" ? "" : `**${headline}**`;
-  // The lede shares the description with the headline above it and the blank line between.
-  const ledeLimit = DISCORD_LIMITS.description - (bold === "" ? 0 : bold.length + 2);
-  const lede = message.lede === null ? "" : markdownText(message.lede, ledeLimit);
+  const lede = message.lede === null ? "" : markdownText(message.lede, DISCORD_LIMITS.description);
   const sections = message.sections.map((section) => {
     const heading = markdownText(section.heading, HEADING_LIMIT);
     const paragraphs = section.paragraphs.map((paragraph) =>
@@ -61,7 +57,7 @@ export function renderIssue(message: IssueMessage, locale: LocalePack): WebhookP
       .join("\n");
   });
   const describe = (shown: number): string =>
-    [bold, lede, ...sections.slice(0, shown)].filter((part) => part !== "").join("\n\n");
+    [lede, ...sections.slice(0, shown)].filter((part) => part !== "").join("\n\n");
   let shown = sections.length;
   while (shown > 0 && describe(shown).length > DISCORD_LIMITS.description) shown -= 1;
   const description = describe(shown);

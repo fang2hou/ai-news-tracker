@@ -691,14 +691,21 @@ test("the morning brief covers the day's listed entries, comes out at eight, is 
   const url = `${run.deployment.siteOrigin}/d/daily/2026-12-02`;
   assert.equal(posted.embeds[0]?.url, url);
   assert.match(posted.embeds[0]?.title ?? "", /^日报 · 12月2日/u);
-  assert.match(posted.embeds[0]?.description ?? "", /离线示例/u);
+  const headline = issue?.body?.headline ?? assert.fail("no headline");
+  assert.match(headline, /^离线示例：/u);
+  assert.match(posted.embeds[0]?.description ?? "", /^\*\*离线示例\*\*\n离线示例段落。/u);
+  assert.ok(!(posted.embeds[0]?.description ?? "").includes(`**${headline}**`));
   assert.equal((await store.getIssue("daily:2026-12-02"))?.sendState, "sent");
 
   const page = await run.page("/d/daily/2026-12-02");
   assert.equal(page.status, 200);
-  assert.match(page.html, /<h2 class="issue-title">离线示例：/u);
+  assert.match(page.html, /<h2 class="issue-title">12月2日日报<\/h2>/u);
+  assert.match(page.html, /<title>12月2日日报 · /u);
   assert.match(page.html, /<a class="issue-ref" href="\/e\/[0-9a-f]{64}">/u);
-  assert.match((await run.page("/d/daily")).html, /href="\/d\/daily\/2026-12-02"/u);
+  assert.match(
+    (await run.page("/d/daily")).html,
+    /href="\/d\/daily\/2026-12-02"\s*>12月2日日报<\/a/u,
+  );
   assert.match((await run.page("/")).html, /<a href="\/d\/daily"/u);
 
   // Nothing new is listed the next day: no brief is written, and nothing is sent.

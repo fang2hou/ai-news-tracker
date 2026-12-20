@@ -9,7 +9,7 @@ daily({ ..., llm: models(DIGEST_MODELS), profile: { products: ["Codex", "Claude"
 
 ## The daily brief
 
-`daily(options)` is the digest `daily`, titled 日报 / 日報 / Daily brief. Its window closes every day at `closesAt` in the deployment's time zone; it is written then, published `publishAfterMinutes` later, and sent to the output `to`. It is not sent once `staleAfterHours` have passed since the window closed.
+`daily(options)` is the digest `daily`, titled 日报 / 日報 / Daily brief, where each issue is named by the day its window closes (`12月20日日报` on the site, `日报 · 12月20日 周日` in its message) rather than by its headline. Its window closes every day at `closesAt` in the deployment's time zone; it is written then, published `publishAfterMinutes` later, and sent to the output `to`. It is not sent once `staleAfterHours` have passed since the window closed.
 
 - **Input.** Every entry listed in the window with a document, ordered for the writer by tier (an entry listed without a tier counts as 0), then whether it was already sent to the channel, then the newest. The first 40 come with their reading: origin, version, headline, summary, the main points, and the discussion's summary. A point's note travels beside it as an `inference`, which the prompt says is the earlier reading's judgment, not the source's words. The rest come with their headline alone: a day has had about 30 listed entries at most so far, and anything past 40 weighs less than all of the first 40, so it is what the brief leaves out first. No original text is read.
 - **Readers.** `profile` takes the same profile the sources take (`@tracker/editorial`): who the readers are, the topics they follow and the products they use. Absent, the editorial defaults, as for a source given none.
