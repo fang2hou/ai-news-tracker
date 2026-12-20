@@ -996,6 +996,15 @@ describe("weekly report", () => {
     assert.match(system, /never say what the piece shows/u);
   });
 
+  test("a section's system prompt still keeps the prose from restating the headline", () => {
+    const system = sectionSystem(
+      testLocale("zh-CN"),
+      { readers: "r", topics: ["t"], products: [] },
+      { index: 0, of: 2, lead: true },
+    );
+    assert.match(system, /Never restate what the headline or a heading already says/u);
+  });
+
   test("an original is cut at a paragraph or sentence near the limit, else at the limit", () => {
     assert.deepStrictEqual(clip("  Short.  ", 100), { text: "Short.", truncated: false });
     assert.deepStrictEqual(clip("First paragraph here.\n\nSecond one is long.", 26), {

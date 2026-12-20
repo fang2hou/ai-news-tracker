@@ -105,7 +105,6 @@ export function issueMessage(
     digest: { id: digest.id, title: digest.title[locale.id] },
     window: { key: issue.period, windowStart: issue.windowStart, windowEnd: issue.windowEnd },
     timeZone,
-    headline: body.headline,
     lede: body.lede,
     sections: body.sections.map((section) => ({
       heading: section.heading,

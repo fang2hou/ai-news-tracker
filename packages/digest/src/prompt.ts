@@ -29,12 +29,13 @@ export function lengthOf(locale: LocalePack, piece: "daily" | "weekly"): string 
   return `${min} to ${max} ${lengths.unit}`;
 }
 
-export function style(locale: LocalePack): string[] {
+// `headlineShown` is false where readers never see the headline, so no prose may lean on it.
+export function style(locale: LocalePack, headlineShown = true): string[] {
   return [
     "<style>",
     ...PLAIN_PROSE,
     'Write every prose field naturally in the target language, as an editor of that language would: use concrete subjects and direct verbs, recast passive wrappers and abstract noun stacks into plain clauses, and state consequences directly without meta-framing (such as "This means that", "This allows", "这意味着", or "これにより").',
-    "Never restate what the headline or a heading already says, never describe the period as a whole (such as a busy day, a quiet week, or today's highlights), and use no closing summary, predictions, or advice addressed to the reader. Hedge only where an item itself is uncertain; attribute unverified assertions, forecasts, or vendor-reported claims to their author.",
+    `Never restate what ${headlineShown ? "the headline or a heading" : "a section heading"} already says, never describe the period as a whole (such as a busy day, a quiet week, or today's highlights), and use no closing summary, predictions, or advice addressed to the reader. Hedge only where an item itself is uncertain; attribute unverified assertions, forecasts, or vendor-reported claims to their author.`,
     "Report the news itself. Never refer to the supplied material: not the items, summaries, points, notes, discussions, item numbers, importance scores, nor whether something was sent.",
     "Wrap an identifier, command, flag, path, setting key or version string in single backticks, as in `claude auth login` or `todo.backend`; keep product names, model names, plan names and ordinary prose bare, preserving exact spelling and casing. Use no other markup anywhere (no bold, headings, bullets, bracketed links or code blocks) and write no URL, domain name, numbered marker such as [1], or citation prefix, because the page adds the links.",
     locale.writingRules,

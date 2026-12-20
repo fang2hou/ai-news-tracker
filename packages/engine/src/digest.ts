@@ -323,7 +323,6 @@ export interface IssueMessage {
   readonly digest: { readonly id: string; readonly title: string };
   readonly window: IssueWindow;
   readonly timeZone: string;
-  readonly headline: string;
   readonly lede: string | null;
   readonly sections: readonly {
     readonly heading: string;

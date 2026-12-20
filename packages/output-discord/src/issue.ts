@@ -22,50 +22,95 @@ function safeUrl(value: string, limit: number): string | null {
   return href.length <= limit ? href : null;
 }
 
-// The entries a paragraph draws on, as one line of masked links under it.
-function linkLine(links: IssueMessage["sections"][number]["paragraphs"][number]["links"]): string {
-  const shown = links.flatMap((link) => {
+type Section = IssueMessage["sections"][number];
+
+// The entries a paragraph draws on, as masked links, leaving out any that is not http(s).
+function linksOf(links: Section["paragraphs"][number]["links"]): string[] {
+  return links.flatMap((link) => {
     const url = safeUrl(link.url, URL_LIMIT);
     const label = markdownText(link.label, LABEL_LIMIT);
     return url === null || label === "" ? [] : [`[${label}](${url})`];
   });
-  return shown.length === 0 ? "" : `↳ ${shown.join(" · ")}`;
+}
+
+interface Rendered {
+  readonly heading: string;
+  readonly paragraphs: readonly { readonly text: string; readonly links: readonly string[] }[];
+}
+
+// A section as text: its heading in bold, then each paragraph whole with a `↳` line of the first
+// `links` of the section's links, in order.
+function sectionText(section: Rendered, links = Number.POSITIVE_INFINITY): string {
+  let left = links;
+  const paragraphs = section.paragraphs.map(({ text, links: all }) => {
+    const kept = all.slice(0, Math.max(0, left));
+    left -= kept.length;
+    return [text, kept.length === 0 ? "" : `↳ ${kept.join(" · ")}`]
+      .filter((line) => line !== "")
+      .join("\n");
+  });
+  return [section.heading === "" ? "" : `**${section.heading}**`, ...paragraphs]
+    .filter((part) => part !== "")
+    .join("\n");
+}
+
+function fits(text: string): boolean {
+  return text.length <= DISCORD_LIMITS.description;
+}
+
+function joined(parts: readonly string[]): string {
+  return parts.filter((part) => part !== "").join("\n\n");
+}
+
+// The description: the lede and as many whole sections from the start as fit. When not even the
+// first section fits, it goes with fewer of its links, and when its text alone is too long, only
+// the lede stays, or nothing, the title and the button leading to the issue page. A paragraph is
+// never cut.
+function describe(lede: string, sections: readonly Rendered[]): string {
+  const opening = fits(lede) ? lede : "";
+  for (let shown = sections.length; shown > 0; shown -= 1) {
+    const text = joined([
+      opening,
+      ...sections.slice(0, shown).map((section) => sectionText(section)),
+    ]);
+    if (fits(text)) return text;
+  }
+  const [first] = sections;
+  if (first !== undefined) {
+    const links = first.paragraphs.reduce((total, paragraph) => total + paragraph.links.length, 0);
+    for (let kept = links - 1; kept >= 0; kept -= 1) {
+      const text = joined([opening, sectionText(first, kept)]);
+      if (fits(text)) return text;
+    }
+  }
+  return opening;
 }
 
 /**
  * One issue as one message: its name and date as the embed title (a link to the issue page), then
  * its lede and each section's heading and paragraphs, every paragraph followed by links to the
  * entries it draws on, and a button to the issue page. The headline is not shown: the title
- * names the issue by its day. The writer keeps an issue far below Discord's limits; if one still
- * would not fit, sections go from the end, the issue page holding the whole of it.
+ * names the issue by its day. The writer keeps an issue far below Discord's limits; one that
+ * still would not fit is shortened as `describe` says, so it is always sent, the issue page
+ * holding the whole of it.
  */
 export function renderIssue(message: IssueMessage, locale: LocalePack): WebhookPayload {
   const url = safeUrl(message.url, URL_LIMIT);
   if (url === null) throw new AppError("invalid_data", "The issue URL is not an http(s) address.");
   const date = formatDay(locale.id, message.window.windowEnd, message.timeZone);
   const title = plainLine(`${message.digest.title} · ${date}`, DISCORD_LIMITS.title);
-  const lede = message.lede === null ? "" : markdownText(message.lede, DISCORD_LIMITS.description);
-  const sections = message.sections.map((section) => {
-    const heading = markdownText(section.heading, HEADING_LIMIT);
-    const paragraphs = section.paragraphs.map((paragraph) =>
-      [markdownText(paragraph.text, DISCORD_LIMITS.description), linkLine(paragraph.links)]
-        .filter((line) => line !== "")
-        .join("\n"),
-    );
-    return [heading === "" ? "" : `**${heading}**`, ...paragraphs]
-      .filter((part) => part !== "")
-      .join("\n");
-  });
-  const describe = (shown: number): string =>
-    [lede, ...sections.slice(0, shown)].filter((part) => part !== "").join("\n\n");
-  let shown = sections.length;
-  while (shown > 0 && describe(shown).length > DISCORD_LIMITS.description) shown -= 1;
-  const description = describe(shown);
-  if (description === "" || description.length > DISCORD_LIMITS.description) {
-    throw new AppError("invalid_data", "The issue has nothing that fits a Discord message.");
-  }
+  const whole = Number.POSITIVE_INFINITY;
+  const lede = message.lede === null ? "" : markdownText(message.lede, whole);
+  const sections = message.sections.map((section) => ({
+    heading: markdownText(section.heading, HEADING_LIMIT),
+    paragraphs: section.paragraphs.map((paragraph) => ({
+      text: markdownText(paragraph.text, whole),
+      links: linksOf(paragraph.links),
+    })),
+  }));
+  const description = describe(lede, sections);
   return {
-    embeds: [{ title, url, color: ACCENT, description }],
+    embeds: [{ title, url, color: ACCENT, ...(description === "" ? {} : { description }) }],
     components: [
       {
         type: 1,
