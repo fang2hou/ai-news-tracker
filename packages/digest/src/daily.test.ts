@@ -250,7 +250,12 @@ describe("daily brief", () => {
         id,
       );
       assert.match(system, /Never restate what a section heading already says/u, id);
-      assert.doesNotMatch(system, /without repeating the headline|the headline or a heading/u, id);
+      assert.match(system, /Start directly with the change or finding\. Use no stock openers/u, id);
+      assert.doesNotMatch(
+        system,
+        /without repeating the headline|restating the headline|the headline or a heading|重复标题|复述标题|見出しを繰り返|見出しの繰り返し/u,
+        id,
+      );
     }
   });
 

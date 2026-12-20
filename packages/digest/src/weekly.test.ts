@@ -10,6 +10,7 @@ import type {
   Original,
   Tier,
 } from "@tracker/engine";
+import { PLAIN_PROSE } from "@tracker/editorial";
 import { AppError } from "@tracker/kernel";
 import { memoryBlobs } from "@tracker/engine/memory";
 import {
@@ -1003,6 +1004,7 @@ describe("weekly report", () => {
       { index: 0, of: 2, lead: true },
     );
     assert.match(system, /Never restate what the headline or a heading already says/u);
+    for (const line of PLAIN_PROSE) assert.ok(system.includes(line), line);
   });
 
   test("an original is cut at a paragraph or sentence near the limit, else at the limit", () => {

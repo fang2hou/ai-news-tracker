@@ -29,11 +29,14 @@ export function lengthOf(locale: LocalePack, piece: "daily" | "weekly"): string 
   return `${min} to ${max} ${lengths.unit}`;
 }
 
-// `headlineShown` is false where readers never see the headline, so no prose may lean on it.
+const HEADLINE_OPENER = ", never by restating the headline";
+
+// `headlineShown` is false where readers never see the headline, so no prose may lean on it and
+// the shared register drops its rule against opening on the headline.
 export function style(locale: LocalePack, headlineShown = true): string[] {
   return [
     "<style>",
-    ...PLAIN_PROSE,
+    ...(headlineShown ? PLAIN_PROSE : PLAIN_PROSE.map((line) => line.replace(HEADLINE_OPENER, ""))),
     'Write every prose field naturally in the target language, as an editor of that language would: use concrete subjects and direct verbs, recast passive wrappers and abstract noun stacks into plain clauses, and state consequences directly without meta-framing (such as "This means that", "This allows", "这意味着", or "これにより").',
     `Never restate what ${headlineShown ? "the headline or a heading" : "a section heading"} already says, never describe the period as a whole (such as a busy day, a quiet week, or today's highlights), and use no closing summary, predictions, or advice addressed to the reader. Hedge only where an item itself is uncertain; attribute unverified assertions, forecasts, or vendor-reported claims to their author.`,
     "Report the news itself. Never refer to the supplied material: not the items, summaries, points, notes, discussions, item numbers, importance scores, nor whether something was sent.",
