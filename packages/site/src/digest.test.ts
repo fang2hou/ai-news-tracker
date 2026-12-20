@@ -122,7 +122,7 @@ test("every page names the digests in the navigation, right after the timeline",
   assert.deepEqual(nav.slice(0, 3), ["/", "/d/daily", "/d/weekly"]);
 });
 
-test("an issue shows its date, headline, lede, sections and links to the entries it covers", async () => {
+test("an issue shows its dated title, lede, sections and links to the entries it covers", async () => {
   const store = memoryStore();
   await store.insertIssue(
     written("2026-01-09", { body: body("Agents everywhere", "A busy day.") }),
@@ -131,10 +131,9 @@ test("an issue shows its date, headline, lede, sections and links to the entries
   assert.equal(status, 200);
   assert.match(
     page,
-    /<div class="edge-title on-gold">\s*<h1>[\s\S]*?icon-newspaper[\s\S]*?<span>Daily brief<\/span><\/h1>/u,
+    /<div class="edge-title on-gold">\s*<h1>[\s\S]*?icon-newspaper[\s\S]*?<span>Daily brief<\/span><\/h1>\s*<\/div>/u,
   );
-  assert.match(page, /<p>Fri, Jan 9<\/p>/u);
-  assert.match(page, /<h2 class="issue-title">Agents everywhere<\/h2>/u);
+  assert.match(page, /<h2 class="issue-title">Daily brief, Jan 9<\/h2>/u);
   assert.match(page, /<p class="issue-lede">A busy day\.<\/p>/u);
   assert.deepEqual(
     [...page.matchAll(/<h3>([^<]+)<\/h3>/gu)].map((m) => m[1]),
@@ -143,7 +142,7 @@ test("an issue shows its date, headline, lede, sections and links to the entries
   assert.match(page, /Tool <code>v2<\/code> ships an agent mode\./u);
   assert.match(page, new RegExp(`<a class="issue-ref" href="/e/${ENTRY}">Tool v2 ships</a>`, "u"));
   assert.equal(page.match(/<ul class="issue-refs"/gu)?.length, 1);
-  assert.match(page, /<title>Agents everywhere · Daily brief · /u);
+  assert.match(page, /<title>Daily brief, Jan 9 · /u);
   assert.match(page, /<meta name="description" content="A busy day\." \/>/u);
   assert.match(
     page,
@@ -151,6 +150,82 @@ test("an issue shows its date, headline, lede, sections and links to the entries
   );
   assert.match(page, /<a href="\/d\/daily" aria-current="page"/u);
   assert.match(page, /href="\/d\/daily">Daily brief archive<\/a>/u);
+  assert.doesNotMatch(page, /Agents everywhere/u);
+});
+
+test("a daily issue is titled by the day its window closes, with no line under the banner", async () => {
+  const store = memoryStore();
+  await store.insertIssue(written("2026-12-20", { body: body("Opus 5.5 refuses biology code") }));
+  const now = Date.parse("2026-12-20T09:00:00+09:00");
+  const publishedAt = new Date(Date.parse("2026-12-20T08:00:00+09:00")).toISOString();
+  const expected = [
+    ["zh-CN", "日报", "12月20日日报"],
+    ["ja", "日報", "12月20日の日報"],
+    ["en", "Daily brief", "Daily brief, Dec 20"],
+  ] as const;
+  for (const [locale, name, title] of expected) {
+    const { status, body: page } = await get(site(store, now, locale), "/d/daily/2026-12-20");
+    assert.equal(status, 200, locale);
+    assert.match(
+      page,
+      new RegExp(
+        `<div class="edge-title on-gold">\\s*<h1>[\\s\\S]*?<span>${name}</span></h1>\\s*</div>`,
+        "u",
+      ),
+      locale,
+    );
+    assert.ok(page.includes(`<h2 class="issue-title">${title}</h2>`), locale);
+    assert.ok(
+      page.includes(`<title>${title} · ${pack(locale).label("site.name")}</title>`),
+      locale,
+    );
+    assert.ok(page.includes(`<meta property="og:title" content="${title}" />`), locale);
+    assert.ok(page.includes(`<meta name="twitter:title" content="${title}" />`), locale);
+    assert.ok(
+      page.includes(`<meta property="article:published_time" content="${publishedAt}" />`),
+      locale,
+    );
+    assert.doesNotMatch(page, /Opus 5\.5 refuses biology code/u, locale);
+  }
+});
+
+test("a daily issue written late keeps the day its window closed", async () => {
+  const store = memoryStore();
+  const writtenAt = Date.parse("2026-12-21T00:05:00+09:00");
+  await store.insertIssue(written("2026-12-20", { writtenAt }));
+  const handler = site(store, Date.parse("2026-12-21T01:00:00+09:00"), "zh-CN");
+  const { body: page } = await get(handler, "/d/daily/2026-12-20");
+  assert.ok(page.includes(`<h2 class="issue-title">12月20日日报</h2>`));
+  const archive = await get(handler, "/d/daily");
+  assert.match(archive.body, /href="\/d\/daily\/2026-12-20"\s*>12月20日日报<\/a/u);
+});
+
+test("a daily archive row is the issue's dated title over its sections, with no date column", async () => {
+  const store = memoryStore();
+  await store.insertIssue(written("2026-12-19", { body: body("Older headline") }));
+  await store.insertIssue(written("2026-12-20", { body: body("Newer headline") }));
+  const now = Date.parse("2026-12-20T09:00:00+09:00");
+  const expected = [
+    ["zh-CN", ["12月20日日报", "12月19日日报"]],
+    ["ja", ["12月20日の日報", "12月19日の日報"]],
+    ["en", ["Daily brief, Dec 20", "Daily brief, Dec 19"]],
+  ] as const;
+  for (const [locale, titles] of expected) {
+    const { body: page } = await get(site(store, now, locale), "/d/daily");
+    const rows = [
+      ...page.matchAll(/<a class="row-link" href="\/d\/daily\/([^"]+)"\s*>([^<]*)<\/a/gu),
+    ];
+    assert.deepEqual(
+      rows.map((m) => [m[1], m[2]]),
+      [
+        ["2026-12-20", titles[0]],
+        ["2026-12-19", titles[1]],
+      ],
+      locale,
+    );
+    assert.equal(page.match(/<p class="row-summary">Agents · Models<\/p>/gu)?.length, 2, locale);
+    assert.doesNotMatch(page, /class="row-time"|Older headline|Newer headline/u, locale);
+  }
 });
 
 // A written weekly issue for the week closing on Monday `period` at 07:30 JST, out at 09:00.
@@ -359,7 +434,7 @@ test("the digest pages speak the site's locale", async () => {
   const handler = site(store, NOW, "zh-CN");
   const issue = await get(handler, "/d/daily/2026-01-09");
   assert.match(issue.body, /<span>日报<\/span><\/h1>/u);
-  assert.match(issue.body, /<p>1月9日 周五<\/p>/u);
+  assert.match(issue.body, /<h2 class="issue-title">1月9日日报<\/h2>/u);
   assert.match(issue.body, />往期日报<\/a>/u);
   assert.match(issue.body, /aria-label="本段涉及的消息"/u);
   const archive = await get(handler, "/d/weekly");

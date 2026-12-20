@@ -241,6 +241,24 @@ describe("daily brief", () => {
     );
   });
 
+  test("the system prompt has the opening state its story on its own, the headline being unseen", () => {
+    for (const id of ["zh-CN", "ja", "en"] as const) {
+      const system = systemPrompt(testLocale(id));
+      assert.match(
+        system,
+        /readers see only the date as the brief's title, the first section's opening sentence must state that story's central fact on its own, even when the headline already says it\./u,
+        id,
+      );
+      assert.match(system, /Never restate what a section heading already says/u, id);
+      assert.match(system, /Start directly with the change or finding\. Use no stock openers/u, id);
+      assert.doesNotMatch(
+        system,
+        /without repeating the headline|restating the headline|the headline or a heading|重复标题|复述标题|見出しを繰り返|見出しの繰り返し/u,
+        id,
+      );
+    }
+  });
+
   test("the system prompt asks for the locale's length and carries its writing rules", () => {
     const zh = systemPrompt(testLocale("zh-CN"));
     assert.match(

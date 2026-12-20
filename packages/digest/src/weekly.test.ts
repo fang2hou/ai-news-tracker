@@ -10,6 +10,7 @@ import type {
   Original,
   Tier,
 } from "@tracker/engine";
+import { PLAIN_PROSE } from "@tracker/editorial";
 import { AppError } from "@tracker/kernel";
 import { memoryBlobs } from "@tracker/engine/memory";
 import {
@@ -994,6 +995,16 @@ describe("weekly report", () => {
     );
     assert.match(system, /null when the original's text could not be read/u);
     assert.match(system, /never say what the piece shows/u);
+  });
+
+  test("a section's system prompt still keeps the prose from restating the headline", () => {
+    const system = sectionSystem(
+      testLocale("zh-CN"),
+      { readers: "r", topics: ["t"], products: [] },
+      { index: 0, of: 2, lead: true },
+    );
+    assert.match(system, /Never restate what the headline or a heading already says/u);
+    for (const line of PLAIN_PROSE) assert.ok(system.includes(line), line);
   });
 
   test("an original is cut at a paragraph or sentence near the limit, else at the limit", () => {

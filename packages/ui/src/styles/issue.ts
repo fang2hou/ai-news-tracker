@@ -12,8 +12,7 @@ export const issue = `.issue-head, .issue-body { max-width: 46rem; }
 .issue .pager { max-width: 46rem; margin-top: 3.5rem; }
 
 .edge-title + .issue-list { margin-top: 2.25rem; }
-.issue-row { grid-template-columns: 11rem minmax(0, 1fr); align-items: baseline; }
-.issue-row:not(:has(.row-time)) { grid-template-columns: minmax(0, 1fr); }
+.issue-row { grid-template-columns: minmax(0, 1fr); align-items: baseline; }
 
 @media (max-width: 720px) {
   .edge-title + .issue-list { margin-top: 2rem; }
@@ -23,9 +22,7 @@ export const issue = `.issue-head, .issue-body { max-width: 46rem; }
   .issue-section { margin-top: 2.25rem; }
   .issue-section h3 { font-size: 1.1875rem; line-height: 1.875rem; }
   .issue-text { font-size: 1rem; line-height: 1.875rem; }
-  .issue-row { grid-template-columns: minmax(0, 1fr); grid-template-areas: "time" "text"; }
-  .issue-row .row-time { text-align: left; }
-  .issue-row:not(:has(.row-time)) { grid-template-areas: "text"; }
-  .issue-row:not(:has(.row-time)) .row-text { margin-top: 0; }
+  .issue-row { grid-template-columns: minmax(0, 1fr); grid-template-areas: "text"; }
+  .issue-row .row-text { margin-top: 0; }
 }
 `;

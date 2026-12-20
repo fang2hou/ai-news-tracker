@@ -44,10 +44,10 @@ The renderer is a pure function, `renderCard(message, locale)`. What the card sh
 | Part | Content |
 | --- | --- |
 | Title | The digest's title and the day its window closes on (`日报 · 12月16日 周三`), linked to the issue page |
-| Description | The headline in bold, the lede when there is one, then each section: its heading in bold, its paragraph, and a `↳` line of masked links to the entries the paragraph uses |
+| Description | The lede when there is one, then each section: its heading in bold, its paragraph, and a `↳` line of masked links to the entries the paragraph uses. The issue's headline is not shown; the title names the issue by its day |
 | Button | `card.readIssue` (📰) to the issue page |
 
-- The writer keeps an issue far below the description's 4096. If one would still not fit, sections go from the end until it does; the button and the title still lead to the whole issue.
+- The writer keeps an issue far below the description's 4096. If one would still not fit, sections go from the end until it does. When not even the first section fits, it goes whole with fewer of its links, from the end; when its text alone is too long, the description holds only the lede, or is left out, and the message is the title and the button. A paragraph or lede is never cut, an issue always goes out, and the button and the title lead to the whole issue.
 - Every piece of text is cleaned and escaped as below; every link comes from the issue message, whose URLs the engine builds from the site's origin.
 
 ## Escaping

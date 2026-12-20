@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { entryId, routeId } from "@tracker/engine";
 import type { Identity } from "@tracker/engine";
-import { entryRow, recordingLogger } from "@tracker/engine/testing";
+import { entryRow, fakeHash, issueRow, recordingLogger } from "@tracker/engine/testing";
 import { pack } from "@tracker/locale";
 import { renderNotice } from "@tracker/output-discord";
 import type { FetchCall } from "@tracker/engine/testing";
@@ -691,14 +691,21 @@ test("the morning brief covers the day's listed entries, comes out at eight, is 
   const url = `${run.deployment.siteOrigin}/d/daily/2026-12-02`;
   assert.equal(posted.embeds[0]?.url, url);
   assert.match(posted.embeds[0]?.title ?? "", /^日报 · 12月2日/u);
-  assert.match(posted.embeds[0]?.description ?? "", /离线示例/u);
+  const headline = issue?.body?.headline ?? assert.fail("no headline");
+  assert.match(headline, /^离线示例：/u);
+  assert.match(posted.embeds[0]?.description ?? "", /^\*\*离线示例\*\*\n离线示例段落。/u);
+  assert.ok(!(posted.embeds[0]?.description ?? "").includes(`**${headline}**`));
   assert.equal((await store.getIssue("daily:2026-12-02"))?.sendState, "sent");
 
   const page = await run.page("/d/daily/2026-12-02");
   assert.equal(page.status, 200);
-  assert.match(page.html, /<h2 class="issue-title">离线示例：/u);
+  assert.match(page.html, /<h2 class="issue-title">12月2日日报<\/h2>/u);
+  assert.match(page.html, /<title>12月2日日报 · /u);
   assert.match(page.html, /<a class="issue-ref" href="\/e\/[0-9a-f]{64}">/u);
-  assert.match((await run.page("/d/daily")).html, /href="\/d\/daily\/2026-12-02"/u);
+  assert.match(
+    (await run.page("/d/daily")).html,
+    /href="\/d\/daily\/2026-12-02"\s*>12月2日日报<\/a/u,
+  );
   assert.match((await run.page("/")).html, /<a href="\/d\/daily"/u);
 
   // Nothing new is listed the next day: no brief is written, and nothing is sent.
@@ -708,6 +715,88 @@ test("the morning brief covers the day's listed entries, comes out at eight, is 
   assert.equal(run.model.issues, 1);
   assert.equal(calls(run, WEBHOOKS.news).length, sentBefore + 1);
   assert.equal((await run.page("/d/daily/2026-12-03")).status, 404);
+});
+
+// A written morning brief of 2026-12-02 with one section, put in the store before its period
+// opens, so the engine sends it at eight through the Discord output to the fake news webhook.
+async function oversizedBrief(text: string, refs: number) {
+  const run = offlineRun({ sources: ["changelog"] });
+  const store = run.platform.store;
+  const windowEnd = Date.parse("2026-12-02T07:30:00+09:00");
+  const publishAt = windowEnd + 30 * 60_000;
+  await store.insertIssue(
+    issueRow({
+      digest: "daily",
+      period: "2026-12-02",
+      windowStart: windowEnd - 24 * 3_600_000,
+      windowEnd,
+      publishAt,
+      staleAt: windowEnd + 4 * 3_600_000,
+      state: "written",
+      wakeAt: publishAt,
+      writtenAt: windowEnd,
+      itemCount: refs,
+      sendState: "pending",
+      body: {
+        headline: "离线示例：超长日报",
+        lede: null,
+        sections: [
+          {
+            heading: "编码代理",
+            paragraphs: [
+              {
+                text,
+                refs: Array.from({ length: refs }, (_, n) => ({
+                  entry: fakeHash(`brief-${String(n)}`),
+                  label: `第 ${String(n + 1)} 条：一个相当长的条目标题，写到四十八个字符的上限附近`,
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await run.minutes(Math.ceil((publishAt - run.platform.clock.now()) / 60_000) + 5);
+  const posts = calls(run, WEBHOOKS.news)
+    .map(
+      (call) =>
+        JSON.parse(String(call.init?.body)) as {
+          embeds: { title: string; url: string; description?: string }[];
+          components: { components: { url: string }[] }[];
+        },
+    )
+    .filter((payload) => payload.embeds[0]?.title.startsWith("日报"));
+  return { issue: await store.getIssue("daily:2026-12-02"), posts, run };
+}
+
+test("a morning brief too long with all its links is sent once with fewer of them", async () => {
+  // Within the daily answer's bounds: a paragraph under 1,500 characters, citing 20 items.
+  const text = `${"段".repeat(1400)}。`;
+  const { issue, posts, run } = await oversizedBrief(text, 20);
+  assert.equal(issue?.sendState, "sent");
+  assert.equal(posts.length, 1);
+  const [embed] = posts[0]?.embeds ?? [];
+  assert.equal(embed?.title, "日报 · 12月2日 周三");
+  const description = embed?.description ?? "";
+  assert.ok(description.startsWith(`**编码代理**\n${text}\n↳ [第 1 条`));
+  const shown = description.match(/\]\(https:/gu)?.length ?? 0;
+  assert.ok(shown > 0 && shown < 20, String(shown));
+  assert.ok(description.length <= 4096);
+  assert.equal(embed?.url, `${run.deployment.siteOrigin}/d/daily/2026-12-02`);
+});
+
+test("a morning brief whose paragraph cannot fit a message is sent once as its title and link", async () => {
+  const { issue, posts, run } = await oversizedBrief(`${"#".repeat(2100)}。`, 3);
+  assert.equal(issue?.sendState, "sent");
+  assert.equal(posts.length, 1);
+  const url = `${run.deployment.siteOrigin}/d/daily/2026-12-02`;
+  const [embed] = posts[0]?.embeds ?? [];
+  assert.equal(embed?.title, "日报 · 12月2日 周三");
+  assert.equal(embed?.description, undefined);
+  assert.equal(embed?.url, url);
+  assert.equal(posts[0]?.components[0]?.components[0]?.url, url);
+  assert.equal((await run.page("/d/daily/2026-12-02")).status, 200);
 });
 
 test("the weekly report is written on Monday morning from the week's originals, comes out on the site at nine and is never sent", async () => {
