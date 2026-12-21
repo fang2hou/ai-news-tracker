@@ -31,6 +31,10 @@ export type DeliveryClaim =
  * method. Unless a method says otherwise it is one key lookup, one conditional write, or one
  * bounded range query, so it fits SQL and a single key-value table with a few indexes alike.
  *
+ * Bulk reads (getEntries, getReadings, listDeliveriesOf) are one store call per set of ids.
+ * D1 uses one query per nonempty call. Key-value adapters without multi-key queries may
+ * read each distinct key or partition with bounded concurrency, never a table scan.
+ *
  * Rows are written and returned verbatim. A store never fills in `updatedAt` or `version`
  * except in the claim methods, which say exactly what they set.
  */
@@ -45,7 +49,7 @@ export interface EngineStore {
   getEntry(id: string): Promise<Entry | null>;
 
   /**
-   * One query, however many ids: the entries with these ids, in no particular order, each once,
+   * One bulk read: the entries with these ids, in no particular order, each once,
    * with missing ids left out.
    */
   getEntries(ids: readonly string[]): Promise<readonly Entry[]>;
@@ -111,7 +115,7 @@ export interface EngineStore {
   getReading(id: string): Promise<Reading | null>;
 
   /**
-   * One query, however many ids: the readings with these ids, in no particular order, each once,
+   * One bulk read: the readings with these ids, in no particular order, each once,
    * with missing ids left out.
    */
   getReadings(ids: readonly string[]): Promise<readonly Reading[]>;
@@ -149,7 +153,7 @@ export interface EngineStore {
   /** One range query: all of an entry's deliveries, in ascending `createdAt` order. */
   listDeliveries(entryId: string): Promise<readonly Delivery[]>;
 
-  /** One query, however many entries: all of their deliveries, in no particular order. */
+  /** One bulk read: all deliveries of the distinct entry ids, in no particular order. */
   listDeliveriesOf(entryIds: readonly string[]): Promise<readonly Delivery[]>;
 
   /**
